@@ -147,7 +147,7 @@ export function kaynakSecici(arac) {
   const maske = (v) => (v && v.length > 8 ? `${v.slice(0, 4)}••••••••${v.slice(-4)}` : v ? "••••" : "");
   const kaydetBtn = el("button", { type: "button", class: "md-btn", text: "🔐 Kullan / Kasaya kaydet" }), silBtn = el("button", { type: "button", class: "md-btn", text: "🗑 Kayıtlı anahtarı sil", hidden: true });
   const kendiKutu = el("div", { class: "mk-kendi", hidden: true },
-    cozumleyici ? el("p", { class: "md-soluk", text: "Kendi çözümleyicin (ücretsiz Hugging Face Space ya da kendi Cobalt/yt-dlp'n): adres + isteğe bağlı anahtar. Medya senin çözümleyicinden akar; sistem kotasına sayılmaz." }) : el("p", { class: "md-soluk", text: "Ücretsiz Groq anahtarını console.groq.com/keys adresinden alabilirsin. Ses, doğrudan SENİN anahtarınla Groq'a gider; sistem kotasına sayılmaz (Groq'un kendi ücretsiz sınırların geçerlidir)." }),
+    cozumleyici ? el("p", { class: "md-soluk", text: "Kendi çözümleyicinin adresi (+ isteğe bağlı anahtar). Sistem kotasına sayılmaz." }) : el("p", { class: "md-soluk", text: "Ücretsiz Groq anahtarını console.groq.com/keys adresinden al. Sistem kotasına sayılmaz." }),
     cozumleyici ? el("div", { class: "mi-satir" }, el("label", { class: "mi-etiket" }, "Adres", adres), el("label", { class: "mi-etiket" }, "Tür", tur)) : null,
     kayitSatiri,
     el("label", { class: "mi-etiket" }, cozumleyici ? "Anahtar (isteğe bağlı)" : "Groq API anahtarı", anahtar),

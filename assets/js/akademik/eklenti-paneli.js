@@ -55,7 +55,7 @@ export async function eklentiPaneliKur(yer) {
     // Otomatik Anında Çeviri (Gizlilik Modu): varsayılan AÇIK. Kapalıyken seçimde HİÇBİR çeviri isteği gönderilmez; yalnızca "Çevir" düğmesi çalışır.
     const oto = el("input", { type: "checkbox", class: "ui-surgu", id: "ak-ek-oto", checked: a.otoCeviri !== false });
     oto.addEventListener("change", () => { a.otoCeviri = oto.checked; kaydet(); });
-    liste.prepend(el("label", { class: "ak-ek-satir ak-ek-riza", for: "ak-ek-oto" }, el("span", { class: "ak-ek-ust" }, oto, el("strong", { text: "Otomatik Anında Çeviri (Gizlilik Modu)" })), el("small", { class: "ak-alt", text: "Açıkken seçtiğin metin (en çok 600 karakter) çeviri servisine gönderilir ve çeviri menüde kendiliğinden görünür. Kapalıyken çeviri yalnızca “Çevir”e basınca yapılır." })));
+    liste.prepend(el("label", { class: "ak-ek-satir ak-ek-riza", for: "ak-ek-oto" }, el("span", { class: "ak-ek-ust" }, oto, el("strong", { text: "Otomatik Anında Çeviri (Gizlilik Modu)" })), el("small", { class: "ak-alt", text: "Açıkken seçtiğin metin (en çok 600 karakter) çeviri servisine gider. Kapalıyken yalnızca “Çevir”e basınca." })));
 
     // Modüller (genişletme altyapısı): sorunlu bir modül buradan kapatılır; okuyucu/notlar/veritabanı etkilenmez.
     const mod = modulDurumlari();

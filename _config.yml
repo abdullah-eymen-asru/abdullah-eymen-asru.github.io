@@ -55,6 +55,7 @@ cv_url: ""
 turnstile_sitekey: "0x4AAAAAAGSRI92tqTkTWYdG"   # herkese açık Site Key (Secret DEĞİL)
 # Turnstile merkezi yönetim (Kontrol Merkezi › Turnstile Güvenliği; migration 0157).
 # turnstile_worker_url: Bot Kalkanı doğrulama Worker'ının adresi (cloudflare worker/turnstile_dogrulama_worker). BOŞSA Bot Kalkanı hata moduna göre davranır.
+# Örnek: turnstile_worker_url: "https://turnstile-dogrulama-worker.<hesap>.workers.dev"  (sonda / yok; kurulum: rehber/04-cloudflare-secretlar.md › 4.15)
 turnstile_worker_url: ""
 # Supabase herkese açık değerler (assets/js/core/supabase-client.js ile AYNI olmalı): Bot Kalkanı betiği modül yüklemeden durumu okuyabilsin diye.
 supabase_url: "https://eahvcirspmvntffzphye.supabase.co"

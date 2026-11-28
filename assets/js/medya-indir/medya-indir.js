@@ -80,7 +80,7 @@ async function kur() {
   function ffmpegKutusu(url) {
     const komut = `ffmpeg -i "${url}" -c copy video.mp4`, kop = el("button", { type: "button", class: "md-btn", text: "📋 ffmpeg komutunu kopyala" });
     kop.addEventListener("click", async () => { try { await navigator.clipboard.writeText(komut); bildir("✔ Komut kopyalandı."); } catch { bildir("Pano erişimi reddedildi.", true); } });
-    return el("div", { class: "mi-akis" }, el("p", { class: "md-soluk", text: "Bu bir HLS akışıdır (parçalı yayın); tarayıcı tek dosya olarak indiremez. Bağlantıyı VLC'de açabilir (Medya › Akışı Dönüştür/Kaydet) ya da ffmpeg ile kaydedebilirsin." }), kop);
+    return el("div", { class: "mi-akis" }, el("p", { class: "md-soluk", text: "Bu bir HLS akışıdır; tarayıcı tek dosya indiremez. Bağlantıyı VLC'de açıp kaydedebilir ya da ffmpeg kullanabilirsin." }), kop);
   }
   const TUR = { photo: "🖼 Fotoğraf", gif: "🎞 GIF", ses: "🎵 Ses", video: "🎬 Video" };
   function sonucuGoster(j) {
@@ -136,7 +136,7 @@ async function kur() {
     adres,
     el("div", { class: "mi-satir" }, el("label", { class: "mi-etiket" }, "Tür", mod)), videoAlani, sesAlani,
     el("div", { class: "md-eylem" }, dugme, temizleBtn), cubuk, sureYazi, mesaj, sonuc,
-    el("p", { class: "md-soluk", text: "Gizlilik: bağlantıların ve IP adresin kaydedilmez; medya dosyası Worker'dan geçmez. Gizlilik/anonimlik korumaları, DRM ve oturum gerektiren içerikler aşılmaz. Yalnızca indirme hakkına sahip olduğun ya da lisansı serbest içerikleri indir; platformların kullanım koşulları ve telif hakları sana aittir." }),
+    el("p", { class: "md-soluk", text: "Bağlantıların ve IP adresin kaydedilmez; medya Worker'dan geçmez. DRM ve oturum gerektiren içerikler aşılmaz. Yalnızca indirme hakkın olan içerikleri indir." }),
     el("p", { class: "md-soluk", text: "* LinkedIn ve NSosyal yalnızca yt-dlp çözümleyicisi bağlıysa (sistem ya da senin kendi çözümleyicin) çalışır." }),
   ), kota.kok, kaynak.kok);
 }

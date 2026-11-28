@@ -194,7 +194,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
               <button type="button" class="ak-btn" data-ak="yaklas" title="Yakınlaştır" aria-label="Yakınlaştır">+</button></div>
             <button type="button" class="ak-btn" data-ak="tam" title="Tam ekran">⛶ Tam ekran</button>
             <button type="button" class="ak-btn ak-btn-indir" data-ak="indir" title="PDF dosyasını indir (açıklamalarınla birlikte)" aria-label="PDF dosyasını indir"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0l-4-4m4 4l4-4M5 17v3h14v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ak-indir-yazi">PDF indir</span></button>
-            ${salt ? "" : `<button type="button" class="ak-btn" data-ak="onceki" title="Önceki sürüme dön">↶ Önceki sürüm</button><button type="button" class="ak-btn" data-ak="kaydet" title="Değişiklikler zaten otomatik kaydedilir. Bu düğme açıklamaları PDF dosyasının içine de işler (Ctrl+S). Okuyucuyu kapatırken bu da kendiliğinden yapılır.">PDF'e işle</button>`}
+            ${salt ? "" : `<button type="button" class="ak-btn" data-ak="onceki" title="Önceki sürüme dön">↶ Önceki sürüm</button><button type="button" class="ak-btn" data-ak="kaydet" title="Açıklamaları PDF dosyasının içine de işler (Ctrl+S). Kapatırken kendiliğinden yapılır.">PDF'e işle</button>`}
           </div>
         </details>
       </div>

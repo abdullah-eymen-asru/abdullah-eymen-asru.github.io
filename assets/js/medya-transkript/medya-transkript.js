@@ -139,7 +139,7 @@ async function kur() {
     finally { aiKaydet.disabled = false; }
   });
   const aiKutu = el("details", { class: "ts-gelismis" }, el("summary", { text: "🔑 Kendi API anahtarımı kullan (Gemini · ChatGPT · Claude · OpenRouter)" }),
-    el("p", { class: "md-soluk", text: "HavaStil'deki şifreli anahtar kasasıyla ORTAK: orada girdiğin anahtar burada da hazırdır. Anahtarın tarayıcında şifrelenir; bu sitenin sunucusuna düz metin olarak gitmez, istekler doğrudan sağlayıcıya yapılır. Kendi anahtarınla yapılan işler site kotasından düşmez." }),
+    el("p", { class: "md-soluk", text: "HavaStil'deki anahtar kasasıyla ortaktır. Anahtarın tarayıcında şifrelenir; sunucuya düz metin gitmez. Kota düşmez." }),
     el("div", { class: "ts-izgara" }, alan("Sağlayıcı", aiSaglayici), alan("Model (boşsa varsayılan)", aiModel)), alan("API anahtarı", aiAnahtar), el("div", { class: "md-eylem" }, aiKaydet), aiMesaj);
   const baslangic = el("input", { class: "md-girdi", type: "text", inputmode: "numeric", placeholder: "boş bırak (isteğe bağlı) — örn. 14:30", maxlength: "8", autocomplete: "off", "aria-label": "Kaydın gerçek başlangıç saati (isteğe bağlı)" });
   mod.value = tercih.oku("mod", "orijinal"); dil.value = tercih.oku("dil", ""); kisiSayisi.value = tercih.oku("kisiSayisi", "0");
@@ -150,7 +150,7 @@ async function kur() {
   basla.disabled = true;
   const devamBilgi = el("div", { class: "ts-devam-bilgi", hidden: true }), devamYazi = el("span"), bastanBtn = el("button", { type: "button", class: "md-btn ts-kucuk", text: "↺ Baştan başla" });
   devamBilgi.append(devamYazi, bastanBtn);
-  const yardimYazi = el("p", { class: "md-soluk ts-yardim", text: "ℹ️ Durdurursan ya da bir hata olursa o ana kadar bitmiş kısım korunur ve bu cihazda saklanır; aynı dosyayı seçip “Devam ettir”e basarsan baştan başlamaz. İş sürerken panelde başka sekmeye geçebilirsin (iş arkada sürer, sağ altta göstergesi çıkar); sayfayı kapatırsan kalan kısım için dosyayı yeniden seçmen yeter. Sonuçlar sen “Belleği temizle” ya da “Sil” demedikçe silinmez." });
+  const yardimYazi = el("p", { class: "md-soluk ts-yardim", text: "ℹ️ Durursa biten kısım bu cihazda saklanır; aynı dosyayla “Devam ettir” baştan başlamaz. İş arkada sürer; sayfayı kapatırsan dosyayı yeniden seç." });
 
   /* Yapay zekâ seçimi KAYITTAN ÖNCE: hangi yapay zekâyla ayrılacağı dosya yüklenmeden belirlenir. */
   const aiBlok = el("div", { class: "ts-aiblok" },
@@ -168,7 +168,7 @@ async function kur() {
       el("div", { class: "ts-izgara" }, alan("Konuşma dili", dil, "Bilmiyorsan “Otomatik algıla” bırak."), alan("Yazı dili", mod, "Çeviri istersen metin seçtiğin dilde yazılır.")),
       el("div", { class: "ts-izgara" }, alan("Konuşmacı sayısı", kisiSayisi, "Biliyorsan seç; daha doğru olur. (Konuşmacı ayrımı yukarıdaki “Yapay zekâ” kutusundan açılır/kapatılır.)")),
       el("details", { class: "ts-gelismis" }, el("summary", { text: "Gelişmiş: kaydın gerçek başlangıç saati" }),
-        el("p", { class: "md-soluk", text: "Normalde zamanlar kaydın başından sayılır (00:00:00, 00:00:12 …). Bu kayıt belirli bir saatte başladıysa (örn. toplantı 14:30'da başladı) buraya yaz; istersen çıktıda zamanlar gün saati olarak da yazılır (14:30:12). Boş bırakırsan hiçbir şey değişmez." }), baslangic),
+        el("p", { class: "md-soluk", text: "Zamanlar kayıt başından sayılır. Kayıt belirli bir saatte başladıysa (örn. 14:30) yaz; çıktıda gün saati de görünür. Boşsa değişmez." }), baslangic),
       devamBilgi, el("div", { class: "ts-basla-satiri" }, basla, durdur), cubuk, sureYazi, yardimYazi), mesaj);
   const sirket = kurulum.querySelector(".ts-ayarlar");
 
@@ -628,7 +628,7 @@ async function kur() {
   kok.classList.add("md-kok");
   kok.replaceChildren(
     el("div", { class: "md-kart ts-giris" }, el("h2", { text: "📝 Transkript Stüdyosu" }), el("p", { class: "md-soluk", text: "Ses ya da videoyu yazıya dök; konuşmacıları otomatik ayır; PDF, Word, altyazı ve daha fazlası olarak indir." }),
-      el("p", { class: "md-soluk ts-gizlilik", text: "🔒 Kayıt tarayıcında küçültülür; yalnızca ses Worker üzerinden Groq Whisper'a gider (kendi anahtarını seçersen doğrudan Groq'a). Konuşmacı ayrımı açıksa ses Google Gemini'ye (site anahtarıyla Worker üzerinden ya da kendi anahtarınla doğrudan) gider. Worker hiçbir şey kaydetmez." })),
+      el("p", { class: "md-soluk ts-gizlilik", text: "🔒 Kayıt tarayıcında küçültülür; yalnızca ses Groq Whisper'a gider. Konuşmacı ayrımında ses Google Gemini'ye gider. Worker hiçbir şey kaydetmez." })),
     kurulum, stud, kota.kok, kaynak.kok, gecmisKart, temizle);
   gecmisCiz(); aralikOzetle(); aiKaynaklariYukle().catch(() => {}); yarimDevamKontrol();
 }

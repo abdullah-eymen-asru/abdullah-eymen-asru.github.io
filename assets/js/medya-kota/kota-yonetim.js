@@ -15,7 +15,7 @@ async function kur() {
   if (sahip !== true) { kok.replaceChildren(el("p", { class: "md-soluk", text: "Bu bölüm yalnızca Site Sahibi ve yetkilendirilmiş Yönetici içindir." })); return; }
   kok.classList.add("mk-yonetim");
   kok.replaceChildren(
-    el("p", { class: "md-soluk", text: "Her araç için: günlük kotayı aç/kapat, kişi başı ve tüm site limitlerini ayarla. Transkript sistem anahtarı Groq'un ücretsiz katmanındadır (günde ~28.800 sn ses, tüm üyeler ortak); bu yüzden “Tüm site” limitini bunun altında tut. Araçların kendisini kimlerin görebileceği Özellikler sekmesindedir."}),
+    el("p", { class: "md-soluk", text: "Her araç için kotayı aç/kapat, kişi başı ve tüm site limitini ayarla. Transkript Groq'un ücretsiz katmanındadır (günde ~28.800 sn, herkes ortak); “Tüm site” limitini bunun altında tut."}),
     ...Object.entries(ARACLAR).map(([arac, t]) => el("section", { class: "md-kart" }, el("h3", { text: `🎧 ${t.ad}` }), ownerAyar(arac, t, () => {}, true))));
 }
 kur().catch((h) => { console.error("kota-yonetim.js:", h); kok?.replaceChildren(el("p", { class: "auth-message error", text: `Yüklenemedi: ${trHata(h)}` })); });

@@ -7,6 +7,7 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { havastilSaglikBolumu } from "./havastil-saglik.js";
+import { turnstileSinamaKutusu } from "./turnstile-sinama.js";
 import { isDemoMode } from "../demo/demo-durum.js";
 import { workerJson } from "../sistem-yedek/ortak.js";
 import { durum as kd, saglikKontrol, kuyrukOzet, kuyrukTemizle, kesintiOlay, kesintiOturumu, depoOzeti, onbellekTemizle, kasaOlustur, kasaSil, kasaVarMi } from "../core/kesinti.js";
@@ -109,6 +110,7 @@ async function kaliciKur(oturum) {
     sinaBtn.disabled = false;
   });
   workerKutu.append(sinaBtn, sinaSonuc);
+  const turnstileKutu = turnstileSinamaKutusu({ sonda, yonetici });   // Worker sınamasından AYRI kart (0157 + turnstile_dogrulama_worker + Site Key)
 
   /* ---- Render.com (kendi servislerim): yalnızca düğmeyle — ücretsiz servis uykuda ise uyandırır (30–60 sn) ve ücretsiz saatten yer ---- */
   const renderKutu = el("div", { class: "sd-kart" }, el("h3", { text: "Render.com — benim servislerim" }),
@@ -200,7 +202,7 @@ async function kaliciKur(oturum) {
   /* HavaStil sağlığı: kendi ayrı, varsayılan kapalı bölümü; yalnızca HavaStil'i kullanabilen hesaplara (Worker çağrıları o yetkiyi ister). Demo'da çizilmez. */
   let havastil = null;
   if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true) havastil = havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
-  return { r2Yer, workerKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil };
+  return { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil };
 }
 
 async function ciz() {
@@ -294,13 +296,13 @@ async function ciz() {
   const alt = el("p", { class: "kst-alt", text: `Son kontrol: ${new Date().toLocaleTimeString("tr-TR")}. Tüm kontroller doğrudan tarayıcından yapılır; Cloudflare kotası harcanmaz. Sayfa açıkken 60 sn'de bir otomatik yenilenir.` });
 
   kalici ||= await kaliciKur(oturum);
-  const { r2Yer, workerKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil } = kalici;
+  const { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil } = kalici;
 
   kok.replaceChildren(ozet,
     el("h3", { class: "sd-bolum-baslik", text: "Çekirdek servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(0, 3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bağımlı dış servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), await cihazVerileriKarti(oturum),
-    ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [renderKutu] : [])]
+    ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [turnstileKutu, renderKutu] : [])]
       : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]), alt);
   if (havastil) kok.append(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur
   if (yonetici) kok.append(kesintiRehberi);

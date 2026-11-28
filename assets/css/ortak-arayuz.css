@@ -203,8 +203,67 @@ details.ui-cekmece > summary > h2 { margin: 0; font-size: 1.05rem; }
 }
 
 /* ---------- Turnstile Güvenliği paneli ---------- */
-.ts-plan-alan { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 0.75rem; align-items: center; margin: var(--ui-bosluk) 0; }
+
+/* ---------- Turnstile Güvenliği paneli (hap seçiciler, saat kutusu, büyük Kaydet, geçmiş) ---------- */
+.ts-ozet-satir { font-weight: 600; margin: 0 0 0.5rem; }
+.ts-yardim { margin: 0.5rem 0; color: var(--muted, inherit); font-size: 0.9rem; line-height: 1.45; }
+.ts-alt-baslik { margin: 1rem 0 0.4rem; font-weight: 600; }
+.ts-moduller { display: grid; gap: 0.5rem; margin-top: var(--ui-bosluk); }
+.ts-moduller.ts-kilitli { opacity: 0.55; }
+label.ts-surgu-satir { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-bosluk); padding: 0.65rem 0.9rem; min-height: 3rem; border: 1px solid var(--border, rgba(127,127,127,0.3)); border-radius: var(--ui-radius-kucuk); background: var(--card-bg, transparent); cursor: pointer; }
+label.ts-surgu-satir > .ts-surgu-metin { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; overflow-wrap: anywhere; }
+label.ts-surgu-satir > .ts-surgu-metin small { font-size: 0.85rem; }
+label.ts-surgu-satir > input.ui-surgu { flex: 0 0 auto; margin: 0; }
+
+.ts-saat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.8rem 1rem; border: 1px solid var(--border, rgba(127,127,127,0.3)); border-radius: var(--ui-radius-kucuk); background: var(--card-bg, transparent); }
+.ts-saat-ust { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.8rem; }
+.ts-saat-etiket { font-size: 0.85rem; color: var(--muted, inherit); }
+.ts-saat-deger { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.ts-saat-alt { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+.ts-hap-grup { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0.5rem; }
+.ts-hap-grup[hidden], .ts-alt-baslik[hidden] { display: none; }
+.ts-hap-grup.ts-kilitli { opacity: 0.55; }
+label.ts-hap { position: relative; flex: 1 1 9rem; display: block; cursor: pointer; }
+label.ts-hap > input.ts-hap-girdi { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+label.ts-hap > .ts-hap-metin { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.6rem 0.9rem; min-height: 3rem; justify-content: center; border: 1.5px solid var(--border, rgba(127,127,127,0.35)); border-radius: 999px; background: var(--card-bg, transparent); text-align: center; transition: background var(--ui-gecis), border-color var(--ui-gecis), color var(--ui-gecis); }
+label.ts-hap > .ts-hap-metin small { font-size: 0.8rem; opacity: 0.8; }
+label.ts-hap > input:checked + .ts-hap-metin { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
+label.ts-hap > input:focus-visible + .ts-hap-metin { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+label.ts-hap > input:disabled + .ts-hap-metin { cursor: default; }
+
+.ts-plan-alan { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin: var(--ui-bosluk) 0; }
 .ts-plan-alan[hidden] { display: none; }
-.ts-moduller { display: grid; gap: 0.25rem; margin-top: var(--ui-bosluk); }
-.ts-aksiyon { margin: var(--ui-bosluk) 0; }
-@media (max-width: 600px) { .ts-plan-alan { grid-template-columns: 1fr; } }
+.ts-alan { display: flex; flex-direction: column; gap: 0.3rem; }
+.ts-alan > label { font-weight: 600; }
+input.ts-girdi { box-sizing: border-box; width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border, rgba(127,127,127,0.4)); border-radius: var(--ui-radius-kucuk); background: var(--bg, transparent); color: inherit; font: inherit; }
+input.ts-girdi:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+.ts-sure { display: flex; align-items: center; gap: 0.6rem; }
+input.ts-sayi { width: 8rem; }
+
+button.ts-ikincil-btn { min-height: 2.5rem; padding: 0.4rem 1rem; border: 1.5px solid var(--accent, #2563eb); border-radius: 999px; background: transparent; color: var(--accent, #2563eb); font-weight: 600; cursor: pointer; }
+button.ts-ikincil-btn:hover:not(:disabled) { background: var(--accent, #2563eb); color: #fff; }
+button.ts-ikincil-btn:disabled { opacity: 0.6; cursor: default; }
+button.ts-tehlike-btn { min-height: 2.5rem; padding: 0.4rem 1rem; border: 1.5px solid var(--danger, #c0392b); border-radius: 999px; background: transparent; color: var(--danger, #c0392b); font-weight: 600; cursor: pointer; }
+button.ts-tehlike-btn.ts-tehlike-dolu { background: var(--danger, #c0392b); color: #fff; }
+button.ts-tehlike-btn:disabled { opacity: 0.45; cursor: default; }
+button.ts-tehlike-btn[hidden] { display: none; }
+
+.ts-gecmis-liste { list-style: none; margin: 0.5rem 0; padding: 0; max-height: 22rem; overflow: auto; border: 1px solid var(--border, rgba(127,127,127,0.3)); border-radius: var(--ui-radius-kucuk); }
+.ts-gecmis-satir { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--border, rgba(127,127,127,0.2)); }
+.ts-gecmis-satir:last-child { border-bottom: 0; }
+.ts-gecmis-zaman { flex: 1 1 auto; min-width: 0; }
+.ts-gecmis-tur { font-weight: 600; }
+.ts-rozet { padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; border: 1px solid currentColor; }
+.ts-rozet-gecti { color: var(--ok, #1e6b3a); }
+.ts-rozet-engellendi, .ts-rozet-hata { color: var(--danger, #c0392b); }
+label.ts-tumu { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer; }
+input.ts-kutu { width: 1.15rem; height: 1.15rem; accent-color: var(--accent, #2563eb); cursor: pointer; }
+.ts-gecmis-aksiyon { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+
+.ts-aksiyon { margin: 1.25rem 0 0.5rem; }
+button.ts-kaydet { display: block; width: 100%; min-height: 3rem; padding: 0.75rem 1.25rem; border: 0; border-radius: var(--radius-md, 12px); background: var(--accent, #2563eb); color: #fff; font-size: 1.05rem; font-weight: 700; letter-spacing: 0.01em; cursor: pointer; box-shadow: var(--ui-golge); }
+button.ts-kaydet:hover:not(:disabled) { filter: brightness(1.08); }
+button.ts-kaydet:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 3px; }
+button.ts-kaydet:disabled { opacity: 0.7; cursor: default; }
+@media (max-width: 600px) { label.ts-hap { flex-basis: 100%; } }

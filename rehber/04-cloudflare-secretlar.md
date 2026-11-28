@@ -74,6 +74,7 @@ dosyasındaki adresi de güncellemen gerekir.
 | 4.12 | `transkript_worker` | `transkript-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `GROQ_SES_MODELI`, `GROQ_CEVIRI_MODELI`, `GEMINI_MODELI`, `TRANSKRIPT_ORIGINLERI`)* | `GROQ_API_KEY` *(isteğe bağlı: boşsa yalnızca kendi anahtarını giren üyeler kullanır)*, `GEMINI_API_KEY` *(isteğe bağlı: konuşmacı ayrımı; bilerek `service_role` yok)* |
 | 4.13 | `medya_indirici_worker` | `medya-indirici-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `YTDLP_API_URL`, `COBALT_API_URL`, `MEDYA_ORIGINLERI`)* | *(isteğe bağlı)* `YTDLP_API_KEY`, `COBALT_API_KEY` |
 | 4.14 | `belge_donusturucu_worker` | `belge-donusturucu-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BELGE_API_URL` *(+ isteğe bağlı `BELGE_ORIGINLERI`)* | `BELGE_API_KEY` |
+| 4.15 | `turnstile_dogrulama_worker` | `turnstile-dogrulama-worker` | — *(hiçbiri gerekmez)* | `TURNSTILE_SECRET` *(bilerek `service_role` ve Supabase anahtarı yok)* | — |
 
 > 💡 **"Variable mı Secret mı?" tablodaki sütunlar bir öneridir.** Kod ikisini de
 > aynı şekilde okur (`env.ADI`). Önemli olan, gizli değerlerin **Secret**
@@ -741,6 +742,47 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 **Kurulum:** (1) Servisin `Dockerfile` ve `app.py` dosyalarını bu sürümle **güncelle** (LibreOffice eklendi; ilk derleme ~10 dk). (2) Cloudflare → Workers → Create → adı **`belge-donusturucu-worker`** → `cloudflare worker/belge_donusturucu_worker/worker.js` içeriğini yapıştır → yukarıdaki değişkenleri ekle → Deploy. (3) Worker adresi farklıysa `assets/js/donusturucu/sunucu-donustur.js` içindeki `BELGE_WORKER` sabitini düzelt.
 
+### 4.15 `turnstile-dogrulama-worker` — Bot Kalkanı ön doğrulaması (Sistem ve Güvenlik › Turnstile Güvenliği)
+
+**Ne yapar?** Yalnızca **Bot Kalkanı AÇIKKEN** çağrılır (varsayılan KAPALI → normal ziyaretlerde bu Worker'a hiç istek gitmez). Ziyaretçinin tarayıcısındaki Turnstile kutusunun verdiği belirteci (token) Cloudflare'in `siteverify` uç noktasında doğrular ve `{ "ok": true }` ya da `{ "ok": false }` döner. Ayrıca `GET /saglik` ile **Sistem Durumu › Turnstile sınaması** için sağlık yanıtı verir (`secret_tanimli: true/false`; secret'ın değeri ASLA dönmez).
+
+**Önemli ayrım — iki ayrı Secret Key yeri var:**
+- **Bu Worker'daki `TURNSTILE_SECRET`** → yalnızca **Bot Kalkanı** için.
+- **Supabase › Authentication › Attack Protection › Captcha** (Provider: Turnstile, Captcha secret) → **giriş / kayıt / şifre sıfırlama** doğrulaması için. Aynı widget'ın aynı Secret Key'ini orada da girersin; ikisi birbirinden bağımsız çalışır.
+
+| Tip | Ad | Değer | Nereden? |
+|---|---|---|---|
+| **Secret** | `TURNSTILE_SECRET` | Turnstile widget'ının **Secret Key**'i (`0x4AAA…` ile başlar) | Cloudflare Dashboard › sol menü **Turnstile** › sitende kullandığın widget'a tıkla › **Settings** (Ayarlar) › **Secret key** (gizliyse **Reveal** / unuttuysan **Rotate secret key**). Bu değeri Worker'a **Secret** olarak gir. |
+| — | *(Variable yok)* | — | Worker Supabase'e bağlanmaz; `SUPABASE_*` değişkeni **gerekmez**. İzinli adresler kodun başındaki `IZINLI_ORIGINLER` / `IZINLI_HOSTLAR` listesindedir (kendi alan adın farklıysa orayı düzenle). |
+
+**Adım adım kurulum**
+1. Cloudflare → **Workers & Pages → Create → Create Worker** → ad: **`turnstile-dogrulama-worker`** → **Deploy**.
+2. **Edit code** → varsayılan kodu sil → `cloudflare worker/turnstile_dogrulama_worker/worker.js` dosyasının **tamamını** yapıştır → **Deploy**.
+3. Worker › **Settings › Variables and Secrets › Add** → Type: **Secret**, Variable name: `TURNSTILE_SECRET`, Value: yukarıdaki Secret Key → **Deploy**. (Secret eklemek yeni deploy tetikler; değişiklik bitince "Deploy" düğmesine bastığından emin ol.)
+4. **Turnstile widget'ının Hostname listesine** iki adresi de ekle: `abdullah-eymen-asru.github.io` ve `abdullah-eymen-asru.pages.dev` (Turnstile › widget › Settings › Hostname Management). Eksikse Site Key "alan adına izinli değil" (hata 110200) der.
+5. Worker adresini kopyala: `https://turnstile-dogrulama-worker.<hesap-alt-alanın>.workers.dev` (bu projede alt alan adı `aeymena`; kendi hesabında Workers & Pages › sağdaki "Subdomain" kısmında yazar).
+
+**`_config.yml` içindeki `turnstile_worker_url` alanına bağlama**
+1. Repoda `_config.yml` dosyasını aç, şu satırı bul: `turnstile_worker_url: ""`
+2. Adresi **tırnak içinde, sonunda `/` olmadan** yaz:
+   ```yaml
+   turnstile_worker_url: "https://turnstile-dogrulama-worker.aeymena.workers.dev"
+   ```
+3. Aynı dosyada `turnstile_sitekey` de dolu olmalı (herkese açık **Site Key**, Secret DEĞİL; aynı widget sayfasında yazar).
+4. Commit → push. GitHub Pages / Cloudflare Pages yeniden yayınlar (yaklaşık 10 dk). Bu adres sayfaya `<meta name="turnstile-worker">` olarak basılır; Bot Kalkanı ve Sistem Durumu sınaması oradan okur.
+5. `_config.yml` değişince Jekyll'in yeniden derlenmesi gerekir; yerel `jekyll serve` açıksa durdurup yeniden başlat.
+
+**Doğrulama (3 yol)**
+1. Tarayıcıda `https://turnstile-dogrulama-worker.<hesap>.workers.dev/saglik` → `{"ok":true,"ad":"turnstile-dogrulama-worker","secret_tanimli":true}` görmelisin. `secret_tanimli:false` ise 3. adım eksik. `/saglik` yoksa (404/405) eski kodu yapıştırmışsın; güncel `worker.js`'i yeniden deploy et.
+2. **Sistem ve Güvenlik › Sistem Durumu › Cloudflare Turnstile › "Turnstile'ı sına"** → üç satır yeşil olmalı (veritabanı · Worker · betik + Site Key). Kırmızı satırda ne yapacağın yazar.
+3. **Sistem ve Güvenlik › Turnstile Güvenliği** panelinde Bot Kalkanı'nı açmadan önce (1) ve (2) yeşil olsun; ilk denemeyi gizli pencerede yap.
+
+**SQL (Supabase SQL Editor, sırayla):** `0157_turnstile_merkezi_yonetim.sql` → `0158_worker_gizli_uye_kapisi.sql` → `0159_turnstile_olay_gecmisi.sql` (hepsi tekrar çalıştırılabilir).
+
+**Kod içinde değiştirilecekler (fork edenler):** `worker.js` başındaki `IZINLI_ORIGINLER` ve `IZINLI_HOSTLAR` listelerine kendi site adreslerini yaz.
+
+**Sık hatalar:** `{"ok":false,"hata":"yapilandirma"}` → `TURNSTILE_SECRET` yok · `"origin"` → site adresi `IZINLI_ORIGINLER`'de yok · `"host"` → widget başka bir alan adı için üretilmiş · `"cok_istek"` → dakikada 30 istek sınırı · `"ulasilamadi"` → Cloudflare siteverify'a ulaşılamadı (Bot Kalkanı'nın "Siteye izin ver / Engelle" ayarı devreye girer).
+
 ---
 
 #### 4.10e Gatekeeper (Pages Function) günlük sınırı
@@ -922,6 +964,7 @@ Kurulumdan sonra tek tek işaretle:
 - [ ] `E2EE_KASA_SECRET` bir parola yöneticisinde yedekli.
 - [ ] Her Worker'ın `IZINLI_ORIGINLER` / `ALLOWED_ORIGINS` listesinde **sadece kendi site adreslerin** var.
 - [ ] Ekran görüntüsü paylaşırken (destek, sohbet, forum) Variable değerlerini (token, chat id, gizli yol, hesap id) karart. Variable olarak girilmiş gizli bir değer görüntüde okunabilir; böyle bir değeri paylaştıysan **yenile** ve Secret olarak yeniden gir.
+- [ ] `turnstile-dogrulama-worker`'da yalnızca `TURNSTILE_SECRET` var ve **Secret** olarak girildi; Site Key (herkese açık) ile Secret Key karıştırılmadı; widget Hostname listesinde hem `github.io` hem `pages.dev` adresi var.
 - [ ] Süresi dolan GitHub token'larının yenileme tarihini takvimine yazdın.
 
 ---
@@ -939,6 +982,8 @@ Kurulumdan sonra tek tek işaretle:
 | Daha önce yüklenen şifreli dosyalar açılmıyor | `E2EE_KASA_SECRET` değişmiş | Eski değeri geri gir (yedekten). Eski değer kayıpsa o dosyalar kurtarılamaz |
 | Telegram mesajı gelmiyor | `webhook_url` sonunda `/GIZLI_YOL` yok, `webhook_secret` farklı, bota `/start` yazılmamış, ya da `aktif = false` | Bölüm 4.7 SQL'ini tekrar çalıştır; Worker → Logs'a bak |
 | Giriş/kayıt "captcha verification process failed" / "Güvenlik doğrulaması tamamlanamadı" diyor | Supabase'te Captcha AÇIK ama `_config.yml` `turnstile_sitekey` boş ya da Site Key/Secret farklı widget'lara ait; ya da Turnstile widget'ının Hostname listesinde site adresin yok | Aynı widget'ın Site Key + Secret çiftini kullan, Hostname listesine tüm site adreslerini ekle, deploy et. Acil durumda Supabase'te Captcha'yı kapat |
+| Sistem Durumu › Turnstile sınamasında Worker satırı kırmızı ("turnstile_worker_url boş" / "/saglik yok" / "TURNSTILE_SECRET tanımlı değil") | `_config.yml` alanı boş, Worker eski kodla deploy edilmiş ya da Secret eklenmemiş | Bölüm 4.15: adresi `_config.yml`'e yaz, güncel `worker.js`'i deploy et, `TURNSTILE_SECRET`'i Secret olarak ekle |
+| Turnstile sınamasında İstemci satırı kırmızı ("alan adına izinli değil" / "CSP engelledi") | Widget Hostname listesinde adres eksik ya da CSP'de `challenges.cloudflare.com` yok | Hostname'e `github.io` ve `pages.dev` ekle; CSP için `_headers` + `_layouts/default.html` `script-src` |
 | Pages build'i "invalid byte sequence in US-ASCII" veya benzeri kodlama hatasıyla düşüyor | `LANG`/`LANGUAGE`/`LC_ALL` yok | Bölüm 5.2'deki üç Text değişkenini ekle, yeniden deploy et |
 | Pages build'i `bundle: command not found` / gem hatası | Build command'da `bundle install` yok | Bölüm 5.1'deki komutu **aynen** kullan |
 | Build komutu değişikliği etkisiz | Build cache eski | Settings → Build → Build cache → **Clear Cache**, sonra yeniden deploy |

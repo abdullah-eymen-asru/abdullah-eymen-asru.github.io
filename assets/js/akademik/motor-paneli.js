@@ -249,7 +249,7 @@ export async function motorPaneliKur(yer, { owner = false } = {}) {
     const acikti = yer.querySelector("details")?.open ?? d.acik;
     const kutu = el("details", { class: "ak-motor-kutu ak-mt" },
       ozetSatiri(),
-      el("p", { class: "ak-mt-giris" }, "PDF'leri açan motor (PDF.js) kodun içine gömülü değildir; resmî paket internetten (jsDelivr CDN) yüklenir. Hangi sürümü kullanacağını burada seçebilirsin."),
+      el("p", { class: "ak-mt-giris" }, "PDF motoru (PDF.js) internetten (jsDelivr) yüklenir. Sürümü buradan seçebilirsin."),
       modBolumu(), kanitBolumu(), siteBolumu());
     kutu.open = acikti;
     yer.replaceChildren(kutu);

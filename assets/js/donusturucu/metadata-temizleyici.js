@@ -73,10 +73,10 @@ export function metadataKartiYap() {
   ciz();
   return el("section", { class: "dn-kart dn-md-kart", "aria-label": "Evrensel Metadata Temizleyici" },
     el("h2", { text: "🧼 Evrensel Metadata Temizleyici" }),
-    el("p", { class: "dn-muted", text: "Dosyadaki gizli üst veriyi (konum, cihaz, yazar, yazılım, tarih, küçük resim) siler. Dosya cihazından çıkmaz. Büyük görsel/video dosyaları belleğe OKUNMADAN, parça parça işlenir; yalnızca küçük başlık bölgeleri okunur." }),
+    el("p", { class: "dn-muted", text: "Gizli üst veriyi (konum, cihaz, yazar, tarih) siler. Dosyan cihazından çıkmaz." }),
     birak, girdi, durum, liste,
     el("div", { class: "dn-md-araclar" }, hepsi, sifirla),
     el("details", { class: "dn-md-cli" }, el("summary", { text: "Çok büyük dosya mı? Yerel komut satırı yönergesi" }),
       el("p", { class: "dn-muted", text: `${CLI_YONERGESI.medya}` }), el("p", { class: "dn-muted", text: `${CLI_YONERGESI.belge}` }),
-      el("p", { class: "dn-muted", text: "Not: Belgenin görünen içeriği (metin, yorum yazarları, izlenen değişiklikler) ve görüntünün içindeki ayrıntılar temizlenmez; yalnızca dosya üst verisi." })));
+      el("p", { class: "dn-muted", text: "Not: Görünen içerik temizlenmez; yalnızca üst veri silinir." })));
 }

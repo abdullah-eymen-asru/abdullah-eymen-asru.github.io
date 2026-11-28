@@ -52,7 +52,7 @@ export function bildirimEngelYardimiAc(kontrol) {
       try {
         const d = await kontrol();
         if (d === "reddedildi") {
-          sonuc.textContent = "Tarayıcı bu site için bildirimi hâlâ engelli gösteriyor. Ayarı değiştirdikten sonra sayfayı yenilemen gerekebilir; olmazsa yukarıdaki adımları tekrar kontrol et.";
+          sonuc.textContent = "Bildirim hâlâ engelli görünüyor. Ayarı değiştirdikten sonra sayfayı yenile.";
           sonuc.hidden = false;
         } else { kapat(true); }
       } finally { kontrolBtn.disabled = false; }
