@@ -58,7 +58,7 @@ export function turnstileAktifMi() {
 }
 
 // ---------------------------------------------------------------- widget durumu (sayfa başına TEK widget)
-const w = { id: null, token: null, hata: false, hataKodu: "", etkilesim: false, kutu: null, hazirSozu: null, tema: null, otoYeniden: 0 };
+const w = { id: null, token: null, hata: false, hataKodu: "", etkilesim: false, kutu: null, hazirSozu: null, tema: null, otoYeniden: 0, betikHata: false };
 
 const SCRIPT_ONEK = "https://challenges.cloudflare.com/turnstile/v0/api.js";
 
@@ -275,7 +275,9 @@ export async function captchaTokenAl() {
   if (!turnstileAktifMi()) return undefined;
   try {
     await widgetHazirla();
+    w.betikHata = false;
   } catch {
+    w.betikHata = true;   // Cloudflare betiği yüklenemedi (engelleyici/CSP/ağ) → geçmişte "Turnstile betiği yüklenemedi" olarak görünür
     return undefined;
   }
   if (w.token) return w.token;
@@ -372,7 +374,7 @@ export function captchaKur(istemci, sabitModul) {
       let yeniArgs = args;
       // Fail-closed: Turnstile token'ı alınamadıysa (servis/ağ) ve Kontrol Merkezi "engelle" diyorsa Supabase'e hiç gitme.
       if (!token && merkez.hata_modu === "kapali") {
-        olayKaydet(modul, "hata");
+        olayKaydet(modul, "hata", w.betikHata ? "betik_yuklenemedi" : w.hata ? "kutu_hatasi" : "token_yok");
         return { data: { user: null, session: null }, error: { name: "AuthApiError", status: 400, code: "captcha_failed", message: CAPTCHA_HATA_METNI } };
       }
       if (token) {
@@ -384,11 +386,11 @@ export function captchaKur(istemci, sabitModul) {
 
       try {
         const sonuc = await orijinal.apply(auth, yeniArgs);
-        if (sonuc && captchaHatasiMi(sonuc.error)) { sonuc.error.message = CAPTCHA_HATA_METNI; olayKaydet(modul, "engellendi"); }
+        if (sonuc && captchaHatasiMi(sonuc.error)) { sonuc.error.message = CAPTCHA_HATA_METNI; olayKaydet(modul, "engellendi", "supabase_reddetti"); }
         else if (token) olayKaydet(modul, "gecti");
         return sonuc;
       } catch (h) {
-        if (captchaHatasiMi(h)) { h.message = CAPTCHA_HATA_METNI; olayKaydet(modul, "engellendi"); }
+        if (captchaHatasiMi(h)) { h.message = CAPTCHA_HATA_METNI; olayKaydet(modul, "engellendi", "supabase_reddetti"); }
         throw h;
       } finally {
         if (token) captchaSifirla(); // kullanılan token geçersiz; bir sonraki deneme için yenisini hazırla

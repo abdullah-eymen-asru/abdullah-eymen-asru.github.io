@@ -11,11 +11,11 @@ permalink: "/panel/dashboard.html"
 <link rel="stylesheet" href="{{ '/assets/css/github-yonetim.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/izleme-okuma-yonetim.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/dashboard.css' | relative_url }}">
-<link rel="stylesheet" href="{{ '/assets/css/notlar.css' | relative_url }}?v=2413">
+<link rel="stylesheet" href="{{ '/assets/css/notlar.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
 <link rel="stylesheet" href="{{ '/assets/css/r2-arsiv.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/akademik.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/sistem-yedek.css' | relative_url }}">
-<link rel="stylesheet" href="{{ '/assets/css/kesinti.css' | relative_url }}?v=2412">
+<link rel="stylesheet" href="{{ '/assets/css/kesinti.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
 <link rel="stylesheet" href="{{ '/assets/css/donusturucu.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/belge-tarayici.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/metadata-temizleyici.css' | relative_url }}">
@@ -1994,7 +1994,7 @@ permalink: "/panel/dashboard.html"
 
 </div>
 
-<script type="module" src="{{ '/assets/js/dashboard.js' | relative_url }}"></script>
+<script type="module" src="{{ '/assets/js/dashboard.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
 <script type="module" src="{{ '/assets/js/yazi-medya/yazi-medya.js' | relative_url }}"></script>
 <script type="module" src="{{ '/assets/js/ozel-dosyalar/ozel-dosyalar.js' | relative_url }}"></script>
 

@@ -174,8 +174,8 @@
   <meta name="aea-sb-key" content="{{ site.supabase_anon_key | escape }}">
   <!-- BOT KALKANI (Kontrol Merkezi › Turnstile Güvenliği; VARSAYILAN KAPALI). Küçük, engelleyici (senkron) betik: kalkan kapalıyken
        ve önbellek tazeyken ağ isteği YAPMAZ. Açıksa içerik/veri istekleri doğrulama geçilene dek bekletilir. Bkz. assets/js/core/bot-kalkani.js -->
-  <link rel="stylesheet" href="{{ '/assets/css/bot-kalkani.css' | relative_url }}?v=1">
-  <script src="{{ '/assets/js/core/bot-kalkani.js' | relative_url }}?v=1"></script>
+  <link rel="stylesheet" href="{{ '/assets/css/bot-kalkani.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <script src="{{ '/assets/js/core/bot-kalkani.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
   {% if site.turnstile_sitekey and site.turnstile_sitekey != "" %}
   <!-- Mobil/yavaş ağda Turnstile gecikmesini azaltmak için Cloudflare'e erken bağlan; giriş/kayıt/şifre-sıfırlama sayfalarında
        api.js de sayfa ayrıştırılırken (modüller yüklenmeden) indirilir. Diğer sayfalarda turnstile.js ihtiyaç olunca yükler. -->
@@ -354,9 +354,9 @@
        tek seferde yükleniyor (defer: DOM ayrıştırması bitince, ama
        DOMContentLoaded'dan hemen önce çalışır). -->
   <!-- Ortak arayüz: sürgülü anahtar, açılır çekmece, buton yükleniyor durumu, zaman aşımlı fetch yardımcısı. -->
-  <link rel="stylesheet" href="{{ '/assets/css/ortak-arayuz.css' | relative_url }}?v=1">
-  <script defer src="{{ '/assets/js/core/ortak-arayuz.js' | relative_url }}?v=1"></script>
-  <link rel="stylesheet" href="{{ '/assets/css/sifre-goster.css' | relative_url }}?v=1">
+  <link rel="stylesheet" href="{{ '/assets/css/ortak-arayuz.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <script defer src="{{ '/assets/js/core/ortak-arayuz.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
+  <link rel="stylesheet" href="{{ '/assets/css/sifre-goster.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
   <script defer src="{{ '/assets/js/auth/sifre-goster.js' | relative_url }}"></script>
   <!-- Çerez onay şeridi/paneli mantığı — bkz. assets/js/core/site-islemleri.js başındaki tasarım notları. -->
   <script defer src="{{ '/assets/js/core/site-islemleri.js' | relative_url }}"></script>
@@ -392,7 +392,7 @@
         ayırt etmeden düz metin olarak tarar; yorum içine yazılan bir Liquid
         etiketi yine de ÇALIŞTIRILIR ve buradaki gibi tüm sayfa gövdesini
         </head> kapanmadan bu satıra basıp sayfayı bozar. -->
-  <link rel="stylesheet" href="{{ '/assets/css/auth.css' | relative_url }}?v=2611">
+  <link rel="stylesheet" href="{{ '/assets/css/auth.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
   {% endif %}
 
   {% if page.uye_ayarlari_css %}

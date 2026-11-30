@@ -476,26 +476,98 @@ function ensureContentSlots(viewId, moduleKey) {
 /* ------------------------------------------------------------------ */
 
 const loadedModules = new Set();
+/** Aynı modül için eşzamanlı çağrılar (hızlı sekme geçişi) AYNI sözü bekler — "yüklendi sanıp henüz yüklenmemiş modülü kullanma" yarışı biter. */
+const yuklemeSozleri = new Map();
+/** Ağ/önbellek kaynaklı yükleme hataları (tarayıcıya göre farklı metin). Kod (değerlendirme) hataları bunlara UYMAZ. */
+const IMPORT_AG_HATASI = /importing a module script failed|failed to fetch dynamically imported module|error loading dynamically imported module|load failed|networkerror|failed to fetch/i;
 
-async function ensureModuleLoaded(key, viewId) {
-  if (!MODULES[key]?.src) return; // yerleşik görünüm (hub): yüklenecek script yok
-  if (loadedModules.has(key)) return;
-  loadedModules.add(key);
-  try {
-    await import(MODULES[key].src);
-  } catch (err) {
-    loadedModules.delete(key);
-    console.error(`dashboard.js: "${key}" modülü yüklenemedi:`, err);
-    // Sessizce "Yükleniyor..." ekranında kalma: nedeni ve yeniden deneme düğmesini görünür yap.
-    const hedef = (viewId && document.getElementById(viewId)) || document.querySelector("#dash-main, main");
-    if (hedef && !hedef.querySelector(".dash-modul-hata")) {
-      const kutu = document.createElement("div"); kutu.className = "auth-message error dash-modul-hata"; kutu.setAttribute("role", "alert");
-      const metin = document.createElement("p"); metin.textContent = `Bu bölüm yüklenemedi: ${trHata(err)}`;
-      const dugme = document.createElement("button"); dugme.type = "button"; dugme.className = "btn"; dugme.textContent = "Yeniden dene";
-      dugme.addEventListener("click", () => window.location.reload());
-      kutu.append(metin, dugme); hedef.prepend(kutu);
+function derlemeKimligi() { try { return document.querySelector('meta[name="aea-build"]')?.content || ""; } catch { return ""; } }
+
+/**
+ * Modülü içe aktarır; YALNIZCA ağ/önbellek kaynaklı hatalarda en çok 2 kez, her seferinde yeni (önbellek kırıcı) adresle yeniden dener.
+ * (Tarayıcılar başarısız bir import'u adres bazında hatırlar; aynı adresi tekrar denemek işe yaramaz.) Kod hatalarında yeniden DENEMEZ:
+ * modül kısmen çalışmış olabilir ve ikinci çalıştırma olayları/dinleyicileri çiftlerdi.
+ */
+async function modulIceAktar(src, bastanDene = false) {
+  let son;
+  for (let deneme = bastanDene ? 1 : 0; deneme < 3; deneme++) {
+    try {
+      if (deneme === 0) return await import(src);
+      return await import(`${src}${src.includes("?") ? "&" : "?"}r=${derlemeKimligi() || "0"}-${deneme}-${Date.now()}`);
+    } catch (err) {
+      son = err;
+      if (!IMPORT_AG_HATASI.test(String(err?.message || ""))) throw err;
+      await new Promise((r) => setTimeout(r, 400 * (deneme + 1)));
     }
   }
+  throw son;
+}
+
+function modulHatasiGoster(key, err, viewId, hedefEl) {
+  const hedef = hedefEl || (viewId && document.getElementById(viewId)) || document.querySelector("#dash-main, main");
+  if (!hedef) return;
+  hedef.querySelector(":scope > .dash-modul-hata")?.remove();
+  const ag = IMPORT_AG_HATASI.test(String(err?.message || ""));
+  const kutu = document.createElement("div"); kutu.className = "auth-message error dash-modul-hata"; kutu.setAttribute("role", "alert");
+  const metin = document.createElement("p");
+  metin.textContent = ag ? "Bu bölümün dosyası yüklenemedi (bağlantı kesintisi ya da eski önbellek olabilir)." : `Bu bölüm yüklenemedi: ${trHata(err)}`;
+  const ayrinti = document.createElement("p"); ayrinti.className = "dash-modul-ayrinti";
+  ayrinti.textContent = `Teknik ayrıntı: ${key} · ${String(err?.message || err).slice(0, 140)}`;
+  const dugme = document.createElement("button"); dugme.type = "button"; dugme.textContent = "Yeniden dene";
+  dugme.addEventListener("click", async () => {
+    dugme.disabled = true; dugme.classList.add("ui-yukleniyor");
+    try {
+      await modulIceAktar(MODULES[key].src, true);   // önce sayfayı yenilemeden, yeni adresle dene
+      loadedModules.add(key); kutu.remove();
+    } catch (h2) {
+      console.error(`dashboard.js: "${key}" yeniden denemesi başarısız:`, h2);
+      window.location.reload();                       // son çare: sayfayı yenile (oturum korunur)
+    }
+  });
+  kutu.append(metin, ayrinti, dugme); hedef.prepend(kutu);
+}
+
+function ensureModuleLoaded(key, viewId, hedefEl) {
+  if (!MODULES[key]?.src) return Promise.resolve(); // yerleşik görünüm (hub): yüklenecek script yok
+  if (loadedModules.has(key)) return Promise.resolve();
+  if (yuklemeSozleri.has(key)) return yuklemeSozleri.get(key);
+  const soz = (async () => {
+    try {
+      await modulIceAktar(MODULES[key].src);
+      loadedModules.add(key);
+      (hedefEl || (viewId && document.getElementById(viewId)))?.querySelector(":scope > .dash-modul-hata")?.remove();
+    } catch (err) {
+      console.error(`dashboard.js: "${key}" modülü yüklenemedi:`, err);
+      // Sessizce "Yükleniyor..." ekranında kalma: nedeni ve yeniden deneme düğmesini görünür yap.
+      modulHatasiGoster(key, err, viewId, hedefEl);
+    } finally { yuklemeSozleri.delete(key); }
+  })();
+  yuklemeSozleri.set(key, soz);
+  return soz;
+}
+
+/** Bu tarayıcının kalıcı, rastgele cihaz kimliği (aynı tarayıcıda yeniden girişte özel oturum adı devralınsın diye). Kişisel veri içermez. */
+function cihazKimligi() {
+  try {
+    let k = localStorage.getItem("aea_cihaz_id");
+    if (!k || !/^[A-Za-z0-9_-]{8,64}$/.test(k)) {
+      k = String(crypto?.randomUUID ? crypto.randomUUID() : `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 48).padEnd(8, "0");
+      localStorage.setItem("aea_cihaz_id", k);
+    }
+    return k;
+  } catch { return null; }
+}
+/** Bu oturumu (alan adı, IP, ülke/şehir, tarayıcı) sunucuya BİR KEZ (sekme başına) bildirir. Sessiz; başarısızlık paneli bozmaz (migration 0160). */
+async function oturumKaydiYap() {
+  try {
+    const jeton = (await supabase.auth.getSession()).data?.session?.access_token;
+    if (!jeton) return;
+    let sid = ""; try { sid = JSON.parse(atob(jeton.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))?.session_id || ""; } catch { /* yok say */ }
+    const anahtar = `aea_oturum_kaydi_${sid || "x"}`;
+    try { if (sessionStorage.getItem(anahtar)) return; } catch { /* depo kapalı: her açılışta bildir */ }
+    const { error } = await supabase.rpc("oturum_kaydet", { p_site: location.hostname, p_cihaz: cihazKimligi() });
+    if (!error) { try { sessionStorage.setItem(anahtar, "1"); } catch { /* yok say */ } }
+  } catch { /* kritik değil */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -720,7 +792,7 @@ async function altAracAc(kabukId, aracId) {
     b.hidden = b.dataset.caKatYeri !== arac.kategori;
     b.setAttribute("aria-selected", String(b.dataset.caArac === arac.id));
   });
-  await ensureModuleLoaded(arac.module, `view-${kabukId}`);
+  await ensureModuleLoaded(arac.module, `view-${kabukId}`, altPaneBul(arac.id));
   yuklemeBekciKur(arac.id);
 }
 
@@ -1157,6 +1229,7 @@ async function init() {
   // anahtarı aynı DEK'e bağlanır. Kullanıcıya hiçbir şey sorulmaz; kasa yoksa yeni kasa KURULMAZ (kurulum Notlar'da, kurtarma metniyle).
   // Site duyuruları: üyeye kalıcı ama rahatsız etmeyen şerit (kapatınca okundu kaydı). Hata/migration yoksa sessizce hiçbir şey gösterilmez.
   import("./duyuru/duyuru-panel.js").then((m) => m.duyuruSeridiKur()).catch(() => {});
+  if (!isDemoMode) oturumKaydiYap();   // Açık Oturumlar: alan adı/ülke/cihaz bilgisi (Supabase RPC; Worker kotası harcanmaz)
   if (!isDemoMode) import("./r2-arsiv/e2ee.js").then(async (m) => { await m.anahtarKaydiniSessizHazirla(); await m.girisOturumunaBagla(); }).catch(() => {}); // kayıt varsa Worker'a istek ATILMAZ (kota)
 
   buildSidebar(profile);

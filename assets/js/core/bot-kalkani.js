@@ -9,6 +9,12 @@
  * KALKAN AÇIKKEN: içerik gizlenir, Turnstile geçilene kadar Supabase/Worker istekleri (fetch) BEKLETİLİR.
  * DÜRÜST SINIR: Statik sitede bu bir tarayıcı-tarafı kapıdır; JS çalıştırmayan botları ya da doğrudan dosya/API isteklerini durdurmaz.
  *   Önbellek yüzünden kalkanı yeni açmanız ziyaretçilere en çok 5 dk içinde yansır.
+ * İKİ KADEMELİ MOD (migration 0160 · Kontrol Merkezi › Bot Kalkanı):
+ *   • "akilli" (Standart, önerilen): ziyaretçi bir kez doğrulanır; panelde seçilen süre (dogrulama_dk) boyunca tarayıcıda hatırlanır, sayfalar
+ *     arasında tekrar sorulmaz. Mod/süre/açık-kapalı değişince (kalkan_surum artar) eski kayıtlar geçersiz olur.
+ *   • "sert" (Acil / Saldırı Kalkanı): HİÇBİR şey hatırlanmaz; her sayfa açılışında ve (panel gibi tek sayfalık uygulamalarda) her bölüm
+ *     geçişinde (hashchange) doğrulama yeniden istenir. Worker'a sayfa görüntüleme başına bir istek gider → yalnızca saldırı anında aç.
+ *   İki modda da doğrulama bitene kadar sayfa içeriği gizli kalır ve Supabase/Worker istekleri bekletilir.
  * Hata modu (Kontrol Merkezi): "acik" (fail-open) = Cloudflare/Worker'a ulaşılamazsa geçişe izin ver; "kapali" = engelle + "Yeniden dene".
  */
 (function () {
@@ -25,20 +31,28 @@
 
   var onbellek = oku(DURUM_ANAHTAR);
   var gecis = oku(GECIS_ANAHTAR);
-  var gecisGecerli = !!(gecis && gecis.exp && gecis.exp > Date.now());
   var durum = onbellek && onbellek.v ? onbellek.v : null;
+  // Geçiş kaydı: "sert" modda ASLA geçerli sayılmaz; "akilli" modda süresi dolmamış VE kalkan_surum'u güncel olmalı.
+  function gecisGecerliMi(d) {
+    if (d && d.kalkan_modu === "sert") return false;
+    if (!(gecis && gecis.exp && gecis.exp > Date.now())) return false;
+    return !d || (Number(gecis.s) || 1) === (Number(d.kalkan_surum) || 1);
+  }
+  var gecisGecerli = gecisGecerliMi(durum);
   var taze = !!(onbellek && Date.now() - onbellek.t < Math.min(EN_FAZLA_MS, Math.max(1, Number(durum && durum.gecerlilik_sn) || 60) * 1000));
 
   var serbest, kapiAktif = false;
   var hazir = new Promise(function (c) { serbest = c; });
   var serbestMi = false;
-  function ac() { if (serbestMi) return; serbestMi = true; html.classList.remove("bk-bekle", "bk-aktif"); var k = document.getElementById("bk-kalkan"); if (k && k.parentNode) k.parentNode.removeChild(k); serbest(); }
+  function ac() { if (serbestMi) return; serbestMi = true; kapiAktif = false; widgetId = null; html.classList.remove("bk-bekle", "bk-aktif"); var k = document.getElementById("bk-kalkan"); if (k && k.parentNode) k.parentNode.removeChild(k); serbest(); }
   window.__botKalkani = { hazir: hazir };
 
   // --- Bekleyen istekleri (Supabase/Worker) kapı açılana dek tut; durum/doğrulama uçları serbest
+  var fetchSarildi = false;
   function fetchSar() {
     var orijinal = window.fetch;
-    if (typeof orijinal !== "function") return;
+    if (fetchSarildi || typeof orijinal !== "function") return;
+    fetchSarildi = true;
     window.fetch = function (girdi, init) {
       var u = ""; try { u = typeof girdi === "string" ? girdi : (girdi && girdi.url) || String(girdi); } catch (x) { /* yok say */ }
       var serbestUc = u.indexOf("/rpc/turnstile_") !== -1 || (workerUrl && u.indexOf(workerUrl) === 0) || u.indexOf("challenges.cloudflare.com") !== -1;
@@ -51,7 +65,16 @@
   function rpc(ad, govde) {
     return fetch(sbUrl + "/rest/v1/rpc/" + ad, { method: "POST", keepalive: true, headers: { apikey: sbKey, Authorization: "Bearer " + sbKey, "Content-Type": "application/json" }, body: JSON.stringify(govde || {}) });
   }
-  function olay(sonuc) { try { rpc("turnstile_olay_kaydet", { p_tur: "kalkan", p_sonuc: sonuc }).catch(function () {}); } catch (x) { /* sayaç kritik değil */ } }
+  // Olay kaydı (kişisel veri yok). `neden` kısa koddur; 0160 çalıştırılmadıysa (404) nedensiz bir kez daha denenir.
+  function olay(sonuc, neden) {
+    try {
+      var temel = { p_tur: "kalkan", p_sonuc: sonuc };
+      if (!neden) { rpc("turnstile_olay_kaydet", temel).catch(function () {}); return; }
+      rpc("turnstile_olay_kaydet", { p_tur: "kalkan", p_sonuc: sonuc, p_neden: neden })
+        .then(function (r) { if (r && r.status === 404) return rpc("turnstile_olay_kaydet", temel); })
+        .catch(function () {});
+    } catch (x) { /* sayaç kritik değil */ }
+  }
 
   function durumYenile(sonra) {
     var kd = typeof AbortController === "function" ? new AbortController() : null;
@@ -65,13 +88,14 @@
   }
 
   // --- Kapı arayüzü (yalnızca DOM API; satır içi stil/betik YOK)
-  var widgetId = null, hataModu = "acik", dogrulamaDk = 30;
+  var widgetId = null, hataModu = "acik", dogrulamaDk = 30, kalkanModu = "akilli", kalkanSurum = 1, sertAktif = false;
   function kalkanEkle() {
     var k = document.getElementById("bk-kalkan");
     if (k) return k;
     k = document.createElement("div"); k.id = "bk-kalkan"; k.setAttribute("role", "alertdialog"); k.setAttribute("aria-label", "Güvenlik doğrulaması");
     var b = document.createElement("h1"); b.textContent = "Güvenlik doğrulaması";
-    var p = document.createElement("p"); p.id = "bk-mesaj"; p.textContent = "Siteye girmeden önce kısa bir doğrulama yapılıyor…";
+    var p = document.createElement("p"); p.id = "bk-mesaj";
+    p.textContent = kalkanModu === "sert" ? "Yoğun trafik koruması açık: her sayfada kısa bir doğrulama yapılıyor…" : "Siteye girmeden önce kısa bir doğrulama yapılıyor…";
     var kutu = document.createElement("div"); kutu.id = "bk-kutu";
     k.appendChild(b); k.appendChild(p); k.appendChild(kutu);
     (document.body || html).appendChild(k);
@@ -86,28 +110,35 @@
       var k = document.getElementById("bk-kalkan"); if (k) k.appendChild(d);
     }
   }
-  function hataYonet(neden) {
+  var NEDEN_IZINLI = { sure_doldu: 1, dogrulanamadi: 1, host: 1, yapilandirma: 1, cok_istek: 1, ulasilamadi: 1 };
+  function hataYonet(sinif, kod) {
     // Ulaşılamama (Cloudflare/Worker) → hata moduna göre; "doğrulanamadı" → her zaman engel + yeniden dene.
-    if (neden === "ulasilamadi") {
-      olay("hata");
+    if (sinif === "ulasilamadi") {
+      olay("hata", kod || "ulasilamadi");
       if (hataModu === "acik") { ac(); return; }
       mesaj("Doğrulama servisine ulaşılamadı. İnternetini kontrol edip tekrar dene.", true); return;
     }
-    olay("engellendi");
+    olay("engellendi", kod || "dogrulanamadi");
     mesaj("Doğrulama başarısız oldu. Lütfen tekrar dene.", true);
   }
   function dogrula(token) {
-    if (!workerUrl) { console.warn("Bot Kalkanı: turnstile_worker_url tanımlı değil."); hataYonet("ulasilamadi"); return; }
+    if (!workerUrl) { console.warn("Bot Kalkanı: turnstile_worker_url tanımlı değil."); hataYonet("ulasilamadi", "worker_url_yok"); return; }
     var kd = typeof AbortController === "function" ? new AbortController() : null;
     var z = setTimeout(function () { if (kd) kd.abort(); }, 10000);
     fetch(workerUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }), signal: kd ? kd.signal : undefined })
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (o) {
         clearTimeout(z);
-        if (o.j && o.j.ok === true) { yaz(GECIS_ANAHTAR, { exp: Date.now() + Math.max(1, dogrulamaDk) * 60000 }); olay("gecti"); ac(); }
-        else if (o.s >= 500 || (o.j && (o.j.hata === "ulasilamadi" || o.j.hata === "yapilandirma"))) hataYonet("ulasilamadi");
-        else hataYonet("dogrulanamadi");
-      }).catch(function () { clearTimeout(z); hataYonet("ulasilamadi"); });
+        if (o.j && o.j.ok === true) {
+          // "akilli": süre boyunca hatırla · "sert": hiçbir şey saklanmaz
+          if (kalkanModu !== "sert") yaz(GECIS_ANAHTAR, { exp: Date.now() + Math.max(1, dogrulamaDk) * 60000, s: kalkanSurum });
+          olay("gecti"); ac();
+          return;
+        }
+        var h = o.j && o.j.hata, kod = NEDEN_IZINLI[h] ? h : (o.s >= 500 ? "ulasilamadi" : "dogrulanamadi");
+        if (o.s >= 500 || h === "ulasilamadi" || h === "yapilandirma") hataYonet("ulasilamadi", kod);
+        else hataYonet("dogrulanamadi", kod);
+      }).catch(function () { clearTimeout(z); hataYonet("ulasilamadi", "ulasilamadi"); });
   }
   function widgetCiz() {
     var kutu = document.getElementById("bk-kutu"); if (!kutu || !window.turnstile) return;
@@ -116,20 +147,25 @@
       sitekey: siteKey, language: "tr", appearance: "always", retry: "auto", "refresh-expired": "auto",
       theme: html.getAttribute("data-theme") === "dark" ? "dark" : "auto",
       callback: dogrula,
-      "error-callback": function () { hataYonet("ulasilamadi"); return true; },
-      "timeout-callback": function () { mesaj("Doğrulama zaman aşımına uğradı.", true); },
+      "error-callback": function () { hataYonet("ulasilamadi", "kutu_hatasi"); return true; },
+      "timeout-callback": function () { olay("hata", "sure_doldu"); mesaj("Doğrulama zaman aşımına uğradı.", true); },
     });
   }
   function turnstileYukle() {
     if (window.turnstile) { widgetCiz(); return; }
     var s = document.createElement("script"); s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; s.async = true; s.defer = true;
-    var zaman = setTimeout(function () { hataYonet("ulasilamadi"); }, 15000);
+    var zaman = setTimeout(function () { hataYonet("ulasilamadi", "betik_yuklenemedi"); }, 15000);
     s.onload = function () { clearTimeout(zaman); widgetCiz(); };
-    s.onerror = function () { clearTimeout(zaman); hataYonet("ulasilamadi"); };
+    s.onerror = function () { clearTimeout(zaman); hataYonet("ulasilamadi", "betik_yuklenemedi"); };
     document.head.appendChild(s);
   }
-  function kapiyiAc(v) {
+  function modAyarla(v) {
     hataModu = v.hata_modu === "kapali" ? "kapali" : "acik"; dogrulamaDk = Number(v.dogrulama_dk) || 30;
+    kalkanModu = v.kalkan_modu === "sert" ? "sert" : "akilli"; kalkanSurum = Number(v.kalkan_surum) || 1;
+    sertAktif = v.kalkan === true && kalkanModu === "sert";
+  }
+  function kapiyiAc(v) {
+    modAyarla(v);
     if (kapiAktif) return; kapiAktif = true;
     html.classList.remove("bk-bekle"); html.classList.add("bk-aktif");
     var kur = function () { kalkanEkle(); turnstileYukle(); };
@@ -137,21 +173,28 @@
   }
   function karar(v) {
     if (!v) { ac(); return; }                       // durum okunamadı → site açık (erişilebilirlik öncelikli)
-    if (v.kalkan === true && !(gecisGecerli)) kapiyiAc(v); else ac();
+    if (v.kalkan === true && !gecisGecerliMi(v)) kapiyiAc(v); else ac();
   }
 
   if (durum && durum.kalkan === true && !gecisGecerli) {
     // Önbellek "kalkan AÇIK" diyor → hemen kapı; arka planda durumu doğrula (kapatıldıysa kapı açılır).
     fetchSar(); kapiyiAc(durum);
-    if (!taze) durumYenile(function (v) { if (v && v.kalkan !== true) ac(); else if (v) { hataModu = v.hata_modu === "kapali" ? "kapali" : "acik"; dogrulamaDk = Number(v.dogrulama_dk) || dogrulamaDk; } });
+    if (!taze) durumYenile(function (v) { if (v && v.kalkan !== true) { sertAktif = false; ac(); } else if (v) modAyarla(v); });
   } else if (durum) {
     // Önbellek "kapalı" (ya da geçiş kaydı var): sayfa HEMEN görünür, istek bekletilmez.
     serbestMi = true; serbest();
-    if (!taze) durumYenile(function (v) { if (v && v.kalkan === true && !gecisGecerli) { serbestMi = false; hazirYenile(); fetchSar(); kapiyiAc(v); } });
+    if (!taze) durumYenile(function (v) { if (v && v.kalkan === true && !gecisGecerliMi(v)) { serbestMi = false; hazirYenile(); fetchSar(); kapiyiAc(v); } });
   } else {
     // İlk ziyaret: durum bilinmiyor → kısa süre (en çok ~3 sn) içerik gizli + istekler beklemede, sonra karar.
     html.classList.add("bk-bekle"); fetchSar();
     durumYenile(function (v) { html.classList.remove("bk-bekle"); karar(v); });
   }
+  // "Çok sert" mod: tek sayfalık uygulamalarda (panel) bölüm geçişi sayfa yenilemesi olmaz → hashchange'de kapı yeniden kapanır.
+  window.addEventListener("hashchange", function () {
+    if (!sertAktif || !serbestMi) return;
+    serbestMi = false; kapiAktif = false; hazirYenile(); fetchSar();
+    html.classList.remove("bk-bekle");
+    kapiyiAc({ kalkan: true, kalkan_modu: "sert", kalkan_surum: kalkanSurum, hata_modu: hataModu, dogrulama_dk: dogrulamaDk });
+  });
   function hazirYenile() { hazir = new Promise(function (c) { serbest = c; }); window.__botKalkani.hazir = hazir; }
 })();

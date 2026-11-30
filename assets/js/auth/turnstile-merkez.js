@@ -12,8 +12,10 @@ export const VARSAYILAN = Object.freeze({
   etkin: true,
   moduller: Object.freeze({ giris: true, kayit: true, sifre_sifirlama: true, dogrulama: true, diger: true }),
   kalkan: false,
+  kalkan_modu: "akilli",
+  kalkan_surum: 1,
   hata_modu: "acik",
-  dogrulama_dk: 30,
+  dogrulama_dk: 720,
   gecerlilik_sn: 60,
 });
 
@@ -72,14 +74,20 @@ export async function turnstileDurum({ zorla = false } = {}) {
   return uctaki;
 }
 
-/** Sayaç (kişisel veri yok): en çok 'gecti' | 'engellendi' | 'hata'. Sessiz, sayfayı bekletmez. */
-export async function olayKaydet(tur, sonuc) {
+/** Sayaç (kişisel veri yok): en çok 'gecti' | 'engellendi' | 'hata'. İsteğe bağlı `neden` kısa bir koddur (ör. "ulasilamadi"; migration 0160).
+ *  Sessiz, sayfayı bekletmez. 0160 henüz çalıştırılmadıysa (404) neden olmadan bir kez daha denenir → sayaç/geçmiş yine yazılır. */
+export async function olayKaydet(tur, sonuc, neden) {
   try {
     const { url, anahtar } = await baglanti();
-    fetch(`${url}/rest/v1/rpc/turnstile_olay_kaydet`, {
+    const gonder = (govde) => fetch(`${url}/rest/v1/rpc/turnstile_olay_kaydet`, {
       method: "POST", keepalive: true,
       headers: { apikey: anahtar, Authorization: `Bearer ${anahtar}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ p_tur: tur, p_sonuc: sonuc }),
-    }).catch(() => {});
+      body: JSON.stringify(govde),
+    });
+    const temel = { p_tur: tur, p_sonuc: sonuc };
+    if (!neden) { gonder(temel).catch(() => {}); return; }
+    gonder({ ...temel, p_neden: String(neden) })
+      .then((r) => { if (r && r.status === 404) return gonder(temel); })
+      .catch(() => {});
   } catch { /* sayaç kritik değil */ }
 }

@@ -6,12 +6,14 @@
  * CSP: inline stil/olay yok, innerHTML yok.
  */
 import { supabase } from "../core/supabase-client.js";
-import { havastilSaglikBolumu } from "./havastil-saglik.js";
-import { turnstileSinamaKutusu } from "./turnstile-sinama.js";
 import { isDemoMode } from "../demo/demo-durum.js";
-import { workerJson } from "../sistem-yedek/ortak.js";
 import { durum as kd, saglikKontrol, kuyrukOzet, kuyrukTemizle, kesintiOlay, kesintiOturumu, depoOzeti, onbellekTemizle, kasaOlustur, kasaSil, kasaVarMi } from "../core/kesinti.js";
 
+/* HATA İZOLASYONU (Tur 6): bu sekme TEK bir bölümün hatasıyla çökmez.
+ *  • İkincil modüller (HavaStil sağlığı, Turnstile sınaması, Worker yardımcıları) statik import DEĞİL, tek tek dinamik yüklenir:
+ *    biri yüklenemezse yalnızca onun kartı "yüklenemedi" der, diğer her şey çizilir.
+ *  • Her kart kendi try/catch'iyle çizilir (guvenliKart); her ağ kontrolü Promise.allSettled ile bağımsız çalışır. */
+const ikincil = (yol) => import(yol).catch((h) => { console.warn(`Sistem Durumu: ikincil modül yüklenemedi (${yol}):`, h); return null; });
 const kok = document.getElementById("sd-kok");
 const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } n.append(...c.filter((x) => x != null)); return n; };
 const bayt = (n) => { const u = ["B", "KB", "MB", "GB"]; let i = 0, v = Number(n || 0); while (v >= 1024 && i < 3) { v /= 1024; i++; } return `${v.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} ${u[i]}`; };
@@ -73,6 +75,8 @@ async function cihazVerileriKarti(oturum) {
 let kalici = null;   // Worker/Render sınama kutuları ve rehber: 60 sn'lik yenilemede SIFIRLANMAZ (sonuçlar kaybolmasın)
 
 async function kaliciKur(oturum) {
+  const [turnstileModul, havastilModul, ortakModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js")]);
+  const workerJson = (...a) => (ortakModul?.workerJson ? ortakModul.workerJson(...a) : Promise.reject(new Error("Worker yardımcısı yüklenemedi")));
   const r2Yer = el("div", { hidden: true });
   let rol = null;
   try { const uid = oturum?.user?.id; if (uid) rol = (await supabase.from("profiles").select("role").eq("id", uid).maybeSingle()).data?.role || null; } catch { /* yok say */ }
@@ -110,7 +114,9 @@ async function kaliciKur(oturum) {
     sinaBtn.disabled = false;
   });
   workerKutu.append(sinaBtn, sinaSonuc);
-  const turnstileKutu = turnstileSinamaKutusu({ sonda, yonetici });   // Worker sınamasından AYRI kart (0157 + turnstile_dogrulama_worker + Site Key)
+  let turnstileKutu;
+  try { turnstileKutu = turnstileModul ? turnstileModul.turnstileSinamaKutusu({ sonda, yonetici }) : kart("Cloudflare Turnstile sınaması", "yok", "Bu kart yüklenemedi", "Sınama modülü (turnstile-sinama.js) yüklenemedi; sayfayı yenileyip tekrar dene. Diğer kartlar etkilenmez."); }
+  catch (h) { console.error("Turnstile sınama kartı çizilemedi:", h); turnstileKutu = kart("Cloudflare Turnstile sınaması", "hata", "Bu kart çizilemedi", String(h?.message || "").slice(0, 160)); }   // Worker sınamasından AYRI kart (0157 + turnstile_dogrulama_worker + Site Key)
 
   /* ---- Render.com (kendi servislerim): yalnızca düğmeyle — ücretsiz servis uykuda ise uyandırır (30–60 sn) ve ücretsiz saatten yer ---- */
   const renderKutu = el("div", { class: "sd-kart" }, el("h3", { text: "Render.com — benim servislerim" }),
@@ -201,14 +207,26 @@ async function kaliciKur(oturum) {
   if (yonetici) import("../sistem-yedek/r2-kota.js").then((m) => m.r2KotaKartiKur(r2Yer, { baslik: "R2 kullanımı (bu ay) — tüm kovalar" })).catch(() => {});
   /* HavaStil sağlığı: kendi ayrı, varsayılan kapalı bölümü; yalnızca HavaStil'i kullanabilen hesaplara (Worker çağrıları o yetkiyi ister). Demo'da çizilmez. */
   let havastil = null;
-  if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true) havastil = havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
+  if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true && havastilModul) havastil = havastilModul.havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
   return { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil };
+}
+
+const SONDA_YOK = Object.freeze({ ok: false, durum: 0, ms: 0, hata: "ulaşılamadı", veri: null });
+/** Her kontrol BAĞIMSIZDIR: biri reddedilse/çökse bile diğerlerinin sonucu gelir (reddedilen için "ulaşılamadı" sonucu). */
+async function izoleSonuclar(sozler) {
+  const r = await Promise.allSettled(sozler);
+  return r.map((x, i) => (x.status === "fulfilled" ? x.value : (i === 0 ? null : SONDA_YOK)));
+}
+/** Bir kartı çizerken oluşan hata yalnızca O kartı etkiler. */
+function guvenliKartDizi(dizi, baslik, fn) { try { fn(); } catch (h) { console.error(`Sistem Durumu: "${baslik}" kartı çizilemedi:`, h); dizi.push(kart(baslik, "uyari", "Bu kart çizilemedi", `Kaynak beklenmeyen bir yanıt verdi (${String(h?.message || "hata").slice(0, 120)}). Diğer kartlar etkilenmedi.`)); } }
+function guvenliKart(baslik, fn) {
+  try { return fn(); } catch (h) { console.error(`Sistem Durumu: "${baslik}" kartı çizilemedi:`, h); return kart(baslik, "uyari", "Bu kart çizilemedi", `Kaynak beklenmeyen bir yanıt verdi (${String(h?.message || "hata").slice(0, 120)}). Diğer kartlar etkilenmedi.`); }
 }
 
 async function ciz() {
   if (!kok) return;
   const oturum = (await supabase.auth.getSession()).data?.session;
-  const [sb, site, gh, cf, sbs, rnd, rnd2, om, rv, jd] = await Promise.all([
+  const [sb, site, gh, cf, sbs, rnd, rnd2, om, rv, jd] = await izoleSonuclar([
     saglikKontrol({ zorla: true }),
     sonda(`/surum.json?_=${Date.now()}`, { json: true }),
     sonda("https://www.githubstatus.com/api/v2/summary.json", { json: true }),
@@ -232,8 +250,9 @@ async function ciz() {
   const BILESEN_DURUM = { operational: "Çalışıyor", degraded_performance: "Yavaş / kısmen bozuk", partial_outage: "Kısmi kesinti", major_outage: "Büyük kesinti", under_maintenance: "Bakımda" };
   const BILESEN_SEV = { operational: 0, under_maintenance: 1, degraded_performance: 1, partial_outage: 2, major_outage: 3 };
   const baglanti = (url, metin) => el("a", { class: "sd-btn", href: url, target: "_blank", rel: "noopener noreferrer", text: `${metin} ↗` });
-  function durumKarti(baslik, r, ilgili, sayfaUrl, aciklama, oneri) {
-    if (!r.ok || !r.veri?.components) return kart(baslik, "yok", "Durum sayfasına ulaşılamadı", "Bu kontrol tarayıcından yapılır; ağ ya da reklam/gizlilik engelleyici durum sayfasını engelliyor olabilir.", el("div", { class: "sd-eylemler" }, baglanti(sayfaUrl, "Resmî durum sayfasını aç")));
+  const durumKarti = (baslik, r, ilgili, sayfaUrl, aciklama, oneri) => guvenliKart(baslik, () => durumKartiIc(baslik, r, ilgili, sayfaUrl, aciklama, oneri));
+  function durumKartiIc(baslik, r, ilgili, sayfaUrl, aciklama, oneri) {
+    if (!r || !r.ok || !r.veri?.components) return kart(baslik, "yok", "Durum sayfasına ulaşılamadı", "Bu kontrol tarayıcından yapılır; ağ ya da reklam/gizlilik engelleyici durum sayfasını engelliyor olabilir.", el("div", { class: "sd-eylemler" }, baglanti(sayfaUrl, "Resmî durum sayfasını aç")));
     const bilesenler = r.veri.components.filter((c) => !c.group && ilgili.test(c.name));
     const secili = bilesenler.length ? bilesenler : r.veri.components.filter((c) => !c.group);
     const kotu = secili.filter((c) => c.status !== "operational");
@@ -251,7 +270,7 @@ async function ciz() {
   kartlar.push(durumKarti("Cloudflare (Workers / R2 / Pages / DNS)", cf, /workers|r2|pages|dns|cdn|sites and services|api|dashboard/i, "https://www.cloudflarestatus.com", "Yalnızca Workers, R2, Pages, DNS ve CDN bileşenleri sayılır; tek bir veri merkezindeki yerel sorun alarm vermez.", "Worker/R2 etkileniyorsa Yedekleme & Verilerim › Worker anahtarlarından gereksiz servisleri geçici kapat; resmî sayfadaki olayı izle."));
   kartlar.push(durumKarti("Supabase platformu (resmî durum sayfası)", sbs, /database|auth|rest|api|storage|realtime|dashboard|edge|connection pooler|east|west|europe|frankfurt|london|ireland|paris/i, "https://status.supabase.com", "Veritabanı, giriş, API ve depolama bileşenleri sayılır. Yukarıdaki 'Auth' ve 'REST' kartları ise SENİN projenin anlık ölçümüdür.", "Platform kesintisindeyse bekle; yalnızca senin projen yanıt vermiyorsa panelde 'Paused' durumunu ve kotaları kontrol et."));
   /* Render.com platformu: Atlassian biçimi (api/v2/summary.json) ya da incident.io biçimi (/proxy/…) — hangisi okunabiliyorsa. Kendi servislerin için 'Render.com — benim servislerim' bölümü var. */
-  (() => {
+  guvenliKartDizi(kartlar, "Render.com platformu", () => {
     const baslik = "Render.com platformu (medya indirme + belge dönüştürme)", url = "https://status.render.com";
     const oneri = "Render kesintisindeyse medya indirici ve sunucuda dönüştürme geçici çalışmaz; 'Tarayıcıda' dönüştürme etkilenmez. Kesinti bitince 1–2 dk içinde kendiliğinden düzelir.";
     if (rnd.ok && rnd.veri?.components) { kartlar.push(durumKarti(baslik, rnd, /web service|docker|build|deploy|dashboard|api|network|oregon|frankfurt|ohio|singapore|virginia|services/i, url, "Web hizmetleri, derleme/dağıtım ve ağ bileşenleri sayılır.", oneri)); return; }
@@ -264,7 +283,7 @@ async function ciz() {
       return;
     }
     kartlar.push(kart(baslik, "yok", "Durum sayfasına tarayıcıdan ulaşılamadı", "Render'ın durum sayfası bu tarayıcıdan okunamadı (ağ ya da CORS/engelleyici). Bu, Render'ın çöktüğü anlamına GELMEZ.", el("div", { class: "sd-eylemler" }, baglanti(url, "Resmî durum sayfasını aç")), "Aşağıdaki 'Render.com — benim servislerim' sınamasını kullan: asıl önemli olan senin servislerinin yanıt vermesidir."));
-  })();
+  });
   kartlar.push(kart("Open-Meteo (HavaStil tahminleri)", sev(om.ok, 3000, om.ms), om.ok ? `Çalışıyor · ${om.ms} ms` : "Ulaşılamıyor", "Saatlik tahmin ve ızgara verisi.", null, "Open-Meteo kapalıysa HavaStil önbellekteki son tahmini gösterir; kendiliğinden düzelir. open-meteo.com'dan duyuruya bak."));
   const kareSay = rv.veri?.radar?.past?.length;
   kartlar.push(kart("RainViewer (canlı radar)", sev(rv.ok && kareSay, 4000, rv.ms), rv.ok ? `${kareSay || 0} radar karesi · ${rv.ms} ms` : "Ulaşılamıyor", rv.veri?.generated ? `Veri üretimi: ${new Date(rv.veri.generated * 1000).toLocaleTimeString("tr-TR")} (${Math.max(0, Math.round((Date.now() / 1000 - rv.veri.generated) / 60))} dk önce)` : "Radar (geçmiş ~2 saat)."));
@@ -295,13 +314,15 @@ async function ciz() {
   ozet.querySelector(".sd-eylemler").append(yenile, durak);
   const alt = el("p", { class: "kst-alt", text: `Son kontrol: ${new Date().toLocaleTimeString("tr-TR")}. Tüm kontroller doğrudan tarayıcından yapılır; Cloudflare kotası harcanmaz. Sayfa açıkken 60 sn'de bir otomatik yenilenir.` });
 
-  kalici ||= await kaliciKur(oturum);
-  const { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil } = kalici;
+  try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
+  const kaliciKutular = kalici || { r2Yer: el("div", { hidden: true }), workerKutu: kart("Worker sınaması", "yok", "Bu bölüm kurulamadı", "Sayfayı yenileyip tekrar dene; diğer kartlar etkilenmedi."), turnstileKutu: el("div"), renderKutu: el("div"), kesintiRehberi: el("div"), rol: null, yonetici: false, workerIzin: false, havastil: null };
+  const cihazVeriKarti = await cihazVerileriKarti(oturum).catch((h) => { console.error("Sistem Durumu: cihaz verileri kartı:", h); return kart("Bu cihazdaki veriler", "uyari", "Okunamadı", String(h?.message || "").slice(0, 120)); });
+  const { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil } = kaliciKutular;
 
   kok.replaceChildren(ozet,
     el("h3", { class: "sd-bolum-baslik", text: "Çekirdek servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(0, 3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bağımlı dış servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(3)),
-    el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), await cihazVerileriKarti(oturum),
+    el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), cihazVeriKarti,
     ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [turnstileKutu, renderKutu] : [])]
       : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]), alt);
   if (havastil) kok.append(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur

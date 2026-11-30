@@ -550,28 +550,35 @@ function mevcutOturumIdCikar(accessToken) {
   }
 }
 
-// user_agent metninden kabaca "Chrome · Windows" gibi okunabilir bir etiket
-// çıkarır. Kesin bir cihaz tespiti değil, sadece listede ayırt edici bir
-// ipucu — GoTrue bu alanı oturum İLK açıldığında bir kez kaydeder.
+// user_agent metninden "Safari 18 · macOS" gibi okunabilir bir etiket çıkarır (tarayıcı + ana sürüm + işletim sistemi).
+// Kesin bir cihaz tespiti değil, listede ayırt edici bir ipucu. (macOS UA'sı sürümü her zaman 10_15_7 gösterir; bu yüzden macOS sürümü yazılmaz.)
 function cihazEtiketiCikar(userAgent) {
   if (!userAgent) return "Bilinmeyen cihaz";
   const ua = userAgent;
+  const surum = (re) => { const m = ua.match(re); return m ? ` ${m[1].split(".")[0]}` : ""; };
   let tarayici = "Bilinmeyen tarayıcı";
-  if (/Edg\//.test(ua)) tarayici = "Edge";
-  else if (/OPR\/|Opera/.test(ua)) tarayici = "Opera";
-  else if (/Chrome\//.test(ua)) tarayici = "Chrome";
-  else if (/Firefox\//.test(ua)) tarayici = "Firefox";
-  else if (/Safari\//.test(ua)) tarayici = "Safari";
+  if (/Edg\//.test(ua)) tarayici = `Edge${surum(/Edg\/([\d.]+)/)}`;
+  else if (/OPR\/|Opera/.test(ua)) tarayici = `Opera${surum(/OPR\/([\d.]+)/)}`;
+  else if (/(?:Chrome|CriOS)\//.test(ua)) tarayici = `Chrome${surum(/(?:Chrome|CriOS)\/([\d.]+)/)}`;
+  else if (/(?:Firefox|FxiOS)\//.test(ua)) tarayici = `Firefox${surum(/(?:Firefox|FxiOS)\/([\d.]+)/)}`;
+  else if (/Safari\//.test(ua)) tarayici = `Safari${surum(/Version\/([\d.]+)/)}`;
 
   let cihaz = "Bilgisayar";
-  if (/iPhone/.test(ua)) cihaz = "iPhone";
-  else if (/iPad/.test(ua)) cihaz = "iPad";
-  else if (/Android/.test(ua)) cihaz = "Android";
-  else if (/Macintosh/.test(ua)) cihaz = "Mac";
+  if (/iPhone/.test(ua)) cihaz = `iPhone · iOS${surum(/OS (\d+)[_\d]*/)}`;
+  else if (/iPad/.test(ua)) cihaz = `iPad · iPadOS${surum(/OS (\d+)[_\d]*/)}`;
+  else if (/Android/.test(ua)) cihaz = `Android${surum(/Android ([\d.]+)/)}`;
+  else if (/Macintosh/.test(ua)) cihaz = "macOS";
   else if (/Windows/.test(ua)) cihaz = "Windows";
+  else if (/CrOS/.test(ua)) cihaz = "ChromeOS";
   else if (/Linux/.test(ua)) cihaz = "Linux";
 
   return `${tarayici} · ${cihaz}`;
+}
+
+/** "TR" → "Türkiye" (tarayıcının yerleşik Intl.DisplayNames'i; ağ isteği yok). */
+function ulkeAdi(kod) {
+  if (!kod) return "";
+  try { return new Intl.DisplayNames(["tr"], { type: "region" }).of(kod) || kod; } catch { return kod; }
 }
 
 function tarihFormatla(isoStr) {
@@ -593,52 +600,91 @@ async function wireAcikOturumlar() {
   await renderAcikOturumlar();
 }
 
+function oturumElemani(t, sinif, metin) { const e = document.createElement(t); if (sinif) e.className = sinif; if (metin != null) e.textContent = metin; return e; }
+
 async function renderAcikOturumlar() {
   const box = document.getElementById("acik-oturumlar-durum");
   const msg = document.getElementById("acik-oturumlar-message");
   if (!box) return;
 
-  box.innerHTML = `<p class="muted">Yükleniyor...</p>`;
+  box.replaceChildren(oturumElemani("p", "muted", "Yükleniyor..."));
 
-  const [{ data: sessionData }, { data: oturumlar, error }] = await Promise.all([
-    supabase.auth.getSession(),
-    supabase.rpc("oturumlarimi_listele"),
-  ]);
+  // Önce ayrıntılı liste (0160: alan adı, ülke/şehir, özel ad). Henüz çalıştırılmadıysa eski listeye (0011) düşülür → bölüm bozulmaz.
+  const [{ data: sessionData }, yeni] = await Promise.all([supabase.auth.getSession(), supabase.rpc("oturumlarimi_detayli")]);
+  let oturumlar = yeni.data, error = yeni.error, ayrintiVar = !yeni.error;
+  if (yeni.error) {
+    const eski = await supabase.rpc("oturumlarimi_listele");
+    oturumlar = eski.data; error = eski.error;
+  }
 
   if (error) {
-    box.innerHTML = `<p class="muted">Açık oturumlar yüklenemedi: ${escapeHtml(trHata(error))}</p>`;
+    box.replaceChildren(oturumElemani("p", "muted", `Açık oturumlar yüklenemedi: ${trHata(error)}`));
     return;
   }
 
-  const mevcutId = sessionData?.session?.access_token
-    ? mevcutOturumIdCikar(sessionData.session.access_token)
-    : null;
+  const mevcutId = sessionData?.session?.access_token ? mevcutOturumIdCikar(sessionData.session.access_token) : null;
 
   if (!oturumlar || oturumlar.length === 0) {
-    box.innerHTML = `<p class="muted">Açık oturum bulunamadı.</p>`;
+    box.replaceChildren(oturumElemani("p", "muted", "Açık oturum bulunamadı."));
     return;
   }
 
-  box.innerHTML = oturumlar
-    .map((o) => {
-      const buCihaz = o.id === mevcutId;
-      return `
-        <div class="bagli-hesap-satir">
-          <span>
-            <strong>${escapeHtml(cihazEtiketiCikar(o.user_agent))}</strong>
-            ${buCihaz ? '<span class="eposta-onay-rozet eposta-onay-rozet--ok">Bu cihaz</span>' : ""}
-            <br>
-            <span class="muted panel-muted-sm">
-              Son aktivite: ${tarihFormatla(o.guncellenme || o.olusturulma)}
-              ${o.ip ? " · " + escapeHtml(o.ip) : ""}
-            </span>
-          </span>
-          <button type="button" class="btn-secondary tablo-aksiyon-btn oturum-sonlandir-btn" data-id="${escapeHtml(o.id)}" data-bu-cihaz="${buCihaz ? "1" : "0"}">
-            Çıkış Yap
-          </button>
-        </div>`;
-    })
-    .join("");
+  const liste = oturumElemani("div", "oturum-liste");
+  for (const o of oturumlar) {
+    const buCihaz = o.id === mevcutId;
+    const satir = oturumElemani("div", `oturum-satir${buCihaz ? " oturum-bu" : ""}`);
+    const govde = oturumElemani("div", "oturum-govde");
+
+    // Üst satır: özel ad (varsa) + alan adı rozeti + "Bu cihaz"
+    const ust = oturumElemani("div", "oturum-ust");
+    if (o.ad) ust.append(oturumElemani("strong", "oturum-ad", o.ad));
+    const siteRozet = o.site === "pages.dev" ? ["pages.dev oturumu", "oturum-rozet-site-pages"]
+      : o.site === "github.io" ? ["GitHub.io oturumu", "oturum-rozet-site-github"]
+      : o.site === "yerel" ? ["Yerel oturum", "oturum-rozet-site-yok"] : ["Alan adı bilinmiyor", "oturum-rozet-site-yok"];
+    ust.append(oturumElemani("span", `oturum-rozet ${siteRozet[1]}`, siteRozet[0]));
+    if (buCihaz) ust.append(oturumElemani("span", "oturum-rozet oturum-rozet-bu", "Bu cihaz"));
+
+    const cihaz = oturumElemani("div", "oturum-cihaz");
+    cihaz.append(oturumElemani("strong", null, cihazEtiketiCikar(o.user_agent)));
+
+    const konumParcalari = [[o.sehir, ulkeAdi(o.ulke)].filter(Boolean).join(", "), String(o.ip || "").replace(/\/\d+$/, "")].filter(Boolean);
+    const konum = oturumElemani("div", "oturum-konum muted", konumParcalari.join(" · ") || "Konum bilgisi yok");
+    const zaman = oturumElemani("div", "oturum-zaman muted", `Son aktivite: ${tarihFormatla(o.guncellenme || o.olusturulma)}`);
+    govde.append(ust, cihaz, konum, zaman);
+    if (!ayrintiVar) govde.append(oturumElemani("div", "oturum-zaman muted", "Alan adı/konum ve özel ad için veritabanı güncellemesi (0160) gerekir."));
+
+    const eylemler = oturumElemani("div", "oturum-eylemler");
+    if (ayrintiVar) {
+      const adBtn = oturumElemani("button", "btn-secondary tablo-aksiyon-btn oturum-ad-btn", o.ad ? "Adı değiştir" : "Ad ver");
+      adBtn.type = "button";
+      adBtn.addEventListener("click", () => {
+        if (satir.querySelector(".oturum-ad-duzen")) return;
+        const duzen = oturumElemani("div", "oturum-ad-duzen");
+        const girdi = oturumElemani("input"); girdi.type = "text"; girdi.maxLength = 40; girdi.value = o.ad || ""; girdi.placeholder = "Örn. Ev MacBook"; girdi.setAttribute("aria-label", "Oturum adı");
+        const kaydet = oturumElemani("button", "btn-primary tablo-aksiyon-btn", "Kaydet"); kaydet.type = "button";
+        const iptal = oturumElemani("button", "btn-secondary tablo-aksiyon-btn", "Vazgeç"); iptal.type = "button";
+        iptal.addEventListener("click", () => duzen.remove());
+        const gonder = async () => {
+          kaydet.disabled = true;
+          const { error: adHata } = await supabase.rpc("oturum_adi_ayarla", { p_session_id: o.id, p_ad: girdi.value });
+          if (adHata) { kaydet.disabled = false; showMessage(msg, "Ad kaydedilemedi: " + trHata(adHata)); return; }
+          showMessage(msg, "Oturum adı kaydedildi; giriş yaptığın tüm cihazlarda görünür.", "success");
+          await renderAcikOturumlar();
+        };
+        kaydet.addEventListener("click", gonder);
+        girdi.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); gonder(); } else if (e.key === "Escape") duzen.remove(); });
+        duzen.append(girdi, kaydet, iptal); satir.append(duzen); girdi.focus();
+      });
+      eylemler.append(adBtn);
+    }
+    const cikis = oturumElemani("button", "btn-secondary tablo-aksiyon-btn oturum-sonlandir-btn", "Çıkış Yap");
+    cikis.type = "button"; cikis.dataset.id = o.id; cikis.dataset.buCihaz = buCihaz ? "1" : "0";
+    eylemler.append(cikis);
+
+    satir.append(govde, eylemler);
+    liste.append(satir);
+  }
+  box.replaceChildren(liste);
 
   box.querySelectorAll(".oturum-sonlandir-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {

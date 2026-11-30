@@ -17,6 +17,23 @@ const MODULLER = [
 ];
 const ALAN_ADI = { kalkan: "Bot Kalkanı", giris: "Giriş", kayit: "Kayıt", sifre_sifirlama: "Şifre sıfırlama", dogrulama: "Doğrulama", diger: "Diğer" };
 const SONUC_ADI = { gecti: "geçti", engellendi: "engellendi", hata: "hata" };
+/** Olay nedenleri (migration 0160): kısa kod → okunur Türkçe. */
+const NEDEN_METNI = {
+  worker_url_yok: "Worker adresi tanımlı değil (turnstile_worker_url)", dogrulanamadi: "Token doğrulanamadı", sure_doldu: "Doğrulama süresi doldu",
+  ulasilamadi: "Doğrulama servisine ulaşılamadı", host: "İzinli olmayan alan adı", yapilandirma: "Worker'da TURNSTILE_SECRET eksik", cok_istek: "Çok fazla deneme",
+  betik_yuklenemedi: "Turnstile betiği yüklenemedi (engelleyici / CSP)", kutu_hatasi: "Doğrulama kutusu hata verdi", supabase_reddetti: "Supabase captcha'yı reddetti",
+  token_yok: "Doğrulama kodu alınamadı", diger: "Başka bir neden",
+};
+const SURE_SECENEKLERI = [["60", "1 saat"], ["360", "6 saat"], ["720", "12 saat"], ["1440", "24 saat"]];
+/** Worker (Management API eşitleme) hata kodları → Türkçe. */
+const WORKER_HATA = {
+  oturum_yok: "Oturum bulunamadı. Yeniden giriş yap.", oturum_gecersiz: "Oturumun geçersiz. Yeniden giriş yap.", yetkisiz: "Bu işlem için Site Sahibi veya Admin olmalısın.",
+  yonetim_yapilandirma: "Worker'da SUPABASE_MANAGEMENT_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_URL veya SUPABASE_ANON_KEY secret'ı eksik (rehber 4.15).",
+  yonetim_yetki: "Supabase Management token'ı geçersiz ya da yetkisiz.", proje_yok: "SUPABASE_PROJECT_REF ile proje bulunamadı.",
+  captcha_ayari_eksik: "Supabase captcha ayarını kabul etmedi (sağlayıcı/secret eksik olabilir).", alan_yok: "Supabase yanıtında captcha alanı bulunamadı.",
+  cok_istek: "Çok fazla istek. Biraz bekle.", zaman_asimi: "Supabase geç yanıt verdi.", origin: "Bu alan adından yönetim isteği yapılamaz.", ulasilamadi: "Worker'a ulaşılamadı.",
+  yonetim_hatasi: "Supabase Management API hata verdi.", yapilandirma: "Worker yapılandırması eksik.",
+};
 const pad = (n) => String(n).padStart(2, "0");
 
 function el(t, o = {}, ...cocuklar) {
@@ -57,6 +74,41 @@ function yerelKarsilik(iso) { try { const d = new Date(iso); return Number.isNaN
 function yerelSaniyeli(ms) { try { return new Date(ms).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); } catch { return ""; } }
 /** "HH:MM" (UTC) → bugünün yerel saat karşılığı. */
 function saatYerel(hhmm) { if (!/^\d{2}:\d{2}/.test(hhmm || "")) return ""; const [h, m] = hhmm.split(":").map(Number); const d = new Date(); d.setUTCHours(h, m, 0, 0); return d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }
+
+/** "2 dk önce · 28 Kas 21:17" */
+function goreliZaman(iso) {
+  const d = new Date(iso); if (Number.isNaN(d.getTime())) return "—";
+  const sn = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+  const g = sn < 45 ? "az önce" : sn < 3600 ? `${Math.round(sn / 60)} dk önce` : sn < 86400 ? `${Math.round(sn / 3600)} sa önce` : `${Math.round(sn / 86400)} gün önce`;
+  let tam = ""; try { tam = d.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { tam = d.toISOString().slice(0, 16); }
+  return `${g} · ${tam}`;
+}
+/** Silme/kaydetme hatasının GERÇEK nedenini net Türkçe göster (ham ayrıntı konsola da yazılır). */
+function silmeHatasi(h) {
+  try { console.error("Turnstile geçmiş işlemi hatası:", h); } catch { /* yok say */ }
+  const m = String(h?.message || ""), k = String(h?.code || ""), hepsi = `${k} ${m}`;
+  if (/\b42501\b|yalnızca site sahibi/i.test(hepsi)) return "Geçmişi yalnızca Site Sahibi silebilir.";
+  if (/requires a where clause/i.test(hepsi)) return "Veritabanı WHERE'siz toplu silmeyi reddetti (pg_safeupdate). Supabase SQL Editor'de 0160 dosyasını çalıştırıp tekrar dene.";
+  if (/PGRST202|\b42883\b|could not find the function|schema cache/i.test(hepsi)) return "Silme fonksiyonu veritabanında yok ya da imzası uyuşmuyor. 0159 ve 0160 SQL dosyalarını sırayla çalıştır.";
+  if (/jwt|not authenticated|invalid refresh/i.test(hepsi)) return "Oturumun süresi dolmuş. Yeniden giriş yap.";
+  if (/failed to fetch|networkerror|load failed/i.test(hepsi)) return "Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.";
+  const kisa = (m || k || "bilinmeyen hata").slice(0, 160);
+  return `Geçmiş silinemedi. Neden: ${kisa}`;
+}
+function workerUrl() { try { return document.querySelector('meta[name="turnstile-worker"]')?.content?.trim().replace(/\/+$/, "") || ""; } catch { return ""; } }
+/** Worker yönetim uç noktası (Supabase captcha eşitleme). JWT gönderilir; yetkiyi Worker veritabanında doğrular. */
+async function workerYonetim(yontem, govde) {
+  const taban = workerUrl();
+  if (!taban) return { ok: false, hata: "worker_url_yok" };
+  const jeton = (await supabase.auth.getSession()).data?.session?.access_token;
+  if (!jeton) return { ok: false, hata: "oturum_yok" };
+  const kd = new AbortController(); const z = setTimeout(() => kd.abort(), 15000);
+  try {
+    const r = await fetch(`${taban}/supabase-captcha`, { method: yontem, headers: { Authorization: `Bearer ${jeton}`, ...(govde ? { "Content-Type": "application/json" } : {}) }, body: govde ? JSON.stringify(govde) : undefined, signal: kd.signal, cache: "no-store" });
+    return await r.json().catch(() => ({ ok: false, hata: "ulasilamadi" }));
+  } catch { return { ok: false, hata: "ulasilamadi" }; } finally { clearTimeout(z); }
+}
+const workerHataMetni = (k) => (k === "worker_url_yok" ? "_config.yml içinde turnstile_worker_url tanımlı değil." : WORKER_HATA[k] || "Eşitleme yapılamadı.");
 
 async function benimRolum() {
   try {
@@ -152,17 +204,46 @@ async function kur() {
 
   // --- Ek güvenlik
   const hata = hapSecici("ts-hata-modu", [["acik", "Siteye izin ver", "Cloudflare'e ulaşılamazsa"], ["kapali", "Engelle", "Cloudflare'e ulaşılamazsa"]], a.hata_modu);
-  const sure = el("input", { type: "number", id: "ts-dogrulama-dk", class: "ts-girdi ts-sayi", min: "1", max: "1440", step: "1", value: String(a.dogrulama_dk) });
 
-  // --- Bot Kalkanı
+  // --- Bot Kalkanı (iki kademeli)
   const kalkan = surgu("ts-kalkan", "Bot Kalkanı", "Herkese önce doğrulama ekranı gösterir. Normalde kapalı kalsın.");
   kalkan.girdi.checked = !!a.kalkan_acik;
+  const dkSecenek = SURE_SECENEKLERI.some(([v]) => Number(v) === Number(a.dogrulama_dk)) ? SURE_SECENEKLERI : [...SURE_SECENEKLERI, [String(a.dogrulama_dk), `${a.dogrulama_dk} dk`]];
+  const sureSecici = hapSecici("ts-kalkan-sure", dkSecenek, String(a.dogrulama_dk));
+  const sureBaslik = el("p", { class: "ts-alt-baslik", text: "Doğrulanan kişiye ne kadar süre tekrar sorulmasın?" });
+  const modSecici = hapSecici("ts-kalkan-modu", [
+    ["akilli", "Akıllı hatırlama", "Önerilen · bir kez doğrula, seçilen süre boyunca hatırla"],
+    ["sert", "Çok sert koruma", "Acil durum · her sayfada yeniden doğrula, hiçbir şey hatırlanmaz"]], a.kalkan_modu || "akilli", () => kalkanGuncelle());
+  const modBaslik = el("p", { class: "ts-alt-baslik", text: "Koruma seviyesi" });
+  const sertNot = el("p", { class: "ts-yardim ts-uyari", text: "Çok sert modda her sayfa görüntülemesi Worker'a bir istek gönderir (ücretsiz plan: günde 100.000). Yalnızca saldırı sırasında aç." });
+  const kalkanGuncelle = () => {
+    const acik = kalkan.girdi.checked, sert = modSecici.deger() === "sert";
+    modBaslik.hidden = modSecici.kap.hidden = !acik;
+    sureBaslik.hidden = sureSecici.kap.hidden = !acik || sert;
+    sertNot.hidden = !acik || !sert;
+  };
+  kalkan.girdi.addEventListener("change", kalkanGuncelle); kalkanGuncelle();
+
+  // --- Supabase captcha eşitleme (Worker → Supabase Management API)
+  const esitDurum = el("p", { class: "ts-yardim", role: "status", id: "ts-esit-durum", text: "Bu bölüm açılınca Supabase captcha durumu okunur." });
+  const esitBtn = el("button", { type: "button", id: "ts-esit-btn", class: "ts-ikincil-btn", text: "Şimdi Eşitle" });
+  const esitYaz = (o) => {
+    if (!o?.ok) { esitDurum.textContent = `Eşitleme durumu okunamadı: ${workerHataMetni(o?.hata)}`; esitDurum.classList.add("ts-uyari"); return; }
+    esitDurum.classList.remove("ts-uyari");
+    esitDurum.textContent = `Supabase captcha şu an ${o.supabase_acik ? "AÇIK" : "KAPALI"} · Kontrol Merkezi'ne göre ${o.istenen ? "AÇIK" : "KAPALI"} olmalı · ${o.eslesiyor ? "✓ eşleşiyor" : "⚠ eşleşmiyor (Şimdi Eşitle'ye bas)"}`;
+  };
+  const esitOku = async () => { esitDurum.textContent = "Okunuyor…"; esitYaz(await workerYonetim("GET")); };
+  esitBtn.addEventListener("click", async () => {
+    esitBtn.disabled = true; esitBtn.classList.add("ui-yukleniyor");
+    try { esitYaz(await workerYonetim("POST", { islem: "esitle" })); } finally { esitBtn.disabled = false; esitBtn.classList.remove("ui-yukleniyor"); }
+  });
 
   // --- Kaydet (büyük birincil buton)
   const kaydet = el("button", { type: "button", id: "ts-kaydet", class: "ts-kaydet", text: "Kaydet" });
   kaydet.addEventListener("click", async () => {
     if (kalkan.girdi.checked && !a.kalkan_acik && !window.confirm("Bot Kalkanı açılınca tüm ziyaretçiler önce doğrulama ekranını görür. Açılsın mı?")) return;
-    const dk = Number(sure.value);
+    if (kalkan.girdi.checked && modSecici.deger() === "sert" && !(a.kalkan_acik && a.kalkan_modu === "sert") && !window.confirm("Çok sert modda her sayfada yeniden doğrulama istenir ve her sayfa görüntülemesi Worker kotasından düşer. Açılsın mı?")) return;
+    const dk = Number(sureSecici.deger());
     if (!Number.isInteger(dk) || dk < 1 || dk > 1440) { bildir("Süre 1 ile 1440 dakika arasında olmalı.", true); return; }
     const t = plan.deger();
     if (t === "aralik" && (!bas.value || !bit.value)) { bildir("Başlangıç ve bitiş tarihini seç.", true); return; }
@@ -171,7 +252,7 @@ async function kur() {
     const p = {
       acik: ana.girdi.checked, plan_tur: t, plan_etki: etki.deger(),
       plan_baslangic: utcIso(bas.value), plan_bitis: utcIso(bit.value), gunluk_baslangic: gBas.value || null, gunluk_bitis: gBit.value || null,
-      hata_modu: hata.deger(), dogrulama_dk: dk, kalkan_acik: kalkan.girdi.checked,
+      hata_modu: hata.deger(), dogrulama_dk: dk, kalkan_acik: kalkan.girdi.checked, kalkan_modu: modSecici.deger(),
     };
     for (const [k, g] of Object.entries(modulSurgu)) p[k] = g.checked;
     kaydet.disabled = true; kaydet.classList.add("ui-yukleniyor"); bildir("");
@@ -181,16 +262,21 @@ async function kur() {
       a = data; ozetGuncelle(a);
       try { localStorage.removeItem("aea_ts_durum_v1"); } catch { /* yok say */ }   // bu tarayıcının önbelleğini hemen tazele
       bildir("Kaydedildi. Ziyaretçilere en geç 5 dakikada yansır.");
+      if (workerUrl()) {   // Supabase captcha'sını yeni duruma eşitle (başarısızlık kaydı bozmaz)
+        const e = await workerYonetim("POST", { islem: "esitle" }); esitYaz(e);
+        bildir(e?.ok ? `Kaydedildi. Supabase captcha ${e.supabase_acik ? "AÇIK" : "KAPALI" }${e.degisti ? " (şimdi güncellendi)" : ""}. Ziyaretçilere en geç 5 dakikada yansır.` : `Kaydedildi, ancak Supabase captcha eşitlenemedi: ${workerHataMetni(e?.hata)}`, !e?.ok);
+      }
     } catch (h) { bildir(trHata(h, "Kaydedilemedi."), true); }
     finally { kaydet.disabled = false; kaydet.classList.remove("ui-yukleniyor"); }
   });
 
-  // --- Son durum / olay geçmişi
+  // --- Son durum / olay geçmişi (özet kutuları + filtre çubuğu + kendi içinde kaydırmalı zaman çizelgesi)
   const ozetListe = el("div", { class: "ts-ozet" });
   const gecmisKutu = el("div", { class: "ts-gecmis" });
   const gecmisDurum = el("p", { class: "muted", role: "status" });
-  let satirlar = [];
-  const secimler = new Map();   // id → checkbox
+  let tumSatirlar = [], toplamKayit = 0;
+  let satirlar = [];                       // filtrelenmiş
+  const secimler = new Map();              // id → checkbox
   const tumunuSec = el("input", { type: "checkbox", id: "ts-gecmis-tumu", class: "ts-kutu" });
   const silSecili = el("button", { type: "button", id: "ts-gecmis-sil", class: "ts-tehlike-btn", text: "Seçilenleri Sil" });
   const silHepsi = el("button", { type: "button", id: "ts-gecmis-temizle", class: "ts-tehlike-btn ts-tehlike-dolu", text: "Tüm Geçmişi Temizle" });
@@ -198,51 +284,94 @@ async function kur() {
   const secimGuncelle = () => { const n = secilenIdler().length; silSecili.disabled = n === 0; silSecili.textContent = n ? `Seçilenleri Sil (${n})` : "Seçilenleri Sil"; tumunuSec.checked = satirlar.length > 0 && n === satirlar.length; tumunuSec.indeterminate = n > 0 && n < satirlar.length; };
   tumunuSec.addEventListener("change", () => { for (const k of secimler.values()) k.checked = tumunuSec.checked; secimGuncelle(); });
 
-  function gecmisCiz(veri) {
-    satirlar = veri?.satirlar || []; secimler.clear();
-    if (!satirlar.length) { gecmisKutu.replaceChildren(el("p", { class: "muted", text: "Kayıtlı olay yok." })); silSecili.hidden = silHepsi.hidden = true; return; }
-    const liste = el("ul", { class: "ts-gecmis-liste" });
+  // Filtreler
+  const fTarih = hapSecici("ts-f-tarih", [["bugun", "Bugün"], ["7", "Son 7 gün"], ["30", "Son 30 gün"], ["tumu", "Tümü"]], "tumu", () => { fBas.value = fBit.value = ""; filtreUygula(); });
+  const fTur = hapSecici("ts-f-tur", [["tumu", "Tümü"], ["giris", "Giriş"], ["kalkan", "Bot Kalkanı"], ["hata", "Sadece hatalar"]], "tumu", () => filtreUygula());
+  fTarih.kap.classList.add("ts-hap-kucuk"); fTur.kap.classList.add("ts-hap-kucuk");
+  const fBas = el("input", { type: "date", id: "ts-f-bas", class: "ts-girdi", "aria-label": "Başlangıç tarihi" });
+  const fBit = el("input", { type: "date", id: "ts-f-bit", class: "ts-girdi", "aria-label": "Bitiş tarihi" });
+  const ozelTarih = () => { if (fBas.value || fBit.value) { fTarih.ayarla("__yok__"); for (const g of fTarih.kap.querySelectorAll("input")) g.checked = false; } filtreUygula(); };
+  fBas.addEventListener("change", ozelTarih); fBit.addEventListener("change", ozelTarih);
+  const filtreCubugu = el("div", { class: "ts-filtre" },
+    el("div", { class: "ts-filtre-satir" }, el("span", { class: "ts-filtre-etiket", text: "Tarih" }), fTarih.kap),
+    el("div", { class: "ts-filtre-satir ts-filtre-ozel" }, el("span", { class: "ts-filtre-etiket", text: "Aralık" }), fBas, el("span", { class: "muted", text: "–" }), fBit),
+    el("div", { class: "ts-filtre-satir" }, el("span", { class: "ts-filtre-etiket", text: "Tür" }), fTur.kap));
+  const sayiEtiket = el("p", { class: "muted ts-sayi-etiket", role: "status" });
+
+  function filtreUygula() {
+    const t = fTarih.deger(), tur = fTur.deger();
+    const simdi = new Date(); const gunBasi = new Date(simdi.getFullYear(), simdi.getMonth(), simdi.getDate()).getTime();
+    let alt = -Infinity, ust = Infinity;
+    if (fBas.value || fBit.value) { if (fBas.value) alt = new Date(`${fBas.value}T00:00:00`).getTime(); if (fBit.value) ust = new Date(`${fBit.value}T23:59:59.999`).getTime(); }
+    else if (t === "bugun") alt = gunBasi; else if (t === "7") alt = gunBasi - 6 * 86400000; else if (t === "30") alt = gunBasi - 29 * 86400000;
+    satirlar = tumSatirlar.filter((s) => {
+      const z = new Date(s.zaman).getTime();
+      if (z < alt || z > ust) return false;
+      if (tur === "giris") return s.tur !== "kalkan";
+      if (tur === "kalkan") return s.tur === "kalkan";
+      if (tur === "hata") return s.sonuc !== "gecti";
+      return true;
+    });
+    gecmisCiz();
+  }
+
+  function gecmisCiz() {
+    secimler.clear();
+    sayiEtiket.textContent = tumSatirlar.length ? `${satirlar.length} kayıt gösteriliyor${toplamKayit > tumSatirlar.length ? ` (son ${tumSatirlar.length} / toplam ${toplamKayit})` : ""}` : "";
+    if (!satirlar.length) {
+      gecmisKutu.replaceChildren(el("p", { class: "muted ts-bos", text: tumSatirlar.length ? "Bu filtreyle eşleşen kayıt yok." : "Kayıtlı olay yok." }));
+      silSecili.hidden = !sahipMi; silHepsi.hidden = !sahipMi || !tumSatirlar.length; secimGuncelle(); return;
+    }
+    const liste = el("ul", { class: "ts-gecmis-liste ts-zaman-cizelgesi" });
     for (const s of satirlar) {
       const k = el("input", { type: "checkbox", class: "ts-kutu", "aria-label": "Bu kaydı seç", "data-id": s.id });
       k.addEventListener("change", secimGuncelle); secimler.set(s.id, k);
-      const rozet = el("span", { class: `ts-rozet ts-rozet-${s.sonuc}`, text: SONUC_ADI[s.sonuc] || s.sonuc });
-      liste.append(el("li", { class: "ts-gecmis-satir" }, sahipMi ? k : null, el("span", { class: "ts-gecmis-zaman", text: yerelKarsilik(s.zaman) }), el("span", { class: "ts-gecmis-tur", text: ALAN_ADI[s.tur] || s.tur }), rozet));
+      const neden = s.sonuc === "gecti" ? "Doğrulama başarılı" : s.neden ? (NEDEN_METNI[s.neden] || s.neden) : "Neden kaydedilmemiş (eski kayıt)";
+      const baslik = el("div", { class: "ts-olay-ust" }, el("strong", { text: ALAN_ADI[s.tur] || s.tur }), el("span", { class: `ts-rozet ts-rozet-${s.sonuc}`, text: SONUC_ADI[s.sonuc] || s.sonuc }),
+        s.site ? el("span", { class: "ts-site-rozet", text: s.site }) : null);
+      liste.append(el("li", { class: `ts-gecmis-satir ts-olay ts-olay-${s.sonuc}` }, sahipMi ? k : null, el("span", { class: "ts-nokta", "aria-hidden": "true" }),
+        el("div", { class: "ts-olay-govde" }, baslik, el("div", { class: "ts-olay-neden", text: neden }), el("small", { class: "muted", text: goreliZaman(s.zaman) }))));
     }
     const ust = sahipMi ? el("label", { class: "ts-tumu", for: "ts-gecmis-tumu" }, tumunuSec, el("span", { text: "Tümünü Seç" })) : null;
-    gecmisKutu.replaceChildren(...[ust, liste, veri.toplam > satirlar.length ? el("p", { class: "muted", text: `Son ${satirlar.length} kayıt gösteriliyor (toplam ${veri.toplam}).` }) : null].filter(Boolean));
+    gecmisKutu.replaceChildren(...[ust, liste].filter(Boolean));
     silSecili.hidden = silHepsi.hidden = !sahipMi; secimGuncelle();
   }
 
+  const kutucuk = (etiket, deger, ton) => el("div", { class: `ts-istatistik ts-istatistik-${ton}` }, el("span", { class: "ts-istatistik-sayi", text: deger }), el("span", { class: "ts-istatistik-etiket", text: etiket }));
   async function ozetYukle() {
     try {
-      const [oz, gc] = await Promise.all([supabase.rpc("turnstile_ozet"), supabase.rpc("turnstile_gecmis_listele", { p_limit: 100 })]);
+      const [oz, gc] = await Promise.all([supabase.rpc("turnstile_ozet"), supabase.rpc("turnstile_gecmis_listele", { p_limit: 500 })]);
       if (oz.error) throw oz.error;
       const data = oz.data || {};
-      const ozetSatir = (data.son7gun || []).map((x) => el("li", { text: `${ALAN_ADI[x.tur] || x.tur}: ${x.adet} ${SONUC_ADI[x.sonuc] || x.sonuc}` }));
-      ozetListe.replaceChildren(
-        el("p", { text: data.son_olay_zamani ? `Son olay: ${yerelKarsilik(data.son_olay_zamani)} (${ALAN_ADI[String(data.son_olay_turu || "").split(":")[0]] || data.son_olay_turu || "?"})` : "Henüz kayıtlı olay yok." }),
-        ozetSatir.length ? el("ul", {}, ...ozetSatir) : el("p", { class: "muted", text: "Son 7 günde olay yok." }));
+      const hafta = data.son7gun || [];
+      const topla = (f) => hafta.filter(f).reduce((n, x) => n + Number(x.adet || 0), 0);
+      const son = data.son_olay_zamani ? goreliZaman(data.son_olay_zamani) : "Henüz yok";
+      const sonTur = ALAN_ADI[String(data.son_olay_turu || "").split(":")[0]];
+      ozetListe.replaceChildren(el("div", { class: "ts-istatistikler" },
+        kutucuk("Başarılı doğrulama (7 gün)", String(topla((x) => x.sonuc === "gecti")), "iyi"),
+        kutucuk("Engellenen / hatalı (7 gün)", String(topla((x) => x.sonuc !== "gecti")), "kotu"),
+        kutucuk(sonTur ? `Son olay · ${sonTur}` : "Son olay", son, "notr")));
       if (gc.error) {
         const yok = /does not exist|42883|PGRST202|schema cache/i.test(String(gc.error.message || "") + String(gc.error.code || ""));
-        gecmisKutu.replaceChildren(el("p", { class: "muted", text: yok ? "Olay geçmişi için veritabanı güncellemesini (0159) çalıştır." : trHata(gc.error, "Geçmiş okunamadı.") }));
+        gecmisKutu.replaceChildren(el("p", { class: "muted", text: yok ? "Olay geçmişi için veritabanı güncellemesini (0159 ve 0160) çalıştır." : trHata(gc.error, "Geçmiş okunamadı.") }));
         silSecili.hidden = silHepsi.hidden = true;
-      } else gecmisCiz(gc.data);
+      } else { tumSatirlar = gc.data?.satirlar || []; toplamKayit = Number(gc.data?.toplam) || tumSatirlar.length; filtreUygula(); }
     } catch (h) { ozetListe.replaceChildren(el("p", { class: "muted", text: trHata(h, "Özet okunamadı.") })); }
   }
   async function sil(rpc, arg, onay) {
     if (!sahipMi) return;
     if (!window.confirm(onay)) return;
-    silSecili.disabled = silHepsi.disabled = true; gecmisDurum.textContent = "";
+    silSecili.disabled = silHepsi.disabled = true; gecmisDurum.textContent = ""; gecmisDurum.classList.remove("ts-uyari");
     try {
-      const { data, error } = await supabase.rpc(rpc, arg);
+      const { data, error } = await supabase.rpc(rpc, arg || {});
       if (error) throw error;
       gecmisDurum.textContent = `${Number(data) || 0} kayıt silindi.`;
       await ozetYukle();
-    } catch (h) { gecmisDurum.textContent = trHata(h, "Silinemedi."); }
+    } catch (h) { gecmisDurum.textContent = silmeHatasi(h); gecmisDurum.classList.add("ts-uyari"); }
     finally { silHepsi.disabled = false; secimGuncelle(); }
   }
   silSecili.addEventListener("click", () => { const idler = secilenIdler(); if (idler.length) sil("turnstile_gecmis_sil", { p_idler: idler }, `${idler.length} kayıt silinsin mi? Geri alınamaz.`); });
-  silHepsi.addEventListener("click", () => sil("turnstile_gecmis_temizle", undefined, "Tüm geçmiş ve sayaçlar silinsin mi? Geri alınamaz."));
+  silHepsi.addEventListener("click", () => sil("turnstile_gecmis_temizle", {}, "Tüm geçmiş ve sayaçlar silinsin mi? Geri alınamaz."));
   const yenile = el("button", { type: "button", class: "ts-ikincil-btn", text: "Yenile" });
   yenile.addEventListener("click", ozetYukle);
   silSecili.hidden = silHepsi.hidden = true;
@@ -253,13 +382,15 @@ async function kur() {
     el("p", { class: "ts-yardim", text: "Not: Giriş ve kayıt doğrulamasını Supabase yapar. Tam kapatmak için Supabase › Authentication › Attack Protection'da Captcha'yı da kapat." }),
     bolum("Genel", ana.satir, modulKutu),
     bolum("Zamanlama", saatKutu, utcAciklama, el("p", { class: "ts-alt-baslik", text: "Koruma ne zaman çalışsın?" }), plan.kap, etkiBaslik, etki.kap, aralikKutu, gunlukKutu),
-    bolum("Ek güvenlik", el("p", { class: "ts-alt-baslik", text: "Cloudflare'e ulaşılamazsa ne olsun?" }), hata.kap,
-      el("p", { class: "ts-alt-baslik" }, el("label", { for: "ts-dogrulama-dk", text: "Doğrulanan kişiye kaç dakika tekrar sorulmasın?" })), el("div", { class: "ts-sure" }, sure, el("span", { class: "muted", text: "dakika" }))),
-    bolum("Bot Kalkanı", kalkan.satir, el("p", { class: "ts-yardim", text: "Çalışması için _config.yml içinde turnstile_worker_url dolu olmalı." })),
-    bolum("Son durum ve geçmiş", ozetListe, gecmisKutu, el("div", { class: "ts-gecmis-aksiyon" }, silSecili, silHepsi, yenile),
+    bolum("Ek güvenlik", el("p", { class: "ts-alt-baslik", text: "Cloudflare'e ulaşılamazsa ne olsun?" }), hata.kap),
+    bolum("Bot Kalkanı", kalkan.satir, modBaslik, modSecici.kap, sureBaslik, sureSecici.kap, sertNot, el("p", { class: "ts-yardim", text: "Çalışması için _config.yml içinde turnstile_worker_url dolu olmalı." })),
+    bolum("Supabase eşitleme", el("p", { class: "ts-yardim", text: "Giriş/kayıt doğrulamasını Supabase yapar (Worker'a istek gitmez). Bu ayar açılıp kapanınca ya da zamanlanmış saat gelince Worker, Supabase'in captcha ayarını otomatik eşitler." }), esitDurum, el("div", { class: "ts-gecmis-aksiyon" }, esitBtn)),
+    bolum("Son durum ve geçmiş", ozetListe, filtreCubugu, sayiEtiket, gecmisKutu, el("div", { class: "ts-gecmis-aksiyon" }, silSecili, silHepsi, yenile),
       gecmisDurum, sahipMi ? null : el("p", { class: "ts-yardim", text: "Geçmişi yalnızca Site Sahibi silebilir." })),
     el("div", { class: "ts-aksiyon" }, kaydet), durum);
   ozetYukle();
+  const esitBolum = [...kok.querySelectorAll("details")].find((d) => d.querySelector("summary")?.textContent === "Supabase eşitleme");
+  if (esitBolum) esitBolum.addEventListener("toggle", () => { if (esitBolum.open && !esitBolum.dataset.okundu) { esitBolum.dataset.okundu = "1"; esitOku(); } });
 }
 
 kur().catch((h) => console.error("Turnstile paneli kurulamadı:", h));

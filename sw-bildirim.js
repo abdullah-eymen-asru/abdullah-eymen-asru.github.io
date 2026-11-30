@@ -6,6 +6,8 @@
  * Bildirime tıklayınca ilgili sohbeti açar. (İçerik şifreli olduğu için bildirimde mesaj metni ASLA yoktur.)
  * Web Push (uygulama kapalıyken) için push olayı da dinlenir; gönderici sunucu kurulmadıkça tetiklenmez.
  */
+// SÜRÜM: bu dosya her değiştiğinde tarayıcı Service Worker'ı yeniler (skipWaiting + clients.claim → bir sonraki sayfa açılışında yeni kural devrede).
+const SW_SURUM = "2026-11-tur6";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -23,11 +25,21 @@ self.addEventListener("fetch", (e) => {
   if (!sayfa && !varlik) return;                                                      // görsel/yazı tipi/medya: normal önbellek
   if (r.cache === "no-store" || r.cache === "reload" || r.cache === "no-cache") return; // zaten taze isteniyor
   e.respondWith((async () => {
-    try {
-      return await fetch(r.mode === "navigate" ? r : new Request(r, { cache: "no-cache" }), r.mode === "navigate" ? { cache: "no-cache" } : undefined);
-    } catch {
-      try { return await fetch(r); } catch (h) { return Response.error(); }
+    const navigasyon = r.mode === "navigate";
+    // 1) Sunucuyla doğrula (ETag → değişmediyse 304). 2) Geçici ağ hatasında (ör. Safari'de eşzamanlı çok sayıda modül isteği)
+    // bir kez daha, bu kez önbelleği tümden atlayarak dene. 3) Son çare: isteği olduğu gibi gönder. Başarısız modül yanıtı
+    // "Bu bölüm yüklenemedi" hatasının tipik nedeniydi; bu yüzden sessizce Response.error() dönmeden önce iki kez daha denenir.
+    const denemeler = [
+      () => fetch(navigasyon ? r : new Request(r, { cache: "no-cache" }), navigasyon ? { cache: "no-cache" } : undefined),
+      () => fetch(navigasyon ? r : new Request(r, { cache: "reload" }), navigasyon ? { cache: "reload" } : undefined),
+      () => fetch(r),
+    ];
+    let son;
+    for (const dene of denemeler) {
+      try { return await dene(); } catch (h) { son = h; await new Promise((c) => setTimeout(c, 250)); }
     }
+    void son;
+    return Response.error();
   })());
 });
 

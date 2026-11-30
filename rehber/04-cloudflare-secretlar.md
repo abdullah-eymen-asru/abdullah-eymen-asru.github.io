@@ -74,7 +74,7 @@ dosyasındaki adresi de güncellemen gerekir.
 | 4.12 | `transkript_worker` | `transkript-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `GROQ_SES_MODELI`, `GROQ_CEVIRI_MODELI`, `GEMINI_MODELI`, `TRANSKRIPT_ORIGINLERI`)* | `GROQ_API_KEY` *(isteğe bağlı: boşsa yalnızca kendi anahtarını giren üyeler kullanır)*, `GEMINI_API_KEY` *(isteğe bağlı: konuşmacı ayrımı; bilerek `service_role` yok)* |
 | 4.13 | `medya_indirici_worker` | `medya-indirici-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `YTDLP_API_URL`, `COBALT_API_URL`, `MEDYA_ORIGINLERI`)* | *(isteğe bağlı)* `YTDLP_API_KEY`, `COBALT_API_KEY` |
 | 4.14 | `belge_donusturucu_worker` | `belge-donusturucu-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BELGE_API_URL` *(+ isteğe bağlı `BELGE_ORIGINLERI`)* | `BELGE_API_KEY` |
-| 4.15 | `turnstile_dogrulama_worker` | `turnstile-dogrulama-worker` | — *(hiçbiri gerekmez)* | `TURNSTILE_SECRET` *(bilerek `service_role` ve Supabase anahtarı yok)* | — |
+| 4.15 | `turnstile_dogrulama_worker` | `turnstile-dogrulama-worker` | — *(hepsi Secret)* | `TURNSTILE_SECRET`, `SUPABASE_MANAGEMENT_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(bilerek `service_role` YOK)* | Cron (isteğe bağlı): `*/5 * * * *` |
 
 > 💡 **"Variable mı Secret mı?" tablodaki sütunlar bir öneridir.** Kod ikisini de
 > aynı şekilde okur (`env.ADI`). Önemli olan, gizli değerlerin **Secret**
@@ -744,7 +744,9 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 ### 4.15 `turnstile-dogrulama-worker` — Bot Kalkanı ön doğrulaması (Sistem ve Güvenlik › Turnstile Güvenliği)
 
-**Ne yapar?** Yalnızca **Bot Kalkanı AÇIKKEN** çağrılır (varsayılan KAPALI → normal ziyaretlerde bu Worker'a hiç istek gitmez). Ziyaretçinin tarayıcısındaki Turnstile kutusunun verdiği belirteci (token) Cloudflare'in `siteverify` uç noktasında doğrular ve `{ "ok": true }` ya da `{ "ok": false }` döner. Ayrıca `GET /saglik` ile **Sistem Durumu › Turnstile sınaması** için sağlık yanıtı verir (`secret_tanimli: true/false`; secret'ın değeri ASLA dönmez).
+**Ne yapar?** Yalnızca **Bot Kalkanı AÇIKKEN** çağrılır (varsayılan KAPALI → normal ziyaretlerde bu Worker'a hiç istek gitmez). Ziyaretçinin tarayıcısındaki Turnstile kutusunun verdiği belirteci (token) Cloudflare'in `siteverify` uç noktasında doğrular ve `{ "ok": true }` ya da `{ "ok": false }` döner. Ayrıca `GET /saglik` ile **Sistem Durumu › Turnstile sınaması** için sağlık yanıtı verir (`secret_tanimli`, `yonetim_hazir`; secret'ların değeri ASLA dönmez).
+
+**Tur 6 ile gelen ikinci görev — Supabase captcha eşitleme:** Giriş/kayıt doğrulamasını Supabase kendisi yapar (girişlerde bu Worker'a **0 istek** gider). Kontrol Merkezi'nde (Turnstile Güvenliği) koruma açılıp kapanınca ya da zamanlanmış UTC saati gelince bu Worker, **Supabase Management API** ile Supabase'in *Attack Protection › Captcha* ayarını (`security_captcha_enabled`) otomatik açar/kapatır. Böylece istemci ile Supabase aynı anda aynı durumda olur. (Not: Management API'deki gerçek alan adı `security_captcha_enabled`'dır; `captcha_enabled` diye bir alan yoktur.)
 
 **Önemli ayrım — iki ayrı Secret Key yeri var:**
 - **Bu Worker'daki `TURNSTILE_SECRET`** → yalnızca **Bot Kalkanı** için.
@@ -753,12 +755,24 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | **Secret** | `TURNSTILE_SECRET` | Turnstile widget'ının **Secret Key**'i (`0x4AAA…` ile başlar) | Cloudflare Dashboard › sol menü **Turnstile** › sitende kullandığın widget'a tıkla › **Settings** (Ayarlar) › **Secret key** (gizliyse **Reveal** / unuttuysan **Rotate secret key**). Bu değeri Worker'a **Secret** olarak gir. |
-| — | *(Variable yok)* | — | Worker Supabase'e bağlanmaz; `SUPABASE_*` değişkeni **gerekmez**. İzinli adresler kodun başındaki `IZINLI_ORIGINLER` / `IZINLI_HOSTLAR` listesindedir (kendi alan adın farklıysa orayı düzenle). |
+| **Secret** | `SUPABASE_MANAGEMENT_TOKEN` | `sbp_…` ile başlayan **kişisel erişim belirteci** | Supabase Dashboard › sağ üst **hesap simgesi › Account Preferences › Access Tokens › Generate new token** (ad: `turnstile-worker`). Değer **yalnızca bir kez** gösterilir, hemen kopyala. ⚠ Bu belirteç hesabındaki **tüm projelere** yetkilidir (Supabase şimdilik proje-bazlı kısıtlama sunmaz): yalnızca Worker Secret'ına gir, hiçbir yere (kod, sohbet, ekran görüntüsü) yapıştırma; sızarsa Access Tokens sayfasından hemen **Revoke** et. |
+| **Secret** | `SUPABASE_PROJECT_REF` | Proje referansı (20 harf/rakam; ör. `abcdefghijklmnopqrst`) | Supabase › projen › **Project Settings › General › Reference ID**. (Proje adresindeki `https://<ref>.supabase.co` kısmıdır.) |
+| **Secret** | `SUPABASE_URL` | `https://<ref>.supabase.co` | Supabase › **Project Settings › API › Project URL** (sonunda `/` olmasın). |
+| **Secret** | `SUPABASE_ANON_KEY` | `anon` `public` anahtar (`eyJ…`) | Supabase › **Project Settings › API › Project API keys › anon public**. Worker bunu yalnızca (1) gelen kullanıcı JWT'sini doğrulamak ve (2) herkese açık durum RPC'sini okumak için kullanır. **`service_role` anahtarını bu Worker'a VERME.** |
+
+İzinli adresler kodun başındaki `IZINLI_ORIGINLER` / `IZINLI_HOSTLAR` listesindedir; **`https://abdullah-eymen-asru.pages.dev` ve tüm Cloudflare Pages önizleme/dal alt alanları (`https://<ön ek>.abdullah-eymen-asru.pages.dev`)** kodda zaten kabul edilir. Kendi alan adın farklıysa orayı düzenle.
+
+**4 güvenlik kilidi (kodda uygulanır)**
+1. `SUPABASE_MANAGEMENT_TOKEN` ve `SUPABASE_PROJECT_REF` kodda/repoda **yoktur**; yalnızca Cloudflare **Secret**'ında durur.
+2. Yönetim uç noktası (`/supabase-captcha`) gelen **Supabase JWT**'sini ister; yetki, Worker'ın kendi iddiasına değil **veritabanına** dayanır: JWT ile `turnstile_ayar_getir()` çağrılır, kişi Site Sahibi/Admin değilse **403** döner. Oturum yoksa/geçersizse 401.
+3. Sıkı CORS: yalnızca izinli siteler (origin'siz ya da izinsiz istek yönetim uçlarında 403). Hız sınırı: IP başına dakikada 12 yönetim isteği.
+4. Ham hata/token ASLA dışarı verilmez; yalnızca kısa kodlar döner (`yonetim_yetki`, `proje_yok`, `captcha_ayari_eksik` …).
 
 **Adım adım kurulum**
 1. Cloudflare → **Workers & Pages → Create → Create Worker** → ad: **`turnstile-dogrulama-worker`** → **Deploy**.
 2. **Edit code** → varsayılan kodu sil → `cloudflare worker/turnstile_dogrulama_worker/worker.js` dosyasının **tamamını** yapıştır → **Deploy**.
-3. Worker › **Settings › Variables and Secrets › Add** → Type: **Secret**, Variable name: `TURNSTILE_SECRET`, Value: yukarıdaki Secret Key → **Deploy**. (Secret eklemek yeni deploy tetikler; değişiklik bitince "Deploy" düğmesine bastığından emin ol.)
+3. Worker › **Settings › Variables and Secrets › Add** → Type: **Secret** olarak sırayla **beş** değişkeni ekle: `TURNSTILE_SECRET`, `SUPABASE_MANAGEMENT_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` (değerler yukarıdaki tabloda) → **Deploy**. (Secret eklemek yeni deploy tetikler; değişiklik bitince "Deploy" düğmesine bastığından emin ol.) Yalnızca Bot Kalkanı'nı kullanacaksan sadece `TURNSTILE_SECRET` yeterlidir; Supabase eşitlemesi için diğer dördü de gerekir.
+3b. *(İsteğe bağlı ama zamanlanmış UTC saatiyle otomatik açma/kapama için gerekli)* Worker › **Settings › Triggers › Cron Triggers › Add** → `*/5 * * * *` (her 5 dakika; günde ~288 çağrı, ücretsiz plan 100.000). Cron eklemezsen eşitleme yalnızca panelde **Kaydet** ya da **Şimdi Eşitle**'ye bastığında yapılır; zamanlanmış saat gelince Supabase kendiliğinden değişmez.
 4. **Turnstile widget'ının Hostname listesine** iki adresi de ekle: `abdullah-eymen-asru.github.io` ve `abdullah-eymen-asru.pages.dev` (Turnstile › widget › Settings › Hostname Management). Eksikse Site Key "alan adına izinli değil" (hata 110200) der.
 5. Worker adresini kopyala: `https://turnstile-dogrulama-worker.<hesap-alt-alanın>.workers.dev` (bu projede alt alan adı `aeymena`; kendi hesabında Workers & Pages › sağdaki "Subdomain" kısmında yazar).
 
@@ -773,15 +787,17 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 5. `_config.yml` değişince Jekyll'in yeniden derlenmesi gerekir; yerel `jekyll serve` açıksa durdurup yeniden başlat.
 
 **Doğrulama (3 yol)**
-1. Tarayıcıda `https://turnstile-dogrulama-worker.<hesap>.workers.dev/saglik` → `{"ok":true,"ad":"turnstile-dogrulama-worker","secret_tanimli":true}` görmelisin. `secret_tanimli:false` ise 3. adım eksik. `/saglik` yoksa (404/405) eski kodu yapıştırmışsın; güncel `worker.js`'i yeniden deploy et.
+1. Tarayıcıda `https://turnstile-dogrulama-worker.<hesap>.workers.dev/saglik` → `{"ok":true,"ad":"turnstile-dogrulama-worker","secret_tanimli":true,"yonetim_hazir":true}` görmelisin. `secret_tanimli:false` ise `TURNSTILE_SECRET` eksik; `yonetim_hazir:false` ise Supabase eşitlemesinin dört secret'ından biri eksik/hatalı. `/saglik` yoksa (404/405) eski kodu yapıştırmışsın; güncel `worker.js`'i yeniden deploy et.
 2. **Sistem ve Güvenlik › Sistem Durumu › Cloudflare Turnstile › "Turnstile'ı sına"** → üç satır yeşil olmalı (veritabanı · Worker · betik + Site Key). Kırmızı satırda ne yapacağın yazar.
 3. **Sistem ve Güvenlik › Turnstile Güvenliği** panelinde Bot Kalkanı'nı açmadan önce (1) ve (2) yeşil olsun; ilk denemeyi gizli pencerede yap.
 
-**SQL (Supabase SQL Editor, sırayla):** `0157_turnstile_merkezi_yonetim.sql` → `0158_worker_gizli_uye_kapisi.sql` → `0159_turnstile_olay_gecmisi.sql` (hepsi tekrar çalıştırılabilir).
+**SQL (Supabase SQL Editor, sırayla):** `0157_turnstile_merkezi_yonetim.sql` → `0158_worker_gizli_uye_kapisi.sql` → `0159_turnstile_olay_gecmisi.sql` → `0160_tur6_turnstile_gecmis_kalkan_modu_oturumlar.sql` (hepsi tekrar çalıştırılabilir; 0160 geçmiş silme hatasını düzeltir, Bot Kalkanı modunu ve Açık Oturumlar ayrıntılarını ekler).
+
+**Panelden eşitleme kontrolü:** Sistem ve Güvenlik › Turnstile Güvenliği › **Supabase eşitleme** bölümünü aç → *"Supabase captcha şu an AÇIK · Kontrol Merkezi'ne göre AÇIK olmalı · ✓ eşleşiyor"* görmelisin. Eşleşmiyorsa **Şimdi Eşitle**'ye bas; hata kodu Türkçe açıklanır.
 
 **Kod içinde değiştirilecekler (fork edenler):** `worker.js` başındaki `IZINLI_ORIGINLER` ve `IZINLI_HOSTLAR` listelerine kendi site adreslerini yaz.
 
-**Sık hatalar:** `{"ok":false,"hata":"yapilandirma"}` → `TURNSTILE_SECRET` yok · `"origin"` → site adresi `IZINLI_ORIGINLER`'de yok · `"host"` → widget başka bir alan adı için üretilmiş · `"cok_istek"` → dakikada 30 istek sınırı · `"ulasilamadi"` → Cloudflare siteverify'a ulaşılamadı (Bot Kalkanı'nın "Siteye izin ver / Engelle" ayarı devreye girer).
+**Sık hatalar:** `{"ok":false,"hata":"yapilandirma"}` → `TURNSTILE_SECRET` yok · `"yonetim_yapilandirma"` (503) → Supabase eşitleme secret'larından biri yok · `"yonetim_yetki"` → Management token geçersiz/iptal · `"proje_yok"` → `SUPABASE_PROJECT_REF` yanlış · `"captcha_ayari_eksik"` → Supabase captcha ayarını reddetti (Attack Protection'da sağlayıcıyı bir kez elle Turnstile yapıp secret gir) · `"yetkisiz"` (403) → hesap Site Sahibi/Admin değil · `"sure_doldu"` → token süresi dolmuş/ikinci kez kullanılmış · `"origin"` → site adresi `IZINLI_ORIGINLER`'de yok · `"host"` → widget başka bir alan adı için üretilmiş · `"cok_istek"` → dakikada 30 istek sınırı · `"ulasilamadi"` → Cloudflare siteverify'a ulaşılamadı (Bot Kalkanı'nın "Siteye izin ver / Engelle" ayarı devreye girer).
 
 ---
 
