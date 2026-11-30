@@ -153,9 +153,14 @@
     için) EKLEMEYİ UNUTMAYIN — aksi halde analitik sessizce çalışmaz
     hale gelir.
   -->
+<!-- TUR 7 — CSP YEDEĞİ: script-src/style-src'deki 'unsafe-inline' YALNIZCA yedektir. _plugins/csp_hash_enjekte.rb çalıştığında
+     (GitHub Actions veya Cloudflare Pages tam Jekyll build'i) bunları siler ve sayfaya özgü SHA-256 hash'leri ekler; yani sıkı CSP korunur.
+     GitHub Pages "Deploy from a branch" (safe mode) ile derlenirse eklenti ÇALIŞMAZ; yedek olmasaydı tema düğmesi, Listelerim, Blog/Substack,
+     giriş gibi TÜM satır içi betikler engellenirdi (konsoldaki "Refused to execute a script... 'unsafe-inline'" hatası). -->
 <meta http-equiv="Content-Security-Policy" content="
     default-src 'self' https:;
-    script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cloud.umami.is https://www.googletagmanager.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://static.cloudflareinsights.com 'wasm-unsafe-eval';
+    script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cloud.umami.is https://www.googletagmanager.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline';
+    style-src 'self' https: 'unsafe-inline';
     base-uri 'self';
     form-action 'self';
     connect-src 'self' https: wss:;
