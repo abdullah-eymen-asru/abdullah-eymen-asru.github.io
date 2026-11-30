@@ -241,6 +241,7 @@ async function koleksiyonVerisiGetir(config, sinyal) {
       var gov = null;
       try { gov = await res.json(); } catch (e) { /* yok say */ }
       var hata = new Error(gov && gov.kapali ? "Bu servis geçici olarak kapatıldı." : "JSON yüklenemedi: " + res.status);
+      hata.durum = res.status; hata.kod = gov && gov.kod ? String(gov.kod) : (gov && gov.kapali ? "kapali" : ""); // Tur 8: nedeni kullanıcıya Türkçe göstermek için
       throw hata;
     }
     return res.json();
@@ -588,12 +589,27 @@ async function koleksiyonTablosuOlustur(config) {
     tabloyuCiz(); // ilk çizim
 
   } catch (err) {
-    const mesaj =
-      err.name === "AbortError"
-        ? "Liste zaman aşımına uğradı."
-        : "Liste yüklenemedi.";
-    container.innerHTML = `<p class="error">${mesaj} Lütfen daha sonra tekrar dene.</p>`;
-    durumDuyuru.textContent = `${mesaj} Lütfen daha sonra tekrar dene.`;
+    // TUR 8: "Liste yüklenemedi" tek başına işe yaramıyordu. Gerçek neden (kısa, güvenli kodla) Türkçe gösterilir.
+    const NEDEN = {
+      github_token_gecersiz: "Listeyi okuyan Worker'ın GitHub anahtarı (GITHUB_TOKEN) geçersiz ya da iptal edilmiş. Site sahibi: yeni bir token üretip Worker'a Secret olarak ekle.",
+      github_token_yok: "Worker'da GITHUB_TOKEN tanımlı değil. Site sahibi: izleme-okuma-api Worker'ına GITHUB_TOKEN Secret'ını ekle.",
+      github_izin_veya_limit: "GitHub, Worker'ın isteğini reddetti (token izni eksik ya da istek sınırı doldu). Birkaç dakika sonra tekrar dene.",
+      proje_yok: "GitHub Projects panosu bulunamadı (silinmiş, taşınmış ya da numarası değişmiş olabilir).",
+      kapali: "Bu servis geçici olarak kapatıldı.",
+      github_hatasi: "GitHub şu an yanıt vermiyor ya da beklenmeyen bir yanıt verdi.",
+    };
+    let neden, ayrinti = "";
+    if (err.name === "AbortError") { neden = "Liste zaman aşımına uğradı (10 sn içinde yanıt gelmedi)."; }
+    else if (err.kod && NEDEN[err.kod]) { neden = NEDEN[err.kod]; ayrinti = "kod: " + err.kod; }
+    else if (err.durum === 404) { neden = "Liste servisi bulunamadı (Worker silinmiş ya da adres yanlış olabilir)."; ayrinti = "HTTP 404"; }
+    else if (err.durum >= 500) { neden = "Liste servisi şu an hata veriyor."; ayrinti = "HTTP " + err.durum; }
+    else if (err instanceof TypeError) { neden = "Liste servisine ulaşılamadı: internet bağlantısı, Worker adresi veya tarayıcı güvenlik kuralı (CORS/CSP) engelliyor olabilir."; ayrinti = "ağ hatası"; }
+    else { neden = "Liste yüklenemedi."; ayrinti = String(err && err.message || "").slice(0, 80); }
+    container.replaceChildren();
+    const p = document.createElement("p"); p.className = "error"; p.textContent = neden + " Lütfen daha sonra tekrar dene.";
+    container.appendChild(p);
+    if (ayrinti) { const k = document.createElement("small"); k.className = "muted"; k.textContent = "Teknik ayrıntı: " + ayrinti; container.appendChild(k); }
+    durumDuyuru.textContent = neden;
     console.error(err);
   } finally {
     clearTimeout(timeoutId);

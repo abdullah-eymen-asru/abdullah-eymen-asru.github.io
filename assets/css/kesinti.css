@@ -155,3 +155,9 @@
 @media (min-width: 701px) {
   .sd-hv .sd-hv-sekmeler { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); overflow: visible; }
 }
+
+/* Tur 8 — Sistem Durumu › Anahtarlar ve bağlantılar */
+.sd-kimlik-liste { list-style: none; padding-left: 0; display: grid; gap: .55rem; margin-top: .5rem; }
+.sd-kimlik-liste li { display: block; line-height: 1.45; }
+.sd-kimlik-liste .sd-oneri { margin: .2rem 0 0 1.7rem; font-size: .85rem; }
+.sd-kimlik-liste .sd-rozet-m { vertical-align: middle; }

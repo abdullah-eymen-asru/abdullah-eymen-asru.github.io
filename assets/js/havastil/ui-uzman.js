@@ -295,9 +295,9 @@ export function derinSekmesi(d, kb) {
   const otomatik = G.fizik.faz === "kar" || G.fizik.faz === "karisik" || G.fizik.karZorunlu ? "kar" : "yagmur";
   const gorunum = d.derinGorunum || otomatik;
   const kar = gorunum === "kar";
-  const H = { uzmanKart, okunus, anlam, saatGrafigi, metrik, saatAnaliz };
+  const H = { uzmanKart, okunus, anlam, saatGrafigi, metrik, saatAnaliz, popKarti, hava: d.hava };
   if (d.hkAcik === undefined) d.hkAcik = true;                       // Hava kalitesi artık kendi bölümünde: açık başlar
-  const bolumler = BOLUMLER.filter(([id]) => !(kar && id === "firtina"));
+  const bolumler = BOLUMLER;   // Tur 8: Fırtına bölümü kar/don görünümünde de AÇIK kalır (önceden gizleniyordu)
   const bolum = BOLUM_KIMLIK.has(d.derinBolum) && bolumler.some(([id]) => id === d.derinBolum) ? d.derinBolum : "ozet";
 
   // Yağış bölümündeki üçlü seçim: Otomatik · Yağmur · Kar & Don. Seçili olan her zaman işaretli; mobilde alt alta/tam genişlik.

@@ -131,7 +131,77 @@ function taktikKarti(G, H) {
     H.anlam(zorunlu ? "Dışarı çıkmadan önce botu, bere ve eldiveni kontrol et; adım atarken telefonla oyalanma." : "Kış donanımı gerekmiyor."));
 }
 
+/* ------------------------------ 0) tek bakışta (sade Türkçe özet) ------------------------------ */
+function tekBakistaKarti(G, H) {
+  const f = G.fizik, k = f.kar, b = f.buzlanma, d = f.donma;
+  const a = G.saatler.map((x) => ({ x, ...H.saatAnaliz(x) }));
+  const karli = a.filter((y) => y.karli && (y.karCm > 0 || y.kar > 0));
+  const ilk = karli[0], son = karli[karli.length - 1];
+  const satir = (ikon, baslik, metin) => el("li", { class: "hv-zorunlu-oge" }, el("span", { class: "hv-zorunlu-ikon", "aria-hidden": "true", text: ikon }), el("div", {}, el("strong", { text: baslik }), el("small", { text: metin })));
+  const cm = k.toplamCm;
+  const yolMetni = cm >= 5 ? "Yollarda ve kaldırımlarda belirgin kar örtüsü oluşabilir; toplu taşıma ve trafik aksayabilir." : cm >= 2 ? "Yollar kayganlaşır, görüş zayıflayabilir; yola normalden erken çık." : cm > 0 ? "İnce, kısa ömürlü bir kar tabakası: asıl risk kaygan zemin." : "Kar yağışı beklenmiyor; yol durumu için asıl belirleyici buzlanma ve don.";
+  const buzMetni = b.maxSeviye >= 2 ? `${b.ad} düzeyinde buzlanma riski var${b.saat != null ? ` (en riskli ${saatMetniTam(b.saat)} civarı)` : ""}. Hava +1–2 °C görünse bile zemin donmuş olabilir.` : b.maxSeviye === 1 ? "Gölge, köprü ve üst geçitlerde ince buz olabilir; düz tabanlı ayakkabıdan kaçın." : "Belirgin buzlanma riski görülmüyor.";
+  return H.uzmanKart("Tek bakışta: kar ve don bugün",
+    "Aşağıdaki ayrıntılı kartların sade özeti. Sayıların ne anlama geldiğini bilmeden de karar verebilmen için önce bunu oku.",
+    el("div", { class: "hv-faz-baslik" }, el("span", { class: "hv-faz-ikon", "aria-hidden": "true", text: FAZ_IKON[f.faz] || "🌡️" }), el("strong", { text: FAZ_AD[f.faz] || "—" })),
+    el("ul", { class: "hv-zorunlu" },
+      satir("❄️", "Ne kadar kar?", k.var ? `Yaklaşık ${n1(cm)} cm taze kar (${n1(k.slrAralik.islak)}–${n1(k.slrAralik.kuru)} cm aralığı), şiddet: ${k.siddet.ad}.` : "Bu gün kar yağışı görünmüyor."),
+      satir("🕒", "Ne zaman?", ilk ? (ilk === son ? `${saatMetniTam(ilk.x.saat)} civarında kısa süreli.` : `${saatMetniTam(ilk.x.saat)} ile ${saatMetniTam(son.x.saat)} arasında; en yoğun ${k.zirveSaat != null ? saatMetniTam(k.zirveSaat) : "—"} (${n1(k.zirveCm)} cm/sa).`) : "Kar saati yok."),
+      satir("🚗", "Yol ve ulaşım", yolMetni),
+      satir("🧊", "Buzlanma (don)", buzMetni),
+      satir("🏔️", "Kar sınırı", d.yorum?.metin || (d.minM != null ? `Sıfır izotermi ${Math.round(d.minM)} m.` : "Sıfır izotermi verisi yok.")),
+      satir("🧥", "Ne giymeli?", f.karZorunlu ? "Kış donanımı zorunlu: dişli kauçuk bot, termal içlik, polar/yün ara kat, bere ve eldiven. Şemsiye yerine kapüşonlu su geçirmez kabuk." : "Özel kış donanımı gerekmiyor; mevsime uygun katmanlı giyin.")),
+    H.anlam(f.baslik || (k.var ? "Kar bekleniyor: erken çık, kaygan zemine dikkat et." : "Kar yok; sıcaklık düşükse buzlanmaya dikkat.")));
+}
+
+/* ------------------------------ 7) beklenen kar (yağmur sekmesindeki "E = PoP × P" ile aynı mantık) ------------------------------ */
+function beklenenKarKarti(G, H) {
+  const f = G.fizik, k = f.kar;
+  const a = G.saatler.map((x) => ({ x, ...H.saatAnaliz(x) })).filter((y) => y.karli && y.karCm > 0);
+  const e = a.map((y) => ({ y, E: (Math.max(0, Math.min(100, y.pop ?? 0)) / 100) * y.karCm })).sort((p, q) => q.E - p.E);
+  const toplamE = e.reduce((t, r) => t + r.E, 0);
+  const enPop = a.reduce((m, y) => Math.max(m, y.pop ?? 0), 0);
+  const sd = toplamE < 0.1 ? { ad: "Kar yok", sinif: "d1" } : toplamE < 0.5 ? { ad: "Çok hafif", sinif: "d2" } : toplamE < 2 ? { ad: "Hafif", sinif: "d2" } : toplamE < 5 ? { ad: "Orta", sinif: "d3" } : toplamE < 10 ? { ad: "Yoğun", sinif: "d4" } : { ad: "Çok yoğun / tipi", sinif: "d5" };
+  return H.uzmanKart("Beklenen kar miktarı (olasılıkla tartılmış)",
+    "Saatlik taze kar (cm) ile o saatin yağış ihtimali çarpılır, saatler toplanır. Bu “garanti” değil, ihtimalle ağırlıklandırılmış beklentidir: tahmin %30 ihtimalle 10 cm gösteriyorsa beklenti 3 cm'dir.",
+    el("div", { class: "hv-formul" },
+      el("div", {}, el("small", { text: "İhtimal (en yüksek)" }), el("strong", { text: `%${Math.round(enPop)}` })), el("span", { class: "hv-formul-isaret", "aria-hidden": "true", text: "×" }),
+      el("div", {}, el("small", { text: "Tahmin edilen kar" }), el("strong", { text: `${n1(k.toplamCm)} cm` })), el("span", { class: "hv-formul-isaret", "aria-hidden": "true", text: "→" }),
+      el("div", { class: "vurgu" }, el("small", { text: "Beklenen kar" }), el("strong", { text: `${n1(toplamE, 1)} cm` }))),
+    el("p", { class: "hv-efektif-satir" }, el("strong", { text: "Şiddet sınıfı: " }), el("span", { text: `${n1(toplamE, 1)} cm ` }), el("em", { class: `hv-siddet ${sd.sinif}`, text: sd.ad })),
+    e.length ? el("div", { class: "hv-e-liste" }, el("small", { class: "hv-ipucu", text: "Beklentiye en çok katkı yapan saatler:" }), ...e.slice(0, 4).map(({ y, E }) => el("div", { class: "hv-e-satir" }, el("strong", { text: saatMetniTam(y.x.saat) }), el("span", { text: `%${Math.round(y.pop ?? 0)} × ${n1(y.karCm, 2)} cm = ${n1(E, 2)} cm` })))) : el("p", { class: "hv-uzman-not", text: "Bu günün hiçbir saatinde kar beklentisi yok." }),
+    H.okunus("Beklenen kar, tahmin edilen kardan küçükse yağış kesin değildir; büyük fark = belirsizlik yüksek.", "Tahmin ile beklenti birbirine yakınsa modeller kar konusunda hemfikirdir."),
+    H.anlam(toplamE >= 2 ? "Kar gerçekleşirse yol durumu ciddi etkilenir; ihtimali yüksek olduğu için plan yap." : toplamE > 0 ? "Hafif kar olasılığı var; kaygan zemin dışında büyük bir sorun beklenmiyor." : "Kar beklentisi yok."));
+}
+
+/* ------------------------------ 8) terimler sözlüğü ------------------------------ */
+function terimlerKarti(H) {
+  const t = (ad, aciklama) => el("li", { class: "hv-zorunlu-oge" }, el("div", {}, el("strong", { text: ad }), el("small", { text: aciklama })));
+  return H.uzmanKart("Bu sayfadaki terimler ne demek?",
+    "Kar ve don kartlarında geçen kısaltmaların sade karşılıkları.",
+    el("ul", { class: "hv-zorunlu" },
+      t("SWE (sıvı eşdeğer)", "Karı eritince oluşacak suyun mm cinsinden miktarı. Yağışın “su karşılığı”dır."),
+      t("SLR (kar/su oranı)", "1 mm suyun kaç mm kar olduğu. 1:10 ıslak ve ağır kar, 1:15 kuru ve hafif (pudra) kar demektir; hava soğudukça oran büyür."),
+      t("Sıfır izotermi", "Havanın tam 0 °C olduğu yükseklik. Yağış bu çizgiden geçerken eriyorsa yağmur, zemine yakınsa kar olarak düşer."),
+      t("Kar sınırı", "Karın yere ulaşabildiği yaklaşık yükseklik: sıfır izotermi eksi birkaç yüz metre."),
+      t("Gizli buzlanma (black ice)", "Asfaltta şeffaf, ince buz tabakası. Zemin yüzeyi 0 °C altındayken nem varsa oluşur; hava sıcaklığı bunu göstermeyebilir."),
+      t("PoP / Model uyumu / Yayılım", "Yağış ihtimali; hava modellerinin ne kadarının yağış gördüğü ve yağışın bölgenin ne kadarına düşeceği. Üçü birbirine bağlıdır.")),
+    H.anlam("Sayılar kafa karıştırırsa yalnızca “Tek bakışta” kartını ve “Taktik ve donanım” kartını oku."));
+}
+
 /** @param {{tarih:string,saatler:Array,fizik:object}} G  @param {{simdiT:string, H:object}} c */
 export function karGorunumu(G, { simdiT, H }) {
-  return [fazKarti(G, H), saatlikKarKarti(G, H, simdiT), birikimKarti(G, H, simdiT), donmaKarti(G, H, simdiT), buzKarti(G, H), taktikKarti(G, H)];
+  const guv = (fn) => { try { return fn(); } catch (h) { console.warn("Kar kartı çizilemedi:", h); return null; } };
+  return [
+    guv(() => tekBakistaKarti(G, H)),
+    guv(() => fazKarti(G, H)),
+    ...(H.popKarti ? [guv(() => H.popKarti(G, simdiT, H.hava))] : []),
+    guv(() => saatlikKarKarti(G, H, simdiT)),
+    guv(() => birikimKarti(G, H, simdiT)),
+    guv(() => donmaKarti(G, H, simdiT)),
+    guv(() => buzKarti(G, H)),
+    guv(() => beklenenKarKarti(G, H)),
+    guv(() => taktikKarti(G, H)),
+    guv(() => terimlerKarti(H)),
+  ].filter(Boolean);
 }

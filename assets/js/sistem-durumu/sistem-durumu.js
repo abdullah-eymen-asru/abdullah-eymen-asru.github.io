@@ -75,7 +75,7 @@ async function cihazVerileriKarti(oturum) {
 let kalici = null;   // Worker/Render sınama kutuları ve rehber: 60 sn'lik yenilemede SIFIRLANMAZ (sonuçlar kaybolmasın)
 
 async function kaliciKur(oturum) {
-  const [turnstileModul, havastilModul, ortakModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js")]);
+  const [turnstileModul, havastilModul, ortakModul, kimlikModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js")]);
   const workerJson = (...a) => (ortakModul?.workerJson ? ortakModul.workerJson(...a) : Promise.reject(new Error("Worker yardımcısı yüklenemedi")));
   const r2Yer = el("div", { hidden: true });
   let rol = null;
@@ -206,9 +206,12 @@ async function kaliciKur(oturum) {
   if (yonetici) import("../r2-arsiv/depolama.js").then((m) => m.depolamaGostergesiKur(r2Yer, { esitle: false, sahip: rol === "owner" })).catch(() => {});
   if (yonetici) import("../sistem-yedek/r2-kota.js").then((m) => m.r2KotaKartiKur(r2Yer, { baslik: "R2 kullanımı (bu ay) — tüm kovalar" })).catch(() => {});
   /* HavaStil sağlığı: kendi ayrı, varsayılan kapalı bölümü; yalnızca HavaStil'i kullanabilen hesaplara (Worker çağrıları o yetkiyi ister). Demo'da çizilmez. */
+  /* Tur 8: anahtar/Secret/bağlantı denetimi (iptal edilmiş token, boş anahtar, eksik Secret…) — yalnızca Site Sahibi/Admin */
+  let kimlikKutu = null;
+  if (yonetici) { try { kimlikKutu = kimlikModul ? kimlikModul.kimlikDenetimKutusu({ supabase, yonetici }) : kart("Anahtarlar ve bağlantılar", "yok", "Bu kart yüklenemedi", "kimlik-denetimi.js yüklenemedi; sayfayı sert yenile (Cmd+Shift+R)."); } catch (h) { console.error("Kimlik denetimi kurulamadı:", h); kimlikKutu = kart("Anahtarlar ve bağlantılar", "uyari", "Bu kart çizilemedi", String(h?.message || "").slice(0, 120)); } }
   let havastil = null;
   if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true && havastilModul) havastil = havastilModul.havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
-  return { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil };
+  return { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu };
 }
 
 const SONDA_YOK = Object.freeze({ ok: false, durum: 0, ms: 0, hata: "ulaşılamadı", veri: null });
@@ -317,13 +320,13 @@ async function ciz() {
   try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
   const kaliciKutular = kalici || { r2Yer: el("div", { hidden: true }), workerKutu: kart("Worker sınaması", "yok", "Bu bölüm kurulamadı", "Sayfayı yenileyip tekrar dene; diğer kartlar etkilenmedi."), turnstileKutu: el("div"), renderKutu: el("div"), kesintiRehberi: el("div"), rol: null, yonetici: false, workerIzin: false, havastil: null };
   const cihazVeriKarti = await cihazVerileriKarti(oturum).catch((h) => { console.error("Sistem Durumu: cihaz verileri kartı:", h); return kart("Bu cihazdaki veriler", "uyari", "Okunamadı", String(h?.message || "").slice(0, 120)); });
-  const { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil } = kaliciKutular;
+  const { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu } = kaliciKutular;
 
   kok.replaceChildren(ozet,
     el("h3", { class: "sd-bolum-baslik", text: "Çekirdek servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(0, 3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bağımlı dış servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), cihazVeriKarti,
-    ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [turnstileKutu, renderKutu] : [])]
+    ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(kimlikKutu ? [kimlikKutu] : []), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [turnstileKutu, renderKutu] : [])]
       : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]), alt);
   if (havastil) kok.append(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur
   if (yonetici) kok.append(kesintiRehberi);

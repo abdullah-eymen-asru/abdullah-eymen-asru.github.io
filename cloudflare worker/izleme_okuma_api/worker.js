@@ -136,12 +136,18 @@ async function graphqlRequest(token, variables) {
     body: JSON.stringify({ query: QUERY, variables }),
   });
 
-  if (!res.ok) {
-    throw new Error(`GitHub API hatası: ${res.status} ${res.statusText}`);
-  }
+  // TUR 8 — SINIFLANDIRILMIŞ HATA KODU: ham GitHub yanıtı ziyaretçiye ASLA gitmez; yalnızca kısa, güvenli bir `kod` gider
+  // (Listelerim sayfası ve Sistem Durumu bunu Türkçe nedene çevirir: "anahtar iptal edilmiş" gibi).
+  const kodlu = (kod, mesaj) => Object.assign(new Error(mesaj), { kod });
+  if (res.status === 401) throw kodlu("github_token_gecersiz", "GitHub API 401: token geçersiz/iptal");
+  if (res.status === 403 || res.status === 429) throw kodlu("github_izin_veya_limit", `GitHub API ${res.status}`);
+  if (!res.ok) throw kodlu("github_hatasi", `GitHub API hatası: ${res.status} ${res.statusText}`);
   const json = await res.json();
   if (json.errors) {
-    throw new Error("GraphQL hatası: " + JSON.stringify(json.errors));
+    const tipler = json.errors.map((e) => e && e.type).filter(Boolean).join(",");
+    if (/INSUFFICIENT_SCOPES|FORBIDDEN/.test(tipler)) throw kodlu("github_izin_veya_limit", "GraphQL: yetersiz kapsam");
+    if (/NOT_FOUND/.test(tipler)) throw kodlu("proje_yok", "GraphQL: proje bulunamadı");
+    throw kodlu("github_hatasi", "GraphQL hatası: " + JSON.stringify(json.errors));
   }
   return json.data;
 }
@@ -292,7 +298,7 @@ const ASIL_ISLEYICI = {
 
     if (!env.GITHUB_TOKEN) {
       return new Response(
-        JSON.stringify({ error: "Sunucu yapılandırma hatası: GITHUB_TOKEN secret'ı tanımlı değil." }),
+        JSON.stringify({ error: "Sunucu yapılandırma hatası: GITHUB_TOKEN secret'ı tanımlı değil.", kod: "github_token_yok" }),
         { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
@@ -356,7 +362,7 @@ const ASIL_ISLEYICI = {
       // sabit, genel bir mesaj dönüyoruz.
       console.error("Worker hatası:", err);
       return new Response(
-        JSON.stringify({ error: "Veri şu anda alınamadı. Lütfen daha sonra tekrar dene." }),
+        JSON.stringify({ error: "Veri şu anda alınamadı. Lütfen daha sonra tekrar dene.", kod: (err && err.kod) || "github_hatasi" }),
         { status: 502, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
