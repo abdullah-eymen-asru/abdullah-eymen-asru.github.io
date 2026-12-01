@@ -77,6 +77,19 @@ function turkiyeSaati(isoString) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // CORS + sağlık: Sistem Durumu sayfası (github.io / pages.dev) bu Worker'ı tarayıcıdan sınayabilsin. Gizli değer DÖNDÜRMEZ (yalnızca Secret tanımlı mı).
+    const origin = request.headers.get("Origin") || "";
+    const izinliMi = /^https:\/\/abdullah-eymen-asru\.(github\.io|pages\.dev)$/.test(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
+    const corsBasliklari = izinliMi ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {};
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: { ...corsBasliklari, "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "86400" } });
+    }
+    if (request.method === "GET" && url.pathname.replace(/\/+$/, "") === "/saglik") {
+      return new Response(JSON.stringify({
+        ok: true, ad: "admin-guvenlik-bildirim-worker",
+        secretlar: { GIZLI_YOL: !!env.GIZLI_YOL, WEBHOOK_SHARED_SECRET: !!env.WEBHOOK_SHARED_SECRET, TELEGRAM_BOT_TOKEN: !!env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: !!env.TELEGRAM_CHAT_ID, TWILIO_ACCOUNT_SID: !!env.TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN: !!env.TWILIO_AUTH_TOKEN },
+      }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsBasliklari } });
+    }
     const beklenenYol = `/${env.GIZLI_YOL || ""}`;
     if (!env.GIZLI_YOL || url.pathname !== beklenenYol) {
       return new Response("Not found", { status: 404 });

@@ -1415,6 +1415,16 @@ export default {
         },
       });
     }
+    // GET /saglik: gizli değer DÖNDÜRMEZ (yalnızca Secret'ın tanımlı olup olmadığı: true/false). Sistem Durumu sınaması için; kapalı Worker'da bile yanıt verir (kapali alanı).
+    if (istek.method === "GET" && new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik") {
+      const origin = istek.headers.get("Origin") || "";
+      const secretlar = {};
+      for (const ad of ['GITHUB_PAT', 'GITHUB_OWNER', 'GITHUB_REPO', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) secretlar[ad] = !!env[ad];
+      return new Response(JSON.stringify({ ok: true, ad: "github-icerik-yonetim", kapali: await wkKapaliMi(), secretlar }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },
+      });
+    }
     if (istek.method !== "OPTIONS" && (await wkKapaliMi())) {
       const origin = istek.headers.get("Origin") || "";
       return new Response(JSON.stringify({ error: "Bu servis geçici olarak kapatıldı.", kapali: true }), {

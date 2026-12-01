@@ -30,6 +30,7 @@ Worker'ını hiç kurmak zorunda değilsin (bkz. [🍴 Fork Kurulumu → Bölüm
 6. [GitHub Actions secret'ları](#6-github-actions-secretları)
 7. [Güvenlik kontrol listesi](#7-güvenlik-kontrol-listesi)
 8. [Sık karşılaşılan hatalar](#8-sık-karşılaşılan-hatalar)
+9. [Merkezi Worker & Secret envanteri, KVKK, alan bazlı kalkan, oturum güvenliği](#9-merkezi-worker--secret-envanteri-kvkk-alan-bazlı-kalkan-oturum-güvenliği)
 
 ---
 
@@ -746,7 +747,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 **Ne yapar?** Yalnızca **Bot Kalkanı AÇIKKEN** çağrılır (varsayılan KAPALI → normal ziyaretlerde bu Worker'a hiç istek gitmez). Ziyaretçinin tarayıcısındaki Turnstile kutusunun verdiği belirteci (token) Cloudflare'in `siteverify` uç noktasında doğrular ve `{ "ok": true }` ya da `{ "ok": false }` döner. Ayrıca `GET /saglik` ile **Sistem Durumu › Turnstile sınaması** için sağlık yanıtı verir (`secret_tanimli`, `yonetim_hazir`; secret'ların değeri ASLA dönmez).
 
-**Tur 6 ile gelen ikinci görev — Supabase captcha eşitleme:** Giriş/kayıt doğrulamasını Supabase kendisi yapar (girişlerde bu Worker'a **0 istek** gider). Kontrol Merkezi'nde (Turnstile Güvenliği) koruma açılıp kapanınca ya da zamanlanmış UTC saati gelince bu Worker, **Supabase Management API** ile Supabase'in *Attack Protection › Captcha* ayarını (`security_captcha_enabled`) otomatik açar/kapatır. Böylece istemci ile Supabase aynı anda aynı durumda olur. (Not: Management API'deki gerçek alan adı `security_captcha_enabled`'dır; `captcha_enabled` diye bir alan yoktur.)
+**İkinci görev — Supabase captcha eşitleme:** Giriş/kayıt doğrulamasını Supabase kendisi yapar (girişlerde bu Worker'a **0 istek** gider). Kontrol Merkezi'nde (Turnstile Güvenliği) koruma açılıp kapanınca ya da zamanlanmış UTC saati gelince bu Worker, **Supabase Management API** ile Supabase'in *Attack Protection › Captcha* ayarını (`security_captcha_enabled`) otomatik açar/kapatır. Böylece istemci ile Supabase aynı anda aynı durumda olur. (Not: Management API'deki gerçek alan adı `security_captcha_enabled`'dır; `captcha_enabled` diye bir alan yoktur.)
 
 **Önemli ayrım — iki ayrı Secret Key yeri var:**
 - **Bu Worker'daki `TURNSTILE_SECRET`** → yalnızca **Bot Kalkanı** için.
@@ -791,7 +792,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 2. **Sistem ve Güvenlik › Sistem Durumu › Cloudflare Turnstile › "Turnstile'ı sına"** → üç satır yeşil olmalı (veritabanı · Worker · betik + Site Key). Kırmızı satırda ne yapacağın yazar.
 3. **Sistem ve Güvenlik › Turnstile Güvenliği** panelinde Bot Kalkanı'nı açmadan önce (1) ve (2) yeşil olsun; ilk denemeyi gizli pencerede yap.
 
-**SQL (Supabase SQL Editor, sırayla):** `0157_turnstile_merkezi_yonetim.sql` → `0158_worker_gizli_uye_kapisi.sql` → `0159_turnstile_olay_gecmisi.sql` → `0160_tur6_turnstile_gecmis_kalkan_modu_oturumlar.sql` (hepsi tekrar çalıştırılabilir; 0160 geçmiş silme hatasını düzeltir, Bot Kalkanı modunu ve Açık Oturumlar ayrıntılarını ekler).
+**SQL (Supabase SQL Editor, sırayla):** `0157_turnstile_merkezi_yonetim.sql` → `0158_worker_gizli_uye_kapisi.sql` → `0159_turnstile_olay_gecmisi.sql` → `0160_turnstile_gecmis_kalkan_modu_oturumlar.sql` → `0161_alan_bazli_kalkan_kvkk_gecmis_hareketsizlik.sql` (hepsi tekrar çalıştırılabilir; 0160 geçmiş silme hatasını düzeltir, Bot Kalkanı modunu ve Açık Oturumlar ayrıntılarını ekler; **0161** alan bazlı Bot Kalkanı, KVKK uyumlu geçmiş, eksik Worker satırları ve hareketsizlik ayarını ekler).
 
 **Panelden eşitleme kontrolü:** Sistem ve Güvenlik › Turnstile Güvenliği › **Supabase eşitleme** bölümünü aç → *"Supabase captcha şu an AÇIK · Kontrol Merkezi'ne göre AÇIK olmalı · ✓ eşleşiyor"* görmelisin. Eşleşmiyorsa **Şimdi Eşitle**'ye bas; hata kodu Türkçe açıklanır.
 
@@ -1021,6 +1022,54 @@ Kurulumdan sonra tek tek işaretle:
 ---
 
 [⬅️ README'ye dön](../README.md)
+
+---
+
+## 9. Merkezi Worker & Secret envanteri, KVKK, alan bazlı kalkan, oturum güvenliği
+
+### 9.1 Merkezi envanter — TEK kaynak: `assets/js/core/worker-envanteri.js`
+Sistem Durumu (Cloudflare Worker'lar, Anahtarlar ve Bağlantılar, Render, Turnstile), Yedeklerim ve Verilerim › **Worker Anahtarları (Kota Koruması)** ve GitHub/Worker bağlantı adresleri artık **aynı listeyi** okur. Bir Worker eklemek/adını değiştirmek için **yalnızca bu dosyayı** düzenle:
+1. `WORKERLAR` dizisine `{ ad, klasor, etiket, tur, saglik, secretlar, ... }` satırı ekle (adres `https://<ad>.aeymena.workers.dev` olarak otomatik türetilir; hesap alt alanın farklıysa dosyadaki `HESAP_ALT_ALAN` değerini değiştir).
+2. Yeni Secret kullanıyorsa `SECRETLAR` kataloğuna açıklama + "nereden bulunur" metnini yaz.
+3. Veritabanı listesine eklemek için SQL Editor'de `insert into public.worker_anahtarlari (ad, etiket, tur, korumali) values ('yeni-worker','Etiket','worker',false) on conflict (ad) do nothing;` çalıştır (0161 mevcut Worker'ları zaten ekler; eksik olan satır Kota Koruması listesinde "Veritabanında kayıtlı değil" uyarısıyla görünür).
+4. Worker'ın `/saglik` ucu **gizli değer döndürmez**; yalnızca her Secret için `true/false` (tanımlı mı) döner. Sistem Durumu bu bilgiyle "eksik Secret" listesini gösterir.
+5. Bir Worker Kota Koruması'ndan **kapatılınca** istemciden o Worker'a **0 istek** gider (hem Sistem Durumu sınamaları hem sayfalar); kapalı Worker'lar "Kapalı" rozetiyle atlanır. `worker-kapi.js` içindeki `MUAF` listesi envanterdeki `KAPI_MUAF` ile aynı kalmalıdır.
+
+**Yeni `/saglik` uçları:** `transkript-worker`, `admin-guvenlik-bildirim-worker`, `github-icerik-yonetim`, `izleme-okuma-api`, `izleme-okuma-yonetim-worker`, `r2-arsiv-worker`, `r2-imza-worker`, `r2-not-ek-worker`, `substack-feed-proxy-worker`. Bu Worker'ların **kodunu yeniden deploy etmelisin** (Cloudflare › Worker › Edit code › yeni `worker.js` › Deploy). Deploy edilene kadar Sistem Durumu bu Worker'lar için "sağlık ucu yok ama ayakta" (sarı) gösterir — hata değildir.
+`admin-guvenlik-bildirim-worker` artık `github.io` ve `pages.dev` için CORS + `GET /saglik` içerir; `transkript-worker`, `medya-indirici-worker`, `belge-donusturucu-worker` izinli origin listesine `https://abdullah-eymen-asru.pages.dev` eklendi.
+
+### 9.2 `GITHUB_TOKEN` yenileme (izleme-okuma-api — "GitHub anahtarı geçersiz" uyarısı)
+1. GitHub › sağ üst profil › **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
+2. *Resource owner*: kendi hesabın · *Repository access*: **Only select repositories** → bu site deposu · *Permissions › Repository › Contents*: **Read-only** (Metadata otomatik) · *Expiration*: en fazla 1 yıl (takvime yenileme hatırlatıcısı koy).
+3. **Generate token** → `github_pat_…` değerini kopyala (bir daha gösterilmez).
+4. Cloudflare › Workers & Pages › **izleme-okuma-api** › Settings › Variables and Secrets › `GITHUB_TOKEN` › **Edit** → yeni değeri yapıştır → **Deploy**. (`izleme-okuma-yonetim-worker` ve `github-icerik-yonetim` ayrı Worker'lardır; onlarda da aynı token kullanılıyorsa orada da güncelle.)
+5. Doğrulama: Sistem Durumu › Anahtarlar ve Bağlantılar › **GitHub anahtarı (izleme-okuma-api) › ↻ Denetle** → ✓ Sağlıklı olmalı. Hâlâ geçersizse kartın altındaki "Neden oldu & Nasıl çözülür?" akordeonunu sırayla izle.
+
+### 9.3 Render servisleri (Cobalt, yt-dlp, LibreOffice)
+Ücretsiz Render servisleri 15 dk hareketsizlikte **uykuya** geçer; ilk istek 30–60 sn sürebilir. Sistem Durumu sınaması uyku için yeterli süre bekler ve `/saglik`, `/health`, `/healthz`, `/` uçlarını sırayla dener (yalnızca "uç yok, sunucu ayakta" ise sarı uyarı verir). CSP `connect-src` içinde `*.onrender.com` izinlidir. İsteğe bağlı: `_config.yml` içine `render_cobalt_url`, `render_ytdlp_url`, `render_belge_url` yazarsan tarayıcı önce doğrudan dener (servis CORS'a izin vermiyorsa otomatik olarak Worker vekiline geçer). Worker Secret'ları: `COBALT_API_URL/KEY`, `YTDLP_API_URL/KEY` (medya-indirici-worker), `BELGE_API_URL/KEY` (belge-donusturucu-worker).
+
+### 9.4 Alan bazlı Bot Kalkanı (migration 0161)
+Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan hangi alan adında çalışsın?"** → *Her iki site* / *Yalnızca github.io* / *Yalnızca pages.dev*. Seçili olmayan alan adında doğrulama ekranı çıkmaz ve **Worker'a hiç istek gitmez** (kota harcanmaz). Ayar değişince herkesin eski "doğrulandı" bileti geçersiz olur (kalkan sürümü artar). Turnstile widget'ının Hostname listesinde seçtiğin alan adı bulunmalıdır.
+
+### 9.5 KVKK uyumlu Turnstile geçmişi
+- **Ham IP hiçbir yerde saklanmaz.** Her kayıt: maskeli IP (`192.168.1.***`), **tuzlanmış SHA-256 özeti** (`ip_hash`), ülke/şehir/bölge (Cloudflare başlıklarından), ISP/ASN (Worker'ın `request.cf` bilgisinden, isteğe bağlı), Turnstile `action`, `challenge_ts`, `CF-Ray`, tarayıcı/işletim sistemi (ham kullanıcı-ajanı saklanmaz), kaynak site ve kullanıcı/anonim bilgisi.
+- **Tuz (`IP_HASH_SALT` karşılığı)** Worker Secret'ı DEĞİL, veritabanındaki `kvkk_ayar` tablosundadır (0161 rastgele üretir, hiçbir RPC döndürmez; tabloya doğrudan erişim kapalı). Cloudflare'e ayrıca `IP_HASH_SALT` eklemen **gerekmez**. Tuzu değiştirmek (eski özetlerle bağı kopar — tam anonimleştirme) için SQL Editor'de Site Sahibi olarak `select public.kvkk_tuz_yenile();` çalıştır.
+- **Saklama süresi**: Turnstile Güvenliği › Ek güvenlik › *Geçmiş kayıtları ne kadar saklansın?* → 30 / 90 (varsayılan) / 180 gün; süresi dolanlar her yeni kayıtta otomatik silinir.
+- Geçmiş listesinde her satırın altındaki **"Detayları Gör"** çekmecesi yukarıdaki alanları gösterir.
+- Bilgi için konum/IP başlıkları Supabase isteğinde Cloudflare'in "Visitor location headers" yönetilen dönüşümü açıksa gelir (Cloudflare › Rules › Transform Rules › Managed Transforms › *Add visitor location headers*). Kapalıysa ülke/şehir boş kalır; sistem yine çalışır.
+
+### 9.6 Oturum güvenliği: hareketsizlik ve risk tabanlı çıkış
+- **Hareketsizlik**: her cihaz/tarayıcı kendi son etkinliğini tutar. Varsayılan **14 gün** (Panelim › Açık Oturumlar › *Hareketsizlik zaman aşımı*: 7 / 14 / 30 gün veya Kapalı). Süre dolunca **yalnızca o cihazda** oturum kapanır (diğer cihazlara dokunulmaz), önbellek temizlenir ve sayfa sert yenilenir.
+- **Anında çıkış (risk)**: tarayıcı/işletim sistemi imzası değişirse, yenileme anahtarı geçersiz ya da tekrar kullanılmışsa, oturum Açık Oturumlar'dan uzaktan sonlandırılmışsa veya art arda yetkisiz (401/403) istek patlaması olursa (çıkıştan önce sunucuda oturum doğrulanır). **VPN / IP değişimi çıkış yaptırmaz.** Son çıkışlar Açık Oturumlar altında listelenir.
+- **Açık Oturumlar araması**: oturum adı, tarayıcı/OS, ülke/şehir, maskeli IP ve site (github.io / pages.dev) üzerinden anlık Türkçe arama; platform/cihaz/durum süzgeçleri, sıralama ve sonuç sayacı.
+
+### 9.7 İki modlu önbellek sıfırlama
+Sistem Durumu sekmesindeki **Önbellek sıfırlama** kartı ve sayfa altbilgisindeki **🧹 Önbelleği Sıfırla** düğmesi: **A) Komple sıfırla** (oturum kapanır, uyarı ister) veya **B) Seçmeli** — *Sayfa/Service Worker önbelleği*, *Panel verileri*, *Bot Kalkanı bileti*, *Supabase Auth oturumu* (her birinin altında neyi sildiği ve oturumu kapatıp kapatmadığı yazar). Sunucudaki verilerin hiçbiri silinmez.
+
+### 9.8 SQL çalıştırma sırası (Supabase SQL Editor)
+`0157` → `0158` → `0159` → `0160` → `0161` (hepsi tekrar çalıştırılabilir). 0161'den sonra **Sistem Durumu › Cloudflare Turnstile › Turnstile'ı sına** → "1. Veritabanı Ayarları" yeşil olmalı.
+
+---
 
 [📖 Site Rehberi](./01-site-rehberi.md) · [🔐 Supabase Sistemi](./02-supabase-sistemi.md) · [🍴 Fork Kurulumu](./03-fork-kurulumu.md) · **☁️ Cloudflare Secret & Ayarlar** · [🔄 Dönüştürücü & Belge Düzenleyici](./05-donusturucu.md) · [📑 Belge Tarayıcı & Sıkıştırma](./06-belge-tarayici.md)
 

@@ -101,11 +101,12 @@ import { yetkiBilgiKur } from "./yetki-bilgi.js";
 import { requireAuthOrShowError } from "../auth/auth-guard.js";
 import { escapeHtml, showMessage, supabase, kucukHarfeCevirTr, kullaniciAramayaUyuyorMu } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { workerUrl } from "../core/worker-envanteri.js";
 
 // ---- BURAYI DOLDUR: Worker deploy edildikten sonra aldığın URL ----
 // ör. "https://github-icerik-worker.KULLANICI-ADIN.workers.dev"
 // veya kendi domainine bağladıysan (Custom Domain) o adres.
-const GITHUB_PROXY_WORKER_URL = "https://github-icerik-yonetim.aeymena.workers.dev";
+const GITHUB_PROXY_WORKER_URL = workerUrl("github-icerik-yonetim");   // adres MERKEZİ envanterden (core/worker-envanteri.js)
 // ---------------------------------------------------------------------
 // Profil fotoğrafının GERÇEK yolu artık sabit kodlanmıyor: her zaman
 // _config.yml içindeki `profile_image` alanından okunur. Böylece dosya

@@ -7,9 +7,11 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { isDemoMode } from "../demo/demo-durum.js";
+import { rehberAkordeon } from "./rehber-akordeon.js";
+import { sifirlamaKarti } from "../core/onbellek-sifirla.js";
 import { durum as kd, saglikKontrol, kuyrukOzet, kuyrukTemizle, kesintiOlay, kesintiOturumu, depoOzeti, onbellekTemizle, kasaOlustur, kasaSil, kasaVarMi } from "../core/kesinti.js";
 
-/* HATA İZOLASYONU (Tur 6): bu sekme TEK bir bölümün hatasıyla çökmez.
+/* HATA İZOLASYONU: bu sekme TEK bir bölümün hatasıyla çökmez.
  *  • İkincil modüller (HavaStil sağlığı, Turnstile sınaması, Worker yardımcıları) statik import DEĞİL, tek tek dinamik yüklenir:
  *    biri yüklenemezse yalnızca onun kartı "yüklenemedi" der, diğer her şey çizilir.
  *  • Her kart kendi try/catch'iyle çizilir (guvenliKart); her ağ kontrolü Promise.allSettled ile bağımsız çalışır. */
@@ -35,11 +37,12 @@ function gecmisYazi(ad) {
   return `Bu oturumda ${g.length} ölçüm: ${g.length - basarili.length} başarısız · ort. ${ort} ms · en yavaş ${Math.max(0, ...basarili.map((x) => x.ms))} ms`;
 }
 const sev = (ok, yavasMs, ms) => (!ok ? "hata" : yavasMs && ms > yavasMs ? "uyari" : "ok");
-function kart(baslik, seviye, deger, aciklama, ek, oneri, gecmisAd) {
+function kart(baslik, seviye, deger, aciklama, ek, oneri, gecmisAd, rehberKodu) {
   const gy = gecmisAd ? gecmisYazi(gecmisAd) : "";
   return el("article", { class: `sd-kart sd-${seviye}` }, el("h3", {}, el("span", { class: "sd-nokta", "aria-hidden": "true" }), baslik), el("div", { class: "sd-deger", text: deger }), aciklama ? el("p", { text: aciklama }) : null,
     gy ? el("p", { class: "muted sd-gecmis", text: gy }) : null,
-    seviye !== "ok" && seviye !== "yok" && oneri ? el("p", { class: "sd-oneri" }, el("strong", { text: "Ne yapmalı? " }), oneri) : null, ek || null);
+    seviye !== "ok" && seviye !== "yok" && oneri ? el("p", { class: "sd-oneri" }, el("strong", { text: "Ne yapmalı? " }), oneri) : null, ek || null,
+    rehberKodu ? (() => { try { return rehberAkordeon(rehberKodu); } catch { return null; } })() : null);
 }
 const durumMetni = { ok: "Çalışıyor", yavas: "Yavaş", kesinti: "Kesinti", veritabani: "Veritabanı yanıt vermiyor", giris: "Giriş servisi yanıt vermiyor", cevrimdisi: "İnternet yok", bilinmiyor: "Kontrol ediliyor…" };
 
@@ -75,7 +78,7 @@ async function cihazVerileriKarti(oturum) {
 let kalici = null;   // Worker/Render sınama kutuları ve rehber: 60 sn'lik yenilemede SIFIRLANMAZ (sonuçlar kaybolmasın)
 
 async function kaliciKur(oturum) {
-  const [turnstileModul, havastilModul, ortakModul, kimlikModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js")]);
+  const [turnstileModul, havastilModul, ortakModul, kimlikModul, workerModul, renderModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js"), ikincil("./worker-bolumu.js"), ikincil("./render-bolumu.js")]);
   const workerJson = (...a) => (ortakModul?.workerJson ? ortakModul.workerJson(...a) : Promise.reject(new Error("Worker yardımcısı yüklenemedi")));
   const r2Yer = el("div", { hidden: true });
   let rol = null;
@@ -83,91 +86,18 @@ async function kaliciKur(oturum) {
   const yonetici = rol === "admin" || rol === "owner";
   const workerIzin = yonetici;   // Worker/kota harcayan her sınama YALNIZCA Site Sahibi ve Admin (üyelere özellik anahtarıyla bile açılmaz)
 
-  /* ---- Cloudflare Worker'lar: sınama (yalnızca düğmeyle) + bugünkü (UTC) kullanım / günlük sert sınır ---- */
-  const workerKutu = el("div", { class: "sd-kart" }, el("h3", { text: "Cloudflare Worker'lar" }),
-    el("p", { text: "Sınama her Worker için 1 istek harcar (günlük 100.000 kotanın binde biri). Yalnızca ihtiyaç olunca çalıştır. Bugünkü kullanım Cloudflare Analytics'ten gelir (1–3 dk gecikmeli)." }));
-  const sinaBtn = el("button", { type: "button", class: "sd-btn" }, "Worker'ları sına");
-  const sinaSonuc = el("ul", { class: "sd-liste" });
-  sinaBtn.addEventListener("click", async () => {
-    sinaBtn.disabled = true; sinaSonuc.replaceChildren(el("li", { text: "Sınanıyor…" }));
-    try {
-      let { data, error } = await supabase.from("worker_anahtarlari").select("ad, etiket, acik, tur, gunluk_limit");
-      if (error) ({ data } = await supabase.from("worker_anahtarlari").select("ad, etiket, acik, tur"));
-      const hepsi = data || [];
-      const kullanim = await workerJson("/worker-limit/kullanim").then((k) => k?.kullanim || null).catch(() => null);
-      const liste = hepsi.filter((w) => w.acik !== false && w.tur === "worker" && /^[a-z0-9-]+$/.test(w.ad));
-      const sonuc = await Promise.all(liste.map(async (w) => { const r = await sonda(`https://${w.ad}.aeymena.workers.dev/saglik`, { ms: 6000 }); gecmisEkle(`worker:${w.ad}`, r.ok, r.ms); return { w, r }; }));
-      const satir = (w, metin, seviye) => el("li", {}, el("span", { class: `sd-rozet-m sd-rozet-${seviye}`, text: seviye === "ok" ? "✓" : seviye === "uyari" ? "!" : "✕" }), ` ${w.etiket || w.ad} — ${metin}`);
-      const gunluk = (w) => { const kul = kullanim ? (kullanim[w.ad] || 0) : null; if (kul == null) return ""; return w.gunluk_limit ? ` · bugün ${kul.toLocaleString("tr-TR")} / ${w.gunluk_limit.toLocaleString("tr-TR")} (${Math.max(w.gunluk_limit - kul, 0).toLocaleString("tr-TR")} hak kaldı)` : ` · bugün ${kul.toLocaleString("tr-TR")} istek`; };
-      const satirlar = sonuc.map(({ w, r }) => {
-        const kul = kullanim ? (kullanim[w.ad] || 0) : null, doldu = w.gunluk_limit && kul != null && kul >= w.gunluk_limit;
-        if (doldu) return satir(w, `günlük sınır doldu${gunluk(w)}; workers.dev adresi bilerek kesilmiş olabilir (UTC 00:00'da ya da sınır yükselince açılır)`, "uyari");
-        if (!r.durum) return satir(w, `ulaşılamadı (${r.hata}, ${r.ms} ms) — Cloudflare kesintisi, sert kapatma ya da silinmiş Worker olabilir${gunluk(w)}`, "hata");
-        if (!r.ok) return satir(w, `HTTP ${r.durum} (${r.ms} ms)${gunluk(w)}`, "hata");
-        return satir(w, `yanıt veriyor · ${r.ms} ms${r.ms > 3000 ? " (yavaş)" : ""}${gunluk(w)}`, r.ms > 3000 ? "uyari" : "ok");
-      });
-      const kapali = hepsi.filter((w) => w.acik === false).map((w) => satir(w, "panelden KAPATILMIŞ (sınanmadı)", "uyari"));
-      const gy = sonuc.map(({ w }) => gecmisYazi(`worker:${w.ad}`) && `${w.ad}: ${gecmisYazi(`worker:${w.ad}`)}`).filter(Boolean);
-      sinaSonuc.replaceChildren(...satirlar, ...kapali, ...(gy.length ? [el("li", { class: "muted", text: gy.join(" | ") })] : []));
-      if (!satirlar.length && !kapali.length) sinaSonuc.replaceChildren(el("li", { text: "Liste okunamadı." }));
-    } catch (h) { sinaSonuc.replaceChildren(el("li", { text: `Hata: ${h.message}` })); }
-    sinaBtn.disabled = false;
-  });
-  workerKutu.append(sinaBtn, sinaSonuc);
+  /* ---- Cloudflare Worker'lar: merkezi envanterden ızgara kartları (worker-bolumu.js) ---- */
+  let workerKutu;
+  try { workerKutu = workerModul ? workerModul.workerBolumu({ supabase, workerJson, yonetici }) : kart("Cloudflare Worker'lar", "yok", "Bu bölüm yüklenemedi", "worker-bolumu.js yüklenemedi; sayfayı sert yenile."); }
+  catch (h) { console.error("Worker bölümü çizilemedi:", h); workerKutu = kart("Cloudflare Worker'lar", "hata", "Bu bölüm çizilemedi", String(h?.message || "").slice(0, 160)); }
   let turnstileKutu;
-  try { turnstileKutu = turnstileModul ? turnstileModul.turnstileSinamaKutusu({ sonda, yonetici }) : kart("Cloudflare Turnstile sınaması", "yok", "Bu kart yüklenemedi", "Sınama modülü (turnstile-sinama.js) yüklenemedi; sayfayı yenileyip tekrar dene. Diğer kartlar etkilenmez."); }
+  try { turnstileKutu = turnstileModul ? turnstileModul.turnstileSinamaKutusu({ yonetici }) : kart("Cloudflare Turnstile sınaması", "yok", "Bu kart yüklenemedi", "Sınama modülü (turnstile-sinama.js) yüklenemedi; sayfayı yenileyip tekrar dene. Diğer kartlar etkilenmez."); }
   catch (h) { console.error("Turnstile sınama kartı çizilemedi:", h); turnstileKutu = kart("Cloudflare Turnstile sınaması", "hata", "Bu kart çizilemedi", String(h?.message || "").slice(0, 160)); }   // Worker sınamasından AYRI kart (0157 + turnstile_dogrulama_worker + Site Key)
 
-  /* ---- Render.com (kendi servislerim): yalnızca düğmeyle — ücretsiz servis uykuda ise uyandırır (30–60 sn) ve ücretsiz saatten yer ---- */
-  const renderKutu = el("div", { class: "sd-kart" }, el("h3", { text: "Render.com — benim servislerim" }),
-    el("p", { text: "Render platformunun genel durumu yukarıdaki kartta kendiliğinden izlenir. Aşağıdaki sınama KENDİ servislerini (Cobalt, yt-dlp, LibreOffice) gerçekten çağırır; ücretsiz Render servisi uykudaysa uyandırır (30–60 sn) ve aylık 750 ücretsiz saatten harcar — bu yüzden otomatik değil, yalnızca düğmeyle çalışır. Uykudan uyanma kesinti sayılmaz." }));
-  const rBtn = el("button", { type: "button", class: "sd-btn" }, "Render servislerimi sına");
-  const rSonuc = el("ul", { class: "sd-liste" });
-  const SON = "aea_sd_render_v1";
-  const rYaz = (ad, v) => {
-    if (!v || v.yapilandirildi === false) return el("li", { text: `➖ ${ad}: Worker'da adres tanımlı değil (rehber 4.13 / 4.14).` });
-    if (!v.ulasilabilir) return el("li", { text: `❌ ${ad}: ulaşılamadı (${v.neden || "bilinmiyor"}, ${v.ms} ms). Render panelinde servis "Failed/Suspended" mı bak; Logs sekmesini oku.` });
-    const ek = [];
-    if (v.surum) ek.push(`sürüm ${v.surum}`);
-    if ("deno" in v) ek.push(`deno ${v.deno ? "✓" : "✗ (YouTube çalışmaz → Dockerfile'ı yeniden dağıt)"}`);
-    if ("ffmpeg" in v) ek.push(`ffmpeg ${v.ffmpeg ? "✓" : "✗ (ses çıkarma çalışmaz)"}`);
-    if ("soffice" in v) ek.push(`LibreOffice ${v.soffice ? "✓" : "✗ (sunucuda belge dönüşümü çalışmaz)"}`);
-    if (v.auth_sorunu) ek.push("⚠ kimlik doğrulama sorunu: Cobalt API_AUTH_REQUIRED=1 ama geçerli anahtar yok (rehber 4.13)");
-    else if ("auth_sorunu" in v) ek.push("kimlik doğrulama sorunu yok");
-    if (v.test_kodu) ek.push(`deneme yanıtı: ${v.test_kodu}`);
-    const kotu = v.auth_sorunu || v.deno === false || v.ffmpeg === false || v.soffice === false;
-    return el("li", { text: `${kotu ? "⚠" : "✅"} ${ad}: yanıt veriyor · ${v.ms} ms${v.ms > 8000 ? " (uykudan uyanmış)" : ""} · ${ek.join(" · ")}` });
-  };
-  function rCiz(j, zaman, eski) {
-    rSonuc.replaceChildren(
-      ...(rol === "owner" ? [rYaz("Cobalt çözümleyici", j.cobalt), rYaz("yt-dlp servisi", j.ytdlp)] : [el("li", { class: "muted", text: "Cobalt/yt-dlp ayrıntısı yalnızca Site Sahibi'ne gösterilir." })]),
-      rYaz("Belge dönüştürme (LibreOffice)", j.belge),
-      el("li", { class: "muted", text: `${eski ? "Son sınama (kayıtlı): " : "Kontrol: "}${new Date(zaman).toLocaleString("tr-TR")}` }));
-  }
-  try { const k = JSON.parse(localStorage.getItem(SON) || "null"); if (k?.j && k?.z) rCiz(k.j, k.z, true); } catch { /* yok say */ }
-  rBtn.addEventListener("click", async () => {
-    if (!yonetici) { rSonuc.replaceChildren(el("li", { text: "Bu sınama yalnızca Admin ve Site Sahibi içindir." })); return; }   // arayüz + Worker (sunucu) ikisi de denetler
-    rBtn.disabled = true; rBtn.textContent = "Sınanıyor… (60 sn'ye kadar sürebilir)"; rSonuc.replaceChildren(el("li", { text: "Servisler uyandırılıyor…" }));
-    const jeton = (await supabase.auth.getSession()).data?.session?.access_token;
-    const cagri = async (url) => {
-      const t0 = performance.now();
-      try {
-        const r = await fetch(url, { headers: { Authorization: `Bearer ${jeton}` }, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(110000) });
-        const j = await r.json().catch(() => null);
-        if (!r.ok || !j) return { hata: j?.hata || j?.error || `HTTP ${r.status}` };
-        return j;
-      } catch (h) { return { hata: h.name === "TimeoutError" ? "zaman aşımı" : "ulaşılamadı", ms: Math.round(performance.now() - t0) }; }
-    };
-    const [m, b] = await Promise.all([rol === "owner" ? cagri("https://medya-indirici-worker.aeymena.workers.dev/saglik") : Promise.resolve(null), cagri("https://belge-donusturucu-worker.aeymena.workers.dev/saglik")]);
-    const j = { cobalt: m?.cobalt || (m?.hata ? { yapilandirildi: true, ulasilabilir: false, neden: m.hata, ms: m.ms || 0 } : null), ytdlp: m?.ytdlp || null,
-      belge: b?.hata ? { yapilandirildi: true, ulasilabilir: false, neden: b.hata, ms: b.ms || 0 } : b };
-    const zaman = new Date().toISOString();
-    for (const [ad, v] of [["cobalt", j.cobalt], ["ytdlp", j.ytdlp], ["belge", j.belge]]) if (v && v.yapilandirildi !== false) gecmisEkle(`render:${ad}`, !!v.ulasilabilir, v.ms || 0);
-    rCiz(j, zaman, false);
-    try { localStorage.setItem(SON, JSON.stringify({ j, z: zaman })); } catch { /* yok say */ }
-    rBtn.disabled = false; rBtn.textContent = "Render servislerimi sına";
-  });
-  renderKutu.append(rBtn, rSonuc);
+  /* ---- Render.com (kendi servislerim): 3 kutucuk (Cobalt, yt-dlp, LibreOffice) — render-bolumu.js ---- */
+  let renderKutu;
+  try { renderKutu = renderModul ? renderModul.renderBolumu({ supabase, rol, yonetici }) : kart("Render.com — benim servislerim", "yok", "Bu bölüm yüklenemedi", "render-bolumu.js yüklenemedi; sayfayı sert yenile."); }
+  catch (h) { console.error("Render bölümü çizilemedi:", h); renderKutu = kart("Render.com — benim servislerim", "hata", "Bu bölüm çizilemedi", String(h?.message || "").slice(0, 160)); }
 
   /* ---- Kesinti olursa ne yapmalıyım? (bileşen bileşen) ---- */
   const rehberSatir = (baslik, ...adimlar) => el("details", { class: "sd-rehber" }, el("summary", { text: baslik }), el("ol", { class: "sd-liste" }, ...adimlar.map((a) => el("li", { text: a }))));
@@ -206,7 +136,7 @@ async function kaliciKur(oturum) {
   if (yonetici) import("../r2-arsiv/depolama.js").then((m) => m.depolamaGostergesiKur(r2Yer, { esitle: false, sahip: rol === "owner" })).catch(() => {});
   if (yonetici) import("../sistem-yedek/r2-kota.js").then((m) => m.r2KotaKartiKur(r2Yer, { baslik: "R2 kullanımı (bu ay) — tüm kovalar" })).catch(() => {});
   /* HavaStil sağlığı: kendi ayrı, varsayılan kapalı bölümü; yalnızca HavaStil'i kullanabilen hesaplara (Worker çağrıları o yetkiyi ister). Demo'da çizilmez. */
-  /* Tur 8: anahtar/Secret/bağlantı denetimi (iptal edilmiş token, boş anahtar, eksik Secret…) — yalnızca Site Sahibi/Admin */
+  /* Anahtar/Secret/bağlantı denetimi (iptal edilmiş token, boş anahtar, eksik Secret…) — yalnızca Site Sahibi/Admin */
   let kimlikKutu = null;
   if (yonetici) { try { kimlikKutu = kimlikModul ? kimlikModul.kimlikDenetimKutusu({ supabase, yonetici }) : kart("Anahtarlar ve bağlantılar", "yok", "Bu kart yüklenemedi", "kimlik-denetimi.js yüklenemedi; sayfayı sert yenile (Cmd+Shift+R)."); } catch (h) { console.error("Kimlik denetimi kurulamadı:", h); kimlikKutu = kart("Anahtarlar ve bağlantılar", "uyari", "Bu kart çizilemedi", String(h?.message || "").slice(0, 120)); } }
   let havastil = null;
@@ -303,6 +233,14 @@ async function ciz() {
     kart("Tarayıcı depolaması", "ok", kota, "Önbellek ve kuyruk burada (IndexedDB) şifreli tutulur."),
   ];
   const tumKartlar = [...kartlar, ...cihaz];
+  /* Her bileşen kartına "Neden oldu & Nasıl çözülür? (Tüm Olasılıklar)" akordeonu (rehber-akordeon.js; tek kaynak) */
+  const REHBER_ESLEME = [[/Supabase — giriş/, "supabase_anahtar"], [/Supabase — veritabanı/, "supabase_anahtar"], [/Bu sitenin kendisi/, "site"], [/^GitHub/, "github_durum"], [/^Cloudflare/, "cloudflare_durum"],
+    [/^Supabase platformu/, "supabase_anahtar"], [/^Render\.com platformu/, "render_platform"], [/^Oturum$/, "oturum"]];
+  for (const k of tumKartlar) {
+    const ad = k.querySelector("h3")?.textContent.trim() || "";
+    const e = REHBER_ESLEME.find(([re]) => re.test(ad));
+    if (e && !k.querySelector(".sd-rehber")) { try { k.append(rehberAkordeon(e[1])); } catch (h) { console.warn("rehber:", h); } }
+  }
   const kotuIsim = (sinif) => tumKartlar.filter((k) => k.classList.contains(sinif)).map((k) => k.querySelector("h3")?.textContent.trim());
   const hatalar = kotuIsim("sd-hata"), uyarilar = kotuIsim("sd-uyari");
   const genelSev = hatalar.length ? "hata" : uyarilar.length ? "uyari" : "ok";
@@ -325,7 +263,7 @@ async function ciz() {
   kok.replaceChildren(ozet,
     el("h3", { class: "sd-bolum-baslik", text: "Çekirdek servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(0, 3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bağımlı dış servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(3)),
-    el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), cihazVeriKarti,
+    el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), cihazVeriKarti, sifirlamaKarti(),
     ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(kimlikKutu ? [kimlikKutu] : []), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [turnstileKutu, renderKutu] : [])]
       : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]), alt);
   if (havastil) kok.append(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur

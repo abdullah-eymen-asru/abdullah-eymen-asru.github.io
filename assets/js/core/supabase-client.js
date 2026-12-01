@@ -21,6 +21,7 @@ import { isDemoMode, configiBaslat, demoUyeMi, gercekAgFetch } from "../demo/dem
 import { demoSupabase, demoUyeSupabaseKur } from "../demo/demo-supabase.js";
 import { workerKapisiKur } from "./worker-kapi.js";
 import { oturumKoruyucuKur } from "./oturum-koruyucu.js";
+import { hareketsizlikKoruyucuKur } from "./hareketsizlik-koruyucu.js";
 import { captchaKur, captchaSayfaHazirla } from "../auth/turnstile.js";
 // KESİNTİ DAYANIKLILIĞI (bkz. kesinti.js): Supabase erişilemezse okuma önbelleği + yazma kuyruğu + anlık (Cloudflare kotasız) sağlık izleme.
 import { kesintiFetchOlustur, kesintiKur } from "./kesinti.js";
@@ -154,6 +155,8 @@ if (!isDemoMode) workerKapisiKur(SUPABASE_URL, SUPABASE_ANON_KEY);
 // OTURUM KORUYUCU (bkz. oturum-koruyucu.js): beklenmedik oturum düşüşlerini (sekme yarışı, depo kaybı) sessizce kurtarır; bilinçli çıkış ve
 // sunucu kararları (zorla çıkış, askıya alma) AYNEN geçerlidir. Demo'da çalışmaz.
 if (!isDemoMode) { try { oturumKoruyucuKur(supabase, SUPABASE_URL); } catch (h) { console.warn("oturum-koruyucu kurulamadı:", h); } }
+// Hareketsizlik zaman aşımı + risk tabanlı çıkış: oturumKoruyucuKur'dan SONRA (signOut sarmalı koruyucunun bilinçli-çıkış işaretini kullanır)
+if (!isDemoMode) { try { hareketsizlikKoruyucuKur(supabase, SUPABASE_URL); } catch (h) { console.warn("hareketsizlik-koruyucu kurulamadı:", h); } }
 
 // Demo görünürlük yapılandırması (demo_config_getir RPC'si; demo modunda Supabase'e giden TEK istek). Demo değilse no-op.
 if (isDemoMode) configiBaslat(SUPABASE_URL, SUPABASE_ANON_KEY);

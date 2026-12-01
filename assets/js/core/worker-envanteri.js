@@ -184,3 +184,6 @@ export function secretKartlari() {
   }
   return [...harita.values()].sort((a, b) => trSirala(a.ad, b.ad));
 }
+
+/** İstemci kapısı (worker-kapi.js) bu Worker'ları kapalı listesinden bağımsız her zaman geçirir. worker-kapi.js'deki MUAF ile AYNI olmalı (doğrulama betiği karşılaştırır). */
+export const KAPI_MUAF = Object.freeze(["sistem-yedek-worker", "admin-guvenlik-bildirim-worker"]);

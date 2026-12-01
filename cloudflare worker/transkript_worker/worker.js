@@ -24,7 +24,7 @@
  * Secret/Var: GROQ_API_KEY (sistem anahtarı; yoksa yalnızca kendi anahtarıyla çalışır), SUPABASE_URL, SUPABASE_ANON_KEY;
  *             isteğe bağlı: TRANSKRIPT_ORIGINLERI (virgüllü), GROQ_SES_MODELI, GROQ_CEVIRI_MODELI; konuşmacı ayrımı için GEMINI_API_KEY (+ GEMINI_MODELI)
  */
-const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "http://127.0.0.1:5500", "http://localhost:5500"];
+const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "https://abdullah-eymen-asru.pages.dev", "http://127.0.0.1:5500", "http://localhost:5500"];
 const MAX_BAYT = 25 * 1024 * 1024;            // Groq (ücretsiz) dosya sınırı 25 MB
 const MAX_PARCA_SN = 1500;                    // 25 dk
 const GROQ = "https://api.groq.com/openai/v1";
@@ -259,6 +259,11 @@ async function konusmaci(env, istek) {
 export default {
   async fetch(istek, env) {
     const origin = istek.headers.get("Origin") || "";
+    // GET /saglik: gizli değer döndürmez (Secret tanımlı mı: true/false). Origin kontrolünden ÖNCE: adres çubuğundan/Sistem Durumu'ndan sınanabilsin.
+    if (istek.method === "GET" && new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik") {
+      return new Response(JSON.stringify({ ok: true, ad: "transkript-worker", secretlar: { GROQ_API_KEY: !!env.GROQ_API_KEY, GEMINI_API_KEY: !!env.GEMINI_API_KEY, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_ANON_KEY: !!env.SUPABASE_ANON_KEY } }), {
+        status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Access-Control-Allow-Origin": origin && izinli(env, origin) ? origin : "*" } });
+    }
     if (!izinli(env, origin)) return new Response("Yasak", { status: 403 });
     if (istek.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
     try {

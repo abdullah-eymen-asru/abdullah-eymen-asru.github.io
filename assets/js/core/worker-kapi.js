@@ -15,6 +15,7 @@
  * Büyük gövdeli yüklemelerde (>256 KB, FormData, akış) süre sınırı UYGULANMAZ — yükleme yarıda kesilmesin.
  * innerHTML YOK, inline stil YOK (CSP).
  */
+// Not: bu liste assets/js/core/worker-envanteri.js › KAPI_MUAF ile AYNI olmalı (bu dosya her sayfada yüklendiği için envanteri içe aktarmaz).
 const MUAF = new Set(["sistem-yedek-worker", "admin-guvenlik-bildirim-worker"]);
 const ONBELLEK_ANAHTARI = "aea_wk_v1";
 const OMUR_MS = 60 * 1000;

@@ -163,7 +163,7 @@
     style-src 'self' https: 'unsafe-inline';
     base-uri 'self';
     form-action 'self';
-    connect-src 'self' https: wss:;
+    connect-src 'self' https: https://*.onrender.com https://*.hf.space https://*.workers.dev https://*.pages.dev https://*.supabase.co wss:;
     img-src 'self' data: https: blob:;
     media-src 'self' data: https: blob:;
     font-src 'self' data: https:;
@@ -175,6 +175,10 @@
        istemcide kapalıdır. Kullanım: assets/js/auth/turnstile.js (Supabase Auth Captcha'ya token ekler). -->
   <meta name="turnstile-sitekey" content="{{ site.turnstile_sitekey | escape }}">
   <meta name="turnstile-worker" content="{{ site.turnstile_worker_url | escape }}">
+  {% comment %} Render servislerinin herkese açık adresleri (İSTEĞE BAĞLI): doluysa Sistem Durumu sınaması önce tarayıcıdan doğrudan dener (CSP connect-src *.onrender.com izinli); boşsa Worker vekili kullanılır. Gizli anahtar DEĞİL. {% endcomment %}
+  {% if site.render_cobalt_url != blank %}<meta name="render-cobalt-url" content="{{ site.render_cobalt_url | escape }}">{% endif %}
+  {% if site.render_ytdlp_url != blank %}<meta name="render-ytdlp-url" content="{{ site.render_ytdlp_url | escape }}">{% endif %}
+  {% if site.render_belge_url != blank %}<meta name="render-belge-url" content="{{ site.render_belge_url | escape }}">{% endif %}
   <meta name="aea-sb-url" content="{{ site.supabase_url | escape }}">
   <meta name="aea-sb-key" content="{{ site.supabase_anon_key | escape }}">
   <!-- BOT KALKANI (Kontrol Merkezi › Turnstile Güvenliği; VARSAYILAN KAPALI). Küçük, engelleyici (senkron) betik: kalkan kapalıyken

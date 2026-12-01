@@ -629,8 +629,7 @@ async function renderAcikOturumlar() {
     return;
   }
 
-  const liste = oturumElemani("div", "oturum-liste");
-  for (const o of oturumlar) {
+  const satirYap = (o) => {
     const buCihaz = o.id === mevcutId;
     const satir = oturumElemani("div", `oturum-satir${buCihaz ? " oturum-bu" : ""}`);
     const govde = oturumElemani("div", "oturum-govde");
@@ -682,11 +681,58 @@ async function renderAcikOturumlar() {
     eylemler.append(cikis);
 
     satir.append(govde, eylemler);
-    liste.append(satir);
-  }
-  box.replaceChildren(liste);
+    return satir;
+  };
 
-  box.querySelectorAll(".oturum-sonlandir-btn").forEach((btn) => {
+  /* ---- Araç çubuğu: anlık Türkçe arama · platform/cihaz/durum süzgeçleri · sıralama · sonuç sayacı ---- */
+  const trKucuk = (m) => String(m ?? "").toLocaleLowerCase("tr");
+  const cihazTuru = (ua) => (/iPad|Tablet/i.test(ua || "") ? "tablet" : /Mobi|iPhone|Android/i.test(ua || "") ? "telefon" : "bilgisayar");
+  const sonAktivite = (o) => new Date(o.guncellenme || o.olusturulma || 0).getTime() || 0;
+  const aktifMi = (o) => Date.now() - sonAktivite(o) < 24 * 3600 * 1000;
+  const secici = (etiket, secenekler) => {
+    const sel = oturumElemani("select", "oturum-filtre"); sel.setAttribute("aria-label", etiket);
+    for (const [v, m] of secenekler) { const op = oturumElemani("option", null, m); op.value = v; sel.append(op); }
+    return sel;
+  };
+  const arama = oturumElemani("input", "oturum-arama"); arama.type = "search"; arama.placeholder = "Ara: oturum adı, tarayıcı, ülke/şehir, IP, site…"; arama.setAttribute("aria-label", "Açık oturumlarda ara"); arama.autocomplete = "off";
+  const fSite = secici("Platform", [["", "Tüm platformlar"], ["github.io", "GitHub.io"], ["pages.dev", "pages.dev"], ["yerel", "Yerel"], ["bilinmiyor", "Alan adı bilinmiyor"]]);
+  const fCihaz = secici("Cihaz türü", [["", "Tüm cihazlar"], ["bilgisayar", "Bilgisayar"], ["telefon", "Telefon"], ["tablet", "Tablet"]]);
+  const fDurum = secici("Durum", [["", "Tüm durumlar"], ["bu", "Bu cihaz"], ["diger", "Diğer cihazlar"], ["aktif", "Son 24 saatte aktif"], ["pasif", "24 saattir pasif"]]);
+  const sirala = secici("Sıralama", [["yeni", "Son aktivite: yeniden eskiye"], ["eski", "Son aktivite: eskiden yeniye"], ["ad", "Ad: A → Z"], ["konum", "Konum: A → Z"]]);
+  const sayac = oturumElemani("span", "oturum-sayac muted"); sayac.setAttribute("role", "status"); sayac.setAttribute("aria-live", "polite");
+  const arac = oturumElemani("div", "oturum-arac"); arac.append(arama, fSite, fCihaz, fDurum, sirala, sayac);
+  const liste = oturumElemani("div", "oturum-liste");
+
+  const listeyiCiz = () => {
+    const q = trKucuk(arama.value).trim();
+    const uygun = oturumlar.filter((o) => {
+      const site = o.site || "bilinmiyor";
+      if (fSite.value && site !== fSite.value) return false;
+      if (fCihaz.value && cihazTuru(o.user_agent) !== fCihaz.value) return false;
+      if (fDurum.value === "bu" && o.id !== mevcutId) return false;
+      if (fDurum.value === "diger" && o.id === mevcutId) return false;
+      if (fDurum.value === "aktif" && !aktifMi(o)) return false;
+      if (fDurum.value === "pasif" && aktifMi(o)) return false;
+      if (q) {
+        const havuz = trKucuk([o.ad, cihazEtiketiCikar(o.user_agent), o.sehir, ulkeAdi(o.ulke), o.ulke, String(o.ip || ""), o.site === "pages.dev" ? "pages.dev" : o.site === "github.io" ? "github.io github" : o.site, o.id === mevcutId ? "bu cihaz" : ""].filter(Boolean).join(" "));
+        if (!havuz.includes(q)) return false;
+      }
+      return true;
+    });
+    const tr = (a, b) => String(a || "").localeCompare(String(b || ""), "tr");
+    uygun.sort((a, b) => sirala.value === "eski" ? sonAktivite(a) - sonAktivite(b)
+      : sirala.value === "ad" ? (a.ad ? 0 : 1) - (b.ad ? 0 : 1) || tr(a.ad, b.ad)
+      : sirala.value === "konum" ? tr([a.ulke, a.sehir].join(" "), [b.ulke, b.sehir].join(" "))
+      : sonAktivite(b) - sonAktivite(a));
+    sayac.textContent = `${uygun.length} / ${oturumlar.length} oturum`;
+    liste.replaceChildren(...(uygun.length ? uygun.map(satirYap) : [oturumElemani("p", "muted", "Aramaya/süzgeçlere uyan oturum yok.")]));
+    dugmeleriBagla();
+  };
+  arama.addEventListener("input", listeyiCiz);
+  for (const x of [fSite, fCihaz, fDurum, sirala]) x.addEventListener("change", listeyiCiz);
+  box.replaceChildren(arac, liste, await hareketsizlikKutusu(msg));
+
+  const dugmeleriBagla = () => liste.querySelectorAll(".oturum-sonlandir-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const buCihaz = btn.dataset.buCihaz === "1";
       const oturumId = btn.dataset.id;
@@ -719,6 +765,39 @@ async function renderAcikOturumlar() {
       await renderAcikOturumlar();
     });
   });
+  listeyiCiz();
+}
+
+/** Hareketsizlik zaman aşımı ayarı (cihaz başına sayaç; eşik hesaba bağlı) + son güvenlik olayları. 0161 yoksa kutu çizilmez. */
+async function hareketsizlikKutusu(msg) {
+  const kap = oturumElemani("div", "oturum-guvenlik");
+  try {
+    const { data, error } = await supabase.rpc("guvenlik_ayar_getir");
+    if (error || !data) return kap;
+    const modul = await import("./core/hareketsizlik-koruyucu.js");
+    modul.hareketsizlikGunuYaz(data.hareketsizlik_gun);
+    const sel = oturumElemani("select", "oturum-filtre"); sel.id = "oturum-hareketsizlik"; sel.setAttribute("aria-label", "Hareketsizlik zaman aşımı");
+    for (const [v, m] of [["7", "7 gün"], ["14", "14 gün (varsayılan)"], ["30", "30 gün"], ["0", "Kapalı"]]) { const op = oturumElemani("option", null, m); op.value = v; sel.append(op); }
+    sel.value = String(data.hareketsizlik_gun);
+    sel.addEventListener("change", async () => {
+      sel.disabled = true;
+      const { error: e } = await supabase.rpc("guvenlik_ayar_kaydet", { p_hareketsizlik_gun: Number(sel.value) });
+      sel.disabled = false;
+      if (e) { showMessage(msg, "Ayar kaydedilemedi: " + trHata(e)); return; }
+      modul.hareketsizlikGunuYaz(Number(sel.value));
+      showMessage(msg, "Hareketsizlik süresi kaydedildi.", "success");
+    });
+    kap.append(oturumElemani("h4", null, "Hareketsizlik zaman aşımı"),
+      oturumElemani("p", "muted", "Bir cihazda seçilen süre boyunca hiç işlem yapılmazsa YALNIZCA o cihazın oturumu kapanır ve o cihazdaki önbellek temizlenir. Diğer cihazların oturumu etkilenmez. VPN/IP değişimi çıkışa yol açmaz."), sel);
+    const risk = await supabase.rpc("oturum_risk_listele", { p_limit: 5 });
+    if (!risk.error && risk.data?.length) {
+      const AD = { hareketsizlik: "Hareketsizlik", imza_kaymasi: "Tarayıcı/işletim sistemi değişti", token_gecersiz: "Geçersiz/tekrar kullanılmış oturum anahtarı", uzaktan_sonlandirma: "Uzaktan sonlandırıldı", yetkisiz_patlama: "Ardışık yetkisiz istekler" };
+      const ul = oturumElemani("ul", "oturum-risk-liste");
+      for (const r of risk.data) ul.append(oturumElemani("li", null, `${tarihFormatla(r.zaman)} — ${AD[r.tur] || r.tur}`));
+      kap.append(oturumElemani("h4", null, "Son güvenlik çıkışları"), ul);
+    }
+  } catch { /* 0161 çalıştırılmadıysa kutu gösterilmez */ }
+  return kap;
 }
 
 /* ---------------------------------------------------------------------- */

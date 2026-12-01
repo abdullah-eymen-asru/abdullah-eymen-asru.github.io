@@ -76,7 +76,7 @@ export async function turnstileDurum({ zorla = false } = {}) {
 
 /** Sayaç (kişisel veri yok): en çok 'gecti' | 'engellendi' | 'hata'. İsteğe bağlı `neden` kısa bir koddur (ör. "ulasilamadi"; migration 0160).
  *  Sessiz, sayfayı bekletmez. 0160 henüz çalıştırılmadıysa (404) neden olmadan bir kez daha denenir → sayaç/geçmiş yine yazılır. */
-export async function olayKaydet(tur, sonuc, neden) {
+export async function olayKaydet(tur, sonuc, neden, ayrinti) {
   try {
     const { url, anahtar } = await baglanti();
     const gonder = (govde) => fetch(`${url}/rest/v1/rpc/turnstile_olay_kaydet`, {
@@ -85,9 +85,12 @@ export async function olayKaydet(tur, sonuc, neden) {
       body: JSON.stringify(govde),
     });
     const temel = { p_tur: tur, p_sonuc: sonuc };
-    if (!neden) { gonder(temel).catch(() => {}); return; }
-    gonder({ ...temel, p_neden: String(neden) })
-      .then((r) => { if (r && r.status === 404) return gonder(temel); })
+    const orta = neden ? { ...temel, p_neden: String(neden) } : temel;
+    const tam = ayrinti ? { ...orta, p_ayrinti: ayrinti } : orta;
+    // 0161 (ayrıntı) → 0160 (neden) → 0157 (yalnızca sayaç): eski veritabanında 404 gelirse bir alt sürümle yeniden dener.
+    // Ham IP gönderilmez/saklanmaz; konum ve maskeli IP sunucuda Cloudflare başlıklarından üretilir.
+    gonder(tam)
+      .then((r) => { if (r && r.status === 404 && tam !== orta) return gonder(orta).then((r2) => { if (r2 && r2.status === 404 && orta !== temel) return gonder(temel); }); })
       .catch(() => {});
   } catch { /* sayaç kritik değil */ }
 }

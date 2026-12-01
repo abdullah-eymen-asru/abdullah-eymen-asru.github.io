@@ -95,12 +95,14 @@
     return fetch(sbUrl + "/rest/v1/rpc/" + ad, { method: "POST", keepalive: true, headers: { apikey: sbKey, Authorization: "Bearer " + sbKey, "Content-Type": "application/json" }, body: JSON.stringify(govde || {}) });
   }
   // Olay kaydı (kişisel veri yok). `neden` kısa koddur; 0160 çalıştırılmadıysa (404) nedensiz bir kez daha denenir.
-  function olay(sonuc, neden) {
+  function olay(sonuc, neden, ayrinti) {
     try {
       var temel = { p_tur: "kalkan", p_sonuc: sonuc };
-      if (!neden) { rpc("turnstile_olay_kaydet", temel).catch(function () {}); return; }
-      rpc("turnstile_olay_kaydet", { p_tur: "kalkan", p_sonuc: sonuc, p_neden: neden })
-        .then(function (r) { if (r && r.status === 404) return rpc("turnstile_olay_kaydet", temel); })
+      var orta = neden ? { p_tur: "kalkan", p_sonuc: sonuc, p_neden: neden } : temel;
+      var tam = ayrinti ? { p_tur: "kalkan", p_sonuc: sonuc, p_neden: neden || null, p_ayrinti: ayrinti } : orta;
+      // 0161 (ayrıntı) → 0160 (neden) → 0157 (yalnızca sayaç): eski veritabanında 404 gelirse bir alt sürümle yeniden dener
+      rpc("turnstile_olay_kaydet", tam)
+        .then(function (r) { if (r && r.status === 404 && tam !== orta) return rpc("turnstile_olay_kaydet", orta).then(function (r2) { if (r2 && r2.status === 404 && orta !== temel) return rpc("turnstile_olay_kaydet", temel); }); })
         .catch(function () {});
     } catch (x) { /* sayaç kritik değil */ }
   }
@@ -164,7 +166,7 @@
         if (o.j && o.j.ok === true) {
           // "akilli": süre boyunca hatırla · "sert": hiçbir şey saklanmaz
           if (kalkanModu !== "sert") yaz(GECIS_ANAHTAR, { exp: Date.now() + Math.max(1, dogrulamaDk) * 60000, s: kalkanSurum });
-          olay("gecti"); ac();
+          olay("gecti", null, { action: o.j.action, challenge_ts: o.j.challenge_ts, isp: o.j.isp, asn: o.j.asn }); ac();
           return;
         }
         var h = o.j && o.j.hata, kod = NEDEN_IZINLI[h] ? h : (o.s >= 500 ? "ulasilamadi" : "dogrulanamadi");

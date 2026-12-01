@@ -32,9 +32,10 @@ import { requireAuthOrShowError } from "../auth/auth-guard.js";
 import { showMessage, supabase } from "../core/supabase-client.js";
 import { normallestir, enBenzerKayitlariBul, TUR_ETIKET, TUR_ACIKLAMA, vurguParcalari } from "./benzerlik.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { workerUrl } from "../core/worker-envanteri.js";
 
 // ---- BURAYI DOLDUR: Worker deploy edildikten sonra aldığın URL ----
-const IZLEME_OKUMA_WORKER_URL = "https://izleme-okuma-yonetim-worker.aeymena.workers.dev";
+const IZLEME_OKUMA_WORKER_URL = workerUrl("izleme-okuma-yonetim-worker");   // adres MERKEZİ envanterden (core/worker-envanteri.js)
 // ---------------------------------------------------------------------
 
 const KOLEKSIYONLAR = {

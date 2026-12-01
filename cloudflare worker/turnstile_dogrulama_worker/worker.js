@@ -226,7 +226,9 @@ export default {
         return yanit({ ok: false, hata: kodlar.includes("timeout-or-duplicate") ? "sure_doldu" : "dogrulanamadi" }, 200, origin);
       }
       if (s.hostname && !hostIzinli(String(s.hostname))) return yanit({ ok: false, hata: "host" }, 200, origin);
-      return yanit({ ok: true }, 200, origin);
+      // KVKK: ham IP dönmez. Yalnızca istemcinin geçmiş kaydına ekleyeceği ağ bilgisi (ASN/ISP) ve Turnstile'ın kendi alanları döner.
+      return yanit({ ok: true, action: typeof s.action === "string" ? s.action.slice(0, 32) : null, challenge_ts: s.challenge_ts || null,
+        asn: istek.cf?.asn ? String(istek.cf.asn) : null, isp: typeof istek.cf?.asOrganization === "string" ? istek.cf.asOrganization.slice(0, 80) : null }, 200, origin);
     } catch {
       return yanit({ ok: false, hata: "ulasilamadi" }, 502, origin);
     }

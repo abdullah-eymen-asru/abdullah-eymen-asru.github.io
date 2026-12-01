@@ -18,6 +18,7 @@
 import { supabase } from "../core/supabase-client.js";
 import { el, dugme, silOnayiIste, hataMetni, tarihMetni, workerJson } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { WORKERLAR, trKarsilastir } from "../core/worker-envanteri.js";   // MERKEZİ ENVANTER: Sistem Durumu, Anahtarlar, bu liste ve GitHub/Worker bağlantısı AYNI listeyi okur
 
 /**
  * "Kapat" düğmesinin akıllı onay penceresi (mobil dostu <dialog>): Standart (503) ya da Sert (workers.dev'i kes) seçilir.
@@ -164,17 +165,19 @@ export function workerAnahtarKarti() {
 
   function satirCiz(s) {
     const btn = dugme({ metin: s.acik ? "Kapat" : "Aç", tur: s.acik ? "ikincil" : "birincil", kucuk: true });
-    if (s.korumali) { btn.disabled = true; btn.title = "Korumalı servis: kapatılamaz"; }
+    if (s.eksik) { btn.disabled = true; btn.title = "Bu Worker veritabanında kayıtlı değil: migration 0161'i çalıştır"; }
+    else if (s.korumali) { btn.disabled = true; btn.title = "Korumalı servis: kapatılamaz"; }
     else btn.addEventListener("click", () => degistir(s, !s.acik, btn));
     return el("li", { class: "sy-wk-satir" },
       el("div", { class: "sy-wk-ad" },
         el("strong", { text: s.etiket }),
         el("code", { text: s.ad }),
-        s.korumali ? el("span", { class: "muted sy-not", text: "Korumalı (her zaman açık)" }) : null),
+        s.korumali ? el("span", { class: "muted sy-not", text: "Korumalı (her zaman açık)" }) : null,
+        s.eksik ? el("span", { class: "sy-rozet sy-rozet--uyari", text: "Veritabanında kayıtlı değil (0161)" }) : null),
       el("span", { class: `sy-rozet sy-rozet--${s.acik ? "iyi" : "kritik"}`, text: s.acik ? "Açık" : "Kapalı" }),
       btn,
       rozetler.has(s.ad) ? el("span", { class: `sy-rozet sy-rozet--${rozetler.get(s.ad).sinif} wk-onay`, text: rozetler.get(s.ad).metin, role: "status" }) : null,
-      limitSatiri(s));
+      s.eksik ? null : limitSatiri(s));
   }
 
   /** Arama kutusu + sabit yükseklikli kaydırılabilir liste (ad, etiket veya durum "açık/kapalı" ile süzer). */
@@ -209,6 +212,10 @@ export function workerAnahtarKarti() {
         ({ data, error } = await supabase.from("worker_anahtarlari").select("ad, etiket, tur, acik, korumali, guncelleme").order("tur", { ascending: false }).order("etiket"));
       }
       if (error) throw error;
+      // Merkezi envanterde olup veritabanında satırı olmayan Worker'lar da listelenir (0161 henüz çalıştırılmadıysa uyarıyla); A → Z (Türkçe)
+      const kayitli = new Set((data || []).map((x) => x.ad));
+      const eksikler = WORKERLAR.filter((w) => !kayitli.has(w.ad)).map((w) => ({ ad: w.ad, etiket: w.etiket || w.ad, tur: w.tur === "pages_function" ? "pages_function" : "worker", acik: true, korumali: !!w.korumali, eksik: true }));
+      data = [...(data || []), ...eksikler].sort((a, b) => trKarsilastir(a.etiket, b.etiket));
       kullanimVeri = null;
       if (limitDestek) { try { const k = await workerJson("/worker-limit/kullanim"); kullanimVeri = k?.kullanim ? k : null; } catch { kullanimVeri = null; } }
       const gunlukKok = el("div", {});

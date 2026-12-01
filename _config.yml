@@ -57,6 +57,12 @@ turnstile_sitekey: "0x4AAAAAAGSRI92tqTkTWYdG"   # herkese açık Site Key (Secre
 # turnstile_worker_url: Bot Kalkanı doğrulama Worker'ının adresi (cloudflare worker/turnstile_dogrulama_worker). BOŞSA Bot Kalkanı hata moduna göre davranır.
 # Örnek: turnstile_worker_url: "https://turnstile-dogrulama-worker.<hesap>.workers.dev"  (sonda / yok; kurulum: rehber/04-cloudflare-secretlar.md › 4.15)
 turnstile_worker_url: "https://turnstile-dogrulama-worker.aeymena.workers.dev"
+
+# Render servislerinin herkese açık adresleri (İSTEĞE BAĞLI; gizli değil). Doluysa Sistem Durumu › Render kutucukları önce doğrudan sınar; boşsa
+# Worker vekili (medya-indirici-worker / belge-donusturucu-worker) kullanılır. Örnek: render_ytdlp_url: "https://yt-dlp-servis.onrender.com"
+render_cobalt_url: ""
+render_ytdlp_url: ""
+render_belge_url: ""
 # Supabase herkese açık değerler (assets/js/core/supabase-client.js ile AYNI olmalı): Bot Kalkanı betiği modül yüklemeden durumu okuyabilsin diye.
 supabase_url: "https://eahvcirspmvntffzphye.supabase.co"
 supabase_anon_key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E"

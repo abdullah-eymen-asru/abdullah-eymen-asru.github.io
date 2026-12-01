@@ -3,9 +3,10 @@
  * innerHTML YOK, inline stil YOK (CSP): DOM yalnızca el() ile kurulur.
  */
 import { supabase } from "../core/supabase-client.js";
+import { workerUrl } from "../core/worker-envanteri.js";
 
 // Worker adresi: Cloudflare > Workers & Pages > sistem-yedek-worker > adres (rehber § 4.10, adım 7).
-export const SISTEM_YEDEK_WORKER_URL = "https://sistem-yedek-worker.aeymena.workers.dev";
+export const SISTEM_YEDEK_WORKER_URL = workerUrl("sistem-yedek-worker");   // adres MERKEZİ envanterden (core/worker-envanteri.js)
 
 // Kota referansları (Supabase ücretsiz plan 500 MB, Cloudflare R2 ücretsiz katman 10 GB).
 // Asıl değerler veritabanından (sistem_depolama_durumu) gelir; bu sabitler yalnızca yedektir.

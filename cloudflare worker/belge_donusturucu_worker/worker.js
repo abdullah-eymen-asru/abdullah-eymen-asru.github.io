@@ -16,7 +16,7 @@
  * Secret/Var:  SUPABASE_URL, SUPABASE_ANON_KEY (herkese açık anon)  ·  BELGE_API_URL (örn. https://kullanici-space.hf.space)  ·  BELGE_API_KEY (Space'teki API_KEY ile aynı)
  *              BELGE_ORIGINLERI (isteğe bağlı, virgüllü ek origin listesi)
  */
-const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "http://127.0.0.1:5500", "http://localhost:5500"];
+const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "https://abdullah-eymen-asru.pages.dev", "http://127.0.0.1:5500", "http://localhost:5500"];
 const MAX_BAYT = 55 * 1024 * 1024;
 // Space'teki (ytdlp-hf-space/app.py) aile/hedef tablosuyla AYNI olmalı.
 const YAZI = new Set(["doc", "docx", "odt", "rtf", "txt", "html", "htm"]);
@@ -40,6 +40,22 @@ async function rpc(env, auth, ad, govde) {
   return r;
 }
 
+/** Çoklu uç sağlık denemesi: /saglik, /health, /healthz, / sırayla; ilk "ayakta" yanıtta durur. denemeler[] ve neden_kodu döner (Sistem Durumu akıllı teşhisi için). */
+async function cokluSaglik(taban, yollar = ["/saglik", "/health", "/healthz", "/"], ms = 40000) {
+  const denemeler = []; const t0 = Date.now(); let json = null;
+  for (const y of yollar) {
+    const t1 = Date.now();
+    try {
+      const r = await fetch(`${taban}${y}`, { signal: AbortSignal.timeout(ms), headers: { Accept: "application/json" } });
+      denemeler.push({ yol: y, durum: r.status, ms: Date.now() - t1 });
+      if (r.ok) { json = await r.json().catch(() => null); return { ulasilabilir: true, ms: Date.now() - t0, denemeler, json, neden_kodu: y === "/saglik" ? "ok" : "saglik_ucu_yok_ama_ayakta" }; }
+    } catch (e) { denemeler.push({ yol: y, durum: 0, ms: Date.now() - t1, hata: e?.name === "TimeoutError" ? "zaman_asimi" : "ag" }); }
+  }
+  const ayakta = denemeler.some((d) => d.durum > 0 && d.durum < 500);   // 404/401/403: sunucu ayakta, yalnızca bu uç yok/yetkili
+  const sonHata = denemeler[denemeler.length - 1]?.hata;
+  return { ulasilabilir: ayakta, ms: Date.now() - t0, denemeler, json, neden_kodu: ayakta ? "saglik_ucu_yok_ama_ayakta" : sonHata === "zaman_asimi" ? "zaman_asimi" : denemeler.some((d) => d.durum >= 500) ? "sunucu_hatasi" : "dns_ag" };
+}
+
 export default {
   async fetch(istek, env) {
     const origin = istek.headers.get("Origin") || "";
@@ -58,9 +74,8 @@ export default {
         if (yk !== true) throw new HttpHata(403, "Bu sınama yalnızca Admin ve Site Sahibi içindir.");
         if (!yapilandirildi) return json({ yapilandirildi: false }, 200, origin);
         const t0 = Date.now();
-        const r = await fetch(`${new URL(env.BELGE_API_URL).origin}/saglik`, { signal: AbortSignal.timeout(45000) }).catch(() => null);
-        const j = r?.ok ? await r.json().catch(() => null) : null;
-        return json({ yapilandirildi: true, ulasilabilir: !!j, ms: Date.now() - t0, soffice: !!j?.soffice }, 200, origin);
+        const c = await cokluSaglik(new URL(env.BELGE_API_URL).origin);
+        return json({ yapilandirildi: true, ulasilabilir: c.ulasilabilir, ms: Date.now() - t0, soffice: !!c.json?.soffice, denemeler: c.denemeler, neden_kodu: c.neden_kodu, neden: c.ulasilabilir ? null : c.neden_kodu }, 200, origin);
       }
       // POST /temizle : kullanıcının isteğiyle sunucudaki TÜM geçici belge klasörlerini hemen siler (oturum gerekir).
       if (istek.method === "POST" && yol === "/temizle") {

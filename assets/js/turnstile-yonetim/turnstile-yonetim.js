@@ -205,6 +205,10 @@ async function kur() {
   // --- Ek güvenlik
   const hata = hapSecici("ts-hata-modu", [["acik", "Siteye izin ver", "Cloudflare'e ulaşılamazsa"], ["kapali", "Engelle", "Cloudflare'e ulaşılamazsa"]], a.hata_modu);
 
+  // --- KVKK: geçmiş saklama süresi (ham IP saklanmaz; maskeli IP + tuzlanmış hash)
+  const kvkkSecici = hapSecici("ts-kvkk-gun", [["30", "30 gün", "En kısa"], ["90", "90 gün", "Önerilen"], ["180", "180 gün", "En uzun"]], String(a.kvkk_saklama_gun || 90));
+  const kvkkNot = el("p", { class: "ts-yardim", text: "KVKK: ham IP adresi hiçbir yerde saklanmaz; yalnızca maskeli IP (192.168.1.***) ve tuzlanmış SHA-256 özeti tutulur. Süresi dolan kayıtlar otomatik silinir." });
+
   // --- Bot Kalkanı (iki kademeli)
   const kalkan = surgu("ts-kalkan", "Bot Kalkanı", "Herkese önce doğrulama ekranı gösterir. Normalde kapalı kalsın.");
   kalkan.girdi.checked = !!a.kalkan_acik;
@@ -215,11 +219,17 @@ async function kur() {
     ["akilli", "Akıllı hatırlama", "Önerilen · bir kez doğrula, seçilen süre boyunca hatırla"],
     ["sert", "Çok sert koruma", "Acil durum · her sayfada yeniden doğrula, hiçbir şey hatırlanmaz"]], a.kalkan_modu || "akilli", () => kalkanGuncelle());
   const modBaslik = el("p", { class: "ts-alt-baslik", text: "Koruma seviyesi" });
+  // Alan bazlı kalkan: seçili olmayan alanda kalkan hiç tetiklenmez (istemci karar verir → Worker kotası harcanmaz)
+  const alanSecici = hapSecici("ts-kalkan-alan", [
+    ["tumu", "Her iki site", "github.io + pages.dev"], ["sadece_github", "Yalnızca github.io", "pages.dev'de kalkan çalışmaz"], ["sadece_pages", "Yalnızca pages.dev", "github.io'da kalkan çalışmaz"]], a.kalkan_hedef_alan || "tumu");
+  const alanBaslik = el("p", { class: "ts-alt-baslik", text: "Kalkan hangi alan adında çalışsın?" });
+  const alanNot = el("p", { class: "ts-yardim", text: "Seçili olmayan alan adında ziyaretçiye doğrulama ekranı gösterilmez ve Worker'a istek gitmez (kota harcanmaz)." });
   const sertNot = el("p", { class: "ts-yardim ts-uyari", text: "Çok sert modda her sayfa görüntülemesi Worker'a bir istek gönderir (ücretsiz plan: günde 100.000). Yalnızca saldırı sırasında aç." });
   const kalkanGuncelle = () => {
     const acik = kalkan.girdi.checked, sert = modSecici.deger() === "sert";
     modBaslik.hidden = modSecici.kap.hidden = !acik;
     sureBaslik.hidden = sureSecici.kap.hidden = !acik || sert;
+    alanBaslik.hidden = alanSecici.kap.hidden = alanNot.hidden = !acik;
     sertNot.hidden = !acik || !sert;
   };
   kalkan.girdi.addEventListener("change", kalkanGuncelle); kalkanGuncelle();
@@ -252,7 +262,7 @@ async function kur() {
     const p = {
       acik: ana.girdi.checked, plan_tur: t, plan_etki: etki.deger(),
       plan_baslangic: utcIso(bas.value), plan_bitis: utcIso(bit.value), gunluk_baslangic: gBas.value || null, gunluk_bitis: gBit.value || null,
-      hata_modu: hata.deger(), dogrulama_dk: dk, kalkan_acik: kalkan.girdi.checked, kalkan_modu: modSecici.deger(),
+      hata_modu: hata.deger(), dogrulama_dk: dk, kalkan_acik: kalkan.girdi.checked, kalkan_modu: modSecici.deger(), kalkan_hedef_alan: alanSecici.deger(), kvkk_saklama_gun: Number(kvkkSecici.deger()),
     };
     for (const [k, g] of Object.entries(modulSurgu)) p[k] = g.checked;
     kaydet.disabled = true; kaydet.classList.add("ui-yukleniyor"); bildir("");
@@ -329,8 +339,18 @@ async function kur() {
       const neden = s.sonuc === "gecti" ? "Doğrulama başarılı" : s.neden ? (NEDEN_METNI[s.neden] || s.neden) : "Neden kaydedilmemiş (eski kayıt)";
       const baslik = el("div", { class: "ts-olay-ust" }, el("strong", { text: ALAN_ADI[s.tur] || s.tur }), el("span", { class: `ts-rozet ts-rozet-${s.sonuc}`, text: SONUC_ADI[s.sonuc] || s.sonuc }),
         s.site ? el("span", { class: "ts-site-rozet", text: s.site }) : null);
+      const satirD = (e, d) => (d == null || d === "" ? null : el("div", { class: "ts-detay-satir" }, el("dt", { text: e }), el("dd", { text: String(d) })));
+      const konum = [s.ulke, s.sehir, s.bolge].filter(Boolean).join(" / ");
+      const detay = el("details", { class: "ts-detay" }, el("summary", { text: "Detayları Gör" }),
+        el("dl", { class: "ts-detay-liste" },
+          satirD("Kullanıcı", s.anonim ? "Anonim (giriş yapmamış)" : (s.kullanici_ad || (s.kullanici ? `Kimlik ${s.kullanici}…` : "—"))),
+          satirD("IP (maskeli)", s.ip_maske), satirD("IP özeti (SHA-256, tuzlu)", s.ip_hash ? `${s.ip_hash.slice(0, 16)}…` : null),
+          satirD("Ülke / Şehir / Bölge", konum), satirD("Servis sağlayıcı (ISP)", s.isp), satirD("ASN", s.asn ? `AS${s.asn}` : null),
+          satirD("Turnstile action", s.action), satirD("Doğrulama zamanı (challenge_ts)", s.challenge_ts ? utcMetin(s.challenge_ts) + " UTC" : null),
+          satirD("Cloudflare Ray ID", s.cf_ray), satirD("Tarayıcı / İşletim sistemi", [s.tarayici, s.os].filter(Boolean).join(" · ")), satirD("Kaynak site", s.site),
+          el("p", { class: "ts-yardim", text: "Bu kayıt KVKK uyarınca yalnızca maskeli IP ve özet içerir; kayıtlar ayarlanan saklama süresi sonunda otomatik silinir." })));
       liste.append(el("li", { class: `ts-gecmis-satir ts-olay ts-olay-${s.sonuc}` }, sahipMi ? k : null, el("span", { class: "ts-nokta", "aria-hidden": "true" }),
-        el("div", { class: "ts-olay-govde" }, baslik, el("div", { class: "ts-olay-neden", text: neden }), el("small", { class: "muted", text: goreliZaman(s.zaman) }))));
+        el("div", { class: "ts-olay-govde" }, baslik, el("div", { class: "ts-olay-neden", text: neden }), el("small", { class: "muted", text: goreliZaman(s.zaman) }), detay)));
     }
     const ust = sahipMi ? el("label", { class: "ts-tumu", for: "ts-gecmis-tumu" }, tumunuSec, el("span", { text: "Tümünü Seç" })) : null;
     gecmisKutu.replaceChildren(...[ust, liste].filter(Boolean));
@@ -382,8 +402,8 @@ async function kur() {
     el("p", { class: "ts-yardim", text: "Not: Giriş ve kayıt doğrulamasını Supabase yapar. Tam kapatmak için Supabase › Authentication › Attack Protection'da Captcha'yı da kapat." }),
     bolum("Genel", ana.satir, modulKutu),
     bolum("Zamanlama", saatKutu, utcAciklama, el("p", { class: "ts-alt-baslik", text: "Koruma ne zaman çalışsın?" }), plan.kap, etkiBaslik, etki.kap, aralikKutu, gunlukKutu),
-    bolum("Ek güvenlik", el("p", { class: "ts-alt-baslik", text: "Cloudflare'e ulaşılamazsa ne olsun?" }), hata.kap),
-    bolum("Bot Kalkanı", kalkan.satir, modBaslik, modSecici.kap, sureBaslik, sureSecici.kap, sertNot, el("p", { class: "ts-yardim", text: "Çalışması için _config.yml içinde turnstile_worker_url dolu olmalı." })),
+    bolum("Ek güvenlik", el("p", { class: "ts-alt-baslik", text: "Cloudflare'e ulaşılamazsa ne olsun?" }), hata.kap, el("p", { class: "ts-alt-baslik", text: "Geçmiş kayıtları ne kadar saklansın? (KVKK)" }), kvkkSecici.kap, kvkkNot),
+    bolum("Bot Kalkanı", kalkan.satir, modBaslik, modSecici.kap, sureBaslik, sureSecici.kap, sertNot, alanBaslik, alanSecici.kap, alanNot, el("p", { class: "ts-yardim", text: "Çalışması için _config.yml içinde turnstile_worker_url dolu olmalı." })),
     bolum("Supabase eşitleme", el("p", { class: "ts-yardim", text: "Giriş/kayıt doğrulamasını Supabase yapar (Worker'a istek gitmez). Bu ayar açılıp kapanınca ya da zamanlanmış saat gelince Worker, Supabase'in captcha ayarını otomatik eşitler." }), esitDurum, el("div", { class: "ts-gecmis-aksiyon" }, esitBtn)),
     bolum("Son durum ve geçmiş", ozetListe, filtreCubugu, sayiEtiket, gecmisKutu, el("div", { class: "ts-gecmis-aksiyon" }, silSecili, silHepsi, yenile),
       gecmisDurum, sahipMi ? null : el("p", { class: "ts-yardim", text: "Geçmişi yalnızca Site Sahibi silebilir." })),

@@ -327,3 +327,23 @@ button.ts-kaydet:disabled { opacity: 0.7; cursor: default; }
 .dash-modul-hata button:hover:not(:disabled) { filter: brightness(1.08); }
 .dash-modul-hata button:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 3px; }
 .dash-modul-hata button:disabled { opacity: 0.7; cursor: default; }
+
+/* Turnstile geçmişi: "Detayları Gör" çekmecesi (KVKK uyumlu ayrıntılar) */
+.ts-detay { margin-top: .35rem; }
+.ts-detay summary { cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--accent, #1d5fd1); }
+.ts-detay-liste { display: grid; gap: .25rem; margin: .4rem 0 0; padding: .55rem .7rem; border-radius: 10px; background: rgba(127, 127, 127, .08); font-size: .82rem; min-width: 0; }
+.ts-detay-satir { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: .5rem; min-width: 0; }
+.ts-detay-satir dt { color: var(--muted, #666); }
+.ts-detay-satir dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .ts-detay-satir { grid-template-columns: 1fr; gap: 0; } }
+
+/* Açık Oturumlar: arama + süzgeçler + sıralama + hareketsizlik ayarı */
+.oturum-arac { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .6rem; min-width: 0; }
+.oturum-arama { flex: 1 1 16rem; min-width: 0; max-width: 100%; min-height: 2.5rem; padding: .35rem .7rem; font: inherit; border: 1px solid var(--border, #ccc); border-radius: var(--radius-md, 12px); background: var(--bg, #fff); color: var(--text, #111); box-sizing: border-box; }
+.oturum-filtre { min-height: 2.5rem; max-width: 100%; padding: .3rem .6rem; font: inherit; border: 1px solid var(--border, #ccc); border-radius: var(--radius-md, 12px); background: var(--bg, #fff); color: var(--text, #111); }
+.oturum-sayac { font-size: .82rem; margin-left: auto; }
+.oturum-guvenlik { display: grid; gap: .4rem; margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--border, #ccc); }
+.oturum-guvenlik h4 { margin: 0; font-size: .95rem; } .oturum-guvenlik p { margin: 0; font-size: .85rem; }
+.oturum-risk-liste { margin: 0; padding-left: 1.1rem; font-size: .84rem; }
+@media (prefers-color-scheme: dark) { .oturum-arama, .oturum-filtre { background: var(--bg, #1b1b1b); color: var(--text, #eee); } }
+@media (max-width: 480px) { .oturum-sayac { margin-left: 0; width: 100%; } }

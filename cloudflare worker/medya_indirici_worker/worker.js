@@ -33,7 +33,7 @@
  *   MEDYA_ORIGINLERI                  (isteğe bağlı, virgüllü ek origin listesi)
  */
 
-const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "http://127.0.0.1:5500", "http://localhost:5500"];
+const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "https://abdullah-eymen-asru.pages.dev", "http://127.0.0.1:5500", "http://localhost:5500"];
 const COBALT_DESTEKLI = /(^|\.)(youtube\.com|youtu\.be|music\.youtube\.com|x\.com|twitter\.com|instagram\.com|tiktok\.com|reddit\.com|soundcloud\.com|vimeo\.com|twitch\.tv|facebook\.com|fb\.watch|pinterest\.com|bsky\.app|dailymotion\.com|streamable\.com|tumblr\.com|bilibili\.com|loom\.com)$/i;
 const YTDLP_ONCELIKLI = /(^|\.)(linkedin\.com|nsosyal\.com\.tr|nsosyal\.com)$/i;
 const MAX_URL = 2048;
@@ -230,12 +230,29 @@ async function indir(env, istek) {
   return sonuc;
 }
 
+
+/** Çoklu uç sağlık denemesi: /saglik, /health, /healthz, / sırayla; ilk "ayakta" yanıtta durur. denemeler[] ve neden_kodu döner (Sistem Durumu akıllı teşhisi için). */
+async function cokluSaglik(taban, yollar = ["/saglik", "/health", "/healthz", "/"], ms = 40000) {
+  const denemeler = []; const t0 = Date.now(); let json = null;
+  for (const y of yollar) {
+    const t1 = Date.now();
+    try {
+      const r = await fetch(`${taban}${y}`, { signal: AbortSignal.timeout(ms), headers: { Accept: "application/json" } });
+      denemeler.push({ yol: y, durum: r.status, ms: Date.now() - t1 });
+      if (r.ok) { json = await r.json().catch(() => null); return { ulasilabilir: true, ms: Date.now() - t0, denemeler, json, neden_kodu: y === "/saglik" ? "ok" : "saglik_ucu_yok_ama_ayakta" }; }
+    } catch (e) { denemeler.push({ yol: y, durum: 0, ms: Date.now() - t1, hata: e?.name === "TimeoutError" ? "zaman_asimi" : "ag" }); }
+  }
+  const ayakta = denemeler.some((d) => d.durum > 0 && d.durum < 500);   // 404/401/403: sunucu ayakta, yalnızca bu uç yok/yetkili
+  const sonHata = denemeler[denemeler.length - 1]?.hata;
+  return { ulasilabilir: ayakta, ms: Date.now() - t0, denemeler, json, neden_kodu: ayakta ? "saglik_ucu_yok_ama_ayakta" : sonHata === "zaman_asimi" ? "zaman_asimi" : denemeler.some((d) => d.durum >= 500) ? "sunucu_hatasi" : "dns_ag" };
+}
+
 /** Yönetici sağlık denetimi (Sistem Durumu sayfası için). Gizli değer döndürmez; geçerli oturum ister. */
 async function saglik(env, istek) {
   const auth = istek.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) throw new HttpHata(401, "Oturum gerekli.");
   await rpc(env, auth, "is_owner");
-  const olc = async (fn) => { const t0 = Date.now(); try { const v = await fn(); return { ulasilabilir: true, ms: Date.now() - t0, ...v }; } catch (e) { return { ulasilabilir: false, ms: Date.now() - t0, neden: e?.name === "TimeoutError" ? "zaman aşımı (sunucu uyku modundan uyanıyor olabilir)" : "bağlantı kurulamadı" }; } };
+  const olc = async (fn) => { const t0 = Date.now(); try { const v = await fn(); return { ulasilabilir: true, ms: Date.now() - t0, ...v }; } catch (e) { const c = e?.cokluSaglik; return { ulasilabilir: false, ms: Date.now() - t0, neden: e?.name === "TimeoutError" || c?.neden_kodu === "zaman_asimi" ? "zaman aşımı (sunucu uyku modundan uyanıyor olabilir)" : "bağlantı kurulamadı", neden_kodu: c?.neden_kodu || (e?.name === "TimeoutError" ? "zaman_asimi" : "dns_ag"), denemeler: c?.denemeler || [] }; } };
   const cobalt = !env.COBALT_API_URL ? { yapilandirildi: false } : { yapilandirildi: true, ...(await olc(async () => {
     const kok = String(env.COBALT_API_URL).replace(/\/+$/, "");
     const r = await fetch(`${kok}/`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(40000) });
@@ -246,9 +263,9 @@ async function saglik(env, istek) {
     return { surum: j?.cobalt?.version || null, auth_sorunu: /api\.auth\./.test(kod), anahtar_var: !!env.COBALT_API_KEY, test_kodu: kod || (d?.status || null) };
   })) };
   const ytdlp = !env.YTDLP_API_URL ? { yapilandirildi: false } : { yapilandirildi: true, ...(await olc(async () => {
-    const r = await fetch(`${new URL(env.YTDLP_API_URL).origin}/saglik`, { signal: AbortSignal.timeout(40000) });
-    if (!r.ok) throw new Error("saglik");
-    const j = await r.json(); return { surum: j.yt_dlp || null, deno: !!j.deno, ffmpeg: !!j.ffmpeg, soffice: !!j.soffice };
+    const c = await cokluSaglik(new URL(env.YTDLP_API_URL).origin);
+    if (!c.ulasilabilir) { const h = new Error(c.neden_kodu); h.cokluSaglik = c; throw h; }
+    const j = c.json || {}; return { surum: j.yt_dlp || null, deno: !!j.deno, ffmpeg: !!j.ffmpeg, soffice: !!j.soffice, denemeler: c.denemeler, neden_kodu: c.neden_kodu, ulasilabilir_ama_ayrinti_yok: !c.json };
   })) };
   return { cobalt, ytdlp, zaman: new Date().toISOString() };
 }
