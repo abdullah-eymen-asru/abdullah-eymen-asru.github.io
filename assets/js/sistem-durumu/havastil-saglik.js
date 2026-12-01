@@ -18,7 +18,8 @@ const el = (t, oz = {}, ...c) => {
   return n;
 };
 
-const WORKER = "https://havastil-worker.aeymena.workers.dev";
+import { workerUrl } from "../core/worker-envanteri.js";
+const WORKER = workerUrl("havastil-worker");   // merkezi envanter (assets/js/core/worker-envanteri.js)
 const ATAS = { ad: "Ataşehir", lat: 40.9923, lon: 29.1244, ulke: "TR", il: "İstanbul", admin1: "İstanbul", ilce: "Ataşehir" };   // sınama noktası (kayıtlı konum yoksa)
 const YAVAS_MS = 3500;
 

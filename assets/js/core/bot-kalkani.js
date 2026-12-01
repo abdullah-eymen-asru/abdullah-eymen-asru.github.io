@@ -29,9 +29,38 @@
   var sbUrl = meta("aea-sb-url"), sbKey = meta("aea-sb-key");
   if (!siteKey || !sbUrl || !sbKey) return;                       // yapılandırma yok → özellik tamamen pasif
 
+  // --- DOMAIN BAZLI KALKAN (migration 0161 · kalkan_hedef_alan: tumu | sadece_github | sadece_pages): seçili olmayan alan adında kalkan HİÇ tetiklenmez,
+  //     Turnstile betiği yüklenmez, Worker'a istek gitmez (kota harcanmaz). Alan bilinmiyorsa ("tumu"/boş) eski davranış.
+  function hedefUygun(v) {
+    var h = v && v.kalkan_hedef_alan; if (!h || h === "tumu") return true;
+    var host = String(location.hostname || "").toLowerCase();
+    if (h === "sadece_github") return /(^|\.)github\.io$/.test(host);
+    if (h === "sadece_pages") return /(^|\.)pages\.dev$/.test(host);
+    return true;
+  }
+  // --- KOTA KORUMASI: turnstile-dogrulama-worker panelden KAPATILDIYSA (worker_anahtarlari) kalkan pasif olur ve Worker'a 0 istek gider.
+  //     Kapalı listesi worker-kapi.js ile ORTAK önbellekte (aea_wk_v1). Okunamazsa AÇIK kabul edilir (fail-open).
+  var WORKER_AD = "turnstile-dogrulama-worker", WK_ANAHTAR = "aea_wk_v1";
+  function workerKapaliOnbellek(omurMs) { var k = oku(WK_ANAHTAR); return k && k.kapali && Date.now() - k.t < omurMs ? k : null; }
+  function workerKapaliMi() { var k = workerKapaliOnbellek(600000); return !!(k && k.kapali.indexOf(WORKER_AD) >= 0); }
+  function workerKapaliOku(sonra) {
+    var k = workerKapaliOnbellek(60000); if (k) { sonra(k.kapali.indexOf(WORKER_AD) >= 0); return; }
+    var kd = typeof AbortController === "function" ? new AbortController() : null, z = setTimeout(function () { if (kd) kd.abort(); }, 2500);
+    fetch(sbUrl + "/rest/v1/worker_anahtarlari?acik=eq.false&select=ad", { headers: { apikey: sbKey, Authorization: "Bearer " + sbKey }, signal: kd ? kd.signal : undefined })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (l) { clearTimeout(z); if (!Array.isArray(l)) { sonra(false); return; } var ad = l.map(function (x) { return x.ad; }); yaz(WK_ANAHTAR, { t: Date.now(), kapali: ad }); sonra(ad.indexOf(WORKER_AD) >= 0); })
+      .catch(function () { clearTimeout(z); sonra(false); });
+  }
+  function duzelt(v) {
+    if (!v || v.kalkan !== true) return v;
+    if (hedefUygun(v) && !workerKapaliMi()) return v;
+    var c = {}; for (var a in v) if (Object.prototype.hasOwnProperty.call(v, a)) c[a] = v[a];
+    c.kalkan = false; return c;                                       // bu alan adında / Worker kapalıyken kalkan pasif
+  }
+
   var onbellek = oku(DURUM_ANAHTAR);
   var gecis = oku(GECIS_ANAHTAR);
-  var durum = onbellek && onbellek.v ? onbellek.v : null;
+  var durum = duzelt(onbellek && onbellek.v ? onbellek.v : null);
   // Geçiş kaydı: "sert" modda ASLA geçerli sayılmaz; "akilli" modda süresi dolmamış VE kalkan_surum'u güncel olmalı.
   function gecisGecerliMi(d) {
     if (d && d.kalkan_modu === "sert") return false;
@@ -83,7 +112,7 @@
       clearTimeout(z);
       if (!v || !v.moduller) throw new Error("biçim");
       yaz(DURUM_ANAHTAR, { t: Date.now(), v: v });
-      return v;
+      return duzelt(v);
     }).catch(function () { clearTimeout(z); return null; }).then(sonra);
   }
 
@@ -123,6 +152,9 @@
   }
   function dogrula(token) {
     if (!workerUrl) { console.warn("Bot Kalkanı: turnstile_worker_url tanımlı değil."); hataYonet("ulasilamadi", "worker_url_yok"); return; }
+    workerKapaliOku(function (kapali) { if (kapali) { ac(); return; } workerIstegi(token); });   // Worker kapalıysa istek HİÇ gönderilmez
+  }
+  function workerIstegi(token) {
     var kd = typeof AbortController === "function" ? new AbortController() : null;
     var z = setTimeout(function () { if (kd) kd.abort(); }, 10000);
     fetch(workerUrl, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token }), signal: kd ? kd.signal : undefined })

@@ -1,6 +1,6 @@
 /*
  * assets/js/sistem-durumu/turnstile-sinama.js — Sistem Durumu › "Cloudflare Turnstile sınaması" (yalnızca Site Sahibi + Admin).
- * Worker sınamasından AYRI bir kartta durur ve yalnızca düğmeyle çalışır. Üç adım, her biri yeşil/kırmızı/sarı rozetle ve açık Türkçe sonuçla:
+ * Worker sınamasından AYRI bir bölümde durur ve yalnızca düğmeyle çalışır. ÜÇ AYRI DURUM KUTUCUĞU (her birinin kendi "↻ Sına" düğmesi + açılır çözüm rehberi var):
  *   1) Veritabanı: merkezi ayar tablosu (turnstile_ayar_getir) + herkese açık durum RPC'si (turnstile_durum_getir) — migration 0157
  *   2) Worker: _config.yml › turnstile_worker_url dolu mu ve Worker GET /saglik'e yanıt veriyor mu (TURNSTILE_SECRET tanımlı mı)
  *   3) İstemci: challenges.cloudflare.com betiği CSP'ye takılmadan yükleniyor mu ve Site Key geçerli + bu alan adına izinli mi
@@ -8,6 +8,10 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { workerUrl, workerBul } from "../core/worker-envanteri.js";
+import { ucDene, teshisEt, ozetle } from "./sinama-motoru.js";
+import { rehberAkordeon } from "./rehber-akordeon.js";
+import { izgaraKutusu, elOlustur } from "./kart-izgara.js";
 
 const API = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
@@ -39,84 +43,122 @@ export async function veritabaniSina() {
   return { seviye: "ok", metin: `Ayar tablosu okundu ve durum RPC'si yanıt verdi (${ms()} ms). Koruma şu an ${d.etkin ? "AKTİF" : "PASİF"}, Bot Kalkanı ${d.kalkan ? "AÇIK" : "kapalı"}.` };
 }
 
-/** Adım 2 — sonda: sistem-durumu.js içindeki zaman aşımlı fetch yardımcısı */
-export async function workerSina(sonda) {
-  const url = meta("turnstile-worker");
-  if (!url) return { seviye: "hata", metin: "_config.yml içinde turnstile_worker_url boş. Worker'ı deploy edip adresini oraya yaz (rehber/04-cloudflare-secretlar.md › 4.15), siteyi yeniden yayınla." };
-  if (!/^https:\/\//.test(url)) return { seviye: "hata", metin: `turnstile_worker_url geçersiz ("${url.slice(0, 60)}"). https:// ile başlamalı.` };
-  const r = await sonda(`${url.replace(/\/+$/, "")}/saglik`, { ms: 7000, json: true });
-  if (!r.durum) return { seviye: "hata", metin: `Worker'a ulaşılamadı (${r.hata}, ${r.ms} ms). Adres doğru mu, Worker deploy edildi mi, günlük sınırı doldu mu kontrol et.` };
-  if (r.durum === 404 || r.durum === 405) return { seviye: "hata", metin: `Worker yanıt verdi ama /saglik yok (HTTP ${r.durum}). Worker kodunu güncel sürümle yeniden deploy et.` };
-  if (!r.ok || !r.veri) return { seviye: "hata", metin: `Worker beklenmeyen yanıt verdi (HTTP ${r.durum}, ${r.ms} ms).` };
-  if (r.veri.secret_tanimli === false) return { seviye: "hata", metin: `Worker ayakta (${r.ms} ms) ama TURNSTILE_SECRET tanımlı değil. Worker › Settings › Variables and Secrets bölümünden ekleyip yeniden deploy et.` };
-  return { seviye: r.ms > 3000 ? "uyari" : "ok", metin: `Worker ayakta ve TURNSTILE_SECRET tanımlı (${r.ms} ms${r.ms > 3000 ? ", yavaş" : ""}).` };
+/** Adım 2 — Worker: merkezi envanterdeki adres + çoklu uç (/saglik → /health → /) ve CORS/DNS/zaman aşımı ayrımı */
+export async function workerSina() {
+  const w = workerBul("turnstile-dogrulama-worker");
+  const taban = workerUrl(w);
+  if (!/^https:\/\//.test(taban)) return { seviye: "hata", kod: "http_404", metin: `Worker adresi geçersiz ("${String(taban).slice(0, 60)}"). _config.yml › turnstile_worker_url https:// ile başlamalı.` };
+  const { denemeler, secilen, cors } = await ucDene(taban, ["/saglik", "/health", "/"], { ms: 8000, durdur: (d) => d.ok || (d.durum > 0 && d.durum !== 404 && d.durum !== 405) });
+  const kod = teshisEt(denemeler, { cors, yonetici: true });
+  const ms = secilen?.ms ?? denemeler.reduce((a, d) => a + d.ms, 0);
+  if (kod !== "ok") { const o = ozetle(kod, { ms, denemeler }); return { seviye: o.seviye, kod, metin: `Worker: ${o.metin}.` }; }
+  const v = secilen.veri;
+  if (v && v.secret_tanimli === false) return { seviye: "hata", kod: "secret_eksik", metin: `Worker ayakta (${ms} ms) ama TURNSTILE_SECRET tanımlı değil. Worker › Settings › Variables and Secrets bölümünden ekleyip yeniden deploy et.` };
+  if (v && v.yonetim_hazir === false) return { seviye: "uyari", kod: "secret_eksik", metin: `Worker ayakta ve TURNSTILE_SECRET tanımlı (${ms} ms), ancak Supabase yönetim Secret'larından biri eksik (captcha otomatik eşitlenemez).` };
+  return { seviye: ms > 3000 ? "uyari" : "ok", kod: "ok", metin: `Worker ayakta ve TURNSTILE_SECRET tanımlı (${ms} ms${ms > 3000 ? ", yavaş" : ""}${secilen.yol !== "/saglik" ? `; çalışan uç: ${secilen.yol}` : ""}).` };
 }
 
-/** Adım 3: betik yüklenir (CSP ihlali dinlenir) → widget görünmez modda çizilir → belirteç gelirse Site Key + alan adı geçerlidir. */
-export function istemciSina({ zamanAsimiMs = 20000 } = {}) {
+/* İstemci sınamaları ARDIŞIK çalışır (kilit): iki sınama aynı anda widget çizerse aralıklı hata ("3) İstemci") oluşuyordu. */
+let sira = Promise.resolve();
+const kilitli = (fn) => { const s = sira.then(fn, fn); sira = s.catch(() => {}); return s; };
+const GEÇİCİ_KOD = /^(300|600|110600|1106)/;
+
+/** api.js ZATEN sayfada (layout önyükleme / auth) varsa İKİNCİ KEZ eklenmez (çift yükleme aralıklı hata verir); yüklenmesi beklenir. */
+function betikHazir(zamanAsimiMs = 12000) {
+  return new Promise((coz, reddet) => {
+    if (window.turnstile?.render) { coz(); return; }
+    const var_ = document.querySelector('script[src*="challenges.cloudflare.com/turnstile/v0/api.js"]');
+    const baslangic = Date.now();
+    const bekle = () => { if (window.turnstile?.render) coz(); else if (Date.now() - baslangic > zamanAsimiMs) reddet(new Error("yuklenemedi")); else setTimeout(bekle, 150); };
+    if (var_) { var_.addEventListener("error", () => reddet(new Error("yuklenemedi")), { once: true }); bekle(); return; }
+    const s = el("script", { src: API, async: true, defer: true });
+    s.addEventListener("load", () => bekle()); s.addEventListener("error", () => reddet(new Error("yuklenemedi")));
+    document.head.append(s);
+  });
+}
+
+/** Adım 3 — istemci: betik yüklenir (CSP ihlali dinlenir) → İZOLE kapsayıcıda widget çizilir → belirteç gelirse Site Key + alan adı geçerlidir.
+ *  Her deneme kendi kapsayıcısını kullanır ve turnstile.remove() ile temizler; geçici hata kodlarında (300xxx/600xxx) bir kez kendiliğinden yeniden dener. */
+export function istemciSina({ zamanAsimiMs = 20000 } = {}) { return kilitli(() => istemciSinaIc({ zamanAsimiMs })); }
+async function istemciSinaIc({ zamanAsimiMs }) {
   const siteKey = meta("turnstile-sitekey");
-  if (!siteKey) return Promise.resolve({ seviye: "hata", metin: "Site Key boş. _config.yml › turnstile_sitekey alanına Cloudflare'deki herkese açık Site Key'i yaz." });
-  return new Promise((coz) => {
+  if (!siteKey) return { seviye: "hata", kod: "site_key", metin: "Site Key boş. _config.yml › turnstile_sitekey alanına Cloudflare'deki herkese açık Site Key'i yaz." };
+  const bir = (deneme) => new Promise((coz) => {
     let bitti = false, widgetId = null, kap = null, zamanlayici = null;
     const bitir = (sonuc) => {
       if (bitti) return; bitti = true; clearTimeout(zamanlayici); document.removeEventListener("securitypolicyviolation", csp);
       try { if (widgetId != null && window.turnstile?.remove) window.turnstile.remove(widgetId); } catch { /* yok say */ }
       kap?.remove(); coz(sonuc);
     };
-    const csp = (e) => { if (String(e.blockedURI || "").includes("challenges.cloudflare.com")) bitir({ seviye: "hata", metin: `Tarayıcı güvenlik politikası (CSP) Turnstile'ı engelledi (${e.violatedDirective}). _headers ve _layouts/default.html içindeki script-src/frame-src/connect-src'ye https://challenges.cloudflare.com ekle.` }); };
+    const csp = (e) => { if (String(e.blockedURI || "").includes("challenges.cloudflare.com")) bitir({ seviye: "hata", kod: "csp", metin: `Tarayıcı güvenlik politikası (CSP) Turnstile'ı engelledi (${e.violatedDirective}). _headers ve _layouts/default.html içindeki script-src/frame-src/connect-src'ye https://challenges.cloudflare.com ekle.` }); };
     document.addEventListener("securitypolicyviolation", csp);
-    zamanlayici = setTimeout(() => bitir({ seviye: "uyari", metin: `Betik yüklendi ama ${Math.round(zamanAsimiMs / 1000)} sn içinde doğrulama sonucu gelmedi. Etkileşim istenmiş ya da ağ yavaş olabilir; tekrar dene.` }), zamanAsimiMs);
-    const baslat = () => {
+    zamanlayici = setTimeout(() => bitir({ seviye: "uyari", kod: "zaman_asimi", metin: `Betik yüklendi ama ${Math.round(zamanAsimiMs / 1000)} sn içinde doğrulama sonucu gelmedi. Etkileşim istenmiş ya da ağ yavaş olabilir; tekrar dene.` }), zamanAsimiMs);
+    betikHazir().then(() => {
       if (bitti) return;
-      if (!window.turnstile?.render) { bitir({ seviye: "hata", metin: "Betik yüklendi ama Turnstile başlatılamadı (tarayıcı eklentisi/reklam engelleyici engellemiş olabilir)." }); return; }
-      kap = el("div", { class: "sd-turnstile-test", "aria-hidden": "true" }); document.body.append(kap);
+      if (!window.turnstile?.render) { bitir({ seviye: "hata", kod: "betik", metin: "Betik yüklendi ama Turnstile başlatılamadı (tarayıcı eklentisi/reklam engelleyici engellemiş olabilir)." }); return; }
+      kap = el("div", { class: "sd-turnstile-test", "aria-hidden": "true", "data-deneme": String(deneme) }); document.body.append(kap);   // izole, benzersiz kapsayıcı
       try {
         widgetId = window.turnstile.render(kap, {
-          sitekey: siteKey, appearance: "interaction-only", action: "sistem_sinama",
-          callback: () => bitir({ seviye: "ok", metin: "Betik CSP'ye takılmadan yüklendi; Site Key geçerli ve bu alan adı için izinli (deneme belirteci alındı)." }),
+          sitekey: siteKey, appearance: "interaction-only", action: "sistem_sinama", retry: "never", "refresh-expired": "manual",
+          callback: () => bitir({ seviye: "ok", kod: "ok", metin: "Betik CSP'ye takılmadan yüklendi; Site Key geçerli ve bu alan adı için izinli (deneme belirteci alındı)." }),
           "error-callback": (kod) => {
             const k = String(kod || "");
-            let m = `Turnstile hata verdi (kod ${k || "?"}).`;
+            let m = `Turnstile hata verdi (kod ${k || "?"}).`, gecici = false;
             if (/^1102/.test(k)) m = `Site Key bu alan adına izinli değil (kod ${k}). Cloudflare › Turnstile › widget › Hostname listesine ${location.hostname} ekle.`;
             else if (/^1101|^1100/.test(k)) m = `Site Key geçersiz görünüyor (kod ${k}). _config.yml › turnstile_sitekey değerini Cloudflare'dekiyle karşılaştır.`;
-            else if (/^(10|11|12)\d{4}$/.test(k) && k.startsWith("11")) m = `Site Key / widget yapılandırma hatası (kod ${k}).`;
-            else if (/^(300|600)/.test(k)) m = `Doğrulama tamamlanamadı (kod ${k}). Tarayıcı ya da ağ engeli olabilir; tekrar dene.`;
-            bitir({ seviye: "hata", metin: m }); return true;
+            else if (GEÇİCİ_KOD.test(k)) { m = `Doğrulama tamamlanamadı (kod ${k}). Tarayıcı ya da ağ engeli olabilir.`; gecici = true; }
+            else if (/^11/.test(k)) m = `Site Key / widget yapılandırma hatası (kod ${k}).`;
+            bitir({ seviye: "hata", kod: "istemci_hata", gecici, metin: m }); return true;
           },
-          "unsupported-callback": () => bitir({ seviye: "uyari", metin: "Bu tarayıcı Turnstile'ı desteklemiyor." }),
+          "timeout-callback": () => bitir({ seviye: "uyari", kod: "zaman_asimi", gecici: true, metin: "Doğrulama zaman aşımına uğradı; tekrar dene." }),
+          "unsupported-callback": () => bitir({ seviye: "uyari", kod: "betik", metin: "Bu tarayıcı Turnstile'ı desteklemiyor." }),
         });
-      } catch (h) { bitir({ seviye: "hata", metin: `Turnstile çizilemedi: ${h?.message || "bilinmeyen hata"}.` }); }
-    };
-    if (window.turnstile?.render) { baslat(); return; }
-    const s = el("script", { src: API, async: true, defer: true });
-    s.addEventListener("load", baslat);
-    s.addEventListener("error", () => bitir({ seviye: "hata", metin: "Turnstile betiği (challenges.cloudflare.com) yüklenemedi: ağ, CSP ya da reklam engelleyici engelliyor olabilir." }));
-    document.head.append(s);
+      } catch (h) { bitir({ seviye: "hata", kod: "betik", metin: `Turnstile çizilemedi: ${h?.message || "bilinmeyen hata"}.` }); }
+    }).catch(() => bitir({ seviye: "hata", kod: "betik", metin: "Turnstile betiği (challenges.cloudflare.com) yüklenemedi: ağ, CSP ya da reklam engelleyici engelliyor olabilir." }));
   });
+  let s = await bir(1);
+  if (s.gecici) { await new Promise((q) => setTimeout(q, 1500)); s = await bir(2); if (s.gecici) s.metin += " (otomatik yeniden deneme de başarısız oldu)"; }
+  else if (s.seviye === "ok") await new Promise((q) => setTimeout(q, 600));     // widget DOM'u tamamen temizlensin
+  return s;
 }
 
-const ROZET = { ok: ["✓", "ok"], uyari: ["!", "uyari"], hata: ["✕", "hata"] };
-const ADIMLAR = [["Veritabanı", "ayar tablosu + durum RPC'si"], ["Worker", "doğrulama Worker'ı"], ["İstemci", "betik + Site Key"]];
+const ADIMLAR = [
+  { kimlik: "veritabani", baslik: "1. Veritabanı Ayarları", alt: "ayar tablosu + durum RPC'si (migration 0157)", rehber: "turnstile_db", fn: veritabaniSina },
+  { kimlik: "worker", baslik: "2. Doğrulama Worker'ı", alt: "turnstile-dogrulama-worker · TURNSTILE_SECRET", rehber: "turnstile_worker", fn: () => workerSina() },
+  { kimlik: "istemci", baslik: "3. İstemci & Site Key", alt: "challenges.cloudflare.com betiği + Site Key + alan adı", rehber: "turnstile_istemci", fn: istemciSina },
+];
+const SEV = { ok: "ok", uyari: "uyari", hata: "hata" };
 
-/** Kartı kurar. sonda: sistem-durumu.js'teki zaman aşımlı fetch yardımcısı; yonetici: yalnızca Site Sahibi/Admin çalıştırabilir. */
-export function turnstileSinamaKutusu({ sonda, yonetici }) {
-  const kutu = el("div", { class: "sd-kart", id: "sd-turnstile-kart" }, el("h3", { text: "Cloudflare Turnstile" }),
-    el("p", { text: "Üç şeyi sınar: veritabanı ayarları, doğrulama Worker'ı ve tarayıcıdaki Turnstile betiği + Site Key. Worker sınamasından ayrıdır; yalnızca düğmeyle çalışır." }));
-  const btn = el("button", { type: "button", class: "sd-btn", id: "sd-turnstile-sina", text: "Turnstile'ı sına" });
-  const liste = el("ul", { class: "sd-liste", id: "sd-turnstile-sonuc", role: "status" });
-  const satir = (i, s) => { const [isaret, sev] = ROZET[s.seviye] || ROZET.hata; return el("li", {}, el("span", { class: `sd-rozet-m sd-rozet-${sev}`, text: isaret }), ` ${i + 1}) ${ADIMLAR[i][0]} — ${s.metin}`); };
-  btn.addEventListener("click", async () => {
-    if (!yonetici) { liste.replaceChildren(el("li", { text: "Bu sınama yalnızca Admin ve Site Sahibi içindir." })); return; }
-    btn.disabled = true; btn.classList.add("ui-yukleniyor");
-    const sonuc = [null, null, null];
-    const ciz = () => liste.replaceChildren(...ADIMLAR.map((a, i) => (sonuc[i] ? satir(i, sonuc[i]) : el("li", { class: "muted", text: `${i + 1}) ${a[0]} — sınanıyor…` }))));
-    ciz();
-    const calistir = async (i, fn) => { try { sonuc[i] = await fn(); } catch (h) { console.error("Turnstile sınaması:", h); sonuc[i] = { seviye: "hata", metin: trHata(h, "Beklenmeyen hata.") }; } ciz(); };
-    await Promise.all([calistir(0, veritabaniSina), calistir(1, () => workerSina(sonda)), calistir(2, istemciSina)]);
-    const kotu = sonuc.filter((s) => s.seviye === "hata").length, uyari = sonuc.filter((s) => s.seviye === "uyari").length;
-    liste.append(el("li", { class: "muted", text: kotu ? `Sonuç: ${kotu} adımda sorun var. Kırmızı satırdaki yönergeyi uygula.` : uyari ? "Sonuç: çalışıyor, ancak sarı satırı kontrol et." : "Sonuç: Turnstile sistemi sağlıklı." }));
-    btn.disabled = false; btn.classList.remove("ui-yukleniyor");
+/** Üç kutucuk (ızgara). yonetici: yalnızca Site Sahibi/Admin çalıştırabilir. sonda parametresi geriye dönük uyumluluk için kabul edilir (kullanılmaz). */
+export function turnstileSinamaKutusu({ yonetici }) {
+  const hepsi = elOlustur("button", { type: "button", class: "sd-btn", id: "sd-turnstile-sina", text: "Turnstile'ı sına" });
+  const ozet = elOlustur("p", { class: "muted", role: "status" });
+  const sonuclar = {};
+  const ogeler = ADIMLAR.map((a) => ({
+    kimlik: a.kimlik, baslik: a.baslik, altBaslik: a.alt, seviye: "bekliyor", grup: "sorunlu", metin: "Henüz sınanmadı.",
+    rehber: rehberAkordeon(a.rehber, {}),
+    dugme: { metin: "↻ Sına", calistir: async () => {
+      if (!yonetici) return { seviye: "uyari", metin: "Bu sınama yalnızca Admin ve Site Sahibi içindir." };
+      let s; try { s = await a.fn(); } catch (h) { console.error("Turnstile sınaması:", h); s = { seviye: "hata", metin: trHata(h, "Beklenmeyen hata.") }; }
+      sonuclar[a.kimlik] = s; ozetYaz();
+      return { seviye: SEV[s.seviye] || "hata", grup: s.seviye === "ok" ? "saglikli" : "sorunlu", metin: s.metin, rehber: rehberAkordeon(a.rehber, {}) };
+    } },
+  }));
+  const izgara = izgaraKutusu({
+    id: "sd-turnstile-kart", baslik: "Cloudflare Turnstile",
+    aciklama: "Üç şeyi sınar: veritabanı ayarları, doğrulama Worker'ı ve tarayıcıdaki Turnstile betiği + Site Key. Worker sınamasından ayrıdır; yalnızca düğmeyle çalışır.",
+    durumlar: [{ kimlik: "tumu", etiket: "Tümü" }, { kimlik: "saglikli", etiket: "Sağlıklı" }, { kimlik: "sorunlu", etiket: "Sorunlu" }],
+    aramaYer: "Adım ara...", ogeler, ustEylem: elOlustur("div", { class: "sd-eylemler" }, hepsi), altNot: ozet,
   });
-  kutu.append(btn, liste);
-  return kutu;
+  function ozetYaz() {
+    const l = Object.values(sonuclar); if (!l.length) return;
+    const kotu = l.filter((s) => s.seviye === "hata").length, uyari = l.filter((s) => s.seviye === "uyari").length;
+    ozet.textContent = kotu ? `Sonuç: ${kotu} adımda sorun var. Kırmızı kutucuktaki rehberi aç.` : uyari ? "Sonuç: çalışıyor, ancak sarı kutucuğu kontrol et." : l.length < ADIMLAR.length ? `${l.length}/${ADIMLAR.length} adım sınandı.` : "Sonuç: Turnstile sistemi sağlıklı.";
+  }
+  hepsi.addEventListener("click", async () => {
+    if (!yonetici) { ozet.textContent = "Bu sınama yalnızca Admin ve Site Sahibi içindir."; return; }
+    hepsi.disabled = true; hepsi.classList.add("ui-yukleniyor");
+    try { await izgara.hepsiniCalistir(); } finally { hepsi.disabled = false; hepsi.classList.remove("ui-yukleniyor"); }
+  });
+  return izgara.kok;
 }

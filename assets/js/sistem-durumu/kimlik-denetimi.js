@@ -1,49 +1,38 @@
 /*
- * assets/js/sistem-durumu/kimlik-denetimi.js — "Anahtarlar ve bağlantılar" denetimi (Sistem Durumu, yalnızca Site Sahibi / Admin).
- * AMAÇ: Bir anahtar (API key / token / Secret) iptal edilmiş, süresi dolmuş, silinmiş ya da HİÇ tanımlanmamışsa bunu "Ne yapmalı?" ile söylemek.
- *   • Tarayıcıdan (Worker kotası harcamaz): Supabase anon anahtarı (boş mu, süresi doldu mu, sunucu kabul ediyor mu) · oturum · GitHub deposu ve son derleme ·
- *     CSP eklentisi (hash'li sıkı CSP mi, yedek mi).
- *   • Düğmeyle (her Worker için 1 istek): Worker /saglik → eksik Secret listesi · Supabase Management token'ı (Turnstile Worker üzerinden) ·
- *     GitHub token'ı (izleme-okuma-api üzerinden).
- * Hiçbir anahtar DEĞERİ okunmaz/gösterilmez: Worker'lar yalnızca "tanımlı mı?" bilgisini döndürür. Her kontrol bağımsız try/catch ile çalışır.
- * CSP: inline stil/olay yok, innerHTML yok.
+ * assets/js/sistem-durumu/kimlik-denetimi.js — "Anahtarlar ve bağlantılar" (Sistem Durumu, yalnızca Site Sahibi / Admin) — ızgara kartlar
+ * AMAÇ: Bir anahtar (API key / token / Secret) iptal edilmiş, süresi dolmuş, silinmiş ya da HİÇ tanımlanmamışsa bunu kartın içinde nedeniyle + çözüm rehberiyle söylemek.
+ *   • Tarayıcıdan (Worker kotası harcamaz — "Ücretsiz Kontrol"): Supabase anon anahtarı · oturum · GitHub deposu ve son derleme · CSP eklentisi.
+ *   • Düğmeyle (her Worker için 1 istek): Worker /saglik → eksik Secret listesi (assets/js/core/worker-envanteri.js TEK KAYNAK) · Supabase Management token'ı · GitHub token'ı.
+ * Worker listesi, adresleri ve Secret'ları YALNIZCA merkezi envanterden gelir (Sistem Durumu › Cloudflare Worker'lar ile birebir aynı adres/uç/motor) → bir yer
+ * yeşil, diğeri HTTP 404 vermez. Hiçbir anahtar DEĞERİ okunmaz/gösterilmez. CSP: inline stil/olay yok, innerHTML yok.
  */
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../core/supabase-client.js";
+import { WORKERLAR, workerUrl, workerBul, KATEGORILER, SECRETLAR } from "../core/worker-envanteri.js";
+import { workerSina, tekDeneme, ucDene, ZAMAN_ASIMI } from "./sinama-motoru.js";
+import { rehberAkordeon } from "./rehber-akordeon.js";
+import { izgaraKutusu, elOlustur as el } from "./kart-izgara.js";
 
 const GITHUB_SAHIP = "abdullah-eymen-asru", GITHUB_DEPO = "abdullah-eymen-asru.github.io";
-const IZLEME_WORKER = "https://izleme-okuma-api.aeymena.workers.dev";
-const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
 
-/* Worker /saglik alanları → hangi Secret/ayar? (zorunlu = eksikse özellik çalışmaz) */
-const ALAN = {
-  groq_anahtari_var: ["GROQ_API_KEY", true, "HavaStil yapay zekâ yorumu çalışmaz"],
-  anahtar_sifresi_var: ["HAVA_ANAHTAR_SIFRESI", true, "HavaStil'de kullanıcı AI anahtarları kaydedilemez"],
-  open_meteo_anahtari_var: ["OPEN_METEO_API_KEY", false, "ücretsiz kota kullanılır"],
-  openaq_anahtari_var: ["OPENAQ_API_KEY", false, "hava kalitesi için yedek kaynak kullanılır"],
-  secret_tanimli: ["TURNSTILE_SECRET", true, "Turnstile doğrulaması her zaman başarısız olur"],
-  yonetim_hazir: ["SUPABASE_MANAGEMENT_TOKEN / SUPABASE_PROJECT_REF / SUPABASE_URL / SUPABASE_ANON_KEY", true, "Supabase captcha otomatik eşitlenemez"],
-  github: ["GITHUB_OWNER / GITHUB_REPO", true, "yedeğin GitHub bölümü çalışmaz"],
-  buyuk_dosya_imzasi: ["büyük dosya imza anahtarı", false, "yalnızca çok büyük dosya yüklemesi etkilenir"],
-};
 const TURNSTILE_HATA = {
-  yonetim_yetki: ["hata", "Supabase Management token'ı REDDEDİLDİ: iptal edilmiş, süresi dolmuş ya da proje referansı (SUPABASE_PROJECT_REF) yanlış.", "supabase.com › Account › Access Tokens'tan yeni bir token üret; Cloudflare › Workers › turnstile-dogrulama-worker › Settings › Variables and Secrets içinde SUPABASE_MANAGEMENT_TOKEN değerini güncelle ve Worker'ı yeniden dağıt."],
-  yonetim_yapilandirma: ["hata", "Worker'da Supabase yönetim Secret'larından biri eksik.", "SUPABASE_MANAGEMENT_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_URL, SUPABASE_ANON_KEY dördünün de Secret olarak tanımlı olduğunu kontrol et (rehber/04-cloudflare-secretlar.md › 4.15)."],
-  zaman_asimi: ["uyari", "Supabase Management API zamanında yanıt vermedi.", "Birkaç dakika sonra tekrar dene; sürerse status.supabase.com'a bak."],
-  ulasilamadi: ["uyari", "Turnstile ayarları okunamadı (Supabase'e ulaşılamıyor).", "Supabase durumuna bak; proje duraklatılmış olabilir."],
-  yonetim_hatasi: ["uyari", "Supabase Management API beklenmeyen bir hata verdi.", "Birkaç dakika sonra tekrar dene."],
-  origin: ["hata", "Bu sitenin adresi Worker'ın izinli adres listesinde değil.", "Worker'daki izinli alan adlarına (github.io / pages.dev) bu adresi ekle."],
-  yetkisiz: ["uyari", "Bu hesap Management uç noktası için yetkili değil (yalnızca Site Sahibi/Admin).", "Site Sahibi hesabıyla tekrar dene."],
-  cok_istek: ["uyari", "Çok sık denendi; Worker geçici olarak yavaşlattı.", "1 dakika bekleyip tekrar dene."],
+  yonetim_yetki: ["hata", "Supabase Management token'ı REDDEDİLDİ: iptal edilmiş, süresi dolmuş ya da proje referansı (SUPABASE_PROJECT_REF) yanlış."],
+  yonetim_yapilandirma: ["hata", "Worker'da Supabase yönetim Secret'larından biri eksik (SUPABASE_MANAGEMENT_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_URL, SUPABASE_ANON_KEY)."],
+  zaman_asimi: ["uyari", "Supabase Management API zamanında yanıt vermedi."],
+  ulasilamadi: ["uyari", "Turnstile ayarları okunamadı (Supabase'e ulaşılamıyor)."],
+  yonetim_hatasi: ["uyari", "Supabase Management API beklenmeyen bir hata verdi."],
+  origin: ["hata", "Bu sitenin adresi Worker'ın izinli adres listesinde değil (github.io / pages.dev)."],
+  yetkisiz: ["uyari", "Bu hesap Management uç noktası için yetkili değil (yalnızca Site Sahibi/Admin)."],
+  cok_istek: ["uyari", "Çok sık denendi; Worker geçici olarak yavaşlattı. 1 dakika bekle."],
 };
 const IZLEME_HATA = {
-  github_token_gecersiz: ["hata", "Listeleri okuyan Worker'ın GitHub anahtarı (GITHUB_TOKEN) GEÇERSİZ ya da İPTAL EDİLMİŞ — Listelerim bu yüzden yüklenmez.", "github.com › Settings › Developer settings'ten yeni token üret (Projects okuma izni); izleme-okuma-api Worker'ında GITHUB_TOKEN Secret'ını güncelle."],
-  github_token_yok: ["hata", "izleme-okuma-api Worker'ında GITHUB_TOKEN tanımlı DEĞİL.", "Worker'a GITHUB_TOKEN Secret'ı ekle ve yeniden dağıt."],
-  github_izin_veya_limit: ["uyari", "GitHub isteği reddetti (token izni eksik ya da istek sınırı).", "Token'ın Projects okuma iznini kontrol et; sınırsa birkaç dakika bekle."],
-  proje_yok: ["hata", "GitHub Projects panosu bulunamadı (silinmiş/taşınmış ya da numarası değişmiş).", "Worker'daki PROJECTS numaralarını panoyla karşılaştır."],
-  github_hatasi: ["uyari", "GitHub beklenmeyen bir yanıt verdi.", "Birkaç dakika sonra tekrar dene; githubstatus.com'a bak."],
-  kapali: ["uyari", "Bu Worker panelden KAPATILMIŞ.", "Yönetim Paneli › Worker anahtarlarından aç."],
+  github_token_gecersiz: ["hata", "Listeleri okuyan Worker'ın GitHub anahtarı (GITHUB_TOKEN) GEÇERSİZ ya da İPTAL EDİLMİŞ — Listelerim bu yüzden yüklenmez."],
+  github_token_yok: ["hata", "izleme-okuma-api Worker'ında GITHUB_TOKEN tanımlı DEĞİL."],
+  github_izin_veya_limit: ["uyari", "GitHub isteği reddetti (token izni eksik ya da istek sınırı)."],
+  proje_yok: ["hata", "GitHub Projects panosu bulunamadı (silinmiş/taşınmış ya da numarası değişmiş)."],
+  github_hatasi: ["uyari", "GitHub beklenmeyen bir yanıt verdi."],
+  kapali: ["uyari", "Bu Worker panelden KAPATILMIŞ."],
 };
-const sonuc = (seviye, ad, metin, oneri) => ({ seviye, ad, metin, oneri: oneri || "" });
+const g = (seviye, metin, rehber, ek, rehberBaglam) => ({ seviye, metin, rehberAnahtar: rehber, ek, rehberBaglam });
 
 async function getir(url, { ms = 8000, secenek = {} } = {}) {
   const k = new AbortController(), z = setTimeout(() => k.abort(), ms), t0 = performance.now();
@@ -58,127 +47,155 @@ function jwtSonu(jwt) { try { const p = JSON.parse(atob(jwt.split(".")[1].replac
 
 /* ------------------------------------ ÜCRETSİZ (tarayıcı) kontroller ------------------------------------ */
 async function supabaseAnahtari() {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.length < 40) return sonuc("hata", "Supabase API anahtarı (anon)", "Anahtar BOŞ ya da eksik görünüyor.", "assets/js/core/supabase-client.js içindeki SUPABASE_URL ve SUPABASE_ANON_KEY değerlerini Supabase › Project Settings › API sayfasından yeniden kopyala.");
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.length < 40) return g("hata", "Anahtar BOŞ ya da eksik görünüyor. assets/js/core/supabase-client.js içindeki SUPABASE_URL ve SUPABASE_ANON_KEY değerlerini Supabase › Project Settings › API sayfasından yeniden kopyala.", "supabase_anahtar");
   const son = jwtSonu(SUPABASE_ANON_KEY);
-  if (son && son < Date.now()) return sonuc("hata", "Supabase API anahtarı (anon)", `Anahtarın süresi ${new Date(son).toLocaleDateString("tr-TR")} tarihinde DOLMUŞ.`, "Supabase › Project Settings › API'den güncel anon anahtarını alıp supabase-client.js içine yaz.");
+  if (son && son < Date.now()) return g("hata", `Anahtarın süresi ${new Date(son).toLocaleDateString("tr-TR")} tarihinde DOLMUŞ.`, "supabase_anahtar");
   const r = await getir(`${SUPABASE_URL}/auth/v1/settings`, { secenek: { headers: { apikey: SUPABASE_ANON_KEY } } });
-  if (r.durum === 401 || r.durum === 403) return sonuc("hata", "Supabase API anahtarı (anon)", "Supabase anahtarı REDDETTİ (HTTP " + r.durum + "): anahtar iptal edilmiş/yenilenmiş ya da yanlış projeye ait olabilir. Giriş ve tüm veriler bu yüzden çalışmaz.", "Supabase › Project Settings › API'den güncel anon anahtarını kopyalayıp assets/js/core/supabase-client.js içine yapıştır ve yayınla.");
-  if (!r.durum) return sonuc("uyari", "Supabase API anahtarı (anon)", `Supabase'e ulaşılamadı (${r.hata === "zaman_asimi" ? "zaman aşımı" : "ağ hatası"}); anahtar doğrulanamadı.`, "İnternetini kontrol et; sürerse Supabase projesinin duraklatılıp duraklatılmadığına bak.");
-  if (r.durum >= 500) return sonuc("hata", "Supabase API anahtarı (anon)", `Supabase HTTP ${r.durum} döndürdü: proje DURAKLATILMIŞ (Paused) ya da kesintide olabilir.`, "Supabase panelinde projeyi aç › Restore project; status.supabase.com'a bak.");
-  return sonuc("ok", "Supabase API anahtarı (anon)", `Anahtar geçerli ve Supabase kabul ediyor · ${r.ms} ms${son ? ` · son kullanma ${new Date(son).toLocaleDateString("tr-TR")}` : ""}.`);
+  if (r.durum === 401 || r.durum === 403) return g("hata", `Supabase anahtarı REDDETTİ (HTTP ${r.durum}): anahtar iptal edilmiş/yenilenmiş ya da yanlış projeye ait olabilir. Giriş ve tüm veriler bu yüzden çalışmaz.`, "supabase_anahtar");
+  if (!r.durum) return g("uyari", `Supabase'e ulaşılamadı (${r.hata === "zaman_asimi" ? "zaman aşımı" : "ağ hatası"}); anahtar doğrulanamadı.`, "supabase_servis");
+  if (r.durum >= 500) return g("hata", `Supabase HTTP ${r.durum} döndürdü: proje DURAKLATILMIŞ (Paused) ya da kesintide olabilir.`, "supabase_servis");
+  return g("ok", `Anahtar geçerli ve Supabase kabul ediyor · ${r.ms} ms${son ? ` · son kullanma ${new Date(son).toLocaleDateString("tr-TR")}` : ""}.`, "supabase_anahtar");
 }
 async function oturumKontrol(supabase) {
   const { data } = await supabase.auth.getSession();
-  const o = data?.session;
-  if (!o) return sonuc("uyari", "Oturum (bu hesap)", "Açık oturum yok.", "Giriş yap.");
+  if (!data?.session) return g("uyari", "Açık oturum yok. Giriş yap.", "oturum");
   const { error } = await supabase.auth.getUser();
-  if (error) return sonuc("hata", "Oturum (bu hesap)", "Oturum belirteci sunucuda GEÇERSİZ (iptal edilmiş ya da süresi dolmuş).", "Çıkış yapıp yeniden gir. Başka cihazdan 'tüm oturumları kapat' yapıldıysa bu beklenen bir durumdur.");
-  return sonuc("ok", "Oturum (bu hesap)", "Oturum belirteci sunucuda doğrulandı.");
+  if (error) return g("hata", "Oturum belirteci sunucuda GEÇERSİZ (iptal edilmiş ya da süresi dolmuş). Başka cihazdan 'tüm oturumları kapat' yapıldıysa bu beklenen bir durumdur.", "oturum");
+  return g("ok", "Oturum belirteci sunucuda doğrulandı.", "oturum");
 }
 async function githubDeposu() {
   const r = await getir(`https://api.github.com/repos/${GITHUB_SAHIP}/${GITHUB_DEPO}`, { secenek: { headers: { Accept: "application/vnd.github+json" } } });
-  if (r.durum === 403 || r.durum === 429) return sonuc("yok", "GitHub deposu", "GitHub'ın anonim istek sınırı doldu; bu kontrol şimdi yapılamadı (bir saat sonra tekrar dene).", "");
-  if (r.durum === 404) return sonuc("hata", "GitHub deposu", `${GITHUB_SAHIP}/${GITHUB_DEPO} deposu herkese açık API'de BULUNAMADI: depo özel yapılmış, silinmiş ya da adı değişmiş olabilir. Özel/silinmişse GitHub Pages ve Actions çalışmaz.`, "github.com'da depoyu aç; Settings › General bölümünden görünürlük ve adı kontrol et. Pages Source 'GitHub Actions' olmalı.");
-  if (!r.ok) return sonuc("uyari", "GitHub deposu", r.durum ? `GitHub HTTP ${r.durum} döndürdü.` : "GitHub'a ulaşılamadı.", "githubstatus.com'a bak.");
+  if (r.durum === 403 || r.durum === 429) return g("yok", "GitHub'ın anonim istek sınırı doldu; bu kontrol şimdi yapılamadı (bir saat sonra tekrar dene).", "github_depo");
+  if (r.durum === 404) return g("hata", `${GITHUB_SAHIP}/${GITHUB_DEPO} deposu herkese açık API'de BULUNAMADI: depo özel yapılmış, silinmiş ya da adı değişmiş olabilir. Özel/silinmişse GitHub Pages ve Actions çalışmaz.`, "github_depo");
+  if (!r.ok) return g("uyari", r.durum ? `GitHub HTTP ${r.durum} döndürdü.` : "GitHub'a ulaşılamadı.", "github_depo");
   const kayit = [`depo erişilebilir (${r.veri?.private ? "özel" : "herkese açık"})`];
   const calisma = await getir(`https://api.github.com/repos/${GITHUB_SAHIP}/${GITHUB_DEPO}/actions/runs?per_page=5&branch=main`, { secenek: { headers: { Accept: "application/vnd.github+json" } } });
   const son = calisma.veri?.workflow_runs?.find((x) => /pages|build|deploy/i.test(x.name || "")) || calisma.veri?.workflow_runs?.[0];
   if (son) {
     const tarih = new Date(son.updated_at || son.created_at).toLocaleString("tr-TR");
-    if (son.conclusion === "failure" || son.conclusion === "cancelled") return sonuc("hata", "GitHub deposu", `${kayit[0]}, ama son derleme/dağıtım BAŞARISIZ: “${son.name}” (${tarih}). Site eski haliyle ya da eklentisiz kalmış olabilir.`, `Actions sekmesinde ${son.html_url} adresindeki hatayı oku. 'Repository not found' görüyorsan Settings › Pages › Source = 'GitHub Actions' olmalı ve depo adı/izinleri doğru olmalı.`);
+    if (son.conclusion === "failure" || son.conclusion === "cancelled") return g("hata", `${kayit[0]}, ama son derleme/dağıtım BAŞARISIZ: “${son.name}” (${tarih}). Site eski haliyle ya da eklentisiz kalmış olabilir.`, "github_depo");
     kayit.push(`son iş akışı: “${son.name}” ${son.conclusion || son.status} (${tarih})`);
   }
-  return sonuc("ok", "GitHub deposu", kayit.join(" · ") + ".");
+  return g("ok", kayit.join(" · ") + ".", "github_depo");
 }
 function cspEklentisi() {
   const csp = document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || "";
-  if (!csp) return sonuc("uyari", "Güvenlik politikası (CSP)", "Bu sayfada CSP meta etiketi görünmüyor.", "_layouts/default.html içindeki CSP satırını kontrol et.");
-  if (/sha256-/.test(csp)) return sonuc("ok", "Güvenlik politikası (CSP)", "Derleme eklentisi çalışıyor: satır içi betikler hash'le korunuyor (sıkı CSP).");
-  return sonuc("uyari", "Güvenlik politikası (CSP)", "Hash eklentisi ÇALIŞMADI: site yedek 'unsafe-inline' ile açılıyor (çalışır ama CSP gevşek). GitHub Pages büyük olasılıkla Actions yerine doğrudan dal derlemesiyle yayınlanıyor.", "Settings › Pages › Source'u 'GitHub Actions' yap ve Actions'ta 'GitHub Pages Build ve Deploy' iş akışını çalıştır.");
+  if (!csp) return g("uyari", "Bu sayfada CSP meta etiketi görünmüyor. _layouts/default.html içindeki CSP satırını kontrol et.", "csp");
+  if (/sha256-/.test(csp)) return g("ok", "Derleme eklentisi çalışıyor: satır içi betikler hash'le korunuyor (sıkı CSP).", "csp");
+  return g("uyari", "Hash eklentisi ÇALIŞMADI: site yedek 'unsafe-inline' ile açılıyor (çalışır ama CSP gevşek). GitHub Pages büyük olasılıkla Actions yerine doğrudan dal derlemesiyle yayınlanıyor.", "csp");
 }
 
 /* ------------------------------------ WORKER kontrolleri (düğmeyle) ------------------------------------ */
-function saglikYorumla(ad, r) {
-  if (!r.durum) return sonuc("hata", ad, `Worker'a ulaşılamadı (${r.hata === "zaman_asimi" ? "zaman aşımı" : "ağ/CORS"}): silinmiş, adı değişmiş ya da sert kapatılmış olabilir.`, "Cloudflare › Workers & Pages'te bu Worker'ın var ve dağıtılmış olduğunu kontrol et.");
-  if (r.durum === 404) return sonuc("hata", ad, "Worker bu adreste YOK (HTTP 404): silinmiş ya da adı değişmiş.", "Worker'ı yeniden dağıt ya da Yönetim Paneli › Worker anahtarlarındaki adı düzelt.");
-  if (r.durum === 429 || r.durum === 503) return sonuc("uyari", ad, `Worker geçici olarak kapalı/sınırlı (HTTP ${r.durum}) — günlük kota ya da panelden kapatma olabilir.`, "Yönetim Paneli › Worker anahtarlarına bak.");
-  if (r.durum >= 500) return sonuc("hata", ad, `Worker hata veriyor (HTTP ${r.durum}).`, "Cloudflare › Workers › Logs'ta son hataya bak.");
-  const v = r.veri && typeof r.veri === "object" ? r.veri : null;
-  if (!v) return sonuc("ok", ad, `Yanıt veriyor · ${r.ms} ms (Secret ayrıntısı bildirmiyor).`);
-  const eksikZorunlu = [], eksikOps = [];
-  for (const [k, [etiket, zorunlu, sonuc_]] of Object.entries(ALAN)) if (k in v && v[k] === false) (zorunlu ? eksikZorunlu : eksikOps).push(`${etiket} (${sonuc_})`);
-  if (v.kaynaklar && typeof v.kaynaklar === "object") for (const [k, d] of Object.entries(v.kaynaklar)) if (d === false) eksikOps.push(`${k} bağlantısı (kova/binding tanımlı değil)`);
-  if (eksikZorunlu.length) return sonuc("hata", ad, `Yanıt veriyor ama ŞU SECRET/AYAR EKSİK: ${eksikZorunlu.join("; ")}.`, "Cloudflare › Workers › bu Worker › Settings › Variables and Secrets'a ekle, sonra yeniden dağıt (rehber/04-cloudflare-secretlar.md).");
-  if (eksikOps.length) return sonuc("ok", ad, `Çalışıyor · ${r.ms} ms. İsteğe bağlı olup tanımlı olmayanlar: ${eksikOps.join("; ")}.`);
-  return sonuc("ok", ad, `Çalışıyor, tanımlı Secret'ların hepsi görünüyor · ${r.ms} ms.`);
+async function jetonAl(supabase) { return (await supabase.auth.getSession()).data?.session?.access_token || ""; }
+
+/** Bir Worker'ın Secret kartı: merkezi motorla sınar, eksik Secret'ları adlarıyla yazar. */
+async function workerSecretSinama(w, supabase) {
+  const jeton = await jetonAl(supabase);
+  const s = await workerSina(w, { jeton, yonetici: true });
+  const anahtar = s.kod === "secret_eksik" ? "worker:secret_eksik" : `worker:${s.kod}`;
+  const baglam = { ad: w.ad, klasor: w.klasor };
+  return { seviye: s.seviye, metin: s.metin, rehberAnahtar: anahtar, rehberBaglam: baglam, ek: secretListesi(w, s), kod: s.kod };
 }
-async function turnstileYonetim(supabase, workerUrl) {
-  const ad = "Supabase Management bağlantısı (Turnstile Worker)";
-  const jeton = (await supabase.auth.getSession()).data?.session?.access_token;
-  if (!jeton) return sonuc("uyari", ad, "Oturum yok; kontrol edilemedi.", "Giriş yap.");
-  const r = await getir(`${workerUrl}/supabase-captcha`, { ms: 12000, secenek: { headers: { Authorization: `Bearer ${jeton}` } } });
-  if (!r.durum) return sonuc("hata", ad, "Turnstile Worker'ına ulaşılamadı.", "turnstile_worker_url adresini ve Worker'ın dağıtıldığını kontrol et.");
-  if (r.ok && r.veri?.ok) return sonuc(r.veri.eslesiyor ? "ok" : "uyari", ad, `Management token GEÇERLİ ve Supabase'e erişiliyor. Supabase captcha şu an ${r.veri.supabase_acik ? "AÇIK" : "KAPALI"}; panel ayarı ${r.veri.istenen ? "açık" : "kapalı"} istiyor${r.veri.eslesiyor ? " (eşleşiyor)" : " → eşleşmiyor"}.`, r.veri.eslesiyor ? "" : "Turnstile paneline git › 'Şimdi Eşitle'.");
-  const k = r.veri?.hata, h = TURNSTILE_HATA[k];
-  if (h) return sonuc(h[0], ad, h[1], h[2]);
-  if (r.durum === 401) return sonuc("uyari", ad, "Oturum Worker tarafından kabul edilmedi (süre dolmuş olabilir).", "Çıkış yapıp yeniden gir.");
-  if (r.durum === 403) return sonuc("uyari", ad, "Bu hesap Management uç noktası için yetkili değil (yalnızca Site Sahibi/Admin).", "");
-  return sonuc("uyari", ad, `Beklenmeyen yanıt (HTTP ${r.durum}).`, "Worker loglarına bak.");
+async function turnstileYonetim(supabase) {
+  const w = workerBul("turnstile-dogrulama-worker"), taban = workerUrl(w);
+  const jeton = await jetonAl(supabase);
+  if (!jeton) return g("uyari", "Oturum yok; kontrol edilemedi. Giriş yap.", "oturum");
+  const r = await getir(`${taban}/supabase-captcha`, { ms: 12000, secenek: { headers: { Authorization: `Bearer ${jeton}` } } });
+  if (!r.durum) { const d = await ucDene(taban, ["/saglik", "/health", "/"], { ms: 8000 }); return g("hata", d.cors ? "Turnstile Worker'ına ulaşıldı ama CORS başlığı yok (tarayıcı yanıtı okuyamıyor)." : "Turnstile Worker'ına ulaşılamadı (silinmiş, adres yanlış ya da workers.dev kapalı).", `worker:${d.cors ? "cors" : "dns_ag"}`, null, { ad: w.ad, klasor: w.klasor }); }
+  if (r.ok && r.veri?.ok) return g(r.veri.eslesiyor ? "ok" : "uyari", `Management token GEÇERLİ ve Supabase'e erişiliyor. Supabase captcha şu an ${r.veri.supabase_acik ? "AÇIK" : "KAPALI"}; panel ayarı ${r.veri.istenen ? "açık" : "kapalı"} istiyor${r.veri.eslesiyor ? " (eşleşiyor)" : " → eşleşmiyor: Turnstile Güvenliği › 'Şimdi Eşitle'"}.`, "supabase_yonetim");
+  const h = TURNSTILE_HATA[r.veri?.hata];
+  if (h) return g(h[0], h[1], "supabase_yonetim");
+  if (r.durum === 401) return g("uyari", "Oturum Worker tarafından kabul edilmedi (süre dolmuş olabilir). Çıkış yapıp yeniden gir.", "oturum");
+  if (r.durum === 403) return g("uyari", "Bu hesap Management uç noktası için yetkili değil (yalnızca Site Sahibi/Admin).", "supabase_yonetim");
+  return g("uyari", `Beklenmeyen yanıt (HTTP ${r.durum}). Worker loglarına bak.`, "supabase_yonetim");
 }
 async function izlemeGithub() {
-  const ad = "GitHub anahtarı (Listelerim · izleme-okuma-api)";
-  const r = await getir(`${IZLEME_WORKER}?project=izleme`, { ms: 15000 });
-  if (!r.durum) return sonuc("hata", ad, "izleme-okuma-api Worker'ına ulaşılamadı: silinmiş, adres yanlış ya da CORS/CSP engeli olabilir.", "Cloudflare'de Worker'ın dağıtılmış olduğunu ve _config.yml › cloudflare_worker_url adresini kontrol et.");
-  if (r.ok && r.veri && Array.isArray(r.veri.items)) return sonuc("ok", ad, `GitHub anahtarı çalışıyor; ${r.veri.items.length} kayıt okundu · ${r.ms} ms.`);
+  const w = workerBul("izleme-okuma-api"), taban = workerUrl(w);
+  const r = await getir(`${taban}?project=izleme`, { ms: 15000 });
+  if (!r.durum) { const d = await ucDene(taban, ["/saglik", "/"], { ms: 8000 }); return g("hata", d.cors ? "izleme-okuma-api'ye ulaşıldı ama CORS başlığı yok." : "izleme-okuma-api Worker'ına ulaşılamadı: silinmiş, adres yanlış ya da CORS/CSP engeli olabilir.", `worker:${d.cors ? "cors" : "dns_ag"}`, null, { ad: w.ad, klasor: w.klasor }); }
+  if (r.ok && r.veri && Array.isArray(r.veri.items)) return g("ok", `GitHub anahtarı çalışıyor; ${r.veri.items.length} kayıt okundu · ${r.ms} ms.`, "github_token");
   const h = IZLEME_HATA[r.veri?.kod || (r.veri?.kapali ? "kapali" : "")];
-  if (h) return sonuc(h[0], ad, h[1], h[2]);
-  if (r.durum >= 500) return sonuc("hata", ad, `Worker HTTP ${r.durum} döndürdü. Worker henüz güncel sürüme (hata kodu bildiren) dağıtılmamış olabilir; en olası neden GITHUB_TOKEN'ın iptal edilmesi.`, "cloudflare worker/izleme_okuma_api/worker.js dosyasını yeniden dağıt; GITHUB_TOKEN'ı yenile.");
-  return sonuc("uyari", ad, `Beklenmeyen yanıt (HTTP ${r.durum}).`, "");
+  if (h) return g(h[0], h[1], "github_token");
+  if (r.durum >= 500) return g("hata", `Worker HTTP ${r.durum} döndürdü. En olası neden GITHUB_TOKEN'ın iptal edilmesi ya da Worker'ın güncel sürüme dağıtılmamış olması.`, "github_token");
+  return g("uyari", `Beklenmeyen yanıt (HTTP ${r.durum}).`, "github_token");
+}
+
+/** Bir Worker'ın gerekli Secret listesini (ad + zorunlu/isteğe bağlı + etkisi) küçük bir liste olarak gösterir; eksik olanlar işaretlenir. */
+function secretListesi(w, sonuc) {
+  const eksikAd = new Set([...(sonuc?.eksik?.zorunlu || []), ...(sonuc?.eksik?.istege || [])].map((e) => String(e.ad)));
+  if (!w.secretlar.length) return el("p", { class: "muted", text: "Bu Worker Secret gerektirmez." });
+  return el("ul", { class: "sd-secret-liste" }, ...w.secretlar.map(([ad, zorunlu, etki]) => {
+    const eksik = [...eksikAd].some((e) => e.includes(ad));
+    return el("li", { class: eksik ? "sd-secret-eksik" : "", title: etki }, el("code", { text: ad }), " ", el("span", { class: `sd-mikro ${zorunlu ? "sd-mikro-zorunlu" : ""}`, text: zorunlu ? "zorunlu" : "isteğe bağlı" }), eksik ? el("span", { class: "sd-mikro sd-mikro-hata", text: "EKSİK" }) : null);
+  }));
 }
 
 /* ------------------------------------ arayüz ------------------------------------ */
 export function kimlikDenetimKutusu({ supabase, yonetici }) {
-  const kutu = el("article", { class: "sd-kart", id: "sd-kimlik" }, el("h3", { text: "Anahtarlar ve bağlantılar" }),
-    el("p", { text: "Bir anahtar, token ya da Secret iptal edilmiş, süresi dolmuş, silinmiş veya hiç tanımlanmamışsa burada nedeniyle birlikte görürsün. Anahtar değerleri okunmaz; yalnızca “tanımlı ve geçerli mi?” sorulur." }));
-  const sonucYeri = el("ul", { class: "sd-liste sd-kimlik-liste" });
-  const durum = el("p", { class: "muted", text: "Henüz denetlenmedi." });
+  const ozet = el("p", { class: "muted", text: "Henüz denetlenmedi." });
   const tamBtn = el("button", { type: "button", class: "sd-btn" }, "🔑 Tümünü denetle (Worker'lar dahil)");
   const hizliBtn = el("button", { type: "button", class: "sd-btn" }, "Yalnızca ücretsiz kontroller");
-  const IKON = { ok: "✓", uyari: "!", hata: "✕", yok: "–" };
-  function ciz(liste, tam) {
-    const sirali = [...liste].sort((a, b) => ({ hata: 0, uyari: 1, yok: 2, ok: 3 }[a.seviye] - { hata: 0, uyari: 1, yok: 2, ok: 3 }[b.seviye]));
-    const hata = liste.filter((x) => x.seviye === "hata").length, uyari = liste.filter((x) => x.seviye === "uyari").length;
-    sonucYeri.replaceChildren(...sirali.map((x) => el("li", { class: `sd-kimlik-${x.seviye}` },
-      el("span", { class: `sd-rozet-m sd-rozet-${x.seviye === "yok" ? "uyari" : x.seviye}`, text: IKON[x.seviye] }), " ", el("strong", { text: x.ad }), ": ", x.metin,
-      x.oneri ? el("div", { class: "sd-oneri" }, el("strong", { text: "Ne yapmalı? " }), x.oneri) : null)));
-    durum.textContent = `${new Date().toLocaleTimeString("tr-TR")} · ${liste.length} kontrol: ${hata ? hata + " sorun, " : ""}${uyari ? uyari + " uyarı, " : ""}${liste.length - hata - uyari} sağlıklı${tam ? "" : " (Worker kontrolleri yapılmadı)"}.`;
-    kutu.classList.remove("sd-ok", "sd-uyari", "sd-hata"); kutu.classList.add(hata ? "sd-hata" : uyari ? "sd-uyari" : "sd-ok");
+  if (!yonetici) tamBtn.hidden = true;
+
+  const ucretsiz = [
+    { kimlik: "supabase-anahtar", baslik: "Supabase API anahtarı (anon)", kategori: "veritabani", fn: supabaseAnahtari, ek: "supabase_anahtar" },
+    { kimlik: "oturum", baslik: "Oturum (bu hesap)", kategori: "veritabani", fn: () => oturumKontrol(supabase), ek: "oturum" },
+    { kimlik: "github-deposu", baslik: "GitHub deposu", kategori: "api", fn: githubDeposu, ek: "github_depo" },
+    { kimlik: "csp", baslik: "Güvenlik politikası (CSP)", kategori: "guvenlik", fn: async () => cspEklentisi(), ek: "csp" },
+  ];
+  const workerKartlari = [
+    { kimlik: "github-token", baslik: "GitHub anahtarı (Listelerim · izleme-okuma-api)", kategori: "api", fn: izlemeGithub, ek: "github_token" },
+    { kimlik: "supabase-yonetim", baslik: "Supabase Management bağlantısı (Turnstile Worker)", kategori: "veritabani", fn: () => turnstileYonetim(supabase), ek: "supabase_yonetim" },
+    ...WORKERLAR.filter((w) => w.tur === "worker" && !w.sadeceAcikKapali).map((w) => ({ kimlik: `secret-${w.ad}`, baslik: `${w.etiket} — Secret'lar`, kategori: "worker", worker: w, ek: "worker:secret_eksik" })),
+  ];
+  const tum = [...ucretsiz.map((o) => ({ ...o, ucretsiz: true })), ...(yonetici ? workerKartlari : [])];
+
+  const ogeler = tum.map((o) => {
+    const rehberBaslangic = o.worker ? rehberAkordeon("secret:genel", { secretAd: o.worker.secretlar[0]?.[0], workerAd: o.worker.ad, workerlar: [{ ad: o.worker.ad }] }) : rehberAkordeon(o.ek, { ad: o.worker?.ad });
+    return {
+      kimlik: o.kimlik, baslik: o.baslik, kategori: o.kategori, kategoriEtiketi: KATEGORILER[o.kategori], seviye: "bekliyor", grup: o.ucretsiz ? "ucretsiz" : "sorunlu",
+      altBaslik: o.ucretsiz ? "Ücretsiz kontrol · Cloudflare kotası harcanmaz" : o.worker ? `Worker: ${o.worker.ad} · her denetim 1 istek` : "Worker üzerinden · 1 istek",
+      metin: "Henüz denetlenmedi.", ek: o.worker ? secretListesi(o.worker, null) : null, rehber: rehberBaslangic,
+      aranan: o.worker ? `${o.worker.ad} ${o.worker.secretlar.map((s) => s[0]).join(" ")} ${o.worker.secretlar.map((s) => SECRETLAR[s[0]]?.aciklama || "").join(" ")}` : "",
+      dugme: { metin: "↻ Denetle", calistir: async () => {
+        if (!o.ucretsiz && !yonetici) return { seviye: "uyari", metin: "Bu denetim yalnızca Site Sahibi ve Admin içindir." };
+        const s = o.worker ? await workerSecretSinama(o.worker, supabase) : await o.fn();
+        return uygula(o, s);
+      } },
+    };
+  });
+
+  const izgara = izgaraKutusu({
+    id: "sd-kimlik", baslik: "Anahtarlar ve bağlantılar",
+    aciklama: "Bir anahtar, token ya da Secret iptal edilmiş, süresi dolmuş, silinmiş veya hiç tanımlanmamışsa burada nedeniyle birlikte görürsün. Anahtar değerleri okunmaz; yalnızca “tanımlı ve geçerli mi?” sorulur. Worker/Secret listesi merkezi envanterden (assets/js/core/worker-envanteri.js) gelir.",
+    durumlar: [{ kimlik: "tumu", etiket: "Tümü" }, { kimlik: "sorunlu", etiket: "Sorunlu" }, { kimlik: "saglikli", etiket: "Sağlıklı" }, { kimlik: "ucretsiz", etiket: "Ücretsiz Kontrol" }],
+    kategoriler: [{ kimlik: "tumu", etiket: "Tüm kategoriler" }, ...Object.entries(KATEGORILER).map(([kimlik, etiket]) => ({ kimlik, etiket }))],
+    aramaYer: "Anahtar, Secret, Worker veya servis adı ara...", ogeler,
+    ustEylem: el("div", { class: "sd-eylemler" }, tamBtn, hizliBtn), altNot: el("div", {}, ozet, el("p", { class: "muted", text: yonetici ? "“Tümünü denetle” her Worker için 1 istek harcar (günlük kotanın binde biri). Ücretsiz kontroller Cloudflare kotasını kullanmaz." : "Worker ve Secret denetimleri yalnızca Site Sahibi ve Admin içindir." })),
+  });
+
+  function uygula(o, s) {
+    const ek = s.ek || (o.worker ? secretListesi(o.worker, null) : null);
+    return { seviye: s.seviye, grup: o.ucretsiz ? "ucretsiz" : (s.seviye === "ok" ? "saglikli" : "sorunlu"), metin: s.metin, ek,
+      rehber: rehberAkordeon(s.rehberAnahtar || o.ek, { ...(s.rehberBaglam || {}), ad: s.rehberBaglam?.ad || o.worker?.ad, secretAd: o.worker?.secretlar?.[0]?.[0], workerAd: o.worker?.ad, workerlar: o.worker ? [{ ad: o.worker.ad }] : undefined, klasor: o.worker?.klasor }) };
   }
-  const guvenli = async (ad, fn) => { try { return await fn(); } catch (h) { console.warn(`Kimlik denetimi "${ad}":`, h); return sonuc("uyari", ad, `Kontrol tamamlanamadı (${String(h?.message || "hata").slice(0, 80)}).`, "Tekrar dene."); } };
+  function ozetYaz(etiket) {
+    const o = izgara.ogeler().filter((x) => x.seviye !== "bekliyor");
+    const hata = o.filter((x) => x.seviye === "hata").length, uyari = o.filter((x) => x.seviye === "uyari").length;
+    ozet.textContent = `${new Date().toLocaleTimeString("tr-TR")} · ${o.length} kontrol: ${hata ? `${hata} sorun, ` : ""}${uyari ? `${uyari} uyarı, ` : ""}${o.length - hata - uyari} sağlıklı${etiket ? ` (${etiket})` : ""}.`;
+    izgara.kok.classList.remove("sd-ok", "sd-uyari", "sd-hata"); izgara.kok.classList.add(hata ? "sd-hata" : uyari ? "sd-uyari" : "sd-ok");
+  }
   async function calistir(tam) {
-    tamBtn.disabled = hizliBtn.disabled = true; durum.textContent = "Denetleniyor…";
+    tamBtn.disabled = hizliBtn.disabled = true; ozet.textContent = "Denetleniyor…";
     try {
-      const gorevler = [
-        guvenli("Supabase API anahtarı (anon)", supabaseAnahtari), guvenli("Oturum (bu hesap)", () => oturumKontrol(supabase)),
-        guvenli("GitHub deposu", githubDeposu), guvenli("Güvenlik politikası (CSP)", async () => cspEklentisi()),
-      ];
-      if (tam && yonetici) {
-        const meta = document.querySelector('meta[name="turnstile-worker"]')?.content?.trim().replace(/\/+$/, "") || "";
-        gorevler.push(guvenli("GitHub anahtarı (Listelerim · izleme-okuma-api)", izlemeGithub));
-        if (meta) { gorevler.push(guvenli("Turnstile Worker", async () => saglikYorumla("Turnstile Worker (Secret'lar)", await getir(`${meta}/saglik`)))); gorevler.push(guvenli("Supabase Management", () => turnstileYonetim(supabase, meta))); }
-        else gorevler.push(Promise.resolve(sonuc("uyari", "Turnstile Worker", "_config.yml içinde turnstile_worker_url BOŞ: Turnstile ve Supabase captcha eşitlemesi çalışmaz.", "Worker'ı dağıtıp adresini _config.yml › turnstile_worker_url alanına yaz.")));
-        let liste = []; try { const { data } = await supabase.from("worker_anahtarlari").select("ad, etiket, acik, tur"); liste = (data || []).filter((w) => w.tur === "worker" && w.acik !== false && /^[a-z0-9-]+$/.test(w.ad) && !/^(turnstile-dogrulama-worker|izleme-okuma-api|medya-indirici-worker|belge-donusturucu-worker)$/.test(w.ad)); } catch { /* liste okunamadı */ }
-        for (const w of liste) gorevler.push(guvenli(w.ad, async () => saglikYorumla(w.etiket || w.ad, await getir(`https://${w.ad}.aeymena.workers.dev/saglik`))));
-      }
-      const liste = await Promise.all(gorevler);
-      ciz(liste, tam && yonetici);
-      try { sessionStorage.setItem("aea_sd_kimlik_v1", JSON.stringify({ t: Date.now(), l: liste, tam: tam && yonetici })); } catch { /* yok say */ }
+      const secili = ogeler.filter((o) => o.grup === "ucretsiz" || tam);
+      await Promise.all(secili.map(async (oge) => { try { const s = await oge.dugme.calistir(oge); if (s) izgara.guncelle(oge.kimlik, s); } catch (h) { console.warn(`Kimlik denetimi "${oge.baslik}":`, h); izgara.guncelle(oge.kimlik, { seviye: "uyari", grup: "sorunlu", metin: `Kontrol tamamlanamadı (${String(h?.message || "hata").slice(0, 80)}).` }); } }));
+      ozetYaz(tam && yonetici ? "" : "Worker kontrolleri yapılmadı");
     } finally { tamBtn.disabled = hizliBtn.disabled = false; }
   }
   tamBtn.addEventListener("click", () => calistir(true)); hizliBtn.addEventListener("click", () => calistir(false));
-  if (!yonetici) tamBtn.hidden = true;
-  kutu.append(el("div", { class: "sd-eylemler" }, tamBtn, hizliBtn), durum, sonucYeri,
-    el("p", { class: "muted", text: yonetici ? "“Tümünü denetle” her Worker için 1 istek harcar (günlük kotanın binde biri). Ücretsiz kontroller Cloudflare kotasını kullanmaz." : "Worker ve Secret denetimleri yalnızca Site Sahibi ve Admin içindir." }));
-  try { const k = JSON.parse(sessionStorage.getItem("aea_sd_kimlik_v1") || "null"); if (k?.l && Date.now() - k.t < 10 * 60 * 1000) ciz(k.l, k.tam); else calistir(false); } catch { calistir(false); }
-  return kutu;
+  // Kart düğmeleriyle tek tek denetlenince de özet güncellensin
+  izgara.kok.addEventListener("click", (e) => { if (e.target.closest?.(".sd-k-dugme")) setTimeout(() => ozetYaz(""), 1500); });
+  calistir(false);
+  return izgara.kok;
 }
