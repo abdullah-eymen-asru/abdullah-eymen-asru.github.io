@@ -1,15 +1,15 @@
-
 <div align="center">
 
 # 🌐 Abdullah Eymen Asru — Kişisel Web Sitesi
 
-**Jekyll · Ruby · Cloudflare Pages · Supabase · API Entegrasyonları**
+**Jekyll · Ruby · Cloudflare · Supabase · API Entegrasyonları**
 
 <p>
   <img src="https://img.shields.io/badge/Jekyll-4.4-CC0000?style=for-the-badge&logo=jekyll&logoColor=white" alt="Jekyll">
   <img src="https://img.shields.io/badge/Ruby-CC342D?style=for-the-badge&logo=ruby&logoColor=white" alt="Ruby">
   <img src="https://img.shields.io/badge/GitHub%20Pages-222222?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Pages">
   <img src="https://img.shields.io/badge/Cloudflare%20Pages-F38020?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Cloudflare Pages">
+  <img src="https://img.shields.io/badge/Cloudflare%20Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Cloudflare Workers">
 </p>
 
 <p>
