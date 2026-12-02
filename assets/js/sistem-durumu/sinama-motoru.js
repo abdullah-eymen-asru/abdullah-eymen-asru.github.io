@@ -12,6 +12,13 @@
 import { workerUrl, workerBul, eksikSecretlar, RENDER_SERVISLERI } from "../core/worker-envanteri.js";
 
 export const ZAMAN_ASIMI = { hizli: 7000, normal: 10000, uyku: 70000 };
+/** Yavaşlık uyarı eşikleri (ms): Cloudflare Worker 3 sn; Render/dış servis (Cobalt, yt-dlp, LibreOffice) uykudan uyanabildiği için 12 sn. */
+export const YAVAS_MS = { worker: 3000, dis: 12000 };
+
+/** Worker kotası harcayan HER sınama yalnızca Site Sahibi ve Yönetici içindir. Arayüzü atlayıp doğrudan çağıranlar da burada durur. */
+export const YETKILI_ROLLER = ["owner", "admin"];
+export const yetkiliRolMu = (rol) => YETKILI_ROLLER.includes(rol);
+const YETKISIZ = (w) => ({ w, kod: "yetkisiz", seviye: "uyari", metin: "Bu sınama yalnızca Site Sahibi ve Admin içindir.", ms: 0, denemeler: [], veri: null, eksik: { zorunlu: [], istege: [], bilinen: false }, secilenYol: "" });
 
 const olc = (t0) => Math.round(performance.now() - t0);
 
@@ -88,7 +95,7 @@ export function teshisEt(denemeler, { cors = false, yonetici = false } = {}) {
 }
 
 /** Teşhis → görünür seviye ve tek cümlelik Türkçe sonuç. */
-export function ozetle(kod, { ms = 0, denemeler = [], etiket = "Worker", secilenYol = "", yavasMs = 3000 } = {}) {
+export function ozetle(kod, { ms = 0, denemeler = [], etiket = "Worker", secilenYol = "", yavasMs = YAVAS_MS.worker } = {}) {
   const uclar = denemeler.map((d) => `${d.yol}${d.durum ? ` → ${d.durum}` : ` → ${{ zaman_asimi: "zaman aşımı", csp: "CSP engeli", ag: "ağ/CORS hatası" }[d.hata] || "yanıt yok"}`}`).join(" · ");
   switch (kod) {
     case "ok": return { seviye: ms > yavasMs ? "uyari" : "ok", metin: `yanıt veriyor · ${ms} ms${ms > yavasMs ? " (yavaş)" : ""}${secilenYol && secilenYol !== "/saglik" ? ` · çalışan uç: ${secilenYol}` : ""}` };
@@ -112,8 +119,9 @@ export function ozetle(kod, { ms = 0, denemeler = [], etiket = "Worker", secilen
  * Bir envanter Worker'ını sınar. jeton: oturum erişim belirteci ("!" ile işaretli uçlar için). Çıktı kartı doğrudan çizilebilir.
  * @returns {Promise<{w, kod, seviye, metin, ms, denemeler, veri, eksik, secilenYol}>}
  */
-export async function workerSina(w, { jeton = "", yonetici = true } = {}) {
+export async function workerSina(w, { jeton = "", yonetici = false } = {}) {
   const o = typeof w === "string" ? workerBul(w) : w;
+  if (yonetici !== true) return YETKISIZ(o);                        // varsayılan: REDDET (Worker kotası harcanmaz)
   const taban = workerUrl(o);
   const t0 = performance.now();
   const sablonlar = o.saglik?.length ? o.saglik : ["/saglik"];
@@ -129,9 +137,9 @@ export async function workerSina(w, { jeton = "", yonetici = true } = {}) {
   const ms = secilen?.ms ?? olc(t0);
   const veri = secilen?.veri && typeof secilen.veri === "object" ? secilen.veri : null;
   const eksik = eksikSecretlar(o, veri);
-  let { seviye, metin } = ozetle(kod, { ms, denemeler, etiket: o.etiket, secilenYol: secilen?.yol });
+  let { seviye, metin } = ozetle(kod, { ms, denemeler, etiket: o.etiket, secilenYol: secilen?.yol, yavasMs: o.render ? YAVAS_MS.dis : YAVAS_MS.worker });
   if (kod === "ok" && eksik.zorunlu.length) { seviye = "hata"; metin = `ayakta · ${ms} ms ama ŞU SECRET/AYAR EKSİK: ${eksik.zorunlu.map((e) => `${e.ad} (${e.etki})`).join("; ")}`; kod = "secret_eksik"; }
-  else if (kod === "ok" && eksik.istege.length) metin += ` · isteğe bağlı tanımsız: ${eksik.istege.map((e) => e.ad).join(", ")}`;
+  else if (kod === "ok" && eksik.istege.length) metin += " · İsteğe bağlı ek servis kapalı";
   else if (kod === "ok" && eksik.bilinen) metin += " · tanımlı Secret'ların hepsi görünüyor";
   return { w: o, kod, seviye, metin, ms, denemeler, veri, eksik, secilenYol: secilen?.yol || "" };
 }
@@ -140,7 +148,8 @@ export async function workerSina(w, { jeton = "", yonetici = true } = {}) {
  * Render servislerini Worker proxy'si üzerinden sınar (Worker'lar kendi içinde /saglik → /health → /healthz → / dener ve denemeleri raporlar).
  * İsteğe bağlı: <meta name="render-<id>-url"> verilmişse önce TARAYICIDAN doğrudan çoklu uç denenir (CSP connect-src *.onrender.com izinli).
  */
-export async function renderSina(servis, { jeton, ortak = {} } = {}) {
+export async function renderSina(servis, { jeton, ortak = {}, yonetici = false } = {}) {
+  if (yonetici !== true) return { ...YETKISIZ(null), servis };
   const sonuc = { servis, kod: "bilinmiyor", seviye: "uyari", metin: "", ms: 0, denemeler: [], dogrudan: null, veri: null };
   const t0 = performance.now();
   const dogrudanAdres = typeof document !== "undefined" ? document.querySelector(`meta[name="${servis.metaAdres}"]`)?.content?.trim().replace(/\/+$/, "") : "";
@@ -185,7 +194,7 @@ export async function renderSina(servis, { jeton, ortak = {} } = {}) {
   sonuc.kod = v.auth_sorunu ? "render_auth" : kotu ? "render_yetenek" : "ok";
   sonuc.seviye = kotu ? "uyari" : "ok";
   const msV = v.ms ?? sonuc.ms;
-  sonuc.metin = `yanıt veriyor · ${msV} ms${msV > 8000 ? " (uykudan uyanmış)" : ""}${ek.length ? ` · ${ek.join(" · ")}` : ""}`;
+  sonuc.metin = `yanıt veriyor · ${msV} ms${msV > YAVAS_MS.dis ? " (çok yavaş)" : msV > 8000 ? " (uykudan uyanmış)" : ""}${ek.length ? ` · ${ek.join(" · ")}` : ""}`;
   sonuc.ms = msV;
   return sonuc;
 }

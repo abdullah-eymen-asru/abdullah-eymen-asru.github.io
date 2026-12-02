@@ -9,7 +9,7 @@
  * KURALLAR: karar motoruna dokunmaz; yalnızca gün analizlerinden (yagis-fizigi.js) ve veri.js'ten okur. Konum adı ve koordinat dosyaya YAZILIR
  * (kullanıcı kendi cihazından indiriyor); hesap bilgisi, e-posta, API anahtarı asla girmez.
  */
-import { gunAnalizleri, saatAnaliz, capeSeviye, efektifSiddet, saatMetniTam } from "./yagis-fizigi.js";
+import { gunAnalizleri, saatAnaliz, capeSeviye, efektifSiddet, saatMetniTam, VERI_YOK } from "./yagis-fizigi.js";
 import { hedefClo } from "./cekirdek.js";
 import { gunHikayesi, cisentiFiltresiDurumu, uyumGoster } from "./hikaye.js";
 import { KIRLETICILER, seviye as kirleticiSeviye, degerSayisi, rehberYuzde, rehberMetni, bilimselAd, genelDurum } from "./kirletici.js";
@@ -33,16 +33,18 @@ function kaliteVeriAlani(k) {
   };
 }
 
+const vy = (v) => (Number.isFinite(v) ? v : VERI_YOK);   // eksik ölçüm: sayı UYDURULMAZ; yapay zekâ ve ekran aynı ifadeyi görür
 function saatSatiri(x, d) {
   const a = saatAnaliz(x);
   const clo = hedefClo({ apparent: x.app, raw: x.temp, precip: x.yagis, hum: x.nem }, d.tercih.tol, d.tercih.sen).clo;
   return {
-    saat: saatMetniTam(x.saat), sicaklik_c: x.temp, hissedilen_c: x.app, nem_yuzde: x.nem, cig_noktasi_c: x.cig, basinc_hpa: x.basinc, bulut_yuzde: x.bulut,
-    ruzgar_kmh: x.ruzgar, hamle_kmh: x.hamle, ruzgar_yonu_derece: x.yon, uv_indeksi: x.uv,
-    yagis_ihtimali_yuzde: a.pop, model_uyumu_yuzde: a.guven, yayilim_yuzde: a.kapsam, ayrisma_tahmini: !!a.tahmini,
-    yagis_mm: r2(a.mm), yagmur_mm: r2(a.yagmur), saganak_mm: r2(a.saganak), beklenen_mm: r2(a.E),
+    saat: saatMetniTam(x.saat), sicaklik_c: vy(x.temp), hissedilen_c: vy(x.app), nem_yuzde: vy(x.nem), cig_noktasi_c: vy(x.cig), basinc_hpa: vy(x.basinc), bulut_yuzde: vy(x.bulut),
+    ruzgar_kmh: vy(x.ruzgar), hamle_kmh: vy(x.hamle), ruzgar_yonu_derece: vy(x.yon), uv_indeksi: vy(x.uv),
+    yagis_ihtimali_yuzde: x.yagisOlasi == null ? VERI_YOK : a.pop, model_uyumu_yuzde: a.guven, yayilim_yuzde: a.kapsam, ayrisma_tahmini: !!a.tahmini,
+    yagis_mm: x.yagis == null ? VERI_YOK : r2(a.mm), yagmur_mm: r2(a.yagmur), saganak_mm: r2(a.saganak), beklenen_mm: x.yagis == null || x.yagisOlasi == null ? VERI_YOK : r2(a.E),
     yagis_turu: TUR_AD[a.tur] || a.tur, yagis_seviyesi_0_3: a.seviye, cape_jkg: Math.round(a.cape), cape_bandi: capeSeviye(a.cape).ad,
-    taze_kar_cm: a.karli ? r1(a.karCm) : 0, buzlanma_riski: a.buz.ad, yuzey_sicakligi_c: r1(a.yuzey), sifir_izotermi_m: a.donma,
+    taze_kar_cm: a.karli ? r1(a.karCm) : 0, buzlanma_riski: a.buz.ad, yuzey_sicakligi_c: Number.isFinite(a.yuzey) ? r1(a.yuzey) : VERI_YOK, islak_termometre_c: Number.isFinite(a.buz.tw) ? a.buz.tw : VERI_YOK,
+    sifir_izotermi_m: Number.isFinite(a.donma) ? a.donma : VERI_YOK, yerdeki_kar_cm: Number.isFinite(x.karDerinlik) ? x.karDerinlik : VERI_YOK,
     hava_kodu_wmo: x.kod, gunduz: !!x.gunduz, yalitim_ihtiyaci_clo: r2(clo),
   };
 }

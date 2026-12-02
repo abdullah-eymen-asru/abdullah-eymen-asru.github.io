@@ -248,6 +248,9 @@ export async function havastilKur(kok, { bagimsiz = false, vitrin = demoModuAkti
     }
     K.listeyiYaz(d.konumlar); konumB.ciz();
   };
+  /* Otomatik yenileme: sekme yeniden görününce ya da çevrimiçi olunca veri 30 dk'dan eskiyse (ya da hiç yoksa) tazele. Eski önbellek yanlış gün/istasyon göstermesin. */
+  const bayatsa = () => { if (document.hidden || !d.hava?.alinma || Date.now() - d.hava.alinma < 30 * 60 * 1000) return; kb.yenile(true); };
+  document.addEventListener("visibilitychange", bayatsa); window.addEventListener("online", bayatsa);
   kb.sil = async (id) => {
     if (d.vitrin) return;
     const m = d.konumlar.find((x) => x.id === id);

@@ -450,6 +450,15 @@ const OZELLIK_KATALOGU = [
     kaynak: "kapali",
   },
   {
+    // bkz. migration 0162 — Panel › Sistem › "Turnstile Güvenliği" sekmesine Yönetici erişimi. Site Sahibi HER ZAMAN erişir. Varsayılan AÇIK (önceki davranış);
+    // kapatılırsa Yönetici sekmeyi göremez ve ilgili RPC'ler de (turnstile_ayar_*) sunucuda reddeder.
+    anahtar: "turnstile_sekmesi",
+    baslik: "Turnstile Güvenliği Sekmesi (Admin Erişimi)",
+    aciklama: "Yöneticilerin Panel › Sistem › Turnstile Güvenliği sekmesini açıp ayarları görmesine/değiştirmesine izin verir. Site Sahibi her zaman erişir. Kapatılırsa Yönetici sekmeyi görmez; doğrudan RPC çağrıları da sunucuda reddedilir.",
+    rolSutunlari: ["admin"],
+    kaynak: "kapali",
+  },
+  {
     // bkz. migration 0108 — "İzleme ve Okuma Yönetimi" (GitHub Project'e kayıt ekleme). Eskiden yalnızca owner. VARSAYILAN KAPALI.
     anahtar: "izleme_okuma_yonetimi",
     baslik: "İzleme ve Okuma Yönetimi",

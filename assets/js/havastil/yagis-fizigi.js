@@ -90,27 +90,43 @@ export function donmaYorumu(donmaM, rakimM) {
   return { kod: "yukarida", metin: `Sıfır izotermi ${Math.round(donmaM)} m (konumdan ${Math.round(donmaM - r)} m yukarıda): yağış yağmur olarak düşer, kar ancak ≈ ${Math.round(sinir)} m üstünde.`, sinif: "d1" };
 }
 export const BUZ_SEVIYELERI = [
-  { id: 0, ad: "Risk yok", sinif: "d1" }, { id: 1, ad: "Dikkat", sinif: "d2" }, { id: 2, ad: "Yüksek", sinif: "d4" }, { id: 3, ad: "Çok yüksek", sinif: "d5" },
+  { id: 0, ad: "Risk yok", sinif: "d1" }, { id: 1, ad: "Hafif Don / Buzlanma Riski", sinif: "d2" }, { id: 2, ad: "Orta Don / Buzlanma Riski", sinif: "d4" }, { id: 3, ad: "Şiddetli Don / Buzlanma Riski", sinif: "d5" },
 ];
+export const VERI_YOK = "Veri istasyondan alınamadı";
+const sayiMi = (x) => typeof x === "number" && Number.isFinite(x);
+/** Islak termometre sıcaklığı (°C) — Stull (2011) formülü; yalnızca GERÇEK sıcaklık + bağıl nem varsa (RH %5–99, T −20…50) hesaplanır, yoksa null (uydurma yok). */
+export function islakTermometre(tC, rh) {
+  if (!sayiMi(tC) || !sayiMi(rh) || rh < 5 || rh > 100 || tC < -20 || tC > 50) return null;
+  const r = Math.round((tC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659)) + Math.atan(tC + rh) - Math.atan(rh - 1.676331) + 0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) - 4.686035) * 10) / 10;
+  return r;
+}
 /**
- * Gizli buzlanma (black ice) riski — tek saat. Girdi: saatOge alanları (yuzey = soil_temperature_0cm, temp, cig, nem, yagis/yagmur/saganak/kar, kod, onceSivi, onceKar).
- *   Islaklık kaynağı: şimdiki/önceki 3 saat sıvı yağış, eriyen kar, dondurucu çise/yağmur, sis, nem ≥ %90 veya çiğ noktası ≈ yüzey (yoğuşma/kırağı).
- *   Çok yüksek: dondurucu yağış kodu (56 57 66 67) ya da yüzey ≤ 0 °C iken sıvı yağış ≥ 0,1 mm · Yüksek: yüzey ≤ 0 °C ve ıslak · Dikkat: yüzey 0–2 °C ve ıslak (yüzey hızla donabilir).
- *   Yüzey sıcaklığı verisi yoksa hava sıcaklığı − 1,5 °C ile TAHMİN edilir (`tahmini: true`).
+ * Don / buzlanma riski — tek saat. TAHMİN YOK: yalnızca resmî model/istasyon alanları kullanılır; eksik alan eksik kalır (null).
+ *   Girdi (saatOge): temp (2 m hava), cig (çiğ noktası), nem (bağıl nem), yuzey (soil_temperature_0cm; yoksa null), yagis/yagmur/saganak/kar, kod, onceSivi, onceKar.
+ *   Referans sıcaklık: yüzey sıcaklığı VARSA o; yoksa ÖLÇÜLEN hava sıcaklığı (yüzey "tahmin edilmez", `yuzeyYok: true` olarak işaretlenir).
+ *   Bilimsel ölçütler: hava donu T ≤ 0 · kırağı (yoğuşma-donma) çiğ noktası ≤ 0 ve referans ≤ çiğ noktası + 0,3 · ıslak termometre Tw ≤ 0 (yağış donarak düşer/yüzey donar) ·
+ *   dondurucu yağış kodları (56 57 66 67) · sıvı yağış/erimiş kar/sis/nem ≥ %90 ıslaklık kaynağıdır.
+ *   Şiddetli: dondurucu yağış kodu, ya da referans ≤ 0 iken sıvı yağış ≥ 0,1 mm · Orta: referans ≤ 0 ve ıslak, ya da kırağı koşulu, ya da Tw ≤ −1 ve nem ≥ %85 ·
+ *   Hafif: referans 0–2 °C ve ıslak (donma başlayabilir), ya da kuru hava donu (T ≤ 0).
  */
 export function buzlanmaRiski(x) {
-  const kod = Number(x.kod) || 0, tahmini = !Number.isFinite(x.yuzey);
-  const yuzey = tahmini ? sayi(x.temp) - 1.5 : x.yuzey;
-  const sivi = sayi(x.yagmur) + sayi(x.saganak), oncekiSivi = sayi(x.onceSivi);
+  const kod = Number(x.kod) || 0;
+  const yuzeyVar = sayiMi(x.yuzey), havaVar = sayiMi(x.temp);
+  const ref = yuzeyVar ? x.yuzey : havaVar ? x.temp : null;
+  if (ref == null) return { seviye: 0, ...BUZ_SEVIYELERI[0], yuzey: null, yuzeyYok: true, veriYok: true, tahmini: false, tw: null, neden: `Sıcaklık: ${VERI_YOK}; risk değerlendirilemedi.`, islak: false };
+  const nemVar = sayiMi(x.nem), cigVar = sayiMi(x.cig);
+  const tw = islakTermometre(x.temp, x.nem);
+  const sivi = (sayiMi(x.yagmur) ? x.yagmur : 0) + (sayiMi(x.saganak) ? x.saganak : 0), oncekiSivi = sayiMi(x.onceSivi) ? x.onceSivi : 0;
+  const yagis = sayiMi(x.yagis) ? x.yagis : 0;
   const donduruc = DONDURUCU_KODLAR.includes(kod);
-  const erimisKar = sayi(x.onceKar) > 0 && sayi(x.temp) > 0;
-  const ciglesme = sayi(x.cig) >= yuzey - 0.3 && sayi(x.nem) >= 80;
-  const islak = sivi >= 0.05 || oncekiSivi >= 0.1 || donduruc || erimisKar || SIS_KODLARI.includes(kod) || sayi(x.nem) >= 90 || ciglesme;
-  let seviye = 0, neden = "Yüzey donma eşiğinin üstünde ya da kuru.";
-  if (donduruc || (yuzey <= 0 && (sivi >= 0.1 || sayi(x.yagis) >= 0.1 && !KAR_KODLARI.includes(kod) && sayi(x.kar) <= 0))) { seviye = 3; neden = donduruc ? "Dondurucu çise/yağmur: yağış zemine değince anında buz tutar." : "Yüzey 0 °C ve altında iken sıvı yağış düşüyor."; }
-  else if (yuzey <= 0 && islak) { seviye = 2; neden = "Yüzey 0 °C ve altında, zemin ıslak/nemli: görünmeyen buz tabakası oluşur."; }
-  else if (yuzey <= 2 && islak) { seviye = 1; neden = "Yüzey 2 °C altında ve ıslak: gece/gölge kesimlerinde donma başlayabilir."; }
-  return { seviye, ...BUZ_SEVIYELERI[seviye], yuzey: Math.round(yuzey * 10) / 10, tahmini, neden, islak };
+  const erimisKar = sayiMi(x.onceKar) && x.onceKar > 0 && havaVar && x.temp > 0;
+  const kirağı = cigVar && x.cig <= 0 && ref <= x.cig + 0.3 && (!nemVar || x.nem >= 80);
+  const islak = sivi >= 0.05 || oncekiSivi >= 0.1 || donduruc || erimisKar || SIS_KODLARI.includes(kod) || (nemVar && x.nem >= 90) || kirağı;
+  let seviye = 0, neden = "Referans sıcaklık donma eşiğinin üstünde ya da zemin kuru.";
+  if (donduruc || (ref <= 0 && (sivi >= 0.1 || (yagis >= 0.1 && !KAR_KODLARI.includes(kod) && !(sayiMi(x.kar) && x.kar > 0))))) { seviye = 3; neden = donduruc ? "Dondurucu çise/yağmur: yağış zemine değince anında buz tutar." : "Sıcaklık 0 °C ve altında iken sıvı yağış var: zemin buz tabakasına döner."; }
+  else if ((ref <= 0 && islak) || kirağı || (tw != null && tw <= -1 && nemVar && x.nem >= 85)) { seviye = 2; neden = kirağı ? "Çiğ noktası 0 °C altında ve yüzey çiğ noktasına inmiş: kırağı (buz kristali) oluşur." : tw != null && tw <= -1 && !(ref <= 0 && islak) ? `Islak termometre ${tw} °C ve nem yüksek: yüzeyler nemli havada donar.` : "Sıcaklık 0 °C ve altında, zemin ıslak/nemli: görünmeyen buz tabakası oluşur."; }
+  else if ((ref <= 2 && islak) || ref <= 0 || (tw != null && tw <= 0.5 && nemVar && x.nem >= 80)) { seviye = 1; neden = ref <= 0 ? "Sıcaklık 0 °C ve altında ama zemin kuru: hava donu var, buzlanma ıslaklık gelirse başlar." : "Sıcaklık 2 °C altında ve ıslak/nemli: gece ve gölge kesimlerinde donma başlayabilir."; }
+  return { seviye, ...BUZ_SEVIYELERI[seviye], yuzey: yuzeyVar ? Math.round(x.yuzey * 10) / 10 : null, yuzeyYok: !yuzeyVar, veriYok: false, tahmini: false, tw, neden: yuzeyVar ? neden : `${neden} (Yüzey sıcaklığı ${VERI_YOK.toLowerCase()}; ölçülen hava sıcaklığı esas alındı.)`, islak };
 }
 
 /* ------------------------------ CAPE ------------------------------ */
@@ -327,8 +343,8 @@ export function yagisMotoru(pencere, { gun = "bugün", canta = "el", rakim = nul
   const buzEnYuksek = saatler.reduce((a, s) => (!a || s.buz.seviye > a.buz.seviye ? s : a), null);
   const buzlanma = {
     maxSeviye: buzEnYuksek?.buz.seviye ?? 0, ad: BUZ_SEVIYELERI[buzEnYuksek?.buz.seviye ?? 0].ad, saatSayisi: buzSaatler.length,
-    saat: buzEnYuksek && buzEnYuksek.buz.seviye >= 1 ? buzEnYuksek.saat : null, enDusukYuzey: saatler.length ? Math.min(...saatler.map((s) => s.buz.yuzey)) : null,
-    yuzeyTahmini: saatler.some((s) => s.buz.tahmini), liste: saatler.map((s) => ({ saat: s.saat, seviye: s.buz.seviye, yuzey: s.buz.yuzey, ad: s.buz.ad, neden: s.buz.neden })),
+    saat: buzEnYuksek && buzEnYuksek.buz.seviye >= 1 ? buzEnYuksek.saat : null, enDusukYuzey: saatler.some((s) => Number.isFinite(s.buz.yuzey)) ? Math.min(...saatler.map((s) => s.buz.yuzey).filter(Number.isFinite)) : null,
+    yuzeyTahmini: false, yuzeyEksikSaat: saatler.filter((s) => s.buz.yuzeyYok).length, liste: saatler.map((s) => ({ saat: s.saat, seviye: s.buz.seviye, yuzey: s.buz.yuzey, ad: s.buz.ad, neden: s.buz.neden })),
   };
   const donmaDegerleri = saatler.map((s) => s.donma).filter(Number.isFinite);
   const donma = { minM: donmaDegerleri.length ? Math.min(...donmaDegerleri) : null, maxM: donmaDegerleri.length ? Math.max(...donmaDegerleri) : null, rakim, yorum: donmaYorumu(donmaDegerleri.length ? Math.min(...donmaDegerleri) : NaN, rakim) };

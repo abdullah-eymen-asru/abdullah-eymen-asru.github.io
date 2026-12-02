@@ -14,6 +14,21 @@ import { trKarsilastir, trKucuk } from "../core/worker-envanteri.js";
 const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
 
 const IKON = { ok: "✓", uyari: "!", hata: "✕", yok: "–", bekliyor: "…" };
+/** Kart gövdesinde YALNIZCA tek satırlık gerçek neden: ilk cümle/parantez öncesi. Uç listesi ve çoklu olasılık "Detaylı Çözüm Rehberi"ndedir. */
+function tekSatir(oge) {
+  const m = String(oge.metin || "").replace(/\s+/g, " ").trim();
+  if (oge.seviye !== "hata" && oge.seviye !== "uyari") return m;
+  const kisa = m.split(/ \(|\. |; /)[0].trim();
+  return kisa.length > 140 ? `${kisa.slice(0, 137)}…` : kisa;
+}
+/** Ayrıntılı metin + rehber: tek kapalı akordeonda. Sağlıklı kartta rehber olduğu gibi kalır. */
+function rehberKutusu(oge) {
+  const ayrinti = (oge.seviye === "hata" || oge.seviye === "uyari") && oge.metin && tekSatir(oge) !== String(oge.metin).trim() ? oge.metin : "";
+  if (!ayrinti || !oge.rehber) return oge.rehber || (ayrinti ? el("details", { class: "sd-rehber sd-rehber-ac" }, el("summary", { text: "▸ Detaylı Çözüm Rehberi" }), el("div", { class: "sd-rehber-govde" }, el("p", { text: ayrinti }))) : null);
+  const govde = oge.rehber.querySelector?.(".sd-rehber-govde");
+  if (govde && !govde.querySelector(".sd-tam-metin")) govde.prepend(el("p", { class: "sd-tam-metin", text: `Tam sonuç: ${ayrinti}` }));
+  return oge.rehber;
+}
 const SEVIYE_ETIKET = { ok: "Sağlıklı", uyari: "Uyarı", hata: "Sorunlu", yok: "Bilinmiyor", bekliyor: "Sınanmadı" };
 
 /**
@@ -50,9 +65,9 @@ export function izgaraKutusu({ id, baslik, aciklama, durumlar, kategoriler, aram
     const n = el("article", { class: `sd-k sd-${oge.seviye || "bekliyor"}`, "data-id": oge.kimlik },
       el("header", { class: "sd-k-ust" }, el("h4", {}, el("span", { class: "sd-nokta", "aria-hidden": "true" }), el("span", { class: "sd-k-ad", text: oge.baslik })), dugme),
       oge.altBaslik ? el("p", { class: "muted sd-k-alt", text: oge.altBaslik }) : null,
-      el("div", { class: "sd-k-rozetler" }, el("span", { class: `sd-rozet-m sd-rozet-${oge.seviye === "yok" || oge.seviye === "bekliyor" ? "uyari" : oge.seviye}`, text: IKON[oge.seviye || "bekliyor"], "aria-hidden": "true" }), el("span", { class: "sd-k-durum", text: oge.durumMetni || SEVIYE_ETIKET[oge.seviye || "bekliyor"] }), ...(oge.rozetler || []).map((r) => el("span", { class: `sd-mikro ${r.sinif || ""}`, text: r.metin }))),
-      oge.metin ? el("p", { class: "sd-k-metin", text: oge.metin }) : null,
-      oge.ek || null, oge.rehber || null);
+      oge.metin ? el("p", { class: "sd-k-metin", text: tekSatir(oge) }) : null,
+      el("div", { class: "sd-k-rozetler" }, el("span", { class: `sd-k-durum sd-durum-${oge.seviye || "bekliyor"}`, text: oge.durumMetni || SEVIYE_ETIKET[oge.seviye || "bekliyor"] }), ...(oge.rozetler || []).map((r) => el("span", { class: `sd-mikro ${r.sinif || ""}`, text: r.metin }))),
+      oge.ek || null, rehberKutusu(oge));
     if (dugme) dugme.addEventListener("click", async () => {
       dugme.disabled = true; dugme.classList.add("ui-yukleniyor"); n.classList.add("sd-sinaniyor");
       try { const g = await oge.dugme.calistir(oge); if (g) guncelle(oge.kimlik, g); }

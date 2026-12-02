@@ -8,8 +8,8 @@
 import { supabase } from "../core/supabase-client.js";
 import { isDemoMode } from "../demo/demo-durum.js";
 import { rehberAkordeon } from "./rehber-akordeon.js";
-import { sifirlamaKarti } from "../core/onbellek-sifirla.js";
-import { durum as kd, saglikKontrol, kuyrukOzet, kuyrukTemizle, kesintiOlay, kesintiOturumu, depoOzeti, onbellekTemizle, kasaOlustur, kasaSil, kasaVarMi } from "../core/kesinti.js";
+import { cihazMerkeziKarti } from "../core/cihaz-merkezi.js";
+import { durum as kd, saglikKontrol, kesintiOlay, kesintiOturumu } from "../core/kesinti.js";
 
 /* HATA İZOLASYONU: bu sekme TEK bir bölümün hatasıyla çökmez.
  *  • İkincil modüller (HavaStil sağlığı, Turnstile sınaması, Worker yardımcıları) statik import DEĞİL, tek tek dinamik yüklenir:
@@ -46,34 +46,6 @@ function kart(baslik, seviye, deger, aciklama, ek, oneri, gecmisAd, rehberKodu) 
 }
 const durumMetni = { ok: "Çalışıyor", yavas: "Yavaş", kesinti: "Kesinti", veritabani: "Veritabanı yanıt vermiyor", giris: "Giriş servisi yanıt vermiyor", cevrimdisi: "İnternet yok", bilinmiyor: "Kontrol ediliyor…" };
 
-
-/* ------------------- BU CİHAZDAKİ VERİLER: önbellek sil · çevrimdışı giriş kasasını aç/kapat · kuyruk ------------------- */
-async function cihazVerileriKarti(oturum) {
-  const kap = el("section", { class: "sd-kart sd-cihaz-veri" }, el("h3", { text: "Bu cihazdaki veriler (tarayıcı hafızası)" }));
-  const mesaj = el("p", { class: "kst-alt", role: "status" });
-  const govde = el("div", { class: "sd-cihaz-satirlar" });
-  const eposta = oturum?.user?.email || "", uid = oturum?.user?.id || "";
-  const satir = (baslik, aciklama, ...kontroller) => el("div", { class: "sd-cihaz-satir" }, el("div", {}, el("strong", { text: baslik }), el("p", { class: "muted", text: aciklama })), el("div", { class: "sd-eylemler" }, ...kontroller));
-  const dugme = (metin, fn, tehlike = false) => { const b = el("button", { type: "button", class: tehlike ? "sd-btn sd-btn-tehlike" : "sd-btn", text: metin }); b.addEventListener("click", async () => { b.disabled = true; try { await fn(); } catch (h) { mesaj.textContent = `Hata: ${h.message}`; } b.disabled = false; await yukle(); }); return b; };
-  async function yukle() {
-    const o = await depoOzeti(); const kasa = eposta ? await kasaVarMi(eposta) : false;
-    const parola = el("input", { type: "password", class: "sd-girdi", placeholder: "Hesap parolan", autocomplete: "current-password", "aria-label": "Parola" });
-    govde.replaceChildren(
-      satir("Okuma önbelleği", `${o.onbellek} kayıt. Sunucuya ulaşılamazken son görülen verileri göstermek için şifreli tutulur. Silmek güvenlidir: siteyi kullanmayı etkilemez, veriler yeniden sunucudan okunur.`,
-        dugme("Önbelleği sil", async () => { await onbellekTemizle(); mesaj.textContent = "Önbellek silindi."; })),
-      satir("Çevrimdışı giriş (bu cihazdan girebileyim)", kasa ? "AÇIK: sunucu kesilirse bu cihazdan e-posta + parolanla kısıtlı moda girebilirsin. Kapatırsan bu cihazdaki giriş kasası silinir (hesabın etkilenmez)." : "KAPALI: sunucu kesilirse bu cihazdan giriş yapılamaz. Açmak için parolanı doğrula; kasa parolanla şifrelenir.",
-        ...(kasa ? [dugme("Kapat ve kasayı sil", async () => { await kasaSil(eposta); mesaj.textContent = "Çevrimdışı giriş kapatıldı."; }, true)]
-          : eposta ? [parola, dugme("Aç", async () => {
-            if (!parola.value) throw new Error("Parolanı yaz.");
-            const { error } = await supabase.auth.signInWithPassword({ email: eposta, password: parola.value });
-            if (error) throw new Error("Parola doğrulanamadı.");
-            const ok = await kasaOlustur({ eposta, parola: parola.value, uid }); mesaj.textContent = ok ? "Çevrimdışı giriş açıldı." : "Kasa oluşturulamadı (tarayıcı şifrelemeyi desteklemiyor olabilir).";
-          })] : [])),
-      satir("Bekleyen işlemler", o.kuyruk ? `${o.kuyruk} işlem sunucuya gönderilmeyi bekliyor. Silersen bu değişiklikler KAYBOLUR.` : "Bekleyen işlem yok.", ...(o.kuyruk ? [dugme("Kuyruğu sil", async () => { if (!window.confirm("Bekleyen işlemler kalıcı olarak silinsin mi? Gönderilmemiş değişiklikler kaybolur.")) return; await kuyrukTemizle(); mesaj.textContent = "Kuyruk silindi."; }, true)] : [])),
-    );
-  }
-  kap.append(govde, mesaj); await yukle(); return kap;
-}
 
 let kalici = null;   // Worker/Render sınama kutuları ve rehber: 60 sn'lik yenilemede SIFIRLANMAZ (sonuçlar kaybolmasın)
 
@@ -135,13 +107,16 @@ async function kaliciKur(oturum) {
 
   if (yonetici) import("../r2-arsiv/depolama.js").then((m) => m.depolamaGostergesiKur(r2Yer, { esitle: false, sahip: rol === "owner" })).catch(() => {});
   if (yonetici) import("../sistem-yedek/r2-kota.js").then((m) => m.r2KotaKartiKur(r2Yer, { baslik: "R2 kullanımı (bu ay) — tüm kovalar" })).catch(() => {});
+  /* R2 kova limitleri (toplam + kova başına GB / Class A / Class B): düzenleme yalnızca Site Sahibi + Admin; asıl yetki r2_kova_limiti_kaydet RPC'sinde */
+  let r2KovaKutu = null;
+  if (yonetici) { const m = await ikincil("./r2-kova-limitleri.js"); if (m) { try { r2KovaKutu = m.r2KovaLimitleriKutusu({ supabase, duzenleyebilir: yonetici }); } catch (h) { console.error("R2 kova limitleri kurulamadı:", h); } } }
   /* HavaStil sağlığı: kendi ayrı, varsayılan kapalı bölümü; yalnızca HavaStil'i kullanabilen hesaplara (Worker çağrıları o yetkiyi ister). Demo'da çizilmez. */
   /* Anahtar/Secret/bağlantı denetimi (iptal edilmiş token, boş anahtar, eksik Secret…) — yalnızca Site Sahibi/Admin */
   let kimlikKutu = null;
   if (yonetici) { try { kimlikKutu = kimlikModul ? kimlikModul.kimlikDenetimKutusu({ supabase, yonetici }) : kart("Anahtarlar ve bağlantılar", "yok", "Bu kart yüklenemedi", "kimlik-denetimi.js yüklenemedi; sayfayı sert yenile (Cmd+Shift+R)."); } catch (h) { console.error("Kimlik denetimi kurulamadı:", h); kimlikKutu = kart("Anahtarlar ve bağlantılar", "uyari", "Bu kart çizilemedi", String(h?.message || "").slice(0, 120)); } }
   let havastil = null;
   if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true && havastilModul) havastil = havastilModul.havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
-  return { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu };
+  return { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu };
 }
 
 const SONDA_YOK = Object.freeze({ ok: false, durum: 0, ms: 0, hata: "ulaşılamadı", veri: null });
@@ -223,14 +198,11 @@ async function ciz() {
   kartlar.push(kart("jsDelivr (PDF okuyucu motoru)", sev(jd.ok, 3000, jd.ms), jd.ok ? `Çalışıyor · ${jd.ms} ms` : "Ulaşılamıyor", "PDF.js bu CDN'den yüklenir; kapalıysa okuyucu açılmayabilir.", null, "Reklam/gizlilik engelleyiciyi bu site için kapat; değilse jsDelivr kesintisidir, bekle."));
 
   /* cihaz */
-  const n = (await kuyrukOzet().catch(() => [])).length;
   let kota = "—";
   try { const e = await navigator.storage?.estimate?.(); if (e?.quota) kota = `${bayt(e.usage)} / ${bayt(e.quota)}`; } catch { /* yok say */ }
   const cihaz = [
     kart("Oturum", oturum ? "ok" : "uyari", kesintiOturumu() ? "Kısıtlı (çevrimdışı) oturum" : oturum ? "Açık" : "Kapalı", oturum?.user?.email || ""),
-    kart("Çevrimdışı giriş kasası", kd.kasaVar ? "ok" : "yok", kd.kasaVar ? "Bu cihazda hazır" : "Kapalı / yok", "Girişte “Sunucu kesintisinde bu cihazdan girebileyim” işaretliyse parolanla şifreli oluşturulur (2FA'lı hesapta oluşturulmaz)."),
-    kart("Bekleyen işlemler", n ? "uyari" : "ok", n ? `${n} işlem sunucuya gönderilmeyi bekliyor` : "Yok", n ? "Sağ alttaki “bekleyen işlem” düğmesinden incele / gönder." : "Sunucuya ulaşılamadığında yapılan değişiklikler burada bekletilir."),
-    kart("Tarayıcı depolaması", "ok", kota, "Önbellek ve kuyruk burada (IndexedDB) şifreli tutulur."),
+    kart("Tarayıcı depolaması", "ok", kota, "Önbellek ve kuyruk burada (IndexedDB) şifreli tutulur. Ayrıntı ve temizlik: aşağıdaki Cihaz Depolaması ve Önbellek Merkezi."),
   ];
   const tumKartlar = [...kartlar, ...cihaz];
   /* Her bileşen kartına "Neden oldu & Nasıl çözülür? (Tüm Olasılıklar)" akordeonu (rehber-akordeon.js; tek kaynak) */
@@ -257,19 +229,45 @@ async function ciz() {
 
   try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
   const kaliciKutular = kalici || { r2Yer: el("div", { hidden: true }), workerKutu: kart("Worker sınaması", "yok", "Bu bölüm kurulamadı", "Sayfayı yenileyip tekrar dene; diğer kartlar etkilenmedi."), turnstileKutu: el("div"), renderKutu: el("div"), kesintiRehberi: el("div"), rol: null, yonetici: false, workerIzin: false, havastil: null };
-  const cihazVeriKarti = await cihazVerileriKarti(oturum).catch((h) => { console.error("Sistem Durumu: cihaz verileri kartı:", h); return kart("Bu cihazdaki veriler", "uyari", "Okunamadı", String(h?.message || "").slice(0, 120)); });
-  const { r2Yer, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu } = kaliciKutular;
+  const cihazVeriKarti = await cihazMerkeziKarti().catch((h) => { console.error("Sistem Durumu: cihaz merkezi:", h); return kart("Cihaz Depolaması ve Önbellek Merkezi", "uyari", "Okunamadı", String(h?.message || "").slice(0, 120)); });
+  const { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu } = kaliciKutular;
 
-  kok.replaceChildren(ozet,
+  /* ---- 4 alt sekme (yatay kaydırmalı; URL parçasıyla eşzamanlı: #sys-durum~workerlar) ---- */
+  const genel = [
     el("h3", { class: "sd-bolum-baslik", text: "Çekirdek servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(0, 3)),
     el("h3", { class: "sd-bolum-baslik", text: "Bağımlı dış servisler" }), el("div", { class: "sd-izgara" }, ...kartlar.slice(3)),
-    el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), cihazVeriKarti, sifirlamaKarti(),
-    ...(yonetici || workerIzin ? [el("h3", { class: "sd-bolum-baslik", text: "Kotalar & Worker'lar" }), ...(kimlikKutu ? [kimlikKutu] : []), ...(yonetici ? [r2Yer] : []), workerKutu, ...(yonetici ? [turnstileKutu, renderKutu] : [])]
-      : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]), alt);
-  if (havastil) kok.append(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur
-  if (yonetici) kok.append(kesintiRehberi);
+    ...(yonetici ? [turnstileKutu, renderKutu] : []),
+    el("h3", { class: "sd-bolum-baslik", text: "Bu cihaz" }), el("div", { class: "sd-izgara" }, ...cihaz), cihazVeriKarti,
+    ...(yonetici ? [] : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]),
+  ];
+  if (havastil) genel.push(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur
+  if (yonetici) genel.push(kesintiRehberi);
+  const sekmeler = [{ k: "genel", ad: "Genel Bakış & Servisler", icerik: genel }];
+  if (yonetici || workerIzin) sekmeler.push(
+    { k: "workerlar", ad: "Cloudflare Worker'lar", icerik: [workerKutu] },
+    { k: "anahtarlar", ad: "Anahtarlar & Bağlantılar", icerik: kimlikKutu ? [kimlikKutu] : [el("p", { class: "muted", text: "Anahtar denetimi yüklenemedi." })] },
+    { k: "kotalar", ad: "Kotalar & R2 Sınırları", icerik: [r2Yer, ...(r2KovaKutu ? [r2KovaKutu] : [])] });
+  const hashSekme = () => (location.hash.split("~")[1] || "");
+  if (!aktifSekme || !sekmeler.some((x) => x.k === aktifSekme)) aktifSekme = sekmeler.some((x) => x.k === hashSekme()) ? hashSekme() : "genel";
+  const sekmeSatiri = el("div", { class: "sd-altsekme", role: "tablist", "aria-label": "Sistem Durumu bölümleri" });
+  const paneller = sekmeler.map((x) => el("div", { class: "sd-altpanel", role: "tabpanel", id: `sd-panel-${x.k}`, hidden: x.k !== aktifSekme }, ...x.icerik));
+  const dugmeler = sekmeler.map((x, i) => {
+    const d = el("button", { type: "button", role: "tab", id: `sd-sekme-${x.k}`, "aria-selected": String(x.k === aktifSekme), "aria-controls": `sd-panel-${x.k}`, text: x.ad });
+    d.addEventListener("click", () => sekmeGec(x.k));
+    return d;
+  });
+  function sekmeGec(k, { hash = true } = {}) {
+    aktifSekme = k;
+    sekmeler.forEach((x, i) => { paneller[i].hidden = x.k !== k; dugmeler[i].setAttribute("aria-selected", String(x.k === k)); });
+    if (hash) { const ana = location.hash.replace("#", "").split("~")[0] || "sys-durum"; try { history.replaceState(null, "", `${location.pathname}${location.search}#${ana}${k === "genel" ? "" : `~${k}`}`); } catch { /* yok say */ } }
+    dugmeler.find((d) => d.id === `sd-sekme-${k}`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }
+  sekmeSatiri.append(...dugmeler);
+  if (sekmeler.length > 1) { if (!hashDinleyici) { hashDinleyici = true; window.addEventListener("hashchange", () => { const k = hashSekme(); if (k && document.getElementById(`sd-panel-${k}`)) sekmeGecKur?.(k); }); } sekmeGecKur = (k) => sekmeGec(k, { hash: false }); }
+  kok.replaceChildren(ozet, ...(sekmeler.length > 1 ? [sekmeSatiri] : []), ...paneller, alt);
 }
 
+let aktifSekme = null, hashDinleyici = false, sekmeGecKur = null;
 let zaman = null;
 function planla() { clearTimeout(zaman); zaman = setTimeout(async () => { if (!document.hidden && kok && kok.offsetParent !== null) await ciz().catch(() => {}); planla(); }, 60000); }
 if (isDemoMode) {

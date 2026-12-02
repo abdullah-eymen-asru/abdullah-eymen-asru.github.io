@@ -366,6 +366,7 @@
   <link rel="stylesheet" href="{{ '/assets/css/ortak-arayuz.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
   <script defer src="{{ '/assets/js/core/ortak-arayuz.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
   <link rel="stylesheet" href="{{ '/assets/css/sifre-goster.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <link rel="stylesheet" href="{{ '/assets/css/cihaz-merkezi.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
   <script defer src="{{ '/assets/js/auth/sifre-goster.js' | relative_url }}"></script>
   <!-- Çerez onay şeridi/paneli mantığı — bkz. assets/js/core/site-islemleri.js başındaki tasarım notları. -->
   <script defer src="{{ '/assets/js/core/site-islemleri.js' | relative_url }}"></script>
@@ -754,7 +755,7 @@
        harici (src=) bir modül script — hem sıfır-inline-script kısıtına
        uyuyor hem de initAuthNav()'ı gereksiz gecikme olmadan çağırıyor. -->
   <script type="module" src="{{ '/assets/js/auth/nav-auth-init.js' | relative_url }}"></script>
-  <script type="module" src="{{ '/assets/js/core/onbellek-sifirla.js' | relative_url }}"></script>
+  <script type="module" src="{{ '/assets/js/core/cihaz-merkezi.js' | relative_url }}"></script>
 
   <main class="wrap content{% if page.genis %} wrap--genis{% endif %}">
     {{ content }}
@@ -800,7 +801,7 @@
         · <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}">KVKK Aydınlatma</a>
         · <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza</a>
         · <button type="button" id="cerez-ayarlar-ac-btn" class="link-button">🍪 Çerez Ayarları</button>
-        · <button type="button" id="onbellek-sifirla-ac-btn" class="link-button">🧹 Önbelleği Sıfırla</button>
+        · <button type="button" id="onbellek-sifirla-ac-btn" class="link-button">🧹 Önbellek ve Cihaz Verileri</button>
       </p>
     </div>
   </footer>

@@ -131,7 +131,8 @@ async function kur() {
     a = data;
   } catch (h) {
     const yok = /does not exist|42883|PGRST202|schema cache/i.test(String(h?.message || "") + String(h?.code || ""));
-    kok.replaceChildren(el("p", { class: "auth-message error", text: yok ? "Bu özellik henüz kurulmamış. Veritabanı güncellemesini (0157) çalıştır." : trHata(h, "Ayarlar okunamadı.") }));
+    const yetkisiz = h?.code === "42501" || /yetkin yok/i.test(String(h?.message || ""));
+    kok.replaceChildren(el("p", { class: "auth-message error", text: yok ? "Bu özellik henüz kurulmamış. Veritabanı güncellemesini (0157) çalıştır." : yetkisiz ? "Bu sekmeye erişimin Site Sahibi tarafından kapatılmış (Yetki Ayarları › Turnstile Güvenliği Sekmesi)." : trHata(h, "Ayarlar okunamadı.") }));
     return;
   }
   const sahipMi = (await benimRolum()) === "owner";   // yalnızca arayüz; silme yetkisini asıl veritabanı denetler

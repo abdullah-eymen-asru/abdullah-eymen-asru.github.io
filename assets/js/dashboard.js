@@ -228,7 +228,7 @@ const NAV = [
       // role:"admin" + izin:"kvkk": owner her zaman görür; admin sadece owner "adminler KVKK
       // sürümünü değiştirebilsin" anahtarını açtıysa (bkz. gorunurMu / izinleriYukle).
       { id: "sys-kvkk", icon: "📜", label: "Hukuki Metinler", module: "kvkkSurum", role: "admin", izin: "kvkk" },
-      { id: "sys-turnstile", icon: "🛡️", label: "Turnstile Güvenliği", module: "turnstileYonetim", role: "admin" },
+      { id: "sys-turnstile", icon: "🛡️", label: "Turnstile Güvenliği", module: "turnstileYonetim", role: "admin", izin: "turnstile" },
       // "Üye Verisi İndirme" ve "Demo Yetki & Görünürlük" artık Yetki Ayarları'nın alt sekmeleridir (tek çatı; eski #sys-uye-aktarim / #sys-demo adresleri yönlendirilir).
       // role:null + izin:"sistemyedek": owner her zaman görür; diğer roller yalnızca owner can_export_system'i açtıysa.
       { id: "sys-silme-onayi", icon: "🧹", label: "Silinen Hesap Verileri", module: "silmeOnayi", role: null, izin: "silmeonayi", defaultAcilis: false },
@@ -281,6 +281,9 @@ function gorunurMu(item, profile) {
   if (item.izin === "yetkiayarlari") {
     return profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.yetkiAyarlari);
   }
+  if (item.izin === "turnstile") {
+    return profile.role === "owner" || (profile.role === "admin" && profile.izinler?.turnstileSekme !== false);
+  }
   if (item.izin === "izleme") {
     return profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.izleme);
   }
@@ -317,7 +320,7 @@ async function izinleriYukle(rol) {
       .rpc("ozellik_erisimi_var_mi", { p_ozellik: anahtar, p_rol: rol })
       .then((r) => (r.error ? true : r.data !== false))
       .catch(() => true);
-  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim] = await Promise.all([
+  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme] = await Promise.all([
     supabase.rpc("r2_arsiv_yetkilerim").then((r) => (r.error ? undefined : r.data)).catch(() => undefined),
     supabase.rpc("hukuki_metin_yetkisi_var_mi").then((r) => (r.error ? false : !!r.data)).catch(() => false),
     ozellikSor("ozel_icerik_yonetimi"),
@@ -345,6 +348,9 @@ async function izinleriYukle(rol) {
     ...["transkript", "medya_donustur", "medya_indir"].map((a) => supabase.rpc("arac_yetkisi_var_mi", { p_arac: a }).then((r) => (r.error ? false : !!r.data)).catch(() => false)),
     // Medya Kotaları yönetimi (migration 0142): owner her zaman; admin yalnızca anahtar AÇIKSA. Varsayılan KAPALI.
     supabase.rpc("medya_kota_yonetim_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
+    // Turnstile Güvenliği sekmesi (migration 0162): Site Sahibi her zaman; Yönetici yalnızca Yetki Ayarları anahtarı AÇIKSA.
+    // Migration henüz çalışmadıysa (RPC yok) önceki davranış korunur: Yönetici erişir (true) — gerçek yetki yine SQL'dedir.
+    supabase.rpc("turnstile_sekmesi_yetkili").then((r) => (r.error ? true : !!r.data)).catch(() => true),
   ]);
   return {
     arsiv,
@@ -357,6 +363,7 @@ async function izinleriYukle(rol) {
     izleme,
     duyuru,
     kotaYonetim,
+    turnstileSekme,
     araclar: { transkript: aracTranskript, medya_donustur: aracMedyaDonustur, medya_indir: aracMedyaIndir },
     ozellikler: { ozel_icerik_yonetimi: ozelIcerik, dosya_paylasimi_yonetimi: dosyaPaylasimi, akademik_kutuphane: akademikKutuphane, sistem_durumu: sistemDurumuAcik, pdf_bol: pdfBolAcik, pdf_duzenle: pdfDuzenleAcik, arac_belge_goruntule: aracBelgeG, arac_belge_tarayici: aracBelgeT, arac_metadata: aracMeta, arac_donusturucu_editor: aracDonEd },
   };
@@ -1256,7 +1263,7 @@ async function init() {
   // /panel/dashboard.html#me-panel aynı sayfa olduğu için tarayıcı sadece
   // hash'i değiştirir, init() TEKRAR ÇALIŞMAZ) doğru sekmeye geç.
   window.addEventListener("hashchange", () => {
-    const id = window.location.hash.replace("#", "");
+    const id = window.location.hash.replace("#", "").split("~")[0];   // "~" sonrası: sayfa içi alt sekme (örn. #sys-durum~workerlar)
     const hedef = navHedefiBul(id);
     if (hedef && (hedef.item.id !== activeViewId || hedef.alt) && gorunurMu(hedef.item, profile)) {
       showView(hedef.item.id, hedef.item.module, hedef.alt);
@@ -1266,7 +1273,7 @@ async function init() {
   document.getElementById("loading")?.setAttribute("hidden", "");
   document.getElementById("app").hidden = false;
 
-  const requestedId = window.location.hash.replace("#", "");
+  const requestedId = window.location.hash.replace("#", "").split("~")[0];
   const requestedHedef = requestedId ? navHedefiBul(requestedId) : null;
   const requested = requestedHedef?.item || null;
   const target =

@@ -122,11 +122,12 @@ async function izlemeGithub() {
 
 /** Bir Worker'ın gerekli Secret listesini (ad + zorunlu/isteğe bağlı + etkisi) küçük bir liste olarak gösterir; eksik olanlar işaretlenir. */
 function secretListesi(w, sonuc) {
-  const eksikAd = new Set([...(sonuc?.eksik?.zorunlu || []), ...(sonuc?.eksik?.istege || [])].map((e) => String(e.ad)));
+  const zEksik = new Set((sonuc?.eksik?.zorunlu || []).map((e) => String(e.ad))), iEksik = new Set((sonuc?.eksik?.istege || []).map((e) => String(e.ad)));
   if (!w.secretlar.length) return el("p", { class: "muted", text: "Bu Worker Secret gerektirmez." });
   return el("ul", { class: "sd-secret-liste" }, ...w.secretlar.map(([ad, zorunlu, etki]) => {
-    const eksik = [...eksikAd].some((e) => e.includes(ad));
-    return el("li", { class: eksik ? "sd-secret-eksik" : "", title: etki }, el("code", { text: ad }), " ", el("span", { class: `sd-mikro ${zorunlu ? "sd-mikro-zorunlu" : ""}`, text: zorunlu ? "zorunlu" : "isteğe bağlı" }), eksik ? el("span", { class: "sd-mikro sd-mikro-hata", text: "EKSİK" }) : null);
+    const eksik = zorunlu && [...zEksik].some((e) => e.includes(ad));
+    const kapali = !zorunlu && [...iEksik].some((e) => e.includes(ad));   // isteğe bağlı + tanımsız: HATA/UYARI DEĞİL, yalnızca bilgi notu
+    return el("li", { class: eksik ? "sd-secret-eksik" : "", title: etki }, el("code", { text: SECRETLAR[ad]?.etiket || ad }), " ", el("span", { class: `sd-mikro ${zorunlu ? "sd-mikro-zorunlu" : ""}`, text: zorunlu ? "zorunlu" : "isteğe bağlı" }), eksik ? el("span", { class: "sd-mikro sd-mikro-hata", text: "EKSİK" }) : kapali ? el("span", { class: "sd-mikro", text: "İsteğe bağlı ek servis kapalı" }) : null);
   }));
 }
 

@@ -230,26 +230,27 @@ function basincYorumu(fark, saat) {
 }
 function mikroKarti(G, gi, d) {
   const h = d.hava, f = G.fizik, sl = G.saatler, bugunMu = gi === 0, gunl = h.gunluk?.[gi];
-  const cig = sl.map((x) => x.cig), tmp = sl.map((x) => x.temp);
-  const minFark = Math.min(...sl.map((x) => x.temp - x.cig));
-  const bas = sl.map((x) => x.basinc), bFark = bas.length > 1 ? Math.round((bas[bas.length - 1] - bas[0]) * 10) / 10 : null;
-  const bMin = Math.min(...bas), bMaks = Math.max(...bas);
+  const cig = sl.map((x) => x.cig).filter(Number.isFinite);
+  const farklar = sl.filter((x) => Number.isFinite(x.cig) && Number.isFinite(x.temp)).map((x) => x.temp - x.cig), minFark = farklar.length ? Math.min(...farklar) : null;
+  const bas = sl.map((x) => x.basinc).filter(Number.isFinite), bFark = bas.length > 1 ? Math.round((bas[bas.length - 1] - bas[0]) * 10) / 10 : null;
+  const bMin = bas.length ? Math.min(...bas) : 0, bMaks = bas.length ? Math.max(...bas) : 0;
+  const ort = (dizi) => { const g = dizi.filter(Number.isFinite); return g.length ? Math.round(g.reduce((t, x) => t + x, 0) / g.length) : null; };
   const spark = el("div", { class: "hv-spark", role: "img", "aria-label": "Saatlik basınç" }, ...bas.map((b) => { const s = el("span"); s.style.height = `${8 + ((b - bMin) / (bMaks - bMin || 1)) * 92}%`; s.title = `${b} hPa`; return s; }));
   const uv = uvSeviye(gunl?.uv ?? 0), ozVeri = gunDegerleri(h.kalite, G.tarih, bugunMu), ozDeger = ozVeri?.degerler?.o3, oz = Number.isFinite(ozDeger) ? kirleticiSeviye("o3", ozDeger) : null;
   const hamleSinif = f.hamleMax > 55 ? "d5" : f.hamleMax > 40 ? "d4" : f.hamleMax > 28 ? "d3" : "d1";
-  const nemOrt = Math.round(sl.reduce((t, x) => t + x.nem, 0) / sl.length), bulutOrt = Math.round(sl.reduce((t, x) => t + x.bulut, 0) / sl.length);
+  const nemOrt = ort(sl.map((x) => x.nem)), bulutOrt = ort(sl.map((x) => x.bulut));
   return uzmanKart("Mikro-iklim parametreleri", "Kombini ve gün içi davranışını ince ayarlayan yerel değerler. Her kutuda önce değer, sonra ne anlama geldiği yazıyor.",
     el("div", { class: "hv-detay-grid" },
       metrik("Rüzgâr hamlesi", `${f.hamleMax} km/s`, `${f.hamleSaat != null ? saatMetniTam(f.hamleSaat) + " civarında zirve" : ""}${bugunMu ? ` · şimdi ${h.saatListe?.[0]?.hamle ?? "—"} km/s, ${ruzgarYonu(h.ruzgarYon)}` : ""}`, olcek(Math.min(1, f.hamleMax / 80), hamleSinif),
         "Hamle, ani rüzgâr patlamasıdır; ortalama rüzgârdan çok daha serttir. 28 üstü rahatsız eder, 40 üstü şemsiyeyi işlevsiz kılar, 55 üstü tehlikelidir."),
-      metrik("Çiğ noktası", `${Math.min(...cig)}° – ${Math.max(...cig)}°`, `Hava ${cigNoktasiKonfor(Math.round(cig.reduce((t, x) => t + x, 0) / cig.length))} · en küçük sıcaklık-çiğ farkı ${minFark}°`, null,
+      metrik("Çiğ noktası", cig.length ? `${Math.min(...cig)}° – ${Math.max(...cig)}°` : "Veri istasyondan alınamadı", cig.length ? `Hava ${cigNoktasiKonfor(ort(cig))}${minFark != null ? ` · en küçük sıcaklık-çiğ farkı ${Math.round(minFark * 10) / 10}°` : ""}` : "Çiğ noktası resmî veriden gelmedi; hesaplanıp uydurulmadı.", null,
         "Çiğ noktası, havanın içindeki nemin yoğuşmaya başladığı sıcaklıktır. Fark 2°'nin altına inerse sis, buğu ve ıslak his artar; yüksek çiğ noktası havayı bunaltıcı yapar."),
-      metrik("Yüzey basıncı", `${bas[0]} → ${bas[bas.length - 1]} hPa`, `Gün içi değişim ${isaretli(bFark)} hPa · ${basincYorumu(bFark, Math.max(3, sl.length - 1))}`, spark,
+      metrik("Yüzey basıncı", bas.length ? `${bas[0]} → ${bas[bas.length - 1]} hPa` : "Veri istasyondan alınamadı", bas.length ? `Gün içi değişim ${isaretli(bFark)} hPa · ${basincYorumu(bFark, Math.max(3, sl.length - 1))}` : "Basınç verisi gelmedi.", bas.length ? spark : null,
         "Düşen basınç genelde bozulan havayı (cephe, yağış), yükselen basınç açan havayı gösterir. Saatte 1 hPa'dan fazla düşüş hızlı değişimdir."),
       metrik("UV indeksi (gün zirvesi)", `${gunl?.uv ?? "—"}`, `${uv.ad} · ${uv.oneri}`, olcek(Math.min(1, (gunl?.uv ?? 0) / 11), uv.sinif), "UV, güneşin cildi yakma gücüdür: 3'ten itibaren koruma, 6'dan sonra SPF 50 ve gölge gerekir. Bulutlu havada bile geçer."),
       metrik("Yüzey ozonu", oz ? oz.ad : "Tahmin yok", oz ? `${degerSayisi("o3", ozDeger)?.tam ?? "—"} (${bilimselAd("o3")}) · ${bugunMu ? (ozVeri.kaynaklar?.o3?.tur === "istasyon" ? "yakın istasyon ölçümü" : "şu anki model değeri") : "günün en yüksek saati"}` : "Bu bölge ve gün için ölçüm ya da tahmin yok.", oz ? olcek(doluluk("o3", ozDeger), oz.sinif) : null,
         "Zemin seviyesindeki ozon, güneşli sıcak günlerde trafik kirliliğinden oluşur ve solunumu zorlar. Stratosferdeki koruyucu ozon tabakasıyla ilgisi yoktur."),
-      metrik("Nem ve bulut (gün ortalaması)", `%${nemOrt} · %${bulutOrt}`, `Bulut örtüsü ${bulutOrt >= 80 ? "kapalı" : bulutOrt >= 40 ? "parçalı" : "az"}`, null, "Yüksek nem soğuğu daha keskin, sıcağı daha bunaltıcı hissettirir; hissedilen sıcaklık bu yüzden ölçülenden farklıdır.")),
+      metrik("Nem ve bulut (gün ortalaması)", `${nemOrt != null ? `%${nemOrt}` : "Veri istasyondan alınamadı"} · ${bulutOrt != null ? `%${bulutOrt}` : "Veri istasyondan alınamadı"}`, bulutOrt != null ? `Bulut örtüsü ${bulutOrt >= 80 ? "kapalı" : bulutOrt >= 40 ? "parçalı" : "az"}` : "Bulut verisi gelmedi.", null, "Yüksek nem soğuğu daha keskin, sıcağı daha bunaltıcı hissettirir; hissedilen sıcaklık bu yüzden ölçülenden farklıdır.")),
     okunus("Değerler seçili günün 24 saatinden hesaplanır; “şimdi” bilgisi yalnızca bugün için gösterilir."));
 }
 

@@ -851,10 +851,12 @@ async function hayaletTara(env, kimlik, url, cors) {
 const R2_SINIF_A = new Set(["ListBuckets", "PutBucket", "ListObjects", "ListObjectsV2", "PutObject", "CopyObject", "CompleteMultipartUpload", "CreateMultipartUpload", "ListMultipartUploads", "UploadPart", "UploadPartCopy", "ListParts", "PutBucketEncryption", "PutBucketCors", "PutBucketLifecycleConfiguration", "DeleteBucketCors", "DeleteBucketLifecycle"]);
 const R2_UCRETSIZ = new Set(["DeleteObject", "DeleteBucket", "AbortMultipartUpload", "DeleteObjects"]);
 async function r2Kota(env, kimlik, cors) {
-  if (!(await istatistikYetkiliMi(env, kimlik))) return json({ error: "Bu istatistikleri gorme yetkin yok." }, 403, cors);
+  // Site Sahibi + Yönetici (migration 0162: r2_kova_yonetim_yetkili). RPC henüz yoksa eski kurala düşer.
+  const ky = await rpc(env, kimlik, "r2_kova_yonetim_yetkili", {});
+  if (!(ky.hata ? await istatistikYetkiliMi(env, kimlik) : ky.veri === true)) return json({ error: "Bu istatistikleri gorme yetkin yok." }, 403, cors);
   const sinirlar = { a: 1000000, b: 10000000, depolamaBayt: 10 * 1024 * 1024 * 1024 };
   if (!env.CF_ACCOUNT_ID || !env.CF_API_TOKEN) return json({ yapilandirilmadi: true, sinirlar }, 200, cors);
-  const anahtar = new Request(`https://r2kota.invalid/v1/${env.CF_ACCOUNT_ID}`);
+  const anahtar = new Request(`https://r2kota.invalid/v2/${env.CF_ACCOUNT_ID}`);
   const onb = caches.default;
   const var_ = await onb.match(anahtar);
   if (var_) return new Response(var_.body, { status: 200, headers: { ...cors, "Content-Type": "application/json", "X-Onbellek": "hit" } });
@@ -866,7 +868,7 @@ async function r2Kota(env, kimlik, cors) {
     const g = await r.json().catch(() => ({}));
     return { ok: r.ok && !(Array.isArray(g.errors) && g.errors.length), g };
   };
-  const opQ = `query($acc:String!,$from:Time!,$to:Time!){viewer{accounts(filter:{accountTag:$acc}){r2OperationsAdaptiveGroups(limit:1000,filter:{datetime_geq:$from,datetime_leq:$to}){sum{requests}dimensions{actionType}}}}}`;
+  const opQ = `query($acc:String!,$from:Time!,$to:Time!){viewer{accounts(filter:{accountTag:$acc}){r2OperationsAdaptiveGroups(limit:1000,filter:{datetime_geq:$from,datetime_leq:$to}){sum{requests}dimensions{actionType bucketName}}}}}`;
   const stQ = `query($acc:String!,$from:Time!,$to:Time!){viewer{accounts(filter:{accountTag:$acc}){r2StorageAdaptiveGroups(limit:100,orderBy:[datetime_DESC],filter:{datetime_geq:$from,datetime_leq:$to}){max{payloadSize metadataSize objectCount}dimensions{bucketName}}}}}`;
   let ay, gun, st;
   try {
@@ -879,11 +881,12 @@ async function r2Kota(env, kimlik, cors) {
   const topla = (r) => {
     const satirlar = r.g?.data?.viewer?.accounts?.[0]?.r2OperationsAdaptiveGroups;
     if (!r.ok || !Array.isArray(satirlar)) return null;
-    const o = { a: 0, b: 0, ucretsiz: 0, ayrinti: {} };
+    const o = { a: 0, b: 0, ucretsiz: 0, ayrinti: {}, kovalar: {} };
     for (const x of satirlar) {
       const ad = x.dimensions?.actionType || "?", n = Number(x.sum?.requests) || 0;
       o.ayrinti[ad] = (o.ayrinti[ad] || 0) + n;
-      if (R2_UCRETSIZ.has(ad)) o.ucretsiz += n; else if (R2_SINIF_A.has(ad)) o.a += n; else o.b += n;
+      const kv = (o.kovalar[x.dimensions?.bucketName || "?"] ||= { a: 0, b: 0 });
+      if (R2_UCRETSIZ.has(ad)) o.ucretsiz += n; else if (R2_SINIF_A.has(ad)) { o.a += n; kv.a += n; } else { o.b += n; kv.b += n; }
     }
     return o;
   };

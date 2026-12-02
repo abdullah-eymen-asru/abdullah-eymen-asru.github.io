@@ -24,6 +24,9 @@ export const GUN_SAYISI = 16;                 // Open-Meteo deterministik tahmin
 const nokta = (x) => Number(x).toFixed(4);   // koordinat YUVARLANMAZ (kullanıcı izniyle tam hassasiyet); yalnızca önbellek anahtarı 4 ondalık
 
 const yuv = (x) => Math.round(x);
+/** Ölçülen/resmî değerler için: veri yoksa null (0 UYDURULMAZ). Arayüz null'ı "Veri istasyondan alınamadı" olarak gösterir. */
+const yuvN = (x) => (Number.isFinite(x) ? Math.round(x) : null);
+const ondN = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 const sayi = (x, v = 0) => (Number.isFinite(x) ? x : v);
 const enBuyuk = (d, v = 0) => { const a = d.filter(Number.isFinite); return a.length ? Math.max(...a) : v; };
 
@@ -250,14 +253,14 @@ function ozetleAsil(ana, modeller, hk, dk) {
     if (gun === bugun && s <= saat) continue;
     const k = gunIdx(s);
     if (k < 0) continue;
-    segmentler.push({ ad, saat: s, app: yuv(H.apparent_temperature[k]), raw: yuv(H.temperature_2m[k]), rain: yuv(H.precipitation_probability?.[k] ?? 0), wind: yuv(H.wind_speed_10m?.[k] ?? 0), precip: sayi(H.precipitation?.[k]), hum: yuv(H.relative_humidity_2m?.[k] ?? 60) });
+    segmentler.push({ ad, saat: s, app: yuv(H.apparent_temperature[k]), raw: yuv(H.temperature_2m[k]), rain: yuv(H.precipitation_probability?.[k] ?? 0), wind: yuv(H.wind_speed_10m?.[k] ?? 0), precip: sayi(H.precipitation?.[k]), hum: yuvN(H.relative_humidity_2m?.[k]) });
   }
   const saatlik = pencere.map((k) => ({ saat: Number(H.time[k].slice(11, 13)), app: yuv(H.apparent_temperature[k]), rain: yuv(H.precipitation_probability?.[k] ?? 0), precip: sayi(H.precipitation?.[k]) }));
 
   return {
     apparent: yuv(c.apparent_temperature), raw: yuv(c.temperature_2m),
     wind: yuv(c.wind_speed_10m), gust: yuv(Math.max(sayi(c.wind_gusts_10m), enBuyuk(al(H.wind_gusts_10m)))), windMax: yuv(enBuyuk(al(H.wind_speed_10m))),
-    hum: yuv(sayi(c.relative_humidity_2m, 60)), cloud: yuv(sayi(c.cloud_cover, 50)), isDay: c.is_day !== 0,
+    hum: yuvN(c.relative_humidity_2m), cloud: yuvN(c.cloud_cover), isDay: c.is_day !== 0,
     rad: yuv(enBuyuk(al(H.shortwave_radiation))), uv: yuv(enBuyuk(al(H.uv_index))),
     precip: Math.round(enBuyuk(al(H.precipitation)) * 10) / 10, snow: Math.round(al(H.snowfall).reduce((a, b) => a + b, 0) * 10) / 10,
     rainProb: yuv(rainProb), rainProbBase: yuv(rainProbBase), modelFarki, modelSayisi, yagisVerenModel,
@@ -277,11 +280,12 @@ function saatOge(H, k) {
   for (let j = Math.max(0, k - 3); j < k; j++) { onceSivi += sayi(H.rain?.[j]) + sayi(H.showers?.[j]); onceKar += sayi(H.snowfall?.[j]); }
   return {
     t: H.time[k], saat: Number(H.time[k].slice(11, 13)), temp: yuv(H.temperature_2m[k]), app: yuv(H.apparent_temperature[k]), kod: H.weather_code?.[k] ?? 0,
-    yagisOlasi: yuv(sayi(H.precipitation_probability?.[k])), yagis: sayi(H.precipitation?.[k]), yagmur: sayi(H.rain?.[k]), saganak: sayi(H.showers?.[k]), kar: sayi(H.snowfall?.[k]),
+    yagisOlasi: yuvN(H.precipitation_probability?.[k]), yagis: ondN(H.precipitation?.[k]), yagmur: sayi(H.rain?.[k]), saganak: sayi(H.showers?.[k]), kar: sayi(H.snowfall?.[k]),
     cape: yuv(sayi(H.cape?.[k])),
-    ruzgar: yuv(sayi(H.wind_speed_10m?.[k])), hamle: yuv(sayi(H.wind_gusts_10m?.[k])), yon: yuv(sayi(H.wind_direction_10m?.[k])),
-    nem: yuv(sayi(H.relative_humidity_2m?.[k])), bulut: yuv(sayi(H.cloud_cover?.[k])), uv: Math.round(sayi(H.uv_index?.[k]) * 10) / 10, gunduz: H.is_day?.[k] !== 0,
-    cig: yuv(sayi(H.dew_point_2m?.[k])), basinc: yuv(sayi(H.pressure_msl?.[k])),
+    ruzgar: yuvN(H.wind_speed_10m?.[k]), hamle: yuvN(H.wind_gusts_10m?.[k]), yon: yuvN(H.wind_direction_10m?.[k]),
+    nem: yuvN(H.relative_humidity_2m?.[k]), bulut: yuvN(H.cloud_cover?.[k]), uv: Number.isFinite(H.uv_index?.[k]) ? Math.round(H.uv_index[k] * 10) / 10 : null, gunduz: H.is_day?.[k] !== 0,
+    cig: yuvN(H.dew_point_2m?.[k]), basinc: yuvN(H.pressure_msl?.[k]),
+    hissedilen: yuvN(H.apparent_temperature?.[k]),
     // v5 kar/don/buzlanma: sıfır izotermi (m), zemin yüzey sıcaklığı (°C; yoksa null), yerdeki kar (cm), önceki 3 saatin sıvı yağışı (mm) ve kar yağışı (cm)
     donma: sayiN(H.freezing_level_height?.[k]) == null ? null : Math.round(H.freezing_level_height[k]),
     yuzey: sayiN(H.soil_temperature_0cm?.[k]) == null ? null : Math.round(H.soil_temperature_0cm[k] * 10) / 10,
@@ -310,7 +314,7 @@ function genisVeri(ana, i, saat, bugun, dk) {
   const gorus = H.visibility?.[i];
   const dakikalik = dk?.minutely_15?.time ? dk.minutely_15.time.map((t, k) => ({ t, mm: sayi(dk.minutely_15.precipitation?.[k]) })).filter((x) => x.t >= c.time.slice(0, 16)).slice(0, 8) : null;
   return {
-    kod: c.weather_code ?? 0, ruzgarYon: yuv(sayi(c.wind_direction_10m)), cigNoktasi: yuv(sayi(c.dew_point_2m)), basinc: yuv(sayi(basinc)), basincEgilim, basincFark3, basincFark12,
+    kod: c.weather_code ?? 0, ruzgarYon: yuv(sayi(c.wind_direction_10m)), cigNoktasi: yuvN(c.dew_point_2m), basinc: yuvN(basinc), basincEgilim, basincFark3, basincFark12,
     gorus: Number.isFinite(gorus) ? yuv(gorus) : null, saatListe, gunluk, dakikalik, bugunDogus: gunluk[0]?.dogus || "", bugunBatis: gunluk[0]?.batis || "",
   };
 }

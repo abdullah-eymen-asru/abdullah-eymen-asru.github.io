@@ -22,3 +22,5 @@ Her cihaz kendi son etkinliğini tutar (varsayılan 14 gün; Panelim › Açık 
 `0114_worker_istatistik_adminlere_ve_oturum_koruma.sql`, ardından `0115_yetki_anahtari_uye_rolleri_duzeltme.sql`. Worker'lar: `sistem_yedek_worker`, `havastil_worker` yeniden deploy.
 
 Ek: `0161_alan_bazli_kalkan_kvkk_gecmis_hareketsizlik.sql` (hareketsizlik ayarı, risk olayları günlüğü, KVKK geçmişi, alan bazlı kalkan).
+
+Ek: `0162_turnstile_sekme_yetkisi_r2_kova_limitleri_owner_rol.sql` (Turnstile sekme yetkisi, R2 kova limitleri, owner rol yönetimi). Önbellek sıfırlama artık tek bileşen: Cihaz Depolaması ve Önbellek Merkezi (`assets/js/core/cihaz-merkezi.js`).

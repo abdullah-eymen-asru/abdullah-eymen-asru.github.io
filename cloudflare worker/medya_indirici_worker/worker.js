@@ -251,7 +251,8 @@ async function cokluSaglik(taban, yollar = ["/saglik", "/health", "/healthz", "/
 async function saglik(env, istek) {
   const auth = istek.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) throw new HttpHata(401, "Oturum gerekli.");
-  await rpc(env, auth, "is_owner");
+  const yr = await rpc(env, auth, "is_admin_or_owner_gorebilir");   // Site Sahibi + Admin (üye/gizli üye reddedilir)
+  if ((yr.ok ? await yr.json().catch(() => null) : null) !== true) throw new HttpHata(403, "Bu sınama yalnızca Admin ve Site Sahibi içindir.");
   const olc = async (fn) => { const t0 = Date.now(); try { const v = await fn(); return { ulasilabilir: true, ms: Date.now() - t0, ...v }; } catch (e) { const c = e?.cokluSaglik; return { ulasilabilir: false, ms: Date.now() - t0, neden: e?.name === "TimeoutError" || c?.neden_kodu === "zaman_asimi" ? "zaman aşımı (sunucu uyku modundan uyanıyor olabilir)" : "bağlantı kurulamadı", neden_kodu: c?.neden_kodu || (e?.name === "TimeoutError" ? "zaman_asimi" : "dns_ag"), denemeler: c?.denemeler || [] }; } };
   const cobalt = !env.COBALT_API_URL ? { yapilandirildi: false } : { yapilandirildi: true, ...(await olc(async () => {
     const kok = String(env.COBALT_API_URL).replace(/\/+$/, "");
@@ -267,7 +268,8 @@ async function saglik(env, istek) {
     if (!c.ulasilabilir) { const h = new Error(c.neden_kodu); h.cokluSaglik = c; throw h; }
     const j = c.json || {}; return { surum: j.yt_dlp || null, deno: !!j.deno, ffmpeg: !!j.ffmpeg, soffice: !!j.soffice, denemeler: c.denemeler, neden_kodu: c.neden_kodu, ulasilabilir_ama_ayrinti_yok: !c.json };
   })) };
-  return { cobalt, ytdlp, zaman: new Date().toISOString() };
+  const secretlar = Object.fromEntries(["YTDLP_API_URL", "YTDLP_API_KEY", "COBALT_API_URL", "COBALT_API_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY"].map((a) => [a, !!env[a]]));   // yalnızca VAR/YOK; değer asla döndürülmez
+  return { cobalt, ytdlp, secretlar, zaman: new Date().toISOString() };
 }
 
 export default {

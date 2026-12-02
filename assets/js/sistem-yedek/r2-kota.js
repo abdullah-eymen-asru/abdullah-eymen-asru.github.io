@@ -8,7 +8,7 @@
 import { workerJson } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
-const ANAHTAR = "aea_r2kota_v1", TTL = 60000;
+const ANAHTAR = "aea_r2kota_v2", TTL = 60000;
 const aboneler = new Set();
 let son = null, ucusta = null, zamanlayici = null;
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
@@ -77,5 +77,6 @@ export function r2KotaKartiKur(yer, { baslik = "R2 kullanımı (bu ay)" } = {}) 
   });
   return sok;
 }
+export const r2KotaAbone = abone;                 // kova limitleri kartı aynı paylaşımlı sorguya abone olur (ek istek yok)
 export const r2KotaVerisi = () => son;
 export const r2KotaYenile = () => dongu(true);

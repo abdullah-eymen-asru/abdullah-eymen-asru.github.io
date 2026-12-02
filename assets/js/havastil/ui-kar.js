@@ -10,7 +10,7 @@
  */
 import { el, rozet } from "./ui-temel.js";
 import { havaKodu } from "./hava-kodlari.js";
-import { saatMetniTam, karSiddeti, SLR_ESIK_C, KAR_SINIRI_FARKI_M, BUZ_SEVIYELERI } from "./yagis-fizigi.js";
+import { saatMetniTam, karSiddeti, SLR_ESIK_C, KAR_SINIRI_FARKI_M, BUZ_SEVIYELERI, VERI_YOK } from "./yagis-fizigi.js";
 
 const n1 = (x, n = 1) => String(Number(x).toFixed(n));
 const FAZ_AD = { yok: "Yağış yok", yagmur: "Yalnızca yağmur (sıvı faz)", kar: "Kar (katı faz)", karisik: "Karla karışık yağmur (çift faz)" };
@@ -72,7 +72,7 @@ function birikimKarti(G, H, simdiT) {
     grafik,
     el("div", { class: "hv-detay-grid" },
       H.metrik("Gün sonu toplam taze kar", `${n1(t, 1)} cm`, t > 0 ? "SLR'ye göre hesaplanan üst sınır" : "kar yok"),
-      H.metrik("Modelin yerdeki kar kalınlığı", derinlik.length ? `${n1(Math.max(...derinlik), 1)} cm` : "veri yok", derinlik.length ? "snow_depth (en yüksek saat)" : "Bu bölge/saat için model yerdeki kar tahmini vermiyor")),
+      H.metrik("Modelin yerdeki kar kalınlığı", derinlik.length ? `${n1(Math.max(...derinlik), 1)} cm` : VERI_YOK, derinlik.length ? "snow_depth (en yüksek saat)" : "Bu bölge/saat için model yerdeki kar tahmini vermiyor")),
     H.anlam(t >= 5 ? "Yol ve kaldırımlarda ciddi kar örtüsü oluşabilir; ulaşım için ekstra süre bırak." : t > 0 ? "İnce bir kar tabakası oluşabilir; kaygan zemine dikkat." : "Kar örtüsü oluşmayacak."));
 }
 
@@ -100,13 +100,13 @@ function donmaKarti(G, H, simdiT) {
 /* ------------------------------ 5) gizli buzlanma ------------------------------ */
 function buzKarti(G, H) {
   const f = G.fizik, b = f.buzlanma;
-  const hucre = (s) => el("div", { class: `hv-buz-hucre b${s.seviye}`, title: `${saatMetniTam(s.saat)} · ${s.ad} · yüzey ${s.yuzey}°C` }, el("small", { text: String(s.saat).padStart(2, "0") }), el("strong", { text: `${Math.round(s.yuzey)}°` }));
+  const hucre = (s) => el("div", { class: `hv-buz-hucre b${s.seviye}`, title: `${saatMetniTam(s.saat)} · ${s.ad} · yüzey ${Number.isFinite(s.yuzey) ? `${s.yuzey}°C` : VERI_YOK}` }, el("small", { text: String(s.saat).padStart(2, "0") }), el("strong", { text: Number.isFinite(s.yuzey) ? `${Math.round(s.yuzey)}°` : "—" }));
   const riskli = b.liste.filter((s) => s.seviye >= 1).sort((p, q) => q.seviye - p.seviye || p.saat - q.saat).slice(0, 6);
   return H.uzmanKart("Gizli buzlanma (black ice)",
     "Görünmeyen buz: asfalt/kaldırım yüzeyi 0 °C'nin altına inmiş ve nemli olduğunda, ince şeffaf bir buz tabakası oluşur. Hava sıcaklığı +1–2 °C görünse bile zemin donmuş olabilir; bu yüzden zemin yüzey sıcaklığına (soil_temperature_0cm) bakılır.",
     el("div", { class: "hv-detay-grid" },
       H.metrik("Gün içi en yüksek risk", b.ad, b.saat != null ? `${saatMetniTam(b.saat)} civarı` : "risk görülmedi", el("span", { class: `hv-siddet ${BUZ_SEVIYELERI[b.maxSeviye].sinif}`, text: b.ad })),
-      H.metrik("En düşük zemin yüzey sıcaklığı", `${n1(b.enDusukYuzey)}°C`, b.yuzeyTahmini ? "Bazı saatlerde yüzey verisi yok: hava sıcaklığı − 1,5 °C ile tahmin edildi" : "Open-Meteo zemin yüzey sıcaklığı"),
+      H.metrik("En düşük zemin yüzey sıcaklığı", Number.isFinite(b.enDusukYuzey) ? `${n1(b.enDusukYuzey)}°C` : VERI_YOK, b.yuzeyEksikSaat ? `${b.yuzeyEksikSaat} saatte yüzey sıcaklığı ${VERI_YOK.toLowerCase()}; bu saatlerde ölçülen hava sıcaklığı esas alındı (tahmin yapılmadı)` : "Open-Meteo zemin yüzey sıcaklığı"),
       H.metrik("Riskli saat sayısı", `${b.saatSayisi} / ${G.saatler.length}`, "Dikkat ve üzeri")),
     el("div", { class: "hv-buz-serit", role: "list", "aria-label": "Saat saat buzlanma riski ve zemin yüzey sıcaklığı" }, ...b.liste.map(hucre)),
     el("div", { class: "hv-grafik-lejant" }, ...BUZ_SEVIYELERI.map((s) => el("span", { class: `buz-l b${s.id}` }, s.ad))),

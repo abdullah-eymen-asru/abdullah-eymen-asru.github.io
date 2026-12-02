@@ -33,7 +33,7 @@ export function renderBolumu({ supabase, rol, yonetici }) {
       if (!yonetici) return { seviye: "uyari", metin: "Bu sınama yalnızca Admin ve Site Sahibi içindir." };
       if (r.sahipOnly && rol !== "owner") return { seviye: "yok", grup: "sorunlu", metin: "Cobalt/yt-dlp ayrıntısı yalnızca Site Sahibi'ne gösterilir.", rehber: rehber(r) };
       const jeton = (await supabase.auth.getSession()).data?.session?.access_token || "";
-      const s = await renderSina(r, { jeton, ortak: { proxyYaniti: await proxy(r.workerAd, jeton) } });
+      const s = await renderSina(r, { jeton, yonetici: true, ortak: { proxyYaniti: await proxy(r.workerAd, jeton) } });
       if (s.kod !== "yapilandirilmadi") gecmisEkle(`render:${r.id}`, s.seviye !== "hata", s.ms || 0);
       return { seviye: s.seviye, grup: s.seviye === "ok" ? "saglikli" : "sorunlu", durumMetni: { ok: "Yanıt veriyor", uyari: "Uyarı", hata: "Ulaşılamadı" }[s.seviye], metin: s.metin, rozetler: olcumRozetleri(`render:${r.id}`), ek: ayrinti(s), rehber: rehber(r, s) };
     } },

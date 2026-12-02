@@ -1064,10 +1064,18 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 - **Açık Oturumlar araması**: oturum adı, tarayıcı/OS, ülke/şehir, maskeli IP ve site (github.io / pages.dev) üzerinden anlık Türkçe arama; platform/cihaz/durum süzgeçleri, sıralama ve sonuç sayacı.
 
 ### 9.7 İki modlu önbellek sıfırlama
-Sistem Durumu sekmesindeki **Önbellek sıfırlama** kartı ve sayfa altbilgisindeki **🧹 Önbelleği Sıfırla** düğmesi: **A) Komple sıfırla** (oturum kapanır, uyarı ister) veya **B) Seçmeli** — *Sayfa/Service Worker önbelleği*, *Panel verileri*, *Bot Kalkanı bileti*, *Supabase Auth oturumu* (her birinin altında neyi sildiği ve oturumu kapatıp kapatmadığı yazar). Sunucudaki verilerin hiçbiri silinmez.
+**Cihaz Depolaması ve Önbellek Merkezi** (Sistem Durumu › Genel Bakış ve sayfa altbilgisindeki **🧹 Önbellek ve Cihaz Verileri** düğmesi; ikisi aynı bileşendir, 6 satır: sayfa/SW önbelleği, panel tercihleri, bot bileti, çevrimdışı acil giriş anahtarı, bekleyen çevrimdışı kuyruk, aktif Supabase oturumu; düğmeler: *Hızlı Önbellek Yenile (oturum açık kalır)* / *Seçilen Öğeleri Temizle* / *Tüm Cihaz Verilerini ve Önbelleği Sıfırla (çıkış yapılır)*). Eski seçenekler: **A) Komple sıfırla** (oturum kapanır, uyarı ister) veya **B) Seçmeli** — *Sayfa/Service Worker önbelleği*, *Panel verileri*, *Bot Kalkanı bileti*, *Supabase Auth oturumu* (her birinin altında neyi sildiği ve oturumu kapatıp kapatmadığı yazar). Sunucudaki verilerin hiçbiri silinmez.
 
 ### 9.8 SQL çalıştırma sırası (Supabase SQL Editor)
 `0157` → `0158` → `0159` → `0160` → `0161` (hepsi tekrar çalıştırılabilir). 0161'den sonra **Sistem Durumu › Cloudflare Turnstile › Turnstile'ı sına** → "1. Veritabanı Ayarları" yeşil olmalı.
+
+### 9.9 Yetki, R2 sınırları ve Sistem Durumu sekmeleri
+- **Site Sahibi** tüm üyelerin rol ve yetkilerini değiştirebilir; Sistem Durumu sınama düğmeleri ve Worker/Secret/Turnstile/Render/R2 uç noktaları yalnızca **Site Sahibi + Yönetici** içindir (arayüz, sınama motoru ve Worker admin uçlarında doğrulanır).
+- **Yetki Ayarları › Turnstile Güvenliği Sekmesi (Admin Erişimi)**: kapatılırsa yöneticiler sekmeyi açamaz ve RPC'ler 42501 döner; Site Sahibi her zaman erişir.
+- **R2 kova limitleri** (Sistem Durumu › Kotalar ve R2 Sınırları): toplam ve her kova için depolama (GB) ile aylık Class A/B limitleri gösterilir; yalnızca Site Sahibi/Yönetici düzenler, değerler `r2_kova_limitleri` tablosuna RPC ile kaydedilir.
+- **Alt sekmeler** URL hash'ine bağlıdır: `#sys-durum~ana`, `~worker`, `~anahtar`, `~kota`.
+- Worker'ların herkese açık `/saglik` ucuna doğrudan gelen istekler Cloudflare tarafından sayılır; kota koruması için Cloudflare WAF'ta **Rate Limiting** kuralı eklemeniz önerilir.
+- SQL: `0162_turnstile_sekme_yetkisi_r2_kova_limitleri_owner_rol.sql` (tekrar çalıştırılabilir). Redeploy: `sistem_yedek_worker`, `medya_indirici_worker`, `belge_donusturucu_worker`.
 
 ---
 

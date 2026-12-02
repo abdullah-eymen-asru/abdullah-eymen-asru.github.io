@@ -11,6 +11,7 @@
  * GİZLİLİK: ses yalnızca Worker üzerinden Groq'a (ve konuşmacı ayrımı açıksa Google Gemini'ye) gider; Worker kayıt tutmaz. CSP: inline stil/olay yok.
  */
 import { supabase } from "../core/supabase-client.js";
+import { workerUrl } from "../core/worker-envanteri.js";
 import { el, hataMetni, indir, bayt, dosyaAdiTemizle } from "../donusturucu/ortak.js";
 import { sekmeSifirlamaKaydet } from "../core/gezinme-kilidi.js";
 import { SINIR } from "../medya-donustur/ses-ortak.js";
@@ -22,7 +23,7 @@ import { RENKLER, saat, gunSaniyesi, gunSaati, kelimeSay, istatistik, tahminiAyi
 import { hata as trHata } from "../core/hata-metni.js";
 
 const kok = document.getElementById("ts-kok");
-const WORKER = "https://transkript-worker.aeymena.workers.dev";
+const WORKER = workerUrl("transkript-worker");   // merkezi envanter: Sistem Durumu sınaması ile AYNI adres (tek kaynak)
 const SAYFA = 200, TUR_ADIM = 40;
 const DILLER = [["", "Otomatik algıla"], ["tr", "Türkçe"], ["en", "İngilizce"], ["de", "Almanca"], ["fr", "Fransızca"], ["es", "İspanyolca"], ["it", "İtalyanca"], ["pt", "Portekizce"], ["nl", "Felemenkçe"], ["ru", "Rusça"], ["ar", "Arapça"], ["fa", "Farsça"], ["zh", "Çince"], ["ja", "Japonca"], ["ko", "Korece"], ["hi", "Hintçe"], ["uk", "Ukraynaca"], ["pl", "Lehçe"]];
 const p2 = (n) => String(n).padStart(2, "0");

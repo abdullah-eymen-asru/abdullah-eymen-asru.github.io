@@ -1,0 +1,34 @@
+/* assets/css/cihaz-merkezi.css — Cihaz Depolaması ve Önbellek Merkezi (Sistem Durumu kartı + Footer penceresi). Tüm sayfalarda yüklenir. CSP: harici dosya, inline stil yok. */
+.cm-govde { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.cm-liste { display: flex; flex-direction: column; gap: 10px; max-height: 440px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; -webkit-overflow-scrolling: touch; }
+.cm-satir { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border, #e5e5e5); border-radius: 12px; background: var(--bg, #fff); min-width: 0; }
+.cm-uyari { border-color: #d64538; }
+.cm-ust { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.cm-ust input { margin-top: 4px; flex: 0 0 auto; width: 18px; height: 18px; }
+.cm-baslik { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.cm-canli { font-size: .85rem; opacity: .8; }
+.cm-aciklama { margin: 0; font-size: .86rem; line-height: 1.45; opacity: .9; }
+.cm-eylem { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.cm-detay { margin: 0; padding-left: 1.1rem; font-size: .8rem; opacity: .85; overflow-wrap: anywhere; }
+.cm-detay[hidden], .cm-eylem [hidden] { display: none; }
+.cm-ac { display: flex; flex-wrap: wrap; gap: 8px; }
+.cm-girdi { flex: 1 1 12rem; min-width: 0; padding: .5rem .65rem; border: 1px solid var(--border, #ccc); border-radius: 8px; background: var(--bg, #fff); color: inherit; font: inherit; }
+.cm-link { background: none; border: 0; padding: 4px 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-size: .82rem; min-height: 32px; }
+.cm-dugmeler { display: flex; flex-direction: column; gap: 12px; }
+.cm-btn { display: inline-flex; align-items: center; justify-content: center; padding: .6rem 1rem; border: 1px solid var(--border, #ccc); border-radius: 10px; background: var(--bg, #fff); color: inherit; font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; text-align: center; }
+.cm-btn:hover:not(:disabled) { filter: brightness(.96); }
+.cm-btn:disabled { opacity: .55; cursor: not-allowed; }
+.cm-btn-tam { width: 100%; }
+.cm-btn-kucuk { min-height: 36px; padding: .35rem .8rem; font-size: .85rem; }
+.cm-btn-tehlike { border-color: #d64538; color: #d64538; }
+.cm-durum { margin: 0; min-height: 1.2em; font-size: .85rem; }
+
+/* Footer penceresi: sabit koyu arka plan, arka plan kilitli, üst başlık + Kapat sabit, yalnız gövde kayar */
+html.cm-kilit, body.cm-kilit { overflow: hidden; overscroll-behavior: contain; }
+.cm-kaplama { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(0, 0, 0, .6); overscroll-behavior: contain; }
+.cm-modal { display: flex; flex-direction: column; width: min(40rem, 100%); max-height: 85dvh; max-height: 85vh; max-height: 85dvh; overflow: hidden; border-radius: 16px; background: var(--bg, #fff); color: var(--text, #1a1a1a); border: 1px solid var(--border, #e5e5e5); box-shadow: 0 20px 60px rgba(0, 0, 0, .4); }
+.cm-modal-ust { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border, #e5e5e5); background: var(--bg, #fff); }
+.cm-modal-ust h2 { margin: 0; font-size: 1.05rem; }
+.cm-modal-govde { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 14px 16px 18px; }
+.cm-modal .cm-liste { max-height: none; overflow: visible; padding-right: 0; }   /* pencerede tek kaydırma: gövde */
+@media (max-width: 480px) { .cm-kaplama { padding: 0; align-items: flex-end; } .cm-modal { width: 100%; border-radius: 16px 16px 0 0; } }

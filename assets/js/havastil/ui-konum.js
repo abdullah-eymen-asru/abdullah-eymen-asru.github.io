@@ -291,7 +291,7 @@ export function konumBileseni(d, kb) {
     navigator.geolocation.getCurrentPosition(
       (p) => { mesajGoster(""); kb.sec({ ad: "Bulunduğum yer", lat: p.coords.latitude, lon: p.coords.longitude, gps: true }); aramaAcKapa(false); },
       (hata) => { mesajGoster(konumHataMetni(hata)); if (hata.code === 1 || hata.code === 2) yardimYeri.replaceChildren(izinYardimKarti("konum", { mesaj: hata.code === 1 ? "Bu site için konum izni kapalı." : "" })); },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5 * 60 * 1000 });
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30 * 1000 });   // eski konum önbelleği yanlış istasyon eşleştirmesin
   }
 
   aramaAyarla(ssOku(), { kalici: false, odak: "yok" });   // ilk durum: oturumda hatırlanan tercih (yoksa kapalı) — ciz() de burada çalışır

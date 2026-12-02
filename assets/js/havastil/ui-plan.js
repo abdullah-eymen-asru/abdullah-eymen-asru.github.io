@@ -34,7 +34,7 @@ export function katman(x, tercih) {
   if (a.firtina) ek.push("☔✖ kapüşonlu teknik kabuk (şemsiye değil)");
   else if (a.karZorunluSaat) ek.push("☔✖ şemsiye iptal");
   if (a.karli && a.karCm >= 0.1) ek.push(`❄️ ${a.karCm} cm taze kar: derin kauçuk dişli kar botu, termal içlik, polar/yün, bere + eldiven`);
-  else if (a.buz.seviye >= 2) ek.push(`🧊 gizli buzlanma (yüzey ${a.buz.yuzey}°): derin kauçuk dişli bot, bere + eldiven`);
+  else if (a.buz.seviye >= 2) ek.push(`🧊 gizli buzlanma${Number.isFinite(a.buz.yuzey) ? ` (yüzey ${a.buz.yuzey}°)` : ""}: derin kauçuk dişli bot, bere + eldiven`);
   if (a.firtina || a.karZorunluSaat) { /* yukarıda */ } else if (a.seviye >= 3) ek.push("🧥 yağmurluk + su geçirmez bot");
   else if (a.seviye === 2) ek.push("☂️ yağmurluk/şemsiye");
   else if (a.seviye === 1 && !a.zararsiz) ek.push("🌦️ hafif kabuk");
@@ -58,7 +58,7 @@ export function saatTavsiyesi(liste, i, tercih) {
   else if (isin) metin = `${S} - ${k.ad}; ${pad(isin.y.saat)}:00'e doğru ${Math.round(isin.fark)}°C ısınıyor, üstten bir kat çıkarabilirsin`;
   const a = k.analiz;
   if (a.karli && a.karCm >= 0.1) { metin += `. ❄️ Saatte ${a.karCm} cm taze kar (SLR 1:${a.slr}): şemsiyeyi bırak; derin kauçuk dişli kar botu, termal içlik, polar/yün ara kat, bere ve eldiven şart`; ton = "dikkat"; }
-  else if (a.buz.seviye >= 2) { metin += `. 🧊 Zemin yüzeyi ${a.buz.yuzey}°C: gizli buzlanma, kauçuk dişli bot ve kısa adım`; ton = "dikkat"; }
+  else if (a.buz.seviye >= 2) { metin += `. 🧊 ${Number.isFinite(a.buz.yuzey) ? `Zemin yüzeyi ${a.buz.yuzey}°C` : a.buz.ad}: gizli buzlanma, kauçuk dişli bot ve kısa adım`; ton = "dikkat"; }
   else if (a.firtina) { metin += `. Rüzgâr hamlesi ${Math.round(a.hamle)} km/s / CAPE ${Math.round(a.cape)} J/kg: şemsiye yerine kapüşonlu teknik kabuk`; ton = "tehlike"; }
   else if (a.seviye >= 2) { metin += `. Yağış var (${x.yagis.toFixed(1)} mm): yağmurluk veya şemsiye al`; ton = ton === "sakin" ? "dikkat" : ton; }
   else {

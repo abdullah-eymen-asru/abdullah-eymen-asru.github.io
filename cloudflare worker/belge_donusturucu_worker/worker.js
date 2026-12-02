@@ -72,10 +72,11 @@ export default {
         const yr = await rpc(env, auth, "is_admin_or_owner_gorebilir");
         const yk = yr.ok ? await yr.json().catch(() => null) : null;
         if (yk !== true) throw new HttpHata(403, "Bu sınama yalnızca Admin ve Site Sahibi içindir.");
-        if (!yapilandirildi) return json({ yapilandirildi: false }, 200, origin);
+        const secretlar = Object.fromEntries(["BELGE_API_URL", "BELGE_API_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY"].map((a) => [a, !!env[a]]));   // yalnızca VAR/YOK
+        if (!yapilandirildi) return json({ yapilandirildi: false, secretlar }, 200, origin);
         const t0 = Date.now();
         const c = await cokluSaglik(new URL(env.BELGE_API_URL).origin);
-        return json({ yapilandirildi: true, ulasilabilir: c.ulasilabilir, ms: Date.now() - t0, soffice: !!c.json?.soffice, denemeler: c.denemeler, neden_kodu: c.neden_kodu, neden: c.ulasilabilir ? null : c.neden_kodu }, 200, origin);
+        return json({ yapilandirildi: true, secretlar, ulasilabilir: c.ulasilabilir, ms: Date.now() - t0, soffice: !!c.json?.soffice, denemeler: c.denemeler, neden_kodu: c.neden_kodu, neden: c.ulasilabilir ? null : c.neden_kodu }, 200, origin);
       }
       // POST /temizle : kullanıcının isteğiyle sunucudaki TÜM geçici belge klasörlerini hemen siler (oturum gerekir).
       if (istek.method === "POST" && yol === "/temizle") {
