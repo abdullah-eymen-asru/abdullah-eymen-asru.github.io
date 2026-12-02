@@ -67,6 +67,7 @@ export function izgaraKutusu({ id, baslik, aciklama, durumlar, kategoriler, aram
       oge.altBaslik ? el("p", { class: "muted sd-k-alt", text: oge.altBaslik }) : null,
       oge.metin ? el("p", { class: "sd-k-metin", text: tekSatir(oge) }) : null,
       el("div", { class: "sd-k-rozetler" }, el("span", { class: `sd-k-durum sd-durum-${oge.seviye || "bekliyor"}`, text: oge.durumMetni || SEVIYE_ETIKET[oge.seviye || "bekliyor"] }), ...(oge.rozetler || []).map((r) => el("span", { class: `sd-mikro ${r.sinif || ""}`, text: r.metin }))),
+      el("p", { class: "muted sd-son-sinama", text: oge.sonSinama ? `Son sınama: ${new Date(oge.sonSinama).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "Son sınama: henüz sınanmadı" }),
       oge.ek || null, rehberKutusu(oge));
     if (dugme) dugme.addEventListener("click", async () => {
       dugme.disabled = true; dugme.classList.add("ui-yukleniyor"); n.classList.add("sd-sinaniyor");
@@ -97,6 +98,7 @@ export function izgaraKutusu({ id, baslik, aciklama, durumlar, kategoriler, aram
     const g = kartlar.get(kimlik); if (!g) return;
     const acik = g.dugum.querySelector("details[open]") != null;
     Object.assign(g.oge, kismi);
+    if (kismi && "seviye" in kismi && !("sonSinama" in kismi)) g.oge.sonSinama = Date.now();   // her sonuç güncellemesi = bir sınama
     const yeni = kartDugumu(g.oge);
     if (acik) yeni.querySelector("details")?.setAttribute("open", "");
     g.dugum.replaceWith(yeni); g.dugum = yeni; ciz();

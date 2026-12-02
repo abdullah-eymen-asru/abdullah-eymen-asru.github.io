@@ -1072,7 +1072,9 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 ### 9.9 Yetki, R2 sınırları ve Sistem Durumu sekmeleri
 - **Site Sahibi** tüm üyelerin rol ve yetkilerini değiştirebilir; Sistem Durumu sınama düğmeleri ve Worker/Secret/Turnstile/Render/R2 uç noktaları yalnızca **Site Sahibi + Yönetici** içindir (arayüz, sınama motoru ve Worker admin uçlarında doğrulanır).
 - **Yetki Ayarları › Turnstile Güvenliği Sekmesi (Admin Erişimi)**: kapatılırsa yöneticiler sekmeyi açamaz ve RPC'ler 42501 döner; Site Sahibi her zaman erişir.
-- **R2 kova limitleri** (Sistem Durumu › Kotalar ve R2 Sınırları): toplam ve her kova için depolama (GB) ile aylık Class A/B limitleri gösterilir; yalnızca Site Sahibi/Yönetici düzenler, değerler `r2_kova_limitleri` tablosuna RPC ile kaydedilir.
+- **R2 limitleri HESAP geneli ortaktır** (Cloudflare ücretsiz katman: 10 GB · 1M Class A · 10M Class B / ay; kova başına ayrı kota yoktur). Sistem Durumu › Kotalar ve R2 Sınırları'nda en üstteki kartta **✎ Hesap limitlerini düzenle** ile (ücretli plana geçince) güncellenir; tüm çubuklar buna göre hesaplanır (`r2_hesap_limitleri`, yalnızca Site Sahibi/Yönetici). Kova kartlarında kullanım ve hesap kotasındaki pay görünür; isteğe bağlı kova bütçesi (`r2_kova_limitleri`) yalnızca iç ayrımdır, toplamı hesap limitini aşarsa uyarılır.
+- **Genel Bakış kartları** her biri için **↻ Sına** düğmesi ve **Son sınama** zamanı gösterir.
+- **Rol hatası onarımı**: `0163` profiles rol tetikleyicisini Site Sahibi'ni tanıyacak şekilde yeniden yazar (eski 0001/0002 sürümü 'sadece admin' hatası veriyordu). SQL: `0163_owner_rol_tetikleyici_onarimi_r2_hesap_limitleri.sql`.
 - **Alt sekmeler** URL hash'ine bağlıdır: `#sys-durum~ana`, `~worker`, `~anahtar`, `~kota`.
 - Worker'ların herkese açık `/saglik` ucuna doğrudan gelen istekler Cloudflare tarafından sayılır; kota koruması için Cloudflare WAF'ta **Rate Limiting** kuralı eklemeniz önerilir.
 - SQL: `0162_turnstile_sekme_yetkisi_r2_kova_limitleri_owner_rol.sql` (tekrar çalıştırılabilir). Redeploy: `sistem_yedek_worker`, `medya_indirici_worker`, `belge_donusturucu_worker`.

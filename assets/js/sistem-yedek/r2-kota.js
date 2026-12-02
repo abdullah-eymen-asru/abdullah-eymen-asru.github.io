@@ -7,9 +7,30 @@
  */
 import { workerJson } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { supabase } from "../core/supabase-client.js";
 
 const ANAHTAR = "aea_r2kota_v2", TTL = 60000;
+const GB = 1024 ** 3;
 const aboneler = new Set();
+/* HESAP limitleri (Cloudflare R2 ücretsiz katmanı HESAP geneli ortaktır: 10 GB · 1M Class A · 10M Class B / ay — kova başına ayrı kota YOKTUR).
+ * Ücretli plana geçince Site Sahibi/Yönetici buradan günceller; değerler Supabase'te (r2_hesap_limitleri, migration 0163) tutulur. */
+let hesap = null, hesapIstendi = false;
+const hesapAboneleri = new Set();
+async function hesapOku() {
+  try { const { data, error } = await supabase.rpc("r2_hesap_limitleri_getir"); if (error) throw error; hesap = data || null; }
+  catch { /* tablo yoksa ya da yetki yoksa Worker'ın varsayılan sınırlarına düşülür */ }
+  hesapAboneleri.forEach((f) => { try { f(hesap); } catch { /* yok say */ } });
+  return hesap;
+}
+export const r2HesapLimitleri = () => hesap;
+export const r2HesapAbone = (f) => { hesapAboneleri.add(f); if (hesap) f(hesap); return () => hesapAboneleri.delete(f); };
+export async function r2HesapLimitiKaydet({ kapasite_gb, aylik_a, aylik_b }) {
+  const { error } = await supabase.rpc("r2_hesap_limiti_kaydet", { p_kapasite_gb: Number(kapasite_gb), p_aylik_a: Math.round(Number(aylik_a)), p_aylik_b: Math.round(Number(aylik_b)) });
+  if (error) throw error;
+  await hesapOku(); dongu();
+}
+/** Worker'ın gönderdiği (varsayılan) sınırların üzerine hesap limitlerini bindirir. */
+export const gecerliSinirlar = (v) => ({ a: hesap ? Number(hesap.aylik_a) : v?.sinirlar?.a, b: hesap ? Number(hesap.aylik_b) : v?.sinirlar?.b, depolamaBayt: hesap ? Number(hesap.kapasite_gb) * GB : v?.sinirlar?.depolamaBayt });
 let son = null, ucusta = null, zamanlayici = null;
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
 const bayt = (n) => { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0, v = Number(n || 0); while (v >= 1024 && i < 4) { v /= 1024; i++; } return `${v.toLocaleString("tr-TR", { maximumFractionDigits: v >= 100 || i === 0 ? 0 : 1 })} ${u[i]}`; };
@@ -36,6 +57,7 @@ async function dongu(zorla = false) {
 }
 function abone(f) {
   aboneler.add(f);
+  if (!hesapIstendi) { hesapIstendi = true; hesapOku().then(() => { if (son) aboneler.forEach((g) => { try { g(son); } catch { /* yok say */ } }); }); }
   if (son) f(son);
   if (!zamanlayici) { zamanlayici = setInterval(() => dongu(), TTL); document.addEventListener("visibilitychange", () => { if (!document.hidden) dongu(); }); }
   dongu();
@@ -54,24 +76,40 @@ function satir(ad, deger, sinir, ek, birim = "sayi") {
 export function r2KotaKartiKur(yer, { baslik = "R2 kullanımı (bu ay)" } = {}) {
   if (!yer) return () => {};
   yer.hidden = true;
+  /* Hesap limitlerini düzenleme formu: kalıcı düğüm (60 sn'lik yenilemede kapanmaz/silinmez). Asıl yetki RPC'dedir (42501). */
+  const form = el("form", { class: "rk-form rk-hesap-form", hidden: true });
+  const alan = (etiket, ad, adim) => { const g = el("input", { type: "number", min: "0", step: adim, name: ad, required: true, "aria-label": etiket }); return [el("label", {}, el("span", { text: etiket }), g), g]; };
+  const [l1, gGb] = alan("Depolama kapasitesi (GB)", "gb", "0.001"), [l2, gA] = alan("Aylık Class A limiti", "a", "1"), [l3, gB] = alan("Aylık Class B limiti", "b", "1");
+  const kaydet = el("button", { type: "submit", class: "sd-btn", text: "Hesap limitlerini kaydet" }), iptal = el("button", { type: "button", class: "sd-btn sd-btn-kucuk", text: "Vazgeç" }), sonuc = el("span", { class: "muted", role: "status" });
+  form.append(el("p", { class: "rk-not", text: "Cloudflare R2 limitleri HESAP geneli ortaktır (tüm kovaların toplamı). Ücretli plana geçince yeni değerleri buraya gir; bu sayfadaki tüm çubuklar buna göre hesaplanır." }), l1, l2, l3, el("div", { class: "sd-eylemler" }, kaydet, iptal, sonuc));
+  const doldur = (v) => { const h = hesap || { kapasite_gb: v?.sinirlar?.depolamaBayt ? v.sinirlar.depolamaBayt / GB : 10, aylik_a: v?.sinirlar?.a ?? 1000000, aylik_b: v?.sinirlar?.b ?? 10000000 }; gGb.value = String(h.kapasite_gb); gA.value = String(h.aylik_a); gB.value = String(h.aylik_b); };
+  iptal.addEventListener("click", () => { form.hidden = true; });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); kaydet.disabled = true; sonuc.textContent = "Kaydediliyor…";
+    try { await r2HesapLimitiKaydet({ kapasite_gb: gGb.value, aylik_a: gA.value, aylik_b: gB.value }); sonuc.textContent = "Kaydedildi ✓"; }
+    catch (h) { sonuc.textContent = /42501|Yetkisiz/i.test(`${h?.code}${h?.message}`) ? "Yetkin yok." : /does not exist|PGRST202|schema cache/i.test(`${h?.code}${h?.message}`) ? "Önce migration 0163 çalıştırılmalı." : `Kaydedilemedi: ${h?.message || "hata"}`; }
+    kaydet.disabled = false;
+  });
   const sok = abone((k) => {
     if (k.hata === "yetki") { yer.replaceChildren(); yer.hidden = true; return; }
     const kart = el("section", { class: "rk-kart", "aria-label": "R2 kota kullanımı" });
     const zaman = new Date(k.t).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
     const yenile = el("button", { type: "button", class: "sd-btn", "aria-label": "Şimdi yenile" }, "⟳");
     yenile.addEventListener("click", () => dongu(true));
-    kart.append(el("h3", {}, el("span", { text: `🪣 ${baslik}` }), el("span", {}, el("small", { text: `güncelleme ${zaman} · UTC ay ` }), yenile)));
+    const duzenle = el("button", { type: "button", class: "sd-btn sd-btn-kucuk", text: "✎ Hesap limitlerini düzenle" });
+    duzenle.addEventListener("click", () => { doldur(k.veri); form.hidden = !form.hidden; });
+    kart.append(el("h3", {}, el("span", { text: `🪣 ${baslik}` }), el("span", {}, el("small", { text: `güncelleme ${zaman} · UTC ay ` }), yenile)), el("div", { class: "sd-eylemler" }, duzenle), form);
     if (k.hata || !k.veri || k.veri.yapilandirilmadi) {
       kart.append(el("p", { class: "rk-not rk-hata", text: k.veri?.yapilandirilmadi ? "R2 kota izleme kurulu değil (Worker'da CF_ACCOUNT_ID ve CF_API_TOKEN gerekir)." : `Kota okunamadı: ${k.hata || "bilinmeyen hata"}` }));
     } else {
-      const v = k.veri, s = v.sinirlar, a = v.aylik, g = v.gunluk;
+      const v = k.veri, s = gecerliSinirlar(v), a = v.aylik, g = v.gunluk;
       const satirlar = el("div", { class: "rk-satirlar" });
       satirlar.append(
         satir("Yazma + listeleme (Class A)", a.a, s.a, `Bugün: ${sayi(g?.a)} · yükleme, kopyalama, listeleme sayılır`),
         satir("Okuma + indirme (Class B)", a.b, s.b, `Bugün: ${sayi(g?.b)} · her dosya açma/indirme/HEAD bir okumadır`),
       );
       if (v.depolama) satirlar.append(satir("Depolama", v.depolama.bayt, s.depolamaBayt, `${sayi(v.depolama.nesne)} nesne · ${Object.entries(v.depolama.kovalar).map(([b, x]) => `${b}: ${bayt(x.bayt)}`).join(" · ")}`, "bayt"));
-      kart.append(satirlar, el("p", { class: "rk-not", text: `Silme işlemleri ücretsizdir (bu ay ${sayi(a.ucretsiz)}). Çıkış (egress/indirme trafiği) R2'de ücretsizdir; yalnızca işlem sayısı sayılır. Aylık kotalar her ayın 1'inde (UTC) sıfırlanır; depolama kotası sürekli toplamdır. Yalnızca site sahibi ve yetkili yöneticiler görür.` }));
+      kart.append(satirlar, el("p", { class: "rk-not", text: `Silme işlemleri ücretsizdir (bu ay ${sayi(a.ucretsiz)}). Çıkış (egress/indirme trafiği) R2'de ücretsizdir; yalnızca işlem sayısı sayılır. Bu limitler tüm kovalar için ORTAK hesap limitleridir (kova başına ayrı kota yoktur). Aylık kotalar her ayın 1'inde (UTC) sıfırlanır; depolama kotası sürekli toplamdır. Yalnızca site sahibi ve yetkili yöneticiler görür.` }));
     }
     yer.replaceChildren(kart); yer.hidden = false;
   });

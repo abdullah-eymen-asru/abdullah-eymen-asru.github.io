@@ -44,6 +44,38 @@ function kart(baslik, seviye, deger, aciklama, ek, oneri, gecmisAd, rehberKodu) 
     seviye !== "ok" && seviye !== "yok" && oneri ? el("p", { class: "sd-oneri" }, el("strong", { text: "Ne yapmalı? " }), oneri) : null, ek || null,
     rehberKodu ? (() => { try { return rehberAkordeon(rehberKodu); } catch { return null; } })() : null);
 }
+/* ---- Kart başına "↻ Sına" düğmesi + "Son sınama" zamanı (Genel Bakış'taki her kart) ---- */
+const canli = new Map();            // kimlik → o anda ekranda olan kart düğümü (özet sayacı buradan hesaplanır)
+let ozetYenileyici = null;
+const zamanYazisi = (t) => new Date(t).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const REHBER_ESLEME = [[/Supabase — giriş/, "supabase_anahtar"], [/Supabase — veritabanı/, "supabase_anahtar"], [/Bu sitenin kendisi/, "site"], [/^GitHub/, "github_durum"], [/^Cloudflare/, "cloudflare_durum"],
+  [/^Supabase platformu/, "supabase_anahtar"], [/^Render\.com platformu/, "render_platform"], [/^Oturum$/, "oturum"]];
+function rehberliYap(k) {
+  const ad = k.querySelector("h3")?.textContent.trim() || "";
+  const e = REHBER_ESLEME.find(([re]) => re.test(ad));
+  if (e && !k.querySelector(".sd-rehber")) { try { k.append(rehberAkordeon(e[1])); } catch (h) { console.warn("rehber:", h); } }
+}
+/** Kartı sınanabilir yapar: altına düğme + "Son sınama: tarih saat · otomatik/elle" satırı ekler. `yeniden` yalnızca O kartın kontrolünü yapıp yeni kart düğümü döndürür. */
+function sinamaEkle(kimlik, dugum, yeniden, tur = "otomatik", t = Date.now()) {
+  rehberliYap(dugum);
+  const baslik = dugum.querySelector("h3")?.textContent.trim() || kimlik;
+  const dugme = el("button", { type: "button", class: "sd-btn sd-btn-kucuk sd-k-dugme", "aria-label": `${baslik}: yeniden sına` }, "↻ Sına");
+  const yazi = el("span", { class: "muted sd-son-sinama", text: `Son sınama: ${zamanYazisi(t)} · ${tur}` });
+  const satir = el("div", { class: "sd-sinama-satir" }, dugme, yazi);
+  const rehber = dugum.querySelector(":scope > .sd-rehber");
+  if (rehber) dugum.insertBefore(satir, rehber); else dugum.append(satir);
+  canli.set(kimlik, dugum);
+  dugme.addEventListener("click", async () => {
+    dugme.disabled = true; dugme.classList.add("ui-yukleniyor"); dugum.classList.add("sd-sinaniyor");
+    let yeni;
+    try { yeni = await yeniden(); }
+    catch (h) { console.error(`Sistem Durumu: "${baslik}" sınaması:`, h); yeni = kart(baslik, "uyari", "Sınama tamamlanamadı", String(h?.message || "hata").slice(0, 120)); }
+    const sarili = sinamaEkle(kimlik, yeni, yeniden, "elle");
+    dugum.replaceWith(sarili);
+    try { ozetYenileyici?.(); } catch { /* yok say */ }
+  });
+  return dugum;
+}
 const durumMetni = { ok: "Çalışıyor", yavas: "Yavaş", kesinti: "Kesinti", veritabani: "Veritabanı yanıt vermiyor", giris: "Giriş servisi yanıt vermiyor", cevrimdisi: "İnternet yok", bilinmiyor: "Kontrol ediliyor…" };
 
 
@@ -150,9 +182,14 @@ async function ciz() {
   const kartlar = [];
   gecmisEkle("auth", !!kd.auth?.ok, kd.auth?.ms || 0); gecmisEkle("rest", !!kd.rest?.ok, kd.rest?.ms || 0); gecmisEkle("site", site.ok, site.ms);
   const sbSev = kd.durum === "ok" ? "ok" : kd.durum === "yavas" || kd.durum === "giris" ? "uyari" : "hata";
-  kartlar.push(kart("Supabase — giriş (Auth)", sev(kd.auth?.ok, 2500, kd.auth?.ms), kd.auth?.ok ? `Çalışıyor · ${kd.auth.ms} ms` : "Yanıt yok", "Üye girişi, oturum yenileme, şifre sıfırlama.", null, "status.supabase.com'a bak; resmî kesinti yoksa Supabase panelinde projenin 'Paused' (7 gün hareketsizlikte uyur) olup olmadığına bak → Restore. Çevrimdışı giriş kasası açıksa bu cihazdan kısıtlı girebilirsin.", "auth"));
-  kartlar.push(kart("Supabase — veritabanı (REST)", sev(kd.rest?.ok, 2500, kd.rest?.ms), kd.rest?.ok ? `Çalışıyor · ${kd.rest.ms} ms` : "Yanıt yok", "Panel verileri, kütüphane, notlar, ayarlar.", null, "Birkaç dakika bekle; sürerse Supabase panelinde proje durumuna ve Logs › API'ye bak (kota/pause/yanlış RLS). Okuma önbelleği sayesinde site son görülen verileri gösterebilir.", "rest"));
-  kartlar.push(kart("Bu sitenin kendisi", sev(site.ok, 2500, site.ms), site.ok ? `Ulaşılabilir · ${site.ms} ms` : "Ulaşılamıyor", site.veri?.surum || site.veri?.version ? `Sürüm: ${site.veri.surum || site.veri.version}` : "Statik dosya sunumu (GitHub Pages / Cloudflare Pages).", null, "githubstatus.com'da Pages bileşenine bak; sorun yoksa depoda Actions › 'pages build and deployment' çalışmasının yeşil olduğunu doğrula.", "site"));
+  canli.clear();
+  const sinamali = (kimlik, ilk, yeniden) => { kartlar.push(sinamaEkle(kimlik, ilk, yeniden)); };
+  const authKart = () => kart("Supabase — giriş (Auth)", sev(kd.auth?.ok, 2500, kd.auth?.ms), kd.auth?.ok ? `Çalışıyor · ${kd.auth.ms} ms` : "Yanıt yok", "Üye girişi, oturum yenileme, şifre sıfırlama.", null, "status.supabase.com'a bak; resmî kesinti yoksa Supabase panelinde projenin 'Paused' (7 gün hareketsizlikte uyur) olup olmadığına bak → Restore. Çevrimdışı giriş kasası açıksa bu cihazdan kısıtlı girebilirsin.", "auth");
+  const restKart = () => kart("Supabase — veritabanı (REST)", sev(kd.rest?.ok, 2500, kd.rest?.ms), kd.rest?.ok ? `Çalışıyor · ${kd.rest.ms} ms` : "Yanıt yok", "Panel verileri, kütüphane, notlar, ayarlar.", null, "Birkaç dakika bekle; sürerse Supabase panelinde proje durumuna ve Logs › API'ye bak (kota/pause/yanlış RLS). Okuma önbelleği sayesinde site son görülen verileri gösterebilir.", "rest");
+  const siteKart = (st) => kart("Bu sitenin kendisi", sev(st.ok, 2500, st.ms), st.ok ? `Ulaşılabilir · ${st.ms} ms` : "Ulaşılamıyor", st.veri?.surum || st.veri?.version ? `Sürüm: ${st.veri.surum || st.veri.version}` : "Statik dosya sunumu (GitHub Pages / Cloudflare Pages).", null, "githubstatus.com'da Pages bileşenine bak; sorun yoksa depoda Actions › 'pages build and deployment' çalışmasının yeşil olduğunu doğrula.", "site");
+  sinamali("auth", authKart(), async () => { await saglikKontrol({ zorla: true }); gecmisEkle("auth", !!kd.auth?.ok, kd.auth?.ms || 0); return authKart(); });
+  sinamali("rest", restKart(), async () => { await saglikKontrol({ zorla: true }); gecmisEkle("rest", !!kd.rest?.ok, kd.rest?.ms || 0); return restKart(); });
+  sinamali("site", siteKart(site), async () => { const st = await sonda(`/surum.json?_=${Date.now()}`, { json: true }); gecmisEkle("site", st.ok, st.ms); return siteKart(st); });
   /* Resmî durum sayfaları (Atlassian Statuspage) → yalnızca BU SİTENİN kullandığı bileşenlere göre durum. Genel gösterge ("Partial System Outage")
    * dünyadaki herhangi bir veri merkezinin sorununu da yansıttığı için sürekli yanlış alarm veriyordu. */
   const BILESEN_DURUM = { operational: "Çalışıyor", degraded_performance: "Yavaş / kısmen bozuk", partial_outage: "Kısmi kesinti", major_outage: "Büyük kesinti", under_maintenance: "Bakımda" };
@@ -174,57 +211,66 @@ async function ciz() {
     ek.append(el("p", { class: "muted", text: `Genel durum (tüm dünya, ilgisiz veri merkezleri dahil): ${r.veri.status?.description || "—"}.` }), el("div", { class: "sd-eylemler" }, baglanti(sayfaUrl, "Resmî durum sayfası")));
     return kart(baslik, sevi, deger, aciklama, ek, oneri);
   }
-  kartlar.push(durumKarti("GitHub (içerik deposu / Pages)", gh, /pages|git operations|api requests|actions|webhooks/i, "https://www.githubstatus.com", "Yalnızca Pages, Git, API ve Actions bileşenleri sayılır.", "Site yayını etkileniyorsa bekle (yayın kuyruğa alınır); acil içerik değişikliği gerekiyorsa Actions'ı Re-run et."));
-  kartlar.push(durumKarti("Cloudflare (Workers / R2 / Pages / DNS)", cf, /workers|r2|pages|dns|cdn|sites and services|api|dashboard/i, "https://www.cloudflarestatus.com", "Yalnızca Workers, R2, Pages, DNS ve CDN bileşenleri sayılır; tek bir veri merkezindeki yerel sorun alarm vermez.", "Worker/R2 etkileniyorsa Yedekleme & Verilerim › Worker anahtarlarından gereksiz servisleri geçici kapat; resmî sayfadaki olayı izle."));
-  kartlar.push(durumKarti("Supabase platformu (resmî durum sayfası)", sbs, /database|auth|rest|api|storage|realtime|dashboard|edge|connection pooler|east|west|europe|frankfurt|london|ireland|paris/i, "https://status.supabase.com", "Veritabanı, giriş, API ve depolama bileşenleri sayılır. Yukarıdaki 'Auth' ve 'REST' kartları ise SENİN projenin anlık ölçümüdür.", "Platform kesintisindeyse bekle; yalnızca senin projen yanıt vermiyorsa panelde 'Paused' durumunu ve kotaları kontrol et."));
+  const ghUrl = "https://www.githubstatus.com/api/v2/summary.json";
+  const ghKart = (r) => durumKarti("GitHub (içerik deposu / Pages)", r, /pages|git operations|api requests|actions|webhooks/i, "https://www.githubstatus.com", "Yalnızca Pages, Git, API ve Actions bileşenleri sayılır.", "Site yayını etkileniyorsa bekle (yayın kuyruğa alınır); acil içerik değişikliği gerekiyorsa Actions'ı Re-run et.");
+  sinamali("github", ghKart(gh), async () => ghKart(await sonda(ghUrl, { json: true })));
+  const cfUrl = "https://www.cloudflarestatus.com/api/v2/summary.json";
+  const cfKart = (r) => durumKarti("Cloudflare (Workers / R2 / Pages / DNS)", r, /workers|r2|pages|dns|cdn|sites and services|api|dashboard/i, "https://www.cloudflarestatus.com", "Yalnızca Workers, R2, Pages, DNS ve CDN bileşenleri sayılır; tek bir veri merkezindeki yerel sorun alarm vermez.", "Worker/R2 etkileniyorsa Yedekleme & Verilerim › Worker anahtarlarından gereksiz servisleri geçici kapat; resmî sayfadaki olayı izle.");
+  sinamali("cloudflare", cfKart(cf), async () => cfKart(await sonda(cfUrl, { json: true })));
+  const sbsUrl = "https://status.supabase.com/api/v2/summary.json";
+  const sbsKart = (r) => durumKarti("Supabase platformu (resmî durum sayfası)", r, /database|auth|rest|api|storage|realtime|dashboard|edge|connection pooler|east|west|europe|frankfurt|london|ireland|paris/i, "https://status.supabase.com", "Veritabanı, giriş, API ve depolama bileşenleri sayılır. Yukarıdaki 'Auth' ve 'REST' kartları ise SENİN projenin anlık ölçümüdür.", "Platform kesintisindeyse bekle; yalnızca senin projen yanıt vermiyorsa panelde 'Paused' durumunu ve kotaları kontrol et.");
+  sinamali("supabase-platform", sbsKart(sbs), async () => sbsKart(await sonda(sbsUrl, { json: true })));
   /* Render.com platformu: Atlassian biçimi (api/v2/summary.json) ya da incident.io biçimi (/proxy/…) — hangisi okunabiliyorsa. Kendi servislerin için 'Render.com — benim servislerim' bölümü var. */
-  guvenliKartDizi(kartlar, "Render.com platformu", () => {
+  const renderPlatformKart = (rnd, rnd2) => guvenliKart("Render.com platformu", () => {
     const baslik = "Render.com platformu (medya indirme + belge dönüştürme)", url = "https://status.render.com";
     const oneri = "Render kesintisindeyse medya indirici ve sunucuda dönüştürme geçici çalışmaz; 'Tarayıcıda' dönüştürme etkilenmez. Kesinti bitince 1–2 dk içinde kendiliğinden düzelir.";
-    if (rnd.ok && rnd.veri?.components) { kartlar.push(durumKarti(baslik, rnd, /web service|docker|build|deploy|dashboard|api|network|oregon|frankfurt|ohio|singapore|virginia|services/i, url, "Web hizmetleri, derleme/dağıtım ve ağ bileşenleri sayılır.", oneri)); return; }
+    if (rnd.ok && rnd.veri?.components) { return durumKarti(baslik, rnd, /web service|docker|build|deploy|dashboard|api|network|oregon|frankfurt|ohio|singapore|virginia|services/i, url, "Web hizmetleri, derleme/dağıtım ve ağ bileşenleri sayılır.", oneri); }
     const o = rnd2.veri?.summary;
     if (rnd2.ok && o) {
       const etkilenen = (o.affected_components || []).filter((c) => c.status && c.status !== "operational"), olaylar = o.ongoing_incidents || [];
       const sevi = etkilenen.some((c) => /full_outage|major/.test(c.status)) ? "hata" : etkilenen.length || olaylar.length ? "uyari" : "ok";
       const ek = el("div", { class: "sd-detay" }, ...(etkilenen.length ? [el("ul", { class: "sd-liste" }, ...etkilenen.map((c) => el("li", { text: `${c.name}: ${c.status}` })))] : []), ...(olaylar.length ? [el("ul", { class: "sd-liste" }, ...olaylar.slice(0, 4).map((x) => el("li", { text: x.name })))] : []), el("div", { class: "sd-eylemler" }, baglanti(url, "Resmî durum sayfası")));
-      kartlar.push(kart(baslik, sevi, sevi === "ok" ? "Bildirilen sorun yok" : `${etkilenen.length} bileşende sorun · ${olaylar.length} açık olay`, "Render platformunun resmî durum sayfası.", ek, oneri));
-      return;
+      return kart(baslik, sevi, sevi === "ok" ? "Bildirilen sorun yok" : `${etkilenen.length} bileşende sorun · ${olaylar.length} açık olay`, "Render platformunun resmî durum sayfası.", ek, oneri);
     }
-    kartlar.push(kart(baslik, "yok", "Durum sayfasına tarayıcıdan ulaşılamadı", "Render'ın durum sayfası bu tarayıcıdan okunamadı (ağ ya da CORS/engelleyici). Bu, Render'ın çöktüğü anlamına GELMEZ.", el("div", { class: "sd-eylemler" }, baglanti(url, "Resmî durum sayfasını aç")), "Aşağıdaki 'Render.com — benim servislerim' sınamasını kullan: asıl önemli olan senin servislerinin yanıt vermesidir."));
+    return kart(baslik, "yok", "Durum sayfasına tarayıcıdan ulaşılamadı", "Render'ın durum sayfası bu tarayıcıdan okunamadı (ağ ya da CORS/engelleyici). Bu, Render'ın çöktüğü anlamına GELMEZ.", el("div", { class: "sd-eylemler" }, baglanti(url, "Resmî durum sayfasını aç")), "Aşağıdaki 'Render.com — benim servislerim' sınamasını kullan: asıl önemli olan senin servislerinin yanıt vermesidir.");
   });
-  kartlar.push(kart("Open-Meteo (HavaStil tahminleri)", sev(om.ok, 3000, om.ms), om.ok ? `Çalışıyor · ${om.ms} ms` : "Ulaşılamıyor", "Saatlik tahmin ve ızgara verisi.", null, "Open-Meteo kapalıysa HavaStil önbellekteki son tahmini gösterir; kendiliğinden düzelir. open-meteo.com'dan duyuruya bak."));
-  const kareSay = rv.veri?.radar?.past?.length;
-  kartlar.push(kart("RainViewer (canlı radar)", sev(rv.ok && kareSay, 4000, rv.ms), rv.ok ? `${kareSay || 0} radar karesi · ${rv.ms} ms` : "Ulaşılamıyor", rv.veri?.generated ? `Veri üretimi: ${new Date(rv.veri.generated * 1000).toLocaleTimeString("tr-TR")} (${Math.max(0, Math.round((Date.now() / 1000 - rv.veri.generated) / 60))} dk önce)` : "Radar (geçmiş ~2 saat)."));
-  kartlar.push(kart("jsDelivr (PDF okuyucu motoru)", sev(jd.ok, 3000, jd.ms), jd.ok ? `Çalışıyor · ${jd.ms} ms` : "Ulaşılamıyor", "PDF.js bu CDN'den yüklenir; kapalıysa okuyucu açılmayabilir.", null, "Reklam/gizlilik engelleyiciyi bu site için kapat; değilse jsDelivr kesintisidir, bekle."));
+  sinamali("render-platform", renderPlatformKart(rnd, rnd2), async () => { const [a1, a2] = await Promise.all([sonda("https://status.render.com/api/v2/summary.json", { json: true }), sonda("https://status.render.com/proxy/status.render.com", { json: true })]); return renderPlatformKart(a1, a2); });
+
+  const omUrl = "https://api.open-meteo.com/v1/forecast?latitude=41&longitude=29&current=temperature_2m";
+  const omKart = (r) => kart("Open-Meteo (HavaStil tahminleri)", sev(r.ok, 3000, r.ms), r.ok ? `Çalışıyor · ${r.ms} ms` : "Ulaşılamıyor", "Saatlik tahmin ve ızgara verisi.", null, "Open-Meteo kapalıysa HavaStil önbellekteki son tahmini gösterir; kendiliğinden düzelir. open-meteo.com'dan duyuruya bak.");
+  sinamali("open-meteo", omKart(om), async () => omKart(await sonda(omUrl)));
+  const rvUrl = "https://api.rainviewer.com/public/weather-maps.json";
+  const rvKart = (r) => { const kare = r.veri?.radar?.past?.length; return kart("RainViewer (canlı radar)", sev(r.ok && kare, 4000, r.ms), r.ok ? `${kare || 0} radar karesi · ${r.ms} ms` : "Ulaşılamıyor", r.veri?.generated ? `Veri üretimi: ${new Date(r.veri.generated * 1000).toLocaleTimeString("tr-TR")} (${Math.max(0, Math.round((Date.now() / 1000 - r.veri.generated) / 60))} dk önce)` : "Radar (geçmiş ~2 saat)."); };
+  sinamali("rainviewer", rvKart(rv), async () => rvKart(await sonda(rvUrl, { json: true })));
+  const jdUrl = "https://cdn.jsdelivr.net/npm/pdfjs-dist/package.json";
+  const jdKart = (r) => kart("jsDelivr (PDF okuyucu motoru)", sev(r.ok, 3000, r.ms), r.ok ? `Çalışıyor · ${r.ms} ms` : "Ulaşılamıyor", "PDF.js bu CDN'den yüklenir; kapalıysa okuyucu açılmayabilir.", null, "Reklam/gizlilik engelleyiciyi bu site için kapat; değilse jsDelivr kesintisidir, bekle.");
+  sinamali("jsdelivr", jdKart(jd), async () => jdKart(await sonda(jdUrl, { secenek: { method: "HEAD" } })));
 
   /* cihaz */
-  let kota = "—";
-  try { const e = await navigator.storage?.estimate?.(); if (e?.quota) kota = `${bayt(e.usage)} / ${bayt(e.quota)}`; } catch { /* yok say */ }
+  const depoKart = async () => { let kota = "—"; try { const e = await navigator.storage?.estimate?.(); if (e?.quota) kota = `${bayt(e.usage)} / ${bayt(e.quota)}`; } catch { /* yok say */ } return kart("Tarayıcı depolaması", "ok", kota, "Önbellek ve kuyruk burada (IndexedDB) şifreli tutulur. Ayrıntı ve temizlik: aşağıdaki Cihaz Depolaması ve Önbellek Merkezi."); };
+  const oturumKart = (o) => kart("Oturum", o ? "ok" : "uyari", kesintiOturumu() ? "Kısıtlı (çevrimdışı) oturum" : o ? "Açık" : "Kapalı", o?.user?.email || "");
   const cihaz = [
-    kart("Oturum", oturum ? "ok" : "uyari", kesintiOturumu() ? "Kısıtlı (çevrimdışı) oturum" : oturum ? "Açık" : "Kapalı", oturum?.user?.email || ""),
-    kart("Tarayıcı depolaması", "ok", kota, "Önbellek ve kuyruk burada (IndexedDB) şifreli tutulur. Ayrıntı ve temizlik: aşağıdaki Cihaz Depolaması ve Önbellek Merkezi."),
+    sinamaEkle("oturum", oturumKart(oturum), async () => oturumKart((await supabase.auth.getSession()).data?.session)),
+    sinamaEkle("depolama", await depoKart(), depoKart),
   ];
   const tumKartlar = [...kartlar, ...cihaz];
-  /* Her bileşen kartına "Neden oldu & Nasıl çözülür? (Tüm Olasılıklar)" akordeonu (rehber-akordeon.js; tek kaynak) */
-  const REHBER_ESLEME = [[/Supabase — giriş/, "supabase_anahtar"], [/Supabase — veritabanı/, "supabase_anahtar"], [/Bu sitenin kendisi/, "site"], [/^GitHub/, "github_durum"], [/^Cloudflare/, "cloudflare_durum"],
-    [/^Supabase platformu/, "supabase_anahtar"], [/^Render\.com platformu/, "render_platform"], [/^Oturum$/, "oturum"]];
-  for (const k of tumKartlar) {
-    const ad = k.querySelector("h3")?.textContent.trim() || "";
-    const e = REHBER_ESLEME.find(([re]) => re.test(ad));
-    if (e && !k.querySelector(".sd-rehber")) { try { k.append(rehberAkordeon(e[1])); } catch (h) { console.warn("rehber:", h); } }
-  }
-  const kotuIsim = (sinif) => tumKartlar.filter((k) => k.classList.contains(sinif)).map((k) => k.querySelector("h3")?.textContent.trim());
-  const hatalar = kotuIsim("sd-hata"), uyarilar = kotuIsim("sd-uyari");
-  const genelSev = hatalar.length ? "hata" : uyarilar.length ? "uyari" : "ok";
-  const ozet = el("section", { class: `sd-ozet sd-${genelSev === "ok" ? sbSev : genelSev}` },
-    el("h2", {}, el("span", { class: "sd-nokta", "aria-hidden": "true" }), genelSev === "ok" ? "Her şey normal görünüyor" : hatalar.length ? `${hatalar.length} serviste sorun var` : `${uyarilar.length} serviste dikkat gerekiyor`),
-    el("p", { class: "sd-ozet-alt", text: `Supabase: ${durumMetni[kd.durum] || kd.durum} · ${tumKartlar.length} kontrol: ${tumKartlar.length - hatalar.length - uyarilar.length} sağlıklı, ${uyarilar.length} uyarı, ${hatalar.length} sorun.` }),
-    ...(hatalar.length || uyarilar.length ? [el("ul", { class: "sd-liste" }, ...hatalar.map((x) => el("li", { text: `❌ ${x}` })), ...uyarilar.map((x) => el("li", { text: `⚠ ${x}` }))), el("p", { class: "muted", text: "Her kartta 'Ne yapmalı?' notu var; ayrıntılı adımlar sayfanın altındaki 'Kesinti olursa ne yapmalıyım?' bölümünde." })] : []),
-    el("div", { class: "sd-eylemler" }));
-  const yenile = el("button", { type: "button", class: "sd-btn" }, "⟳ Şimdi yeniden kontrol et");
-  yenile.addEventListener("click", () => { yenile.disabled = true; yenile.textContent = "Kontrol ediliyor…"; ciz(); });
-  const durak = el("a", { class: "sd-btn", href: "https://status.supabase.com", target: "_blank", rel: "noopener noreferrer" }, "Supabase resmî durum sayfası ↗");
-  ozet.querySelector(".sd-eylemler").append(yenile, durak);
+  const ozetOlustur = (liste) => {
+    const kotuIsim = (sinif) => liste.filter((k) => k.classList.contains(sinif)).map((k) => k.querySelector("h3")?.textContent.trim());
+    const hatalar = kotuIsim("sd-hata"), uyarilar = kotuIsim("sd-uyari");
+    const genelSev = hatalar.length ? "hata" : uyarilar.length ? "uyari" : "ok";
+    const ozet = el("section", { class: `sd-ozet sd-${genelSev === "ok" ? sbSev : genelSev}` },
+      el("h2", {}, el("span", { class: "sd-nokta", "aria-hidden": "true" }), genelSev === "ok" ? "Her şey normal görünüyor" : hatalar.length ? `${hatalar.length} serviste sorun var` : `${uyarilar.length} serviste dikkat gerekiyor`),
+      el("p", { class: "sd-ozet-alt", text: `Supabase: ${durumMetni[kd.durum] || kd.durum} · ${liste.length} kontrol: ${liste.length - hatalar.length - uyarilar.length} sağlıklı, ${uyarilar.length} uyarı, ${hatalar.length} sorun.` }),
+      ...(hatalar.length || uyarilar.length ? [el("ul", { class: "sd-liste" }, ...hatalar.map((x) => el("li", { text: `❌ ${x}` })), ...uyarilar.map((x) => el("li", { text: `⚠ ${x}` }))), el("p", { class: "muted", text: "Her kartta 'Ne yapmalı?' notu ve '↻ Sına' düğmesi var; ayrıntılı adımlar sayfanın altındaki 'Kesinti olursa ne yapmalıyım?' bölümünde." })] : []),
+      el("div", { class: "sd-eylemler" }));
+    const yenile = el("button", { type: "button", class: "sd-btn" }, "⟳ Tümünü yeniden sına");
+    yenile.addEventListener("click", () => { yenile.disabled = true; yenile.textContent = "Kontrol ediliyor…"; ciz(); });
+    const durak = el("a", { class: "sd-btn", href: "https://status.supabase.com", target: "_blank", rel: "noopener noreferrer" }, "Supabase resmî durum sayfası ↗");
+    ozet.querySelector(".sd-eylemler").append(yenile, durak);
+    return ozet;
+  };
+  let ozet = ozetOlustur([...canli.values()]);
+  ozetYenileyici = () => { const yeni = ozetOlustur([...canli.values()]); ozet.replaceWith(yeni); ozet = yeni; };
   const alt = el("p", { class: "kst-alt", text: `Son kontrol: ${new Date().toLocaleTimeString("tr-TR")}. Tüm kontroller doğrudan tarayıcından yapılır; Cloudflare kotası harcanmaz. Sayfa açıkken 60 sn'de bir otomatik yenilenir.` });
 
   try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
