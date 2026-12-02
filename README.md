@@ -22,6 +22,13 @@
 <p>
   <img src="https://img.shields.io/badge/Open--Meteo-00AEEF?style=for-the-badge" alt="Open Meteo">
   <img src="https://img.shields.io/badge/RainViewer-4169E1?style=for-the-badge" alt="RainViewer">
+  <img src="https://img.shields.io/badge/METAR- Aviation%20Weather-005288?style=for-the-badge" alt="METAR">
+  <img src="https://img.shields.io/badge/OpenAQ-Air%20Quality-00AEEF?style=for-the-badge" alt="OpenAQ">
+  <img src="https://img.shields.io/badge/MGM.gov.tr-Meteoroloji-1565C0?style=for-the-badge" alt="MGM">
+  <img src="https://img.shields.io/badge/Copernicus-Earth%20Observation-003399?style=for-the-badge" alt="Copernicus">
+</p>
+
+<p>
   <img src="https://img.shields.io/badge/Groq%20API-F55036?style=for-the-badge&logo=groq&logoColor=white" alt="Groq API">
   <img src="https://img.shields.io/badge/Gemini%20API-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Gemini API">
 </p>
