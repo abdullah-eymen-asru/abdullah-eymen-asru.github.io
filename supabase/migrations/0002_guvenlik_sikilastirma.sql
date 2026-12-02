@@ -130,8 +130,8 @@ declare
 begin
   if new.role is distinct from old.role then
     select role into caller_role from public.profiles where id = auth.uid();
-    if caller_role is distinct from 'admin' then
-      raise exception 'Rol değişikliği sadece admin tarafından yapılabilir.';
+    if caller_role is null or caller_role not in ('admin', 'owner') then
+      raise exception 'Rol değişikliği sadece admin/owner (Site Sahibi) tarafından yapılabilir.';
     end if;
   end if;
   return new;
