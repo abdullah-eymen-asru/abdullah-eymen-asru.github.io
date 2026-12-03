@@ -231,7 +231,7 @@ const NAV = [
       { id: "sys-turnstile", icon: "🛡️", label: "Turnstile Güvenliği", module: "turnstileYonetim", role: "admin", izin: "turnstile" },
       // "Üye Verisi İndirme" ve "Demo Yetki & Görünürlük" artık Yetki Ayarları'nın alt sekmeleridir (tek çatı; eski #sys-uye-aktarim / #sys-demo adresleri yönlendirilir).
       // role:null + izin:"sistemyedek": owner her zaman görür; diğer roller yalnızca owner can_export_system'i açtıysa.
-      { id: "sys-silme-onayi", icon: "🧹", label: "Silinen Hesap Verileri", module: "silmeOnayi", role: null, izin: "silmeonayi", defaultAcilis: false },
+      { id: "sys-silme-onayi", icon: "🧹", label: "Silme Makbuzları & Silinen Hesap Verileri", module: "silmeOnayi", role: null, izin: "silmeonayi", defaultAcilis: false },
       // Demo Yetki & Görünürlük Paneli: owner her zaman; admin (rol:"admin" kapısı) salt-okunur görür, yazma DB'de.
       // Demo modunda görünen statik "Sistem / Metrikler" sayfası (gerçek R2/Supabase metriği DEĞİL).
       { id: "sys-metrik", icon: "📊", label: "Sistem / Metrikler", module: "demoMetrik", role: null, demoOnly: true, defaultAcilis: false },
@@ -291,7 +291,8 @@ function gorunurMu(item, profile) {
     return profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.duyuru);
   }
   if (item.izin === "silmeonayi") {
-    return profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.silmeOnayi);
+    // Silme Makbuzları (0164): owner + admin her zaman; eski onay kuyruğu ayrıca RPC ile yetkilendirilir.
+    return profile.role === "owner" || profile.role === "admin";
   }
   if (item.izin === "medya") {
     return profile.role === "owner" || Object.values(profile.izinler?.araclar || {}).some((v) => v === true);

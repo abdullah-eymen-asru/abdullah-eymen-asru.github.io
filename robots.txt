@@ -41,6 +41,7 @@
 User-agent: *
 Disallow: /panel/
 Disallow: /hesap/
+Allow: /hesap/veri-silme.html
 Disallow: /kutuphane/
 Disallow: /onizleme/
 Disallow: /rehber/
@@ -122,6 +123,7 @@ Disallow: /
 User-agent: PerplexityBot
 Disallow: /panel/
 Disallow: /hesap/
+Allow: /hesap/veri-silme.html
 Disallow: /kutuphane/
 Disallow: /onizleme/
 Disallow: /rehber/
@@ -132,6 +134,7 @@ Allow: /
 User-agent: ChatGPT-User
 Disallow: /panel/
 Disallow: /hesap/
+Allow: /hesap/veri-silme.html
 Disallow: /kutuphane/
 Disallow: /onizleme/
 Disallow: /rehber/
@@ -142,6 +145,7 @@ Allow: /
 User-agent: OAI-SearchBot
 Disallow: /panel/
 Disallow: /hesap/
+Allow: /hesap/veri-silme.html
 Disallow: /kutuphane/
 Disallow: /onizleme/
 Disallow: /rehber/
@@ -152,6 +156,7 @@ Allow: /
 User-agent: Claude-User
 Disallow: /panel/
 Disallow: /hesap/
+Allow: /hesap/veri-silme.html
 Disallow: /kutuphane/
 Disallow: /onizleme/
 Disallow: /rehber/
@@ -162,6 +167,7 @@ Allow: /
 User-agent: Claude-SearchBot
 Disallow: /panel/
 Disallow: /hesap/
+Allow: /hesap/veri-silme.html
 Disallow: /kutuphane/
 Disallow: /onizleme/
 Disallow: /rehber/

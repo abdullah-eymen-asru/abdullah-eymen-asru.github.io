@@ -2618,3 +2618,16 @@ html.gk-kilitli body > :not(.gk-govde) { visibility: hidden; }
 .liste-filtre-ozet strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .liste-filtre-ozet-ayrac { opacity: .5; margin: 0 .25rem; }
 .liste-filtre-ozet-toplam { opacity: .7; font-size: .85em; }
+
+/* Engelleyici koruması (assets/js/core/engelleyici-koruma.js): yalnızca bağlantılar gizlenirse görünen yedek panel. */
+.profil-baglanti-dugme { box-sizing: border-box; }
+.baglanti-rozet { min-width: 0; }
+.eng-koruma-panel { margin: 14px 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg, transparent); min-width: 0; }
+.eng-koruma-baslik { margin: 0 0 6px; font-size: 1rem; }
+.eng-koruma-not { margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
+.eng-koruma-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.eng-koruma-oge { display: grid; grid-template-columns: minmax(90px, 140px) 1fr auto; gap: 8px; align-items: center; min-width: 0; }
+.eng-koruma-url { overflow-wrap: anywhere; font-size: .82rem; min-width: 0; }
+.eng-koruma-kopya { min-height: 40px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.eng-koruma-gecici { position: fixed; left: -9999px; top: 0; }
+@media (max-width: 560px) { .eng-koruma-oge { grid-template-columns: 1fr auto; } .eng-koruma-ad { grid-column: 1 / -1; } }

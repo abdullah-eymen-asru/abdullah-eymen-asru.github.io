@@ -865,10 +865,28 @@ Kod, Supabase'e şu adresleri gönderir (`assets/js/auth/auth-pages.js`, `assets
 | `https://abdullah-eymen-asru.github.io/hesap/kayit.html` | Google ile **kayıt** dönüşü (listede eksikse bu akış Site URL'ye düşer) |
 | `https://abdullah-eymen-asru.github.io/hesap/sifre-guncelle.html` | Şifre sıfırlama e-postasındaki bağlantı |
 | `https://abdullah-eymen-asru.github.io/panel/dashboard.html` | Panelden Google hesabı bağlama (`linkIdentity`) dönüşü |
+| `https://abdullah-eymen-asru.github.io/hesap/veri-silme.html` | **Herkese açık Veri/Hesap Silme sayfası** — Google ile yeniden doğrulama ve e-posta kodu/bağlantısı dönüşü (Google Play "Hesap Silme URL'si") |
+| `https://abdullah-eymen-asru.pages.dev/hesap/veri-silme.html` | Aynı sayfa, `pages.dev` yedek sitesi için |
 
-**Öneri (en dar liste):** `**` joker karakterli girdileri (`.../**`) kaldırıp yukarıdaki 4 adresi tek tek tut. Joker, o alan adındaki *her* sayfaya token'lı yönlendirmeye izin verir; gerekmeyen izin açık kapıdır. Aynı 4 adresi `pages.dev` yedek sitesi **gerçekten kullanılıyorsa** onun için de tut; kullanılmıyorsa `pages.dev` girdilerinin hepsini sil.
+**Öneri (en dar liste):** `**` joker karakterli girdileri (`.../**`) kaldırıp yukarıdaki adresleri tek tek tut. Joker, o alan adındaki *her* sayfaya token'lı yönlendirmeye izin verir; gerekmeyen izin açık kapıdır. Aynı 4 adresi `pages.dev` yedek sitesi **gerçekten kullanılıyorsa** onun için de tut; kullanılmıyorsa `pages.dev` girdilerinin hepsini sil.
 **Silinecekler:** `.../panel/panel.html` (eski, yalnızca yönlendirme sayfası; artık hiçbir akış oraya dönmüyor), `http://localhost:4000/panel.html` (yanlış yol; yerelde Jekyll ile deniyorsan onun yerine `http://localhost:4000/hesap/giris.html`, `.../hesap/kayit.html`, `.../hesap/sifre-guncelle.html`, `.../panel/dashboard.html` koy, denemiyorsan sil).
 **Site URL** alanı `https://abdullah-eymen-asru.github.io` olmalı (sonunda `/` olmadan). Yeni bir auth sayfası eklersen önce bu listeye ekle, yoksa Supabase kullanıcıyı Site URL'ye atar.
+
+### Adım adım: `veri-silme.html` Redirect URL'lerini ekle
+1. [Supabase Dashboard](https://supabase.com/dashboard) → projeni seç.
+2. Sol menüde **Authentication** → **URL Configuration**.
+3. **Redirect URLs** bölümünde **Add URL**'e tıkla.
+4. `https://abdullah-eymen-asru.github.io/hesap/veri-silme.html` yaz → **Save**.
+5. Tekrar **Add URL** → `https://abdullah-eymen-asru.pages.dev/hesap/veri-silme.html` yaz → **Save**.
+6. **Site URL** `https://abdullah-eymen-asru.github.io` olarak kalsın.
+7. Test: çıkış yapmış bir tarayıcıda `/hesap/veri-silme.html` → "Google ile Doğrula ve Sil" → Google hesabını seç; sayfaya dönüp silme ekranı açılmalı. Giriş sayfasına ya da ana sayfaya düşüyorsan adres listede yok/yanlış yazılmıştır.
+8. Google Play Console → Uygulama içeriği → Veri güvenliği → **Hesap silme URL'si** alanına `https://abdullah-eymen-asru.github.io/hesap/veri-silme.html` yaz.
+
+### Hesap silme / silme makbuzu kurulumu (migration 0164)
+- **SQL:** `supabase/migrations/0164_silme_makbuzlari_ve_veri_saklama.sql` dosyasını SQL Editor'de çalıştır (tekrar çalıştırılabilir). Silme makbuzları (10 yıl, anonim), güvenlik logu saklama süresi (varsayılan 180 gün; Panel › Sistem & Güvenlik › Silme Makbuzları › *Veri saklama ayarları*) ve anlık temizleme fonksiyonlarını kurar.
+- **Edge Function secret:** Aynı değeri iki yere gir (uzun rastgele bir metin): Supabase → Edge Functions → Secrets → `HESAP_SILME_ANAHTARI` ve `SISTEM_YEDEK_WORKER_URL` (R2 temizleme Worker adresi); Cloudflare → `sistem_yedek_worker` → Settings → Variables and Secrets → `HESAP_SILME_ANAHTARI` (aynı değer). Ardından `supabase functions deploy delete-account` ve Worker'ı yeniden deploy et.
+- **Önemli:** Üye kendi hesabını silince hesap **anında ve kalıcı** silinir (R2 dosyaları dahil); Site Sahibi onayı beklenmez. Geriye yalnızca anonim silme makbuzu kalır.
+- **Tuz uyarısı:** Makbuzdaki `kimlik_hash`, veritabanındaki gizli tuzla üretilir (`silme_makbuzu_tuzu`; yedeğe girmez). Projeyi başka bir Supabase projesine taşırsan bu tuzu elle taşımazsan eski makbuzların *kimlik doğrulaması* yapılamaz (belge mührü yine doğrulanır).
 
 ### Danışman (Advisor) uyarıları — hangisi neden kalır?
 `supabase/migrations/0151_supabase_guvenlik_ve_performans_onerileri.sql` yapılabilecek her şeyi güvenli biçimde uygular (RLS politikaları, `(select auth.uid())`, yabancı anahtar indeksleri, sabit `search_path`, tetikleyici fonksiyon yetkileri, bucket listeleme, `btree_gist`). Geriye kalanlar **bilerek** böyledir:

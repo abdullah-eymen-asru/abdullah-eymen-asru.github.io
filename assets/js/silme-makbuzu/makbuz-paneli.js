@@ -1,0 +1,259 @@
+/*
+ * assets/js/silme-makbuzu/makbuz-paneli.js — "Silme Makbuzları & Resmi İmha Tutanakları" (Sistem & Güvenlik; migration 0164).
+ * Yalnızca owner + admin (gerçek yetki RPC'lerde: public.is_admin()). Makbuzlarda açık kişisel veri yoktur.
+ * Canlı arama, filtre, sıralama, iç kaydırmalı liste, tekil/toplu silme (onay penceresi), tekil/toplu dışa aktarma (PDF/TXT/CSV/JSON),
+ * detay penceresi ve güvenlik logu saklama ayarı. CSP: innerHTML YOK, inline stil/betik YOK — olaylar addEventListener ile.
+ */
+import { supabase } from "../core/supabase-client.js";
+import { hata as trHata } from "../core/hata-metni.js";
+import { ETIKETLER, belgeAlanlari, makbuzDisaAktar } from "./makbuz-belge.js";
+
+const SAYFA = 200;
+const TOPLU_EXPORT_TAVAN = 5000;
+
+function el(etiket, oz = {}, ...cocuklar) {
+  const d = document.createElement(etiket);
+  for (const [k, v] of Object.entries(oz)) {
+    if (v == null || v === false) continue;
+    if (k === "class") d.className = v;
+    else if (k === "text") d.textContent = v;
+    else d.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of cocuklar.flat()) if (c != null && c !== false) d.append(c);
+  return d;
+}
+const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
+const BICIMLER = [["pdf", "PDF / Yazdır"], ["txt", "TXT"], ["csv", "CSV (Excel)"], ["json", "JSON"]];
+
+const durum = { satirlar: [], toplam: 0, secili: new Set(), yukleniyor: false, sira: 0 };
+
+function tarihAraligi(secim, ozelBas, ozelBit) {
+  const simdi = new Date();
+  const gunBasi = new Date(simdi.getFullYear(), simdi.getMonth(), simdi.getDate());
+  const gun = (n) => new Date(gunBasi.getTime() - n * 86400000).toISOString();
+  if (secim === "bugun") return { bas: gunBasi.toISOString(), bit: null };
+  if (secim === "7") return { bas: gun(7), bit: null };
+  if (secim === "30") return { bas: gun(30), bit: null };
+  if (secim === "365") return { bas: gun(365), bit: null };
+  if (secim === "ozel") {
+    const b = ozelBas ? new Date(`${ozelBas}T00:00:00`) : null;
+    const e = ozelBit ? new Date(new Date(`${ozelBit}T00:00:00`).getTime() + 86400000) : null;
+    return { bas: b && !Number.isNaN(b.getTime()) ? b.toISOString() : null, bit: e && !Number.isNaN(e.getTime()) ? e.toISOString() : null };
+  }
+  return { bas: null, bit: null };
+}
+
+export function makbuzPaneliKur(kok) {
+  if (!kok) return;
+  const mesaj = el("div", { class: "auth-message", role: "status", hidden: true });
+  const bildir = (t, tip = "info") => { mesaj.textContent = t; mesaj.className = `auth-message auth-message--${tip} ${tip}`; mesaj.hidden = !t; };
+
+  // ── Filtre çubuğu ─────────────────────────────────────────────
+  const arama = el("input", { type: "search", class: "mk-girdi mk-arama", placeholder: "Makbuz no, kimlik özeti, belge özeti, neden/not veya rol ara…", "aria-label": "Silme makbuzlarında ara", autocomplete: "off" });
+  const sec = (id, etiket, secenekler) => {
+    const s = el("select", { class: "mk-girdi", id, "aria-label": etiket }, secenekler.map(([v, t]) => el("option", { value: v, text: t })));
+    return el("label", { class: "mk-alan" }, el("span", { text: etiket }), s);
+  };
+  const kaynakL = sec("mk-kaynak", "Silme kaynağı", [["tumu", "Tümü"], ["kullanici_paneli", ETIKETLER.kaynak.kullanici_paneli], ["google_play_web", ETIKETLER.kaynak.google_play_web], ["google_oauth", "Google OAuth Doğrulama"], ["yonetici", "Yönetici İşlemi"]]);
+  const turL = sec("mk-tur", "Silme türü", [["tumu", "Tümü"], ["tam_hesap", "Tam Hesap Silme"], ["kismi_veri", "Kısmi Veri Temizliği"]]);
+  const tarihL = sec("mk-tarih", "Tarih aralığı", [["tumu", "Tümü"], ["bugun", "Bugün"], ["7", "Son 7 Gün"], ["30", "Son 30 Gün"], ["365", "Son 1 Yıl"], ["ozel", "Özel aralık"]]);
+  const siraL = sec("mk-sira", "Sıralama", [["yeni", "En Yeni"], ["eski", "En Eski"]]);
+  const ozelBas = el("input", { type: "date", class: "mk-girdi", "aria-label": "Başlangıç tarihi" });
+  const ozelBit = el("input", { type: "date", class: "mk-girdi", "aria-label": "Bitiş tarihi" });
+  const ozelKab = el("div", { class: "mk-ozel", hidden: true }, ozelBas, el("span", { text: "–" }), ozelBit);
+  const [kaynak, tur, tarih, sira] = [kaynakL, turL, tarihL, siraL].map((l) => l.querySelector("select"));
+
+  // ── Toplu işlem çubuğu ───────────────────────────────────────
+  const hepsi = el("input", { type: "checkbox", id: "mk-hepsi" });
+  const hepsiL = el("label", { class: "mk-hepsi" }, hepsi, el("span", { text: "Tümünü Seç" }));
+  const sayac = el("span", { class: "muted mk-sayac", role: "status", "aria-live": "polite" });
+  const topluSil = el("button", { type: "button", class: "so-btn so-btn-tehlike", text: "Seçilenleri Toplu Sil" });
+  const topluMenu = menuYap("Toplu Tutanak İndir ▾", (bicim, kapsam) => topluIndir(bicim, kapsam), true);
+
+  const liste = el("div", { class: "mk-liste", role: "list", tabindex: "0", "aria-label": "Silme makbuzları listesi" });
+  const dahaFazla = el("button", { type: "button", class: "so-btn", text: "Daha fazla yükle", hidden: true });
+
+  // ── Saklama ayarı ────────────────────────────────────────────
+  const gunGirdi = el("input", { type: "number", class: "mk-girdi mk-gun", min: "30", max: "730", step: "1", value: "180", "aria-label": "Güvenlik/trafik logu saklama süresi (gün)" });
+  const gunKaydet = el("button", { type: "button", class: "so-btn so-btn-birincil", text: "Kaydet" });
+  const simdiTemizle = el("button", { type: "button", class: "so-btn", text: "Süresi dolanları şimdi temizle" });
+  const ayarNot = el("p", { class: "muted mk-not" });
+
+  const ayarKutu = el("details", { class: "mk-ayar" },
+    el("summary", { text: "Veri saklama ayarları (güvenlik/trafik logları)" }),
+    el("p", { class: "muted", text: "Güvenlik ve trafik logları varsayılan 180 gün saklanır (30–730 arası), süresi dolanlar her gece otomatik silinir. Silme makbuzları ise anonimdir ve 10 yıl saklanır." }),
+    el("div", { class: "mk-ayar-satir" }, el("label", { text: "Saklama süresi (gün): " }, gunGirdi), gunKaydet, simdiTemizle), ayarNot);
+
+  kok.replaceChildren(
+    el("h2", { class: "mk-baslik", text: "Silme Makbuzları & Resmi İmha Tutanakları" }),
+    el("p", { class: "muted", text: "Hesap/veri silme işlemlerinin anonim, değiştirilemez kayıtları. Makbuzlarda isim, e-posta veya ham IP bulunmaz; yalnızca tuzlu SHA-256 kimlik özeti vardır. Kayıtlar 10 yıl saklanır." }),
+    arama,
+    el("div", { class: "mk-filtre" }, kaynakL, turL, tarihL, siraL), ozelKab,
+    el("div", { class: "mk-arac" }, hepsiL, topluSil, topluMenu.kok, sayac),
+    liste, dahaFazla, mesaj, ayarKutu);
+
+  // ── Açılır dışa aktarma menüsü ───────────────────────────────
+  function menuYap(etiket, tetikle, toplu = false) {
+    const ozet = el("summary", { class: "so-btn", text: etiket });
+    const kutu = el("div", { class: "mk-menu-kutu" });
+    const d = el("details", { class: "mk-menu" }, ozet, kutu);
+    const kapat = () => { d.open = false; };
+    const ekle = (baslik, kapsam) => {
+      if (baslik) kutu.append(el("p", { class: "mk-menu-baslik", text: baslik }));
+      for (const [b, t] of BICIMLER) {
+        const dg = el("button", { type: "button", class: "mk-menu-oge", text: t });
+        dg.addEventListener("click", () => { kapat(); tetikle(b, kapsam); });
+        kutu.append(dg);
+      }
+    };
+    if (toplu) { ekle("Seçilen kayıtlar", "secili"); ekle("Filtrelenen tüm kayıtlar", "filtre"); } else ekle("", null);
+    document.addEventListener("click", (e) => { if (d.open && !d.contains(e.target)) kapat(); });
+    return { kok: d };
+  }
+
+  // ── Veri ─────────────────────────────────────────────────────
+  function parametreler(ofset, limit) {
+    const { bas, bit } = tarihAraligi(tarih.value, ozelBas.value, ozelBit.value);
+    return { p_arama: arama.value.trim() || null, p_kaynak: kaynak.value, p_tur: tur.value, p_baslangic: bas, p_bitis: bit, p_sira: sira.value, p_limit: limit, p_ofset: ofset };
+  }
+  async function yukle(ekle = false) {
+    const no = ++durum.sira;
+    durum.yukleniyor = true;
+    if (!ekle) { durum.satirlar = []; liste.replaceChildren(el("p", { class: "muted", text: "Yükleniyor..." })); }
+    const { data, error } = await supabase.rpc("silme_makbuzlari_listele", parametreler(ekle ? durum.satirlar.length : 0, SAYFA));
+    if (no !== durum.sira) return; // daha yeni bir istek var
+    durum.yukleniyor = false;
+    if (error) {
+      const eksik = /does not exist|PGRST202|schema cache/i.test(error.message || "");
+      liste.replaceChildren(el("p", { class: "auth-message error", text: eksik ? "Gerekli migration (0164) henüz çalıştırılmamış." : trHata(error) }));
+      return;
+    }
+    durum.toplam = Number(data?.toplam || 0);
+    durum.satirlar = ekle ? durum.satirlar.concat(data?.satirlar || []) : (data?.satirlar || []);
+    for (const id of [...durum.secili]) if (!durum.satirlar.some((s) => s.id === id)) durum.secili.delete(id);
+    ciz();
+  }
+
+  function ciz() {
+    sayac.textContent = durum.toplam ? `${sayi(durum.satirlar.length)} / ${sayi(durum.toplam)} kayıt gösteriliyor · ${sayi(durum.secili.size)} seçili` : "";
+    hepsi.checked = durum.satirlar.length > 0 && durum.satirlar.every((s) => durum.secili.has(s.id));
+    topluSil.disabled = durum.secili.size === 0;
+    dahaFazla.hidden = durum.satirlar.length >= durum.toplam;
+    liste.replaceChildren(...(durum.satirlar.length ? durum.satirlar.map(satirCiz) : [el("p", { class: "muted", text: "Bu filtreyle eşleşen silme makbuzu yok." })]));
+  }
+
+  function satirCiz(m) {
+    const z = new Date(m.islem_zamani_utc || m.islem_zamani);
+    const zt = Number.isNaN(z.getTime()) ? "—" : new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "medium", timeStyle: "medium" }).format(z);
+    const kutu = el("input", { type: "checkbox", "aria-label": `${m.makbuz_no} seç` });
+    kutu.checked = durum.secili.has(m.id);
+    kutu.addEventListener("change", () => { if (kutu.checked) durum.secili.add(m.id); else durum.secili.delete(m.id); ciz(); });
+    const detay = el("button", { type: "button", class: "so-btn", text: "Detay" });
+    detay.addEventListener("click", () => detayAc(m));
+    const sil = el("button", { type: "button", class: "so-btn so-btn-tehlike", text: "Sil" });
+    sil.addEventListener("click", () => silOnay([m]));
+    const menu = menuYap("Tutanak İndir ▾", (b) => disaAktar([m], b));
+    const bitis = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(m.saklama_bitis));
+    return el("div", { class: "mk-satir", role: "listitem" },
+      el("label", { class: "mk-sec" }, kutu),
+      el("div", { class: "mk-bilgi" },
+        el("strong", { class: "mk-no", text: m.makbuz_no }),
+        el("span", { class: "mk-rozet", text: ETIKETLER.tur[m.silme_turu] || m.silme_turu }),
+        el("span", { class: "mk-rozet mk-rozet-2", text: ETIKETLER.kaynak[m.silme_kaynagi] || m.silme_kaynagi }),
+        el("span", { class: "muted", text: `${zt} (Europe/Istanbul, UTC+3) · ${sayi(m.kac_gun_once)} gün önce` }),
+        el("span", { class: "muted", text: `Saklama bitişi: ${bitis}${m.butunluk_ok === false ? " · ⚠ MÜHÜR UYUMSUZ" : ""}` })),
+      el("div", { class: "mk-eylem" }, detay, menu.kok, sil));
+  }
+
+  // ── Modal ────────────────────────────────────────────────────
+  function modalAc(baslik, ...icerik) {
+    const onceki = document.activeElement;
+    const kapat = () => { arka.remove(); document.removeEventListener("keydown", tus); if (onceki?.focus) onceki.focus(); };
+    const tus = (e) => { if (e.key === "Escape") kapat(); };
+    const x = el("button", { type: "button", class: "so-btn", text: "Kapat" });
+    x.addEventListener("click", kapat);
+    const govde = el("div", { class: "mk-modal", role: "dialog", "aria-modal": "true", "aria-label": baslik }, el("h3", { text: baslik }), ...icerik, el("div", { class: "mk-modal-alt" }, x));
+    const arka = el("div", { class: "mk-modal-arka" }, govde);
+    arka.addEventListener("click", (e) => { if (e.target === arka) kapat(); });
+    document.addEventListener("keydown", tus);
+    document.body.append(arka);
+    x.focus();
+    return { kapat, alt: govde.querySelector(".mk-modal-alt") };
+  }
+
+  function detayAc(m) {
+    const dl = el("dl", { class: "mk-detay" });
+    for (const [e, v] of belgeAlanlari(m)) dl.append(el("div", {}, el("dt", { text: e }), el("dd", { text: String(v ?? "—") })));
+    const md = modalAc(`Silme Makbuzu ${m.makbuz_no}`, dl);
+    const menu = menuYap("Tutanak İndir ▾", (b) => disaAktar([m], b));
+    md.alt.prepend(menu.kok);
+  }
+
+  function silOnay(kayitlar) {
+    if (!kayitlar.length) return;
+    const ok = el("button", { type: "button", class: "so-btn so-btn-tehlike", text: `${sayi(kayitlar.length)} makbuzu kalıcı sil` });
+    const md = modalAc("Silmeyi onayla", el("p", { text: `${sayi(kayitlar.length)} silme makbuzu kalıcı olarak silinecek. 10 yıllık yasal saklama süresi dolmadan silmek hukuki sorumluluk doğurabilir; işlem geri alınamaz (silinen makbuz numaraları denetim günlüğüne yazılır).` }));
+    md.alt.prepend(ok);
+    ok.addEventListener("click", async () => {
+      ok.disabled = true;
+      const { data, error } = await supabase.rpc("silme_makbuzlari_sil", { p_ids: kayitlar.map((k) => k.id) });
+      md.kapat();
+      if (error) return bildir(trHata(error), "error");
+      kayitlar.forEach((k) => durum.secili.delete(k.id));
+      bildir(`${sayi(data)} makbuz silindi.`, "success");
+      yukle();
+    });
+  }
+
+  async function disaAktar(kayitlar, bicim) {
+    if (!kayitlar.length) return bildir("Dışa aktarılacak kayıt yok.", "error");
+    try { await makbuzDisaAktar(kayitlar, bicim); bildir(`${sayi(kayitlar.length)} kayıt ${bicim.toUpperCase()} olarak hazırlandı.`, "success"); }
+    catch (h) { bildir(trHata(h), "error"); }
+  }
+  async function topluIndir(bicim, kapsam) {
+    if (kapsam === "secili") return disaAktar(durum.satirlar.filter((s) => durum.secili.has(s.id)), bicim);
+    bildir("Filtrelenen kayıtlar hazırlanıyor…", "info");
+    const hepsiSatir = [];
+    while (hepsiSatir.length < Math.min(durum.toplam, TOPLU_EXPORT_TAVAN)) {
+      const { data, error } = await supabase.rpc("silme_makbuzlari_listele", parametreler(hepsiSatir.length, 1000));
+      if (error) return bildir(trHata(error), "error");
+      const s = data?.satirlar || [];
+      if (!s.length) break;
+      hepsiSatir.push(...s);
+    }
+    await disaAktar(hepsiSatir, bicim);
+  }
+
+  // ── Olaylar ──────────────────────────────────────────────────
+  let zamanlayici = null;
+  arama.addEventListener("input", () => { clearTimeout(zamanlayici); zamanlayici = setTimeout(() => yukle(), 250); });
+  for (const s of [kaynak, tur, sira, ozelBas, ozelBit]) s.addEventListener("change", () => yukle());
+  tarih.addEventListener("change", () => { ozelKab.hidden = tarih.value !== "ozel"; yukle(); });
+  hepsi.addEventListener("change", () => { durum.satirlar.forEach((s) => (hepsi.checked ? durum.secili.add(s.id) : durum.secili.delete(s.id))); ciz(); });
+  topluSil.addEventListener("click", () => silOnay(durum.satirlar.filter((s) => durum.secili.has(s.id))));
+  dahaFazla.addEventListener("click", () => yukle(true));
+
+  async function ayarYukle() {
+    const { data, error } = await supabase.rpc("veri_saklama_ayar_getir");
+    if (error) { ayarNot.textContent = ""; return; }
+    gunGirdi.value = String(data.guvenlik_log_gun);
+    ayarNot.textContent = `Şu an: güvenlik/trafik logları ${data.guvenlik_log_gun} gün · silme makbuzları ${data.makbuz_saklama_yili} yıl · kayıtlı makbuz: ${sayi(data.makbuz_sayisi)}`;
+  }
+  gunKaydet.addEventListener("click", async () => {
+    const g = Number(gunGirdi.value);
+    if (!Number.isInteger(g) || g < 30 || g > 730) return bildir("Saklama süresi 30 ile 730 gün arasında olmalı.", "error");
+    const { error } = await supabase.rpc("veri_saklama_ayar_kaydet", { p_guvenlik_log_gun: g });
+    if (error) return bildir(trHata(error), "error");
+    bildir("Saklama süresi kaydedildi.", "success"); ayarYukle();
+  });
+  simdiTemizle.addEventListener("click", async () => {
+    simdiTemizle.disabled = true;
+    const { data, error } = await supabase.rpc("guvenlik_loglari_simdi_temizle");
+    simdiTemizle.disabled = false;
+    if (error) return bildir(trHata(error), "error");
+    bildir(`Süresi dolan loglar temizlendi (güvenlik/trafik: ${sayi(data?.turnstile)}, oturum riski: ${sayi(data?.oturum_risk)} kayıt).`, "success");
+  });
+
+  yukle();
+  ayarYukle();
+}

@@ -1,0 +1,22 @@
+{%- comment -%}
+  "Verileriniz Nasıl İşlenir ve Neler Saklanır?" bilgilendirme kartı (migration 0164 — üç katmanlı yasal silme/saklama).
+  Hesap/veri silme sunulan HER yerde (panel Tehlikeli Bölge, yönetici Hesabım, hesap/veri-silme.html, hukuki metinler) AYNI metin gösterilir.
+  Süreler (180 gün / 10 yıl) tek yerde: _config.yml → veri_saklama (yoksa varsayılan). Panelden log süresi değişse bile bu metin yasal varsayılanı söyler.
+{%- endcomment -%}
+{%- assign vs_log = site.veri_saklama.guvenlik_log_gun | default: 180 -%}
+{%- assign vs_makbuz = site.veri_saklama.makbuz_yil | default: 10 -%}
+<section class="veri-karti" aria-labelledby="veri-karti-baslik-{{ include.kimlik | default: 'a' }}">
+  <h3 id="veri-karti-baslik-{{ include.kimlik | default: 'a' }}" class="veri-karti-baslik">Verileriniz Nasıl İşlenir ve Neler Saklanır?</h3>
+  <div class="veri-karti-blok veri-karti-blok--anlik">
+    <h4>Hemen silinenler</h4>
+    <p>Hesap profiliniz, listeleriniz, yorum ve notlarınız, yüklediğiniz dosyalar ve açık oturumlarınız onayınızdan sonra <strong>saniyeler içinde, geri döndürülemez biçimde</strong> kalıcı olarak silinir. Beklemeniz ya da ayrıca onay almamız gerekmez.</p>
+  </div>
+  <div class="veri-karti-blok veri-karti-blok--log">
+    <h4>Yasal sebeple saklananlar ve süreleri</h4>
+    <ul>
+      <li><strong>Güvenlik ve erişim kayıtları — {{ vs_log }} gün:</strong> 5651 sayılı Kanun ve sistem güvenliği kapsamında yalnızca maskelenmiş IP ve tek yönlü özet (hash) biçiminde, kimliğinizle ilişkilendirilmeden saklanır; {{ vs_log }} gün sonunda otomatik silinir.</li>
+      <li><strong>Anonim silme makbuzu — {{ vs_makbuz }} yıl:</strong> KVKK Madde 7 ve Madde 11 kapsamında <em>“talebin yerine getirildiğini ispatlama”</em> hukuki sebebine dayanarak; ad, açık e-posta veya IP içermeyen, yalnızca şifreli özet (hash), işlem türü ve silinme tarihinden oluşan bir kayıt tutulur. Silme işleminizin kanıtıdır, size ait bir profil oluşturmaz.</li>
+    </ul>
+  </div>
+  <p class="veri-karti-not">İşlem bitince makbuzunuzu (PDF/Yazdır, TXT veya JSON) hemen indirebilirsiniz. <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}">KVKK Aydınlatma Metni</a></p>
+</section>

@@ -21,7 +21,7 @@
  *   GET /r2/dosya?e=<oturum>&b=<kaynak>&k=<anahtar> → dosya baytları (akış)
  *   GET /github/zip?e=<oturum>&b=github|icerik_md → deponun zipball'ı (akış)
  *   GET /depolama                                 → R2 kovalarının GERÇEK tarama özeti (owner)
- *   POST /uye-temizle {hedef, arsiv_anahtarlari}  → (yalnızca owner; delete-account Edge Function çağırır) silinen üyenin
+ *   POST /uye-temizle {hedef, arsiv_anahtarlari, kapsam?:{arsiv,notek,akademik}} → (owner JWT'si VEYA X-Hesap-Silme-Anahtari = HESAP_SILME_ANAHTARI secret'ı; delete-account Edge Function çağırır, migration 0164) silinen üyenin
  *                                                   R2 nesnelerini siler: Dosya Yöneticisi anahtarları + notlar/<id>/ + akademik-kutuphane/users/<id>/
  *                                                   Yanıt: {ok, silinen:{arsiv,notek,akademik}, bagsiz:[bağlı olmayan kovalar]}
  *                                                   İşlem bütçesi aşılırsa 409 (kısmi silme) → Edge Function DB satırlarına DOKUNMAZ; tekrar çalıştırmak güvenlidir.
@@ -46,6 +46,7 @@
  * Ortam değişkenleri (Worker > Settings > Variables and Secrets):
  *   SUPABASE_URL        https://<proje-ref>.supabase.co          (Text)
  *   SUPABASE_ANON_KEY   herkese açık anon key                     (Text)
+ *   HESAP_SILME_ANAHTARI  Edge Function 'delete-account' ile AYNI rastgele uzun değer (Secret) — üyenin KENDİ hesabını anında silerken R2 temizliği için (migration 0164)
  *   GITHUB_OWNER        GitHub kullanıcı adın                     (Text)  — GitHub zip için
  *   GITHUB_REPO         site reposunun adı                        (Text)  — GitHub zip için
  *   GITHUB_PAT          Contents: Read-only fine-grained token    (Secret, YALNIZCA repo özelse gerekir)
@@ -227,19 +228,31 @@ async function depolamaTara(env, kimlik, cors) {
 /** Owner: silinen üyenin R2 nesnelerini kalıcı siler (hesap silme onayı sonrası; bkz. migration 0078).
  *  İşlem bütçesi (alt-istek sınırı) aşılırsa 409 döner: kısmi silme OLDUĞU için çağıran DB satırlarına dokunmamalı,
  *  aynı isteği tekrarlamalıdır (silme idempotent; kalan nesneler sonraki turda gider). */
-async function uyeTemizle(env, kimlik, istek, cors) {
+/** Sabit-zamanlı karşılaştırma (zamanlama yan kanalı olmasın). */
+function gizliEsitMi(a, b) {
+  const x = new TextEncoder().encode(String(a || "")), y = new TextEncoder().encode(String(b || ""));
+  if (!x.length || x.length !== y.length) return false;
+  let f = 0;
+  for (let i = 0; i < x.length; i++) f |= x[i] ^ y[i];
+  return f === 0;
+}
+
+async function uyeTemizle(env, kimlik, istek, cors, servisYetkili) {
   let govde;
   try { govde = await istek.json(); } catch { return json({ error: "Geçersiz gövde." }, 400, cors); }
   const hedef = String(govde?.hedef || "");
   if (!UUID_DESENI.test(hedef)) return json({ error: "Geçersiz hedef." }, 400, cors);
-  if (!(await ownerMi(env, kimlik))) return json({ error: "Yalnızca Site Sahibi." }, 403, cors);
+  // Üye KENDİ hesabını sildiğinde (migration 0164) çağıran owner değildir: Edge Function ↔ Worker ortak gizli anahtarı (HESAP_SILME_ANAHTARI) yeterlidir.
+  if (!servisYetkili && !(await ownerMi(env, kimlik))) return json({ error: "Yalnızca Site Sahibi." }, 403, cors);
+  // Kısmi silme: hangi kovalar temizlensin? (eski çağıranlar kapsam göndermez → hepsi)
+  const kapsam = { arsiv: govde?.kapsam?.arsiv !== false, notek: govde?.kapsam?.notek !== false, akademik: govde?.kapsam?.akademik !== false };
 
   const silinen = { arsiv: 0, notek: 0, akademik: 0 };
   const bagsiz = [];
   let butce = 40; // 50 alt-istek sınırının altında kal (is_owner RPC'si + pay)
 
   // Dosya Yöneticisi: yalnızca r2_key biçimine uyan anahtarlar (arsiv/<uuid>)
-  const anahtarlar = (Array.isArray(govde?.arsiv_anahtarlari) ? govde.arsiv_anahtarlari : [])
+  const anahtarlar = (kapsam.arsiv && Array.isArray(govde?.arsiv_anahtarlari) ? govde.arsiv_anahtarlari : [])
     .filter((k) => anahtarSilinebilirMi("arsiv", k));
   if (anahtarlar.length) {
     if (!env.ARSIV_BUCKET) bagsiz.push("arsiv");
@@ -258,6 +271,7 @@ async function uyeTemizle(env, kimlik, istek, cors) {
     ["akademik", "AKADEMIK_BUCKET", `akademik-kutuphane/users/${hedef}/`],
   ];
   for (const [ad, bagAdi, onek] of onekler) {
+    if (!kapsam[ad]) continue;
     const kova = env[bagAdi];
     if (!kova) { bagsiz.push(ad); continue; }
     let imlec;
@@ -927,10 +941,13 @@ export default {
     if (istek.method === "GET" && yol === "/gatekeeper-limit/durum") return await gatekeeperLimitDurum(env, cors);
 
     if (istek.method === "POST" && yol === "/uye-temizle") {
-      if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({ error: "Worker yapılandırması eksik (SUPABASE_URL, SUPABASE_ANON_KEY)." }, 500, cors);
+      const servisYetkili = gizliEsitMi(istek.headers.get("X-Hesap-Silme-Anahtari"), env.HESAP_SILME_ANAHTARI);
       const k = istek.headers.get("Authorization") || "";
-      if (!k.startsWith("Bearer ")) return json({ error: "Oturum gerekli." }, 401, cors);
-      try { return await uyeTemizle(env, k, istek, cors); } catch (hata) { console.error("Yedek worker hatası:", hata);
+      if (!servisYetkili) {
+        if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({ error: "Worker yapılandırması eksik (SUPABASE_URL, SUPABASE_ANON_KEY)." }, 500, cors);
+        if (!k.startsWith("Bearer ")) return json({ error: "Oturum gerekli." }, 401, cors);
+      }
+      try { return await uyeTemizle(env, k, istek, cors, servisYetkili); } catch (hata) { console.error("Yedek worker hatası:", hata);
       return json({ error: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin." }, 500, cors); }
     }
     if (istek.method === "POST" || istek.method === "PUT") {

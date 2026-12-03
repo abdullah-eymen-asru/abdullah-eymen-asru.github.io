@@ -8,6 +8,7 @@
 import { supabase, showMessage } from "../core/supabase-client.js";
 import { dosyaPaneliKur } from "./dosyalar.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { makbuzPaneliKur } from "../silme-makbuzu/makbuz-paneli.js";
 
 const DELETE_ACCOUNT_FUNCTION_URL = "https://eahvcirspmvntffzphye.supabase.co/functions/v1/delete-account";
 
@@ -223,6 +224,11 @@ function ciz() {
 async function yukle() {
   const { data, error } = await supabase.rpc("hesap_silme_talepleri_getir");
   if (error) {
+    // Silme makbuzları sekmesi owner+admin'e açıktır; eski onay kuyruğu yetkisi olmayan admin için bu bölüm gizlenir.
+    if (error.code === "42501" || /Yetkisiz/i.test(error.message || "")) {
+      for (const id of ["so-eski-baslik", "so-eski-aciklama", "so-kok"]) { const n = document.getElementById(id); if (n) n.hidden = true; }
+      return;
+    }
     listeKab.replaceChildren(el("p", { class: "auth-message error", text: /does not exist|PGRST202|schema cache/i.test(error.message) ? (console.warn("Gerekli migration (0078) henüz çalıştırılmamış."), "Bu özellik şu an kullanılamıyor. Lütfen daha sonra tekrar dene.") : error.message }));
     return;
   }
@@ -233,3 +239,5 @@ async function yukle() {
 
 if (kok) kok.replaceChildren(aramaGirdi, sayac, ustKab, listeKab);
 if (kok) yukle().catch((h) => { console.error("silme-onayi:", h); kok.replaceChildren(el("p", { class: "auth-message error", text: hata(h) })); });
+
+makbuzPaneliKur(document.getElementById("mk-kok"));

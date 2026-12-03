@@ -879,7 +879,7 @@
   background: var(--card-bg);
 }
 /* BUG FİX (bu dosyadaki .share-btn[hidden]/.auth-nav-menu[hidden]/
-   .cerez-banner[hidden] ile AYNI hata sınıfı): ".chat-form" kuralı
+   .cerez-bildirim[hidden] ile AYNI hata sınıfı): ".chat-form" kuralı
    "display: flex" verdiği için, tarayıcının [hidden] özniteliğine
    normalde uyguladığı "display: none" bu kural tarafından EZİLİYORDU.
    Sonuç: chat.js hiçbir sohbet seçili değilken "form.hidden = true"

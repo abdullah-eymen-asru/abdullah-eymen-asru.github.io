@@ -372,6 +372,8 @@
   <script defer src="{{ '/assets/js/core/site-islemleri.js' | relative_url }}"></script>
   <!-- Mobil hamburger menü aç/kapa mantığı — bkz. assets/js/core/mobil-nav.js başındaki tasarım notları. -->
   <script defer src="{{ '/assets/js/core/mobil-nav.js' | relative_url }}"></script>
+  <!-- Anasayfa bağlantıları engelleyici eklenti tarafından gizlenirse yedek panel (yalnızca .baglanti-gruplar varsa çalışır). -->
+  <script defer src="{{ '/assets/js/core/engelleyici-koruma.js' | relative_url }}"></script>
   <!-- Akıllı (kaydırmaya duyarlı) üst menü — bkz. assets/js/core/akilli-header.js -->
   <script defer src="{{ '/assets/js/core/akilli-header.js' | relative_url }}"></script>
   <!-- SEKMELER ARASI HIZLI/MODERN GEÇİŞ (üzerine gelince/dokununca ön-yükleme)
@@ -405,6 +407,9 @@
   <link rel="stylesheet" href="{{ '/assets/css/auth.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
   {% endif %}
 
+  {% if page.hesap_silme_css %}
+  <link rel="stylesheet" href="{{ '/assets/css/hesap-silme.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  {% endif %}
   {% if page.uye_ayarlari_css %}
   <!-- uye-ayarlari.css: SADECE panel/uye-ayarlari.md ister — admin.md'den
         taşınan "Kullanıcılar & Roller" bölümünün istatistik şeridi/araç
@@ -601,9 +606,9 @@
       <nav class="site-nav-desktop" aria-label="Ana menü">
         <div class="nav-links-scroll">
           <a href="{{ '/' | relative_url }}" {% if page.url == '/' or page.url == '/index.html' %}class="active"{% endif %}>Anasayfa</a>
-          <a href="{{ '/icerik/blog.html' | relative_url }}" {% if page.url contains 'blog' %}class="active"{% endif %}>Blog</a>
           <a href="{{ '/kurumsal/iletisim.html' | relative_url }}" {% if page.url contains 'iletisim' %}class="active"{% endif %}>İletişim</a>
           <a href="{{ '/icerik/akademik-projeler.html' | relative_url }}" {% if page.url contains 'akademik-projeler' or page.url contains '/projects/' %}class="active"{% endif %}>Akademik Projeler</a>
+          <a href="{{ '/icerik/blog.html' | relative_url }}" {% if page.url contains 'blog' %}class="active"{% endif %}>Blog</a>
           <a href="{{ '/icerik/izlediklerim.html' | relative_url }}" {% if page.url contains 'izlediklerim' or page.url contains 'okuduklarim' %}class="active"{% endif %}>Listelerim</a>
         </div>
         <!--
@@ -728,9 +733,9 @@
     </div>
     <nav>
       <a href="{{ '/' | relative_url }}" {% if page.url == '/' or page.url == '/index.html' %}class="active"{% endif %}>Anasayfa</a>
-      <a href="{{ '/icerik/blog.html' | relative_url }}" {% if page.url contains 'blog' %}class="active"{% endif %}>Blog</a>
       <a href="{{ '/kurumsal/iletisim.html' | relative_url }}" {% if page.url contains 'iletisim' %}class="active"{% endif %}>İletişim</a>
       <a href="{{ '/icerik/akademik-projeler.html' | relative_url }}" {% if page.url contains 'akademik-projeler' or page.url contains '/projects/' %}class="active"{% endif %}>Akademik Projeler</a>
+      <a href="{{ '/icerik/blog.html' | relative_url }}" {% if page.url contains 'blog' %}class="active"{% endif %}>Blog</a>
       <a href="{{ '/icerik/izlediklerim.html' | relative_url }}" {% if page.url contains 'izlediklerim' or page.url contains 'okuduklarim' %}class="active"{% endif %}>Listelerim</a>
       <div class="mobile-nav-panel-ayirici" role="separator"></div>
       <!-- nav-auth.js bu ikinci #auth-nav'ı da masaüstündekiyle birebir
@@ -803,6 +808,10 @@
         · <button type="button" id="cerez-ayarlar-ac-btn" class="link-button">🍪 Çerez Ayarları</button>
         · <button type="button" id="onbellek-sifirla-ac-btn" class="link-button">🧹 Önbellek ve Cihaz Verileri</button>
       </p>
+      {%- comment -%} Herkese açık (oturum açmamış / uygulamayı silmiş kullanıcılar dâhil) hesap & veri silme bağlantısı — Google Play "Hesap Silme URL'si" ile aynı sayfa. {%- endcomment %}
+      <p class="footer-alt-satir">
+        <a href="{{ '/hesap/veri-silme.html' | relative_url }}" class="footer-veri-sil">Verilerimi / Hesabımı Sil</a>
+      </p>
     </div>
   </footer>
 
@@ -822,8 +831,8 @@
     indirip ayrıntıyı bu iki yere bırakıyoruz — özellik kaybı yok, sadece
     varsayılan görünüm çok daha kısa.
   -->
-  <div id="cerez-banner" class="cerez-banner" hidden role="region" aria-label="Çerez onayı">
-    <div class="cerez-banner-metin">
+  <div id="cerez-bildirim" class="cerez-bildirim" hidden role="region" aria-label="Çerez onayı">
+    <div class="cerez-bildirim-metin">
       <strong>Çerez Kullanımı</strong>
       <p>
         Zorunlu teknik depolamaya ek olarak, açık rızanla istatistik/reklam/
@@ -832,7 +841,7 @@
         <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik Politikası</a>.
       </p>
     </div>
-    <div class="cerez-banner-aksiyonlar">
+    <div class="cerez-bildirim-aksiyonlar">
       <button type="button" id="cerez-sadece-zorunlu" class="cerez-btn-secondary">Sadece Zorunlu</button>
       <button type="button" id="cerez-ayarlari-yonet" class="cerez-btn-secondary">Ayarları Yönet</button>
       <button type="button" id="cerez-tumunu-kabul" class="cerez-btn-primary">Tümünü Kabul Et</button>

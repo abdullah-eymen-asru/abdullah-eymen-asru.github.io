@@ -167,6 +167,10 @@ async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, 
     }
     ozet.tablolar[hedef] = say;
   }
+  // Silme makbuzları (0164): anonim imha kayıtları + saklama ayarı yedeğe girer; adet özet/manifest'te raporlanır. Tuz (silme_makbuzu_tuzu) HİÇ girmez.
+  const mk = Object.values(ozet.tablolar).reduce((a, g) => a + Number(g?.silme_makbuzlari || 0), 0);
+  const ay = Object.values(ozet.tablolar).reduce((a, g) => a + Number(g?.veri_saklama_ayarlari || 0), 0);
+  if (mk || ay || Object.values(ozet.tablolar).some((g) => g && "silme_makbuzlari" in g)) ozet.silmeMakbuzlari = { makbuz: mk, saklamaAyari: ay };
   await yorumKlasorleriYaz(zip, ozet);
 }
 
@@ -337,12 +341,14 @@ function okubeni(o) {
     "  notlar/ekler/                  Şifreli not ekleri (TÜM SİSTEM yedeğinde notlar/ekler/<kullanıcı-id>/<ek-id>.bin); notların ve klasör ağacının kendisi şifrelidir",
     "  icerik-md/                     Depodaki tüm .md dosyaları (klasör yapısı korunur)",
     "  github/                        Kaynak kod zip'i",
+    "  veritabani/json/silme_makbuzlari.json  Anonim silme makbuzları (KVKK, 10 yıl) + veri_saklama_ayarlari; makbuz mühürleri geri yüklemede korunur",
     "  yorumlar/<kategori>/<sayfa>.json  Yorumlar, yazı/sayfa bazlı ve kategori klasörlü (yanıt zinciri dâhil) · yorumlar/INDEKS.json özet liste",
     "",
     "ÖNEMLİ",
     "  * Kişisel Notlar bileşeni her zaman yalnızca paketi alan kişinin kendi notlarını içerir.",
     "  * Notlar ve .sifreli uzantılı dosyalar UÇTAN UCA ŞİFRELİDİR; bu pakette şifreli halleriyle durur.",
     "    Açabilmek için kullanıcının parolası ya da Yedek Kurtarma Kodu (Notlar + Mesajlar için TEK 16 haneli kod) gerekir; kod blobu (e2ee_kullanici_anahtarlari) ve not_kasasi sarılı anahtarları da pakettedir.",
+    o.silmeMakbuzlari ? `  * Bu pakette ${o.silmeMakbuzlari.makbuz} silme makbuzu yedeklendi. Kimlik özeti (kimlik_hash) doğrulaması aynı veritabanı tuzunu gerektirir; tuz pakete girmez.` : "  * Silme makbuzları bu pakete girmedi (veritabanı bileşeni kapalı ya da migration 0164 yok).",
     "  * Parolalar, 2FA yedek kodları ve servis anahtarları pakete HİÇBİR ZAMAN girmez.",
     "  * SQL geri yükleme: önce migration'ları uygula, sonra dosyayı Supabase SQL Editor'de çalıştır.",
     o.hatalar.length ? `\nUYARILAR (${o.hatalar.length}):\n  - ${o.hatalar.slice(0, 50).join("\n  - ")}` : "",

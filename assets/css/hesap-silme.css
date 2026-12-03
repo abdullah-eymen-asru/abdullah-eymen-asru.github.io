@@ -1,0 +1,52 @@
+/*
+ * assets/css/hesap-silme.css — Hesap/Veri Silme (migration 0164): bilgilendirme kartı, ortak silme formu, makbuz kartı,
+ * yazdırılabilir resmi tutanak (@media print) ve Footer "Verilerimi Sil" bağlantısı. Yalnızca site değişkenleri (açık/koyu tema uyumlu).
+ */
+.veri-karti { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius-md); background: var(--card-bg); padding: 14px 16px; margin: 16px 0; }
+.veri-karti-baslik { margin: 0 0 10px; font-size: 1.05rem; }
+.veri-karti-blok { margin: 0 0 10px; }
+.veri-karti-blok h4 { margin: 0 0 4px; font-size: 0.95rem; }
+.veri-karti-blok p, .veri-karti-blok li { font-size: 0.9rem; line-height: 1.5; margin: 0 0 6px; }
+.veri-karti-blok ul { margin: 0; padding-left: 18px; }
+.veri-karti-blok--anlik h4 { color: var(--danger); }
+.veri-karti-not { margin: 6px 0 0; font-size: 0.82rem; color: var(--muted); }
+
+.veri-silme-sayfa { max-width: 760px; margin-inline: auto; }
+.veri-silme-giris { line-height: 1.55; }
+.hs-grup { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; margin: 14px 0; min-width: 0; }
+.hs-grup legend { padding: 0 6px; font-weight: 600; }
+.hs-grup h2, .hs-grup h3, .hs-grup h4 { margin: 10px 0 6px; font-size: 1rem; }
+.hs-grup input[type="text"], .hs-grup input[type="email"], .hs-grup input[type="password"] { width: 100%; max-width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
+.hs-grup button { margin: 4px 8px 4px 0; max-width: 100%; white-space: normal; }
+.hs-secenek { display: block; margin: 6px 0; cursor: pointer; }
+.hs-kismi { margin: 4px 0 4px 22px; }
+.hs-ipucu, .hs-oturum { color: var(--muted); font-size: 0.9rem; }
+.hs-alt { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.hs-dogrulandi { border-color: var(--ok); }
+
+.silme-sonuc { border: 1px solid var(--ok); border-radius: var(--radius-md); padding: 16px; background: var(--card-bg); }
+.silme-sonuc-no { font-weight: 700; font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+.silme-sonuc-ozet { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 4px 12px; font-size: 0.85rem; margin: 10px 0; }
+.silme-sonuc-ozet dt { color: var(--muted); }
+.silme-sonuc-ozet dd { margin: 0; word-break: break-all; }
+.silme-sonuc-dugmeler { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.silme-sonuc-not { font-size: 0.85rem; color: var(--muted); }
+
+.footer-alt-satir { margin: 8px 0 0; }
+.footer-veri-sil { font-weight: 600; }
+
+/* Yazdırılabilir resmi tutanak: makbuz-belge.js geçici #makbuz-yazdir-alani ekler; yazdırırken yalnızca o görünür. */
+#makbuz-yazdir-alani { display: none; }
+@media print {
+  body.makbuz-yazdiriliyor > *:not(#makbuz-yazdir-alani) { display: none !important; }
+  body.makbuz-yazdiriliyor #makbuz-yazdir-alani { display: block !important; color: #000; background: #fff; font: 12pt/1.45 "Times New Roman", serif; }
+  .makbuz-belge { page-break-after: always; padding: 8mm 4mm; }
+  .makbuz-belge:last-of-type { page-break-after: auto; }
+  .makbuz-belge-baslik { font-size: 14pt; text-align: center; margin: 0 0 8mm; }
+  .makbuz-belge-alt, .makbuz-belge-not { font-size: 10pt; margin: 2mm 0; }
+  .makbuz-belge-tablo { width: 100%; border-collapse: collapse; margin: 5mm 0; }
+  .makbuz-belge-tablo th, .makbuz-belge-tablo td { border: 1px solid #000; padding: 2mm 3mm; text-align: left; vertical-align: top; font-size: 10pt; word-break: break-all; }
+  .makbuz-belge-tablo th { width: 38%; background: #eee; }
+  .makbuz-belge-imza { margin-top: 18mm; border-top: 1px solid #000; width: 70mm; padding-top: 2mm; font-size: 10pt; }
+}
+@media (max-width: 480px) { .silme-sonuc-ozet { grid-template-columns: 1fr; } .hs-kismi { margin-left: 8px; } }

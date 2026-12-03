@@ -1,0 +1,39 @@
+/* Silme Makbuzları paneli (assets/js/silme-makbuzu/makbuz-paneli.js). Inline stil yok; tüm görünüm burada. */
+.mk-kok { display: grid; gap: 12px; margin-bottom: 28px; min-width: 0; }
+.mk-baslik { margin: 8px 0 0; font-size: 1.15rem; }
+.mk-girdi { min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg); color: var(--text); font: inherit; max-width: 100%; box-sizing: border-box; }
+.mk-arama { width: 100%; }
+.mk-filtre { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.mk-alan { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; min-width: 0; }
+.mk-ozel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mk-ozel[hidden], .mk-modal-arka[hidden] { display: none; }
+.mk-arac { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.mk-hepsi { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
+.mk-liste { max-height: 520px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: 8px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.mk-satir { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); min-width: 0; }
+.mk-sec { display: flex; align-items: flex-start; min-height: 44px; min-width: 32px; }
+.mk-bilgi { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.mk-no { font-family: ui-monospace, monospace; }
+.mk-rozet { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: .8rem; }
+.mk-rozet-2 { opacity: .85; }
+.mk-eylem { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.mk-menu { position: relative; }
+.mk-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
+.mk-menu > summary::-webkit-details-marker { display: none; }
+.mk-menu-kutu { position: absolute; z-index: 30; top: 100%; left: 0; min-width: 220px; max-width: 86vw; margin-top: 4px; padding: 8px; display: grid; gap: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.mk-menu-baslik { margin: 4px 6px 0; font-size: .8rem; font-weight: 700; opacity: .75; }
+.mk-menu-oge { min-height: 40px; text-align: left; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.mk-menu-oge:hover, .mk-menu-oge:focus-visible { background: var(--border); }
+.mk-ayar { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: 10px 14px; }
+.mk-ayar summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.mk-ayar-satir { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mk-gun { width: 100px; }
+.mk-not { margin: 8px 0 0; }
+.mk-modal-arka { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55); }
+.mk-modal { width: min(680px, 100%); max-height: 90vh; overflow-y: auto; padding: 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); box-sizing: border-box; }
+.mk-modal h3 { margin-top: 0; overflow-wrap: anywhere; }
+.mk-modal-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.mk-detay { display: grid; gap: 8px; margin: 0; }
+.mk-detay dt { font-size: .8rem; font-weight: 700; opacity: .75; }
+.mk-detay dd { margin: 0; overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 600px) { .mk-eylem .so-btn, .mk-eylem .mk-menu { flex: 1 1 100%; } .mk-menu > summary { width: 100%; justify-content: center; box-sizing: border-box; } }

@@ -12,6 +12,7 @@
 import { supabase, showMessage, showSpamNotice, escapeHtml, turkceOtpHatasi, sifreKuraliHatasi, turkceSifreHatasi, ZAYIF_SIFRE_BAYRAGI, SIFRE_KURALI_OZET, guncelOnaySurumleri } from "./core/supabase-client.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { hata as trHata } from "./core/hata-metni.js";
+import { silmeFormuKur } from "./hesap-silme/hesap-silme.js";
 // NOT (TAŞINDI): Mesajlaşma (wireUserChat) artık bu sayfada değil — bkz.
 // panel/mesajlar.md + assets/js/mesajlar.js. "Yöneticiyle Mesajlaş" linki
 // artık doğrudan o sayfaya gider (bkz. panel.md), bu yüzden
@@ -1328,61 +1329,12 @@ function yedekKodlariGosterVeIndir(alan, kodlar, devamCallback) {
 /* HESABI SİL (herkes kendi hesabını, admin dahil, aynı yoldan siler)      */
 /* ---------------------------------------------------------------------- */
 function wireDeleteAccount(session, profile) {
-  const btn = document.getElementById("hesap-sil-btn");
-  const confirmInput = document.getElementById("hesap-sil-onay");
-  const msg = document.getElementById("hesap-sil-message");
-
-  btn.addEventListener("click", async () => {
-    // Yanlışlıkla tıklamayı önlemek için kullanıcı "SİL" yazmalı.
-    if (confirmInput.value.trim().toUpperCase() !== "SİL") {
-      showMessage(msg, 'Onaylamak için kutuya büyük harflerle "SİL" yaz.');
-      return;
-    }
-    const ekstraUyari =
-      profile.role === "admin" || profile.role === "owner"
-        ? "\n\nDİKKAT: Bu hesap bir YÖNETİCİ hesabıdır. Silersen ve başka bir admin yoksa siteyi yönetecek kimse kalmaz."
-        : "";
-    const sure = window.confirm(
-      "Bu işlem GERİ ALINAMAZ. Hesabın hemen kapatılır; verilerin Site Sahibi'nin onayıyla kalıcı olarak silinir. Emin misin?" + ekstraUyari
-    );
-    if (!sure) return;
-
-    btn.disabled = true;
-    btn.textContent = "Siliniyor...";
-
-    try {
-      const res = await fetch(DELETE_ACCOUNT_FUNCTION_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        // hedef_kullanici_id GÖNDERMİYORUZ -> Edge Function bunu "kendini
-        // sil" olarak yorumlar. Admin dahil HERKES bu yoldan kendini silebilir.
-        body: JSON.stringify({}),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || "Bilinmeyen hata");
-
-      // Hesap Edge Function tarafından zaten SİLİNDİ — buradan sonrası
-      // sadece yerel oturum temizliği. signOut() bu noktada hata verirse
-      // (silinen bir kullanıcının oturumunu kapatmaya çalışmak bazı
-      // durumlarda hataya yol açabilir) bunu AYRI bir try/catch'e alıyoruz;
-      // önceden tek bir try bloğunun içindeydi ve signOut() patlarsa kod
-      // catch bloğuna düşüp YANLIŞLIKLA "Hesap silinemedi" mesajı
-      // gösteriyordu — oysa hesap gerçekten silinmiş oluyordu.
-      try {
-        await supabase.auth.signOut();
-      } catch (signOutErr) {
-        console.error("Hesap silindi ama signOut() hata verdi (önemli değil):", signOutErr);
-      }
-      alert(body.bekliyor ? "Hesabın kapatıldı. Verilerin Site Sahibi'nin onayıyla kalıcı olarak silinecek. Anasayfaya yönlendiriliyorsun." : "Hesabın silindi. Anasayfaya yönlendiriliyorsun.");
-      window.location.href = "/";
-    } catch (err) {
-      showMessage(msg, "Hesap silinemedi: " + trHata(err));
-      btn.disabled = false;
-      btn.textContent = "Hesabımı Kalıcı Olarak Sil";
-    }
+  // Migration 0164: ANINDA kalıcı silme + sağlayıcıya duyarlı kimlik doğrulama (Google: parolasız / e-posta: parola ya da kod)
+  // + anonim KVKK silme makbuzu. Form ve akış assets/js/hesap-silme/hesap-silme.js içindedir (CSP: innerHTML yok).
+  const kok = document.getElementById("hesap-sil-form");
+  if (!kok) return;
+  silmeFormuKur(kok, { kaynak: "kullanici_paneli", yonetici: profile?.role === "admin" || profile?.role === "owner" }).catch((err) => {
+    showMessage(kok, "Silme formu yüklenemedi: " + trHata(err));
   });
 }
 

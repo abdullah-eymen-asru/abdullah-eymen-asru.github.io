@@ -247,4 +247,8 @@ permalink: "/kurumsal/gizlilik-politikasi.html"
   üzerinden bana ulaşabilirsiniz.
 </p>
 
+
+<h2>Hesap Silme ve Veri Saklama Özeti</h2>
+{% include veri-isleme-karti.html kimlik="gizlilik" %}
+<p><a href="{{ '/hesap/veri-silme.html' | relative_url }}">Hesabımı / verilerimi şimdi sil →</a></p>
 </div>

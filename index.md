@@ -16,7 +16,7 @@ title: Anasayfa
     Kategorisi olmayan / silinmiş kategoriye bağlı girdiler en altta "Diğer" grubunda görünür. url boş girdiler atlanır.
   {% endcomment %}
   {% assign kat_haritasi = site.social_categories %}
-  <div class="baglanti-gruplar">
+  <div class="baglanti-gruplar" data-baglanti-kok>
     {% for kat in kat_haritasi %}
       {% assign kat_id = kat[0] %}
       {% assign kat_ad = kat[1] %}
@@ -25,11 +25,11 @@ title: Anasayfa
           {% assign veri = baglanti[1] %}
           {% if veri.url and veri.url != "" and veri.category == kat_id %}
             {% assign ikon_anahtar = baglanti[0] %}
-            <a href="{{ veri.url | escape }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar=ikon_anahtar %}<span>{{ veri.label | default: ikon_anahtar | escape }}</span></a>
+            <a class="profil-baglanti-dugme" data-baglanti-adi="{{ veri.label | default: ikon_anahtar | escape }}" href="{{ veri.url | escape }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar=ikon_anahtar %}<span class="baglanti-rozet">{{ veri.label | default: ikon_anahtar | escape }}</span></a>
           {% endif %}
         {% endfor %}
         {% if kat_id == "okuma" and site.substack_url and site.substack_url != "" %}
-          <a href="{{ site.substack_url }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar="substack" %}<span>Substack</span></a>
+          <a class="profil-baglanti-dugme" data-baglanti-adi="Substack" href="{{ site.substack_url }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar="substack" %}<span class="baglanti-rozet">Substack</span></a>
         {% endif %}
       {% endcapture %}
       {% assign grup_temiz = grup_html | strip %}
@@ -48,13 +48,13 @@ title: Anasayfa
         {% unless bilinen %}
           {% if veri.url and veri.url != "" %}
             {% assign ikon_anahtar = baglanti[0] %}
-            <a href="{{ veri.url | escape }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar=ikon_anahtar %}<span>{{ veri.label | default: ikon_anahtar | escape }}</span></a>
+            <a class="profil-baglanti-dugme" data-baglanti-adi="{{ veri.label | default: ikon_anahtar | escape }}" href="{{ veri.url | escape }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar=ikon_anahtar %}<span class="baglanti-rozet">{{ veri.label | default: ikon_anahtar | escape }}</span></a>
           {% endif %}
         {% endunless %}
       {% endfor %}
       {% unless kat_haritasi["okuma"] %}
         {% if site.substack_url and site.substack_url != "" %}
-          <a href="{{ site.substack_url }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar="substack" %}<span>Substack</span></a>
+          <a class="profil-baglanti-dugme" data-baglanti-adi="Substack" href="{{ site.substack_url }}" target="_blank" rel="noopener noreferrer">{% include baglanti-ikon.html anahtar="substack" %}<span class="baglanti-rozet">Substack</span></a>
         {% endif %}
       {% endunless %}
     {% endcapture %}

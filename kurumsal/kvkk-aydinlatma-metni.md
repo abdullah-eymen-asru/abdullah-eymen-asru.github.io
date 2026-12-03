@@ -264,6 +264,10 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
   <a href="{{ '/kurumsal/iletisim.html' | relative_url }}">İletişim</a>
 </p>
 
+
+<h2>Hesap Silme ve Veri Saklama Özeti</h2>
+{% include veri-isleme-karti.html kimlik="kvkk" %}
+<p><a href="{{ '/hesap/veri-silme.html' | relative_url }}">Hesabımı / verilerimi şimdi sil →</a></p>
 </div>
 
 <script type="module" src="{{ '/assets/js/kurumsal/hukuki-surum.js' | relative_url }}"></script>

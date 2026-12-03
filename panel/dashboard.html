@@ -11,6 +11,8 @@ permalink: "/panel/dashboard.html"
 <link rel="stylesheet" href="{{ '/assets/css/github-yonetim.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/izleme-okuma-yonetim.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/dashboard.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/css/hesap-silme.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/css/silme-makbuzu.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/notlar.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
 <link rel="stylesheet" href="{{ '/assets/css/r2-arsiv.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/akademik.css' | relative_url }}">
@@ -273,14 +275,11 @@ permalink: "/panel/dashboard.html"
         <details class="ui-cekmece panel-section danger-zone">
           <summary><h2>Tehlikeli Bölge</h2></summary>
           <div class="ui-cekmece-icerik">
-          <p>Hesabını sildiğinde profilin ve özel içerik erişimlerin dahil TÜM
-          verilerin kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
-          <div class="form-field">
-            <label for="hesap-sil-onay">Onaylamak için kutuya büyük harflerle <strong>SİL</strong> yaz</label>
-            <input id="hesap-sil-onay" type="text" autocomplete="off">
-          </div>
-          <button id="hesap-sil-btn" type="button" class="btn-danger">Hesabımı Kalıcı Olarak Sil</button>
-          <div id="hesap-sil-message" class="auth-message" hidden></div>
+          <p>Hesabını sildiğinde profilin, listelerin, yorum/notların ve yüklediğin dosyalar dahil TÜM
+          verilerin <strong>anında ve geri döndürülemez</strong> biçimde silinir. İstersen hesabını kapatmadan yalnızca seçtiğin verileri de silebilirsin.</p>
+          {% include veri-isleme-karti.html kimlik="panel" %}
+          <div id="hesap-sil-form" class="hesap-sil-form"><p class="hs-ipucu">Yükleniyor…</p></div>
+          <p class="hs-ipucu">Uygulamadan veya siteden çıkış yapmış olsan da <a href="{{ '/hesap/veri-silme.html' | relative_url }}">herkese açık silme sayfasını</a> kullanabilirsin.</p>
         </div>
         </details>
 
@@ -1033,8 +1032,11 @@ permalink: "/panel/dashboard.html"
     <!-- Silinen hesapların artık verisi (assets/js/silme-onayi/silme-onayi.js; migration 0078). Owner her zaman; admin yalnızca
          Yetki Ayarları › Özellikler'den "Silinen Hesapların Artık Verisi" açıksa (yalnızca öneri gönderebilir). -->
     <section class="dash-view" id="view-sys-silme-onayi" hidden data-view="sys-silme-onayi">
-      <h1>Silinen Hesap Verileri</h1>
-      <p class="muted">Hesabını silen üyenin hesabı hemen kapanır; verileri <strong>Site Sahibi onayını</strong> bekler. Onaydan önce dökümü indirip silinecek grupları seçebilirsin. Onayla her şey kalıcı silinir (denetim kayıtları hariç).</p>
+      <h1>Silme Makbuzları &amp; Silinen Hesap Verileri</h1>
+      <!-- Silme Makbuzları (assets/js/silme-makbuzu/makbuz-paneli.js; migration 0164): owner + admin. -->
+      <div id="mk-kok" class="mk-kok"><p class="muted">Yükleniyor...</p></div>
+      <h2 class="mk-baslik" id="so-eski-baslik">Silinen Hesap Verileri (onay bekleyenler)</h2>
+      <p class="muted" id="so-eski-aciklama">Hesabını silen üyenin hesabı hemen kapanır; verileri <strong>Site Sahibi onayını</strong> bekler. Onaydan önce dökümü indirip silinecek grupları seçebilirsin. Onayla her şey kalıcı silinir (denetim kayıtları hariç).</p>
       <div id="so-kok"><p class="muted">Yükleniyor...</p></div>
       <div id="so-mesaj" class="auth-message" hidden></div>
     </section>
@@ -1254,14 +1256,10 @@ permalink: "/panel/dashboard.html"
                 hesaplarını silmek için <a href="#users-uye" data-dash-git="users-uye">Üye Ayarları</a>
                 sayfasındaki <strong>Sil</strong> butonunu kullan.
               </p>
-              <p>Hesabını sildiğinde profilin ve özel içerik erişimlerin dahil TÜM
-              verilerin kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
-              <div class="form-field">
-                <label for="admin-kendi-hesap-sil-onay">Onaylamak için kutuya büyük harflerle <strong>SİL</strong> yaz</label>
-                <input id="admin-kendi-hesap-sil-onay" type="text" autocomplete="off">
-              </div>
-              <button id="admin-kendi-hesap-sil-btn" type="button" class="btn-danger">Hesabımı Kalıcı Olarak Sil</button>
-              <div id="admin-kendi-hesap-sil-message" class="auth-message" hidden></div>
+              <p>Hesabını sildiğinde profilin, listelerin, yorum/notların ve yüklediğin dosyalar dahil TÜM
+              verilerin <strong>anında ve geri döndürülemez</strong> biçimde silinir. Başka yönetici yoksa siteyi yönetecek kimse kalmaz.</p>
+              {% include veri-isleme-karti.html kimlik="yonetici" %}
+              <div id="admin-kendi-hesap-sil-form" class="hesap-sil-form"><p class="hs-ipucu">Yükleniyor…</p></div>
               <p class="csp-mt-16"><a href="#me-panel" data-dash-git="me-panel">← Panelim sekmesine git (şifre değiştir, 2FA, KVKK)</a></p>
             </section>
     </section>

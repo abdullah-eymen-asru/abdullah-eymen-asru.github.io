@@ -36,6 +36,7 @@ import { tekKanal } from "./core/realtime.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { imzaliLinkUret } from "./dosya-paylasim.js";
 import { hata as trHata } from "./core/hata-metni.js";
+import { silmeFormuKur } from "./hesap-silme/hesap-silme.js";
 
 const DELETE_ACCOUNT_FUNCTION_URL =
   "https://eahvcirspmvntffzphye.supabase.co/functions/v1/delete-account";
@@ -277,53 +278,11 @@ function wireAtamaListesiRealtime() {
  * üzerinden) silebilsin diye panel/admin.md içindeki "Hesabım" bölümüne bağlanan
  * ayrı bir buton. */
 function wireCurrentAdminSelfDelete(session) {
-  const btn = document.getElementById("admin-kendi-hesap-sil-btn");
-  const confirmInput = document.getElementById("admin-kendi-hesap-sil-onay");
-  const msg = document.getElementById("admin-kendi-hesap-sil-message");
-  if (!btn) return;
-
-  btn.addEventListener("click", async () => {
-    if (confirmInput.value.trim().toUpperCase() !== "SİL") {
-      showMessage(msg, 'Onaylamak için kutuya büyük harflerle "SİL" yaz.');
-      return;
-    }
-    if (
-      !confirm(
-        "Bu işlem GERİ ALINAMAZ. Yönetici hesabın ve tüm verilerin silinecek. Başka bir admin yoksa siteyi yönetecek kimse kalmayacak. Emin misin?"
-      )
-    ) {
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = "Siliniyor...";
-    try {
-      const res = await fetch(DELETE_ACCOUNT_FUNCTION_URL, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({}), // hedef yok -> kendini sil
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error || "Bilinmeyen hata");
-
-      // bkz. panel.js -> wireDeleteAccount() aynı düzeltme: signOut()
-      // hesap zaten silindiği için hata verirse "Hesap silinemedi" diye
-      // YANLIŞ bir mesaj gösterilmesin diye ayrı try/catch'e alındı.
-      try {
-        await supabase.auth.signOut();
-      } catch (signOutErr) {
-        console.error("Hesap silindi ama signOut() hata verdi (önemli değil):", signOutErr);
-      }
-      alert(body.bekliyor ? "Hesabın kapatıldı. Verilerin Site Sahibi'nin onayıyla kalıcı olarak silinecek. Anasayfaya yönlendiriliyorsun." : "Hesabın silindi. Anasayfaya yönlendiriliyorsun.");
-      window.location.href = "/";
-    } catch (err) {
-      showMessage(msg, "Hesap silinemedi: " + trHata(err));
-      btn.disabled = false;
-      btn.textContent = "Hesabımı Kalıcı Olarak Sil";
-    }
+  // Migration 0164: panel.js ile AYNI ortak form (anında silme + makbuz). Yönetici uyarısı açık.
+  const kok = document.getElementById("admin-kendi-hesap-sil-form");
+  if (!kok) return;
+  silmeFormuKur(kok, { kaynak: "kullanici_paneli", yonetici: true }).catch((err) => {
+    showMessage(kok, "Silme formu yüklenemedi: " + trHata(err));
   });
 }
 

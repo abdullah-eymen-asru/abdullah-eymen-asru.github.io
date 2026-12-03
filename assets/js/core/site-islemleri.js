@@ -241,7 +241,7 @@ function tercihleriUygula(veri, otomatikMi) {
  * sarmalamasının değişmesi) da yeniden ölçer.
  */
 function bannerBoslukAyarla() {
-  const banner = document.getElementById("cerez-banner");
+  const banner = document.getElementById("cerez-bildirim");
   if (!banner || banner.hasAttribute("hidden")) {
     document.body.style.paddingBottom = "";
     return;
@@ -249,7 +249,7 @@ function bannerBoslukAyarla() {
   document.body.style.paddingBottom = banner.offsetHeight + "px";
 }
 function bannerGoster() {
-  document.getElementById("cerez-banner")?.removeAttribute("hidden");
+  document.getElementById("cerez-bildirim")?.removeAttribute("hidden");
   bannerBoslukAyarla();
   if (!window.__cerezBannerResizeBagli) {
     window.__cerezBannerResizeBagli = true;
@@ -257,7 +257,7 @@ function bannerGoster() {
   }
 }
 function bannerGizle() {
-  document.getElementById("cerez-banner")?.setAttribute("hidden", "");
+  document.getElementById("cerez-bildirim")?.setAttribute("hidden", "");
   document.body.style.paddingBottom = "";
 }
 

@@ -9,7 +9,7 @@
  * sınıflarına bağımlı olmadan kendi buton stillerini içerir.
  */
 
-.cerez-banner {
+.cerez-bildirim {
   position: fixed;
   left: 0;
   right: 0;
@@ -27,32 +27,32 @@
 /* Aynı specificity çakışması .cerez-panel-overlay için de geçerli
    (bkz. aşağıdaki açıklama) — şerit de "hidden" iken KESİN olarak
    gizlenmeli, kaynak sırası şansına bırakılmamalı. */
-.cerez-banner[hidden] {
+.cerez-bildirim[hidden] {
   display: none !important;
 }
 
-.cerez-banner-metin {
+.cerez-bildirim-metin {
   flex: 1 1 320px;
   min-width: 0;
   font-size: 0.88rem;
   color: var(--text);
 }
 
-.cerez-banner-metin strong {
+.cerez-bildirim-metin strong {
   display: block;
   margin-bottom: 4px;
 }
 
-.cerez-banner-metin p {
+.cerez-bildirim-metin p {
   margin: 0;
   color: var(--muted);
 }
 
-.cerez-banner-metin a {
+.cerez-bildirim-metin a {
   color: var(--accent);
 }
 
-.cerez-banner-aksiyonlar {
+.cerez-bildirim-aksiyonlar {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -262,22 +262,22 @@ body.cerez-panel-acik { overflow: hidden; }
    şerit görünürken <body>'e şeridin gerçek yüksekliği kadar
    padding-bottom ekliyor (bkz. o dosyadaki "bannerBoslukAyarla"). */
 @media (max-width: 640px) {
-  .cerez-banner {
+  .cerez-bildirim {
     padding: 14px 16px;
     max-height: 45vh;
     overflow-y: auto;
     gap: 10px;
   }
-  .cerez-banner-metin { font-size: 0.82rem; }
-  .cerez-banner-metin p { line-height: 1.35; }
-  .cerez-banner-aksiyonlar {
+  .cerez-bildirim-metin { font-size: 0.82rem; }
+  .cerez-bildirim-metin p { line-height: 1.35; }
+  .cerez-bildirim-aksiyonlar {
     width: 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
-  .cerez-banner-aksiyonlar .cerez-btn-secondary { flex: initial; }
-  .cerez-banner-aksiyonlar .cerez-btn-primary {
+  .cerez-bildirim-aksiyonlar .cerez-btn-secondary { flex: initial; }
+  .cerez-bildirim-aksiyonlar .cerez-btn-primary {
     grid-column: 1 / -1;
     flex: initial;
   }
@@ -291,10 +291,10 @@ body.cerez-panel-acik { overflow: hidden; }
    sütuna indir; grid zaten taşmayı engelliyordu, bu sadece okunurluk
    içindir. */
 @media (max-width: 360px) {
-  .cerez-banner-aksiyonlar { grid-template-columns: 1fr; }
+  .cerez-bildirim-aksiyonlar { grid-template-columns: 1fr; }
 }
 
 /* 2026-10: sabit çerez bandı sayfanın alt içeriğini (ör. panel sonuç listeleri) örtüyordu.
    Bant görünürken sayfaya bandın yüksekliği kadar alt boşluk eklenir (kapanınca kendiliğinden kalkar). */
-body:has(#cerez-banner:not([hidden])) { padding-bottom: 190px; }
-@media (max-width: 700px) { body:has(#cerez-banner:not([hidden])) { padding-bottom: 320px; } }
+body:has(#cerez-bildirim:not([hidden])) { padding-bottom: 190px; }
+@media (max-width: 700px) { body:has(#cerez-bildirim:not([hidden])) { padding-bottom: 320px; } }

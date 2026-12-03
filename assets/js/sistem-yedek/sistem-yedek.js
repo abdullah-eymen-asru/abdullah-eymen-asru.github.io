@@ -337,7 +337,8 @@ async function kur() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       }
-      const uyari = sonuc.ozet.hatalar.length ? ` ${sonuc.ozet.hatalar.length} dosya alınamadı (ayrıntı pakettedeki OKUBENI.txt'de).` : "";
+      const mkOzet = sonuc.ozet.silmeMakbuzlari ? ` ${sonuc.ozet.silmeMakbuzlari.makbuz} silme makbuzu yedeklendi.` : "";
+      const uyari = mkOzet + (sonuc.ozet.hatalar.length ? ` ${sonuc.ozet.hatalar.length} dosya alınamadı (ayrıntı pakettedeki OKUBENI.txt'de).` : "");
       mesaj(`Yedek hazır: ${dosyaAdi()} (${bayt(sonuc.boyut)}).${uyari}`, sonuc.ozet.hatalar.length ? "error" : "success");
       if (tamMi) depolamaCiz(depolamaKok);
       if (ownerMi) gunlukYukle();
