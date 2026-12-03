@@ -523,6 +523,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 
 - **`service_role` YOK** (bilinçli): Worker kullanıcının **kendi JWT'siyle** Supabase RPC çağırır; yetki kararı veritabanındadır. Buraya `SUPABASE_SERVICE_ROLE_KEY` **ekleme**.
 - **GitHub repon herkese açıksa `GITHUB_PAT` hiç gerekmez.** Özel repoda token olmadan GitHub `404` döner ve pakette hata notu görürsün.
+- **`HESAP_SILME_ANAHTARI` (Secret; hesap silme için gerekli):** Üye kendi hesabını silerken R2 dosyalarının temizlenmesi için `delete-account` Edge Function'ı ile **birebir aynı** rastgele uzun değer. Kendin üretirsin (`openssl rand -hex 32`), burada **Variables and Secrets → Add → Secret** olarak girer, aynı adla Supabase › Edge Functions › Secrets'a da yazarsın. Ayrıntılı adımlar: rehber/02 › *Hesap silme / silme makbuzu kurulumu*.
+
 - **Kod içinde değiştirilecekler:** `IZINLI_ORIGINLER` listesi (worker.js) ve `SISTEM_YEDEK_WORKER_URL` (`assets/js/sistem-yedek/ortak.js`).
 
 **Kurulum adımları (sırayla):**
