@@ -19,7 +19,7 @@
 //   KATMAN 1 — ASKIYA ALMA + 30 GÜN (migration 0166, KVKK Md.13): Üye KENDİ hesabını silmek isterse hesap ANINDA askıya alınır
 //     (tüm oturumlar kapatılır, profil/içerik siteden gizlenir) ve 30 günlük geri sayım başlar; üye bu sürede giriş yapıp
 //     "Silme Talebini İptal Et" diyebilir. 30. günde Worker cron'u bu fonksiyonu ortak anahtarla (X-Hesap-Silme-Anahtari) çağırır ve
-//     hesap R2 + Storage + veritabanı + auth dahil kalıcı silinir (otomatik imha makbuzu). Kısmi veri temizliği ve boş hesap HEMEN silinir.
+//     hesap R2 + Storage + veritabanı + auth dahil kalıcı silinir (otomatik imha makbuzu). Yalnızca kısmi veri temizliği HEMEN yapılır; boş hesap dahil tüm tam silme talepleri 30 gün askıya alınır.
 //     Site Sahibi'nin BAŞKASINI silmesi eski kuyruk akışında kalır.
 //   KATMAN 2 — GÜVENLİK LOGLARI: maskeli IP + ip_hash ile 180 gün (veri_saklama_ayarlari) tutulur; hesap silinince kullanıcı bağı koparılır.
 //   KATMAN 3 — ANONİM SİLME MAKBUZU: işlem bitince silme_makbuzlari'na kişisel veri İÇERMEYEN (tuzlanmış SHA-256 kimlik özeti, kaynak,
@@ -30,7 +30,7 @@
 //     Google OAuth ile yeniden doğrulama bunu günceller) → kabul.
 //   • Yalnızca Google ile (parolasız) kayıtlı hesap: gövdede dogrulama.onay_metni = "HESABIMI SİL" → kabul (tek adım).
 //   • Aksi halde 403 + { yeniden_dogrula: true }.
-//   İstisna: KVKK onayı hiç verilmemiş boş hesap (Google ile gelip vazgeçen) doğrulamasız ve hemen silinir (yine de makbuz üretilir).
+//   Boş hesap (KVKK onayı hiç verilmemiş, Google ile gelip vazgeçen): doğrulama istenmez AMA diğer hesaplar gibi askıya alınır ve 30 gün sonra silinir (makbuz her iki aşamada üretilir).
 //
 // İSTEK GÖVDESİ (hepsi isteğe bağlı):
 //   { hedef_kullanici_id?, mod?: "talep"|"kalici"|"geri_al"|"kismi",
@@ -225,6 +225,8 @@ async function otomatikSil(admin: any) {
     try {
       const { data: hu } = await admin.auth.admin.getUserById(r.user_id);
       const eposta = hu?.user?.email ?? null;
+      const { data: pr } = await admin.from("profiles").select("kvkk_onay_verildi").eq("id", r.user_id).maybeSingle();
+      const bos = pr?.kvkk_onay_verildi === false;
       const t = await veriTemizle(admin, r.user_id, {
         kismi: false, kapsam: { listeler: true, r2_dosyalari: true, yorumlar_notlar: true }, ownerSecimli: false,
         secimler: { arsiv: true, icerik: true }, bearer: null,
@@ -232,8 +234,9 @@ async function otomatikSil(admin: any) {
       const { makbuz, hata } = await makbuzUret(admin, {
         p_eposta: eposta, p_user: r.user_id, p_kaynak: KAYNAKLAR.includes(String(r.kaynak)) ? r.kaynak : "kullanici_paneli",
         p_tur: "tam_hesap", p_yontem: "otomatik_30_gun", p_rol: "sistem",
-        p_kategoriler: TAM_KATEGORILER, p_katmanlar: TAM_KATMANLAR,
-        p_ozet: { asama: "kalici_imha", silinmeden_onceki_sayilar: sayilarOzet(t.ozet), r2_silinen: t.r2Silinen, temizlik: t.temizlik },
+        p_kategoriler: bos ? ["Hesap profili ve kimlik kaydı (içerik/veri bulunmayan boş hesap)", "Aktif oturumlar (tüm cihazlar)"] : TAM_KATEGORILER,
+        p_katmanlar: bos ? ["Supabase Auth", "Yerel Oturumlar"] : TAM_KATMANLAR,
+        p_ozet: { asama: "kalici_imha", bos_hesap: bos, silinmeden_onceki_sayilar: sayilarOzet(t.ozet), r2_silinen: t.r2Silinen, temizlik: t.temizlik },
         p_neden: `${BEKLEME_GUN} günlük bekleme süresi doldu; hesap otomatik olarak kalıcı silindi`,
       });
       sonuclar.push({ id: r.user_id, ok: true, makbuz_no: (makbuz as any)?.makbuz_no ?? null, makbuz_hatasi: hata });
@@ -423,8 +426,8 @@ Deno.serve(async (req) => {
       ? (KAYNAKLAR.includes(istenenKaynak) && !(istenenKaynak === "google_oauth" && dogrulamaYontemi !== "google_oauth") ? istenenKaynak : "kullanici_paneli")
       : "yonetici";
 
-    // ---- KENDİ HESABI, TAM SİLME → ANINDA ASKIYA ALMA + 30 günlük bekleme (boş hesap hariç: silinecek veri yok → hemen) ----
-    if (kendiHesabi && !kismiIstendi && !bosHesap && !kaliciIstendi) {
+    // ---- KENDİ HESABI, TAM SİLME → ANINDA ASKIYA ALMA + 30 günlük bekleme (İSTİSNASIZ: veri bulunmayan boş hesap dahil) ----
+    if (kendiHesabi && !kismiIstendi && !kaliciIstendi) {
       const { data: son, error: askiErr } = await adminClient.rpc("hesap_silme_askiya_al", {
         p_user: targetId, p_kaynak: kaynak, p_yontem: dogrulamaYontemi, p_gun: BEKLEME_GUN,
       });
@@ -434,15 +437,17 @@ Deno.serve(async (req) => {
       const tarihTr = new Date(String(son)).toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" });
       const { makbuz, hata } = await makbuzUret(adminClient, {
         p_eposta: hedefEposta, p_user: targetId, p_kaynak: kaynak, p_tur: "tam_hesap", p_yontem: dogrulamaYontemi, p_rol: "uye",
-        p_kategoriler: ["Oturumlar kapatıldı (tüm cihazlar)", "Profil ve içerikler siteden gizlendi", ...TAM_KATEGORILER.slice(0, 6).map((k) => `${k} — ${tarihTr} tarihinde kalıcı silinecek`)],
-        p_katmanlar: ["Supabase Auth (oturumlar)", ...TAM_KATMANLAR.slice(0, 3).map((k) => `${k} (${tarihTr} tarihinde)`)],
-        p_ozet: { asama: "talep_alindi", otomatik_silme_tarihi: son, bekleme_gun: BEKLEME_GUN, silinmeden_onceki_sayilar: sayilarOzet(yollar?.ozet) },
+        p_kategoriler: bosHesap
+          ? ["Oturumlar kapatıldı (tüm cihazlar)", `Hesap profili ve kimlik kaydı (içerik/veri bulunmayan boş hesap) — ${tarihTr} tarihinde kalıcı silinecek`]
+          : ["Oturumlar kapatıldı (tüm cihazlar)", "Profil ve içerikler siteden gizlendi", ...TAM_KATEGORILER.slice(0, 6).map((k) => `${k} — ${tarihTr} tarihinde kalıcı silinecek`)],
+        p_katmanlar: bosHesap ? ["Supabase Auth (oturumlar)", `Supabase Auth ve profil (${tarihTr} tarihinde)`] : ["Supabase Auth (oturumlar)", ...TAM_KATMANLAR.slice(0, 3).map((k) => `${k} (${tarihTr} tarihinde)`)],
+        p_ozet: { asama: "talep_alindi", bos_hesap: bosHesap, otomatik_silme_tarihi: son, bekleme_gun: BEKLEME_GUN, silinmeden_onceki_sayilar: sayilarOzet(yollar?.ozet) },
         p_neden: `Kullanıcı talebiyle hesap silme: hesap askıya alındı; ${BEKLEME_GUN} gün içinde iptal edilmezse ${tarihTr} tarihinde kalıcı silinecek`,
       });
       return json({ success: true, askida: true, bekliyor: false, kismi: false, otomatik_silme_tarihi: son, silinen_id: targetId, makbuz, makbuz_hatasi: hata });
     }
 
-    // ---- KALICI / ANINDA SİLME (kısmi veri · boş hesap · owner kalıcı) ----
+    // ---- KALICI / ANINDA SİLME (kısmi veri · owner kalıcı silme) ----
     const kismi = kendiHesabi && kismiIstendi && !bosHesap;
     if (kismi && !(kapsam.listeler || kapsam.r2_dosyalari || kapsam.yorumlar_notlar)) {
       return json({ error: "Silinecek en az bir veri grubu seç." }, 400);

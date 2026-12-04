@@ -55,6 +55,9 @@ let ekleBenzerKayitlar = []; // Şu an ekranda gösterilen, girilen başlığa b
 let ekleOnayBekleniyor = false; // true ise: kullanıcı benzer kayıt uyarısını görüp "Yine de ekle"ye BİR KEZ daha basmalı
 let benzerlikZamanlayici = null; // input debounce için setTimeout kimliği
 
+// Worker'dan gelen GERÇEK neden (HTTP durum kodu + GitHub mesajı) varsa olduğu gibi, yoksa Türkçeleştirilmiş genel metin.
+function hataMetni(err, varsayilan) { return err?.kullaniciMesaji || trHata(err, varsayilan); }
+
 async function workerRequest(path, options = {}) {
   const {
     data: { session },
@@ -73,7 +76,7 @@ async function workerRequest(path, options = {}) {
   if (!res.ok) {
     // Worker artık GitHub'dan gelen gerçek nedeni (message/ipucu/detay) döndürür; Site Sahibi'nin teşhis edebilmesi için olduğu gibi gösterilir.
     const e = new Error(body?.message || `İstek başarısız (${res.status}).`);
-    e.kullaniciMesaji = [body?.message || `İstek başarısız (HTTP ${res.status}).`, body?.detay && !String(body.message || "").includes(String(body.detay).slice(0, 40)) ? `Ayrıntı: ${body.detay}` : "", body?.issue?.number ? `(Oluşan issue: #${body.issue.number})` : ""].filter(Boolean).join(" ");
+    e.kullaniciMesaji = [body?.message || `İstek başarısız (HTTP ${res.status}).`, body?.durum ? `[GitHub HTTP ${body.durum}]` : "", body?.detay && !String(body.message || "").includes(String(body.detay).slice(0, 40)) ? `Ayrıntı: ${body.detay}` : "", body?.issue?.number ? `(Oluşan issue: #${body.issue.number})` : ""].filter(Boolean).join(" ");
     console.error("İzleme/Okuma Worker hatası:", res.status, body);
     throw e;
   }
@@ -159,6 +162,61 @@ function alanGirdiElemaniOlustur(alan, idOneki, mevcutDeger) {
   }
 
   return wrap;
+}
+
+// Projects V2 gibi ikincil adımların uyarısı: ana işlem (issue) başarılıdır, bu yüzden hata değil BİLGİ mesajı olarak gösterilir.
+function projeUyarisiGoster(uyari, hedefId) {
+  const kutu = document.getElementById(hedefId);
+  if (!kutu) return;
+  kutu.replaceChildren();
+  if (!uyari) { kutu.hidden = true; return; }
+  const p = document.createElement("p");
+  p.className = "iy-bilgi";
+  p.textContent = `ℹ️ ${uyari.message}${uyari.durum ? ` [GitHub HTTP ${uyari.durum}]` : ""}${uyari.detay ? ` — Ayrıntı: ${uyari.detay}` : ""}`;
+  kutu.append(p);
+  kutu.hidden = false;
+}
+
+function teshisSatiri(kart, etiket, deger, durum) {
+  const satir = document.createElement("div");
+  satir.className = "iy-tani-satir";
+  const b = document.createElement("b"); b.textContent = etiket;
+  const v = document.createElement("span");
+  v.textContent = deger;
+  if (durum === true) v.classList.add("iy-tani-ok");
+  if (durum === false) v.classList.add("iy-tani-hata");
+  satir.append(b, v);
+  kart.append(satir);
+}
+
+async function teshisiCalistir() {
+  const btn = document.getElementById("iy-tani-btn");
+  const kart = document.getElementById("iy-tani-sonuc");
+  btn.disabled = true; btn.textContent = "Teşhis çalışıyor…";
+  kart.replaceChildren(); kart.hidden = false;
+  try {
+    // Aktif oturumun Supabase JWT'siyle (Authorization: Bearer …) izleme-okuma-yonetim-worker/tani
+    const { tani } = await workerRequest("/tani");
+    const h = document.createElement("h3"); h.textContent = "Bağlantı ve Token Teşhisi"; kart.append(h);
+    teshisSatiri(kart, "GitHub token", tani.token?.gecerli ? `Geçerli (kullanıcı: ${tani.token.kullanici || "?"})` : `GEÇERSİZ (HTTP ${tani.token?.durum ?? "?"}) ${tani.token?.hata || ""}`, !!tani.token?.gecerli);
+    teshisSatiri(kart, "Token scope'ları", tani.token?.scopes || "—");
+    teshisSatiri(kart, "Repo erişimi", tani.repo?.erisilebilir ? `${tani.repo.ad} · yazma izni: ${tani.repo.yazmaIzni === null ? "bilinmiyor" : tani.repo.yazmaIzni ? "var" : "YOK"} · Issues: ${tani.repo.issuesAcik ? "açık" : "KAPALI"}` : `Erişilemiyor — ${tani.repo?.hata || ""}`, !!tani.repo?.erisilebilir && tani.repo.yazmaIzni !== false);
+    const i = tani.issues || {};
+    teshisSatiri(kart, "Issue listesi", i.okunabilir ? `${i.toplam} issue · izleme: ${i.izleme} · okuma: ${i.okuma} · etiketsiz: ${i.etiketsiz}${i.etiketler?.length ? " · etiketler: " + i.etiketler.join(", ") : ""}` : `Okunamadı — ${i.message || ""} ${i.durum ? `[HTTP ${i.durum}]` : ""}`, !!i.okunabilir);
+    for (const [anahtar, pr] of Object.entries(tani.projeler || {})) {
+      const ad = anahtar === "izleme" ? "İzlediklerim panosu" : "Okuduklarım panosu";
+      teshisSatiri(kart, `${ad} (#${pr.numara})`, pr.okunabilir ? `Okunabiliyor${pr.kayitSayisi !== undefined ? ` · ${pr.kayitSayisi} kayıt` : ""}${pr.kayitHatasi ? ` · kayıt hatası: ${pr.kayitHatasi}` : ""}` : `OKUNAMIYOR — ${pr.message || ""}${pr.durum ? ` [HTTP ${pr.durum}]` : ""}${pr.detay ? ` — ${pr.detay}` : ""}`, !!pr.okunabilir);
+    }
+    const not = document.createElement("p"); not.className = "muted";
+    not.textContent = "Not: Issue listesi/ekleme Projects panosundan bağımsız çalışır; pano okunamıyorsa kayıtlar yine listelenir, yalnızca alan değerleri (puan, tarih vb.) eksik kalır.";
+    kart.append(not);
+  } catch (err) {
+    const p = document.createElement("p"); p.className = "iy-tani-hata";
+    p.textContent = "Teşhis çalıştırılamadı: " + (err?.kullaniciMesaji || err?.message || err);
+    kart.append(p);
+  } finally {
+    btn.disabled = false; btn.textContent = "🩺 Bağlantı ve Token Teşhisi Çalıştır";
+  }
 }
 
 async function alanlariGetir() {
@@ -376,7 +434,8 @@ async function ekleFormunuKoleksiyonaGoreKur() {
     fields.forEach((alan) => container.appendChild(alanGirdiElemaniOlustur(alan, "iy-alan")));
   } catch (err) {
     container.innerHTML = "";
-    showMessage(messageEl, "Alanlar yüklenemedi: " + trHata(err), "error");
+    // Projects V2 alanları okunamasa da kayıt (Issue) eklenebilir → hata değil bilgi mesajı.
+    projeUyarisiGoster({ message: "Pano alanları okunamadı; kayıt yalnızca başlık/açıklamayla Issue olarak eklenecek. " + hataMetni(err) }, "iy-proje-uyari-ekle");
   }
 }
 
@@ -428,6 +487,7 @@ function ekleFormGonderimiBagla() {
       // /liste çağırmaya gerek kalmadan).
       ekleIcinKayitlar.push({ number: sonuc.issue.number, title, body: aciklama, url: sonuc.issue.url, alanlar });
 
+      projeUyarisiGoster(sonuc.projeUyarisi, "iy-proje-uyari-ekle");
       const basarisizAlanlar = (sonuc.alanSonuclari || []).filter((a) => !a.basarili);
       if (basarisizAlanlar.length > 0) {
         showMessage(
@@ -451,7 +511,7 @@ function ekleFormGonderimiBagla() {
       form.reset();
       ekleBenzerUyarisiniGizle();
     } catch (err) {
-      showMessage(messageEl, "Kayıt eklenemedi: " + trHata(err), "error");
+      showMessage(messageEl, "Kayıt eklenemedi: " + hataMetni(err), "error");
     } finally {
       submitBtn.disabled = false;
       // Hata durumunda "Yine de ekle" onayı hâlâ geçerli olmalı (kullanıcı
@@ -562,12 +622,16 @@ async function listeyiYukle() {
   container.innerHTML = '<p class="muted">Yükleniyor…</p>';
   document.getElementById("iy-liste-sonuc-yok").hidden = true;
   try {
-    const { items } = await workerRequest(`/liste?project=${aktifKoleksiyon}`);
+    const yanit = await workerRequest(`/liste?project=${aktifKoleksiyon}`);
+    const { items } = yanit;
     sonListe = items || [];
+    // Projects V2 okunamadıysa kayıtlar yine de issue olarak listelenir; sorun ayrı bilgi mesajıdır.
+    const ek = yanit.kategorisiz > 0 ? { message: `${yanit.kategorisiz} issue ne izleme/okuma etiketi taşıyor ne de bu panoda; listeye alınmadı.`, detay: "" } : null;
+    projeUyarisiGoster(yanit.projeUyarisi || ek, "iy-proje-uyari-liste");
     listeyiFiltreleVeCiz();
   } catch (err) {
     container.innerHTML = "";
-    showMessage(document.getElementById("iy-duzenle-message"), "Liste yüklenemedi: " + trHata(err), "error");
+    showMessage(document.getElementById("iy-duzenle-message"), "Liste yüklenemedi: " + hataMetni(err), "error");
     document.getElementById("iy-duzenle-message").hidden = false;
   }
 }
@@ -600,7 +664,7 @@ async function duzenlemeFormunuAc(item) {
     });
   } catch (err) {
     alanlarContainer.innerHTML = "";
-    showMessage(messageEl, "Alanlar yüklenemedi: " + trHata(err), "error");
+    projeUyarisiGoster({ message: "Pano alanları okunamadı; yalnızca başlık/açıklama düzenlenebilir. " + hataMetni(err) }, "iy-proje-uyari-liste");
   }
 }
 
@@ -641,6 +705,7 @@ function duzenlemeFormGonderimiBagla() {
         }),
       });
 
+      projeUyarisiGoster(sonuc.projeUyarisi, "iy-proje-uyari-liste");
       const basarisizAlanlar = (sonuc.alanSonuclari || []).filter((a) => !a.basarili);
       if (basarisizAlanlar.length > 0) {
         showMessage(
@@ -657,7 +722,7 @@ function duzenlemeFormGonderimiBagla() {
       await listeyiYukle();
       duzenlemeFormunuKapat();
     } catch (err) {
-      showMessage(messageEl, trHata(err, "Kayıt güncellenemedi."), "error");
+      showMessage(messageEl, hataMetni(err, "Kayıt güncellenemedi."), "error");
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = "💾 Güncelle";
@@ -767,6 +832,7 @@ async function init() {
   document.getElementById("loading").remove();
   document.getElementById("app").hidden = false;
 
+  document.getElementById("iy-tani-btn")?.addEventListener("click", teshisiCalistir);
   koleksiyonSekmeleriniBagla();
   await modSekmeleriniBagla();
   ekleFormGonderimiBagla();

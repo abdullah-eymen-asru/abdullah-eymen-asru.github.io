@@ -10,6 +10,10 @@
 import { jsonAl } from "./veri.js";
 
 const IKLIM_URL = "https://climate-api.open-meteo.com/v1/climate";
+const MEVSIMSEL_URL = "https://seasonal-api.open-meteo.com/v1/seasonal";
+export const MEVSIMSEL_AY_UFKU = 7;   // dinamik ufuk: bugünden itibaren 7 takvim ayı (ayın sonuna kadar)
+export const KAYNAK_MEVSIMSEL = "Open-Meteo Seasonal Forecast API";
+export const KAYNAK_IKLIM = "Open-Meteo Climate Projection (1950–2050)";
 export const IKLIM_MODELLERI = ["EC_Earth3P_HR", "MRI_AGCM3_2_S", "CMCC_CM2_VHR4"];
 export const NORMAL_BASLANGIC = 1991, NORMAL_BITIS = 2020, SON_YIL = 2050;
 const ONBELLEK = "hv_iklim2_", OMUR_MS = 14 * 24 * 3600 * 1000;
@@ -37,6 +41,15 @@ export function aylikaIndir(yanit) {
 /** Kullanıcıya gösterilebilir, nedeni belli iklim hatası. tur: kota | ag | aralik | sunucu | yanit */
 export class IklimHatasi extends Error { constructor(m, tur = "sunucu", ayrinti = "") { super(m); this.name = "IklimHatasi"; this.tur = tur; this.ayrinti = ayrinti; } }
 
+function hataSinifla(h, servis) {
+  const m = String(h?.message || h || "");
+  if (h?.kota || h?.name === "OmKotaHatasi") return new IklimHatasi(`Open-Meteo kotası şu an yetersiz: ${m}`, "kota", m);
+  if (h?.name === "AbortError" || /abort|timeout|zaman/i.test(m)) return new IklimHatasi(`${servis} zamanında yanıt vermedi. Biraz sonra tekrar dene.`, "ag", m);
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return new IklimHatasi(`${servis}'ye bağlanılamadı (ağ ya da tarayıcı engeli). İnternetini kontrol edip tekrar dene.`, "ag", m);
+  if (/HTTP 400/.test(m)) return new IklimHatasi(`${servis} bu isteği reddetti: ${m}`, "aralik", m);
+  return new IklimHatasi(`${servis} hata verdi: ${m}`, "sunucu", m);
+}
+
 /** Seçilen ay için desteklenen aralık denetimi. Climate API verisi 1950–2050 arasıdır; ilk 16 gün gerçek tahmin sekmesindedir. */
 export function ufukKontrol(y, m, simdi = new Date()) {
   const ayBasi = new Date(Date.UTC(y, m, 1)), ayHaric = new Date(Date.UTC(y, m + 1, 1));
@@ -45,6 +58,53 @@ export function ufukKontrol(y, m, simdi = new Date()) {
   const on6 = new Date(Date.UTC(simdi.getFullYear(), simdi.getMonth(), simdi.getDate() + 16));
   if (ayHaric <= on6) return { tamam: false, mesaj: "Bu ay 16 günlük kesin tahmin aralığında; günlük/saatlik tahmin sekmesini kullan. Eğilim için daha ileri bir ay seç." };
   return { tamam: true, mesaj: "", kismenTahmin: ayBasi < on6 };
+}
+
+/** Seçilen ay 7 aylık dinamik mevsimsel tahmin ufku içinde mi? (ufuk = bugünün ayından 7 ay sonrasının son günü; Seasonal API en çok 274 gün verir.) */
+export function mevsimselUfkundaMi(y, m, simdi = new Date()) {
+  const ufukSon = Date.UTC(simdi.getFullYear(), simdi.getMonth() + MEVSIMSEL_AY_UFKU + 1, 0);
+  return Date.UTC(y, m, 1) <= ufukSon && Date.UTC(y, m + 1, 0) >= Date.UTC(simdi.getFullYear(), simdi.getMonth(), simdi.getDate());
+}
+
+/** Seasonal API (ECMWF SEAS5 üyeleri): bugünden hedef ayın sonuna günlük sıcaklık/yağış → hedef ayın üye-ortalaması. Önbellek: 12 saat (model günlük güncellenir). */
+export async function mevsimselGetir(lat, lon, y, m, simdi = new Date()) {
+  const bugun = Date.UTC(simdi.getFullYear(), simdi.getMonth(), simdi.getDate()), sonGun = Date.UTC(y, m + 1, 0);
+  const gun = Math.min(274, Math.max(2, Math.round((sonGun - bugun) / 86400000) + 1));
+  const url = `${MEVSIMSEL_URL}?latitude=${k2(lat)}&longitude=${k2(lon)}&daily=temperature_2m_mean,precipitation_sum&forecast_days=${gun}&timezone=auto`;
+  const anahtar = `hv_mevsimsel1_${k2(lat)}_${k2(lon)}_${y}-${m + 1}_${new Date(bugun).toISOString().slice(0, 10)}`;
+  try { const k = JSON.parse(localStorage.getItem(anahtar) || "null"); if (k && Date.now() - k.t < 12 * 3600 * 1000) return { ...k.v, onbellek: true }; } catch { /* depo kapalı */ }
+  let yanit;
+  try { yanit = await jsonAl(url, 40000); } catch (h) { throw hataSinifla(h, "Seasonal Forecast API"); }
+  if (yanit?.error) throw new IklimHatasi(`Seasonal Forecast API hata verdi: ${yanit.reason || "bilinmeyen neden"}`, "sunucu", String(yanit.reason || ""));
+  let aylar;
+  try { aylar = aylikaIndir(yanit); } catch (h) { throw new IklimHatasi("Seasonal Forecast API beklenmeyen biçimde yanıt verdi.", "yanit", String(h?.message || h)); }
+  const o = aylar[`${y}-${m + 1}`];
+  if (!o) throw new IklimHatasi(`Seasonal Forecast API ${y}-${String(m + 1).padStart(2, "0")} için veri döndürmedi (ufuk sınırı olabilir).`, "aralik");
+  const ayGun = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const uyeSayisi = Object.keys(yanit.daily || {}).filter((k) => k.startsWith("temperature_2m_mean_member")).length || 1;
+  const v = { t: o.t, y: o.n < ayGun ? Math.round((o.y / o.n) * ayGun * 10) / 10 : o.y, n: o.n, ayGun, uyeSayisi };
+  try { localStorage.setItem(anahtar, JSON.stringify({ t: Date.now(), v })); } catch { /* yok say */ }
+  return { ...v, onbellek: false };
+}
+
+/** Yalnızca 1991–2020 normali (Climate API, 2 parça, 90 gün önbellek) — mevsimsel sapma bununla karşılaştırılır. */
+export async function normalGetir(lat, lon) {
+  const omur = 90 * 24 * 3600 * 1000;
+  const parcalar = await Promise.all([dilimGetir(lat, lon, NORMAL_BASLANGIC, 2005, omur), dilimGetir(lat, lon, 2006, NORMAL_BITIS, omur)]);
+  return { aylar: Object.assign({}, ...parcalar.map((p) => p.aylar)), onbellek: parcalar.every((p) => p.onbellek) };
+}
+
+/** Mevsimsel tahmin (üye ortalaması) − normal. sapmaHesapla ile AYNI şekilde döner (UI tek biçim kullanır; çevre yıl serisi yoktur). */
+export function sapmaMevsimsel(normalAylar, y, m, ms) {
+  const ay = m + 1;
+  const normalSet = Array.from({ length: NORMAL_BITIS - NORMAL_BASLANGIC + 1 }, (_, i) => normalAylar[`${NORMAL_BASLANGIC + i}-${ay}`]).filter(Boolean);
+  if (normalSet.length < 20) throw new IklimHatasi("Normal dönemi (1991–2020) için yeterli veri yok.", "yanit");
+  const normalSic = ortalama(normalSet.map((x) => x.t)), normalYagis = ortalama(normalSet.map((x) => x.y));
+  return {
+    normalSic: r1(normalSic), normalYagis: Math.round(normalYagis), trendSic: r1(ms.t), trendYagis: Math.round(ms.y),
+    sicSapma: r1(ms.t - normalSic), yagisSapmaMm: Math.round(ms.y - normalYagis), yagisSapmaYuzde: normalYagis > 0 ? Math.round(((ms.y - normalYagis) / normalYagis) * 100) : null,
+    tekYil: { sic: r1(ms.t), yagis: Math.round(ms.y) }, seri: [], pencereYil: 0, mevsimsel: true, uyeSayisi: ms.uyeSayisi,
+  };
 }
 
 const dilimUrl = (lat, lon, b, e) => `${IKLIM_URL}?latitude=${k2(lat)}&longitude=${k2(lon)}&start_date=${b}-01-01&end_date=${e}-12-31&models=${IKLIM_MODELLERI.join(",")}&daily=temperature_2m_mean,precipitation_sum`;

@@ -7,7 +7,8 @@
 .mk-alan { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; min-width: 0; }
 .mk-ozel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mk-ozel[hidden], .mk-modal-arka[hidden] { display: none; }
-.mk-arac { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 18px; }
+.mk-arac { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mk-arac .mk-sayac { margin-left: auto; }
 .mk-hepsi { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
 .mk-liste { max-height: 540px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: 8px; display: grid; gap: 8px; align-content: start; min-width: 0; }
 .mk-satir { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; overflow: hidden; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); min-width: 0; }
@@ -16,12 +17,15 @@
 .mk-no { font-family: ui-monospace, monospace; }
 .mk-rozet { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: .8rem; }
 .mk-rozet-2 { opacity: .85; }
-.mk-eylem { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding-top: 8px; border-top: 1px dashed var(--border); }
-.mk-bgrup { display: grid; gap: 10px; min-width: 0; }
-.mk-bgrup-satir { display: grid; gap: 6px; min-width: 0; }
-.mk-bgrup-baslik { font-size: .8rem; font-weight: 700; opacity: .8; }
-.mk-bgrup-dugmeler { display: flex; flex-wrap: wrap; gap: 8px; }
-.mk-bicim { min-height: 40px; padding: 6px 14px; }
+.mk-eylem { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
+/* Tek standart buton/seçici ölçüsü: yükseklik 38px, iç boşluk 0 14px, 13px / 500, boşluk 8px (panel + modal) */
+.mk-kok .so-btn, .mk-modal .so-btn, .mk-kok .mk-format, .mk-kok .mk-hepsi {
+  box-sizing: border-box; height: 38px; min-height: 38px; padding: 0 14px; font-size: 13px; font-weight: 500; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; white-space: nowrap; margin: 0; }
+.mk-kok .mk-format { justify-content: flex-start; padding-right: 8px; min-width: 150px; max-width: 100%; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); }
+.mk-kok .mk-hepsi { gap: 8px; border: 1px solid var(--border); background: var(--card-bg); cursor: pointer; }
+.mk-kok .mk-hepsi input { margin: 0; }
+.mk-indir-grup { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .mk-ayar { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: 10px 14px; }
 .mk-ayar summary { cursor: pointer; font-weight: 700; min-height: 32px; }
 .mk-ayar-satir { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -30,8 +34,8 @@
 .mk-modal-arka { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55); }
 .mk-modal { width: min(680px, 100%); max-height: 90vh; overflow-y: auto; padding: 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); box-sizing: border-box; }
 .mk-modal h3 { margin-top: 0; overflow-wrap: anywhere; }
-.mk-modal-alt { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.mk-modal-alt { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .mk-detay { display: grid; gap: 8px; margin: 0; }
 .mk-detay dt { font-size: .8rem; font-weight: 700; opacity: .75; }
 .mk-detay dd { margin: 0; overflow-wrap: anywhere; word-break: break-word; }
-@media (max-width: 600px) { .mk-eylem > .so-btn { flex: 1 1 100%; } .mk-bgrup-dugmeler .so-btn { flex: 1 1 calc(50% - 8px); } }
+@media (max-width: 600px) { .mk-arac .mk-sayac { margin-left: 0; flex: 1 1 100%; } .mk-eylem > .so-btn, .mk-arac > .so-btn { flex: 1 1 100%; } .mk-indir-grup { flex: 1 1 100%; } .mk-indir-grup .mk-format { flex: 1 1 auto; } }

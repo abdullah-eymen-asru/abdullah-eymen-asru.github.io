@@ -405,7 +405,9 @@ function rolSecimHtml(u) {
   const benOwnerMi = GIRIS_YAPAN_PROFIL?.role === "owner";
   const hedefZatenAdminMi = u.role === "admin";
   const hedefDemoMu = u.role === "demo";
-  const devreDisi = hedefZatenAdminMi && !benOwnerMi;           // demo üyeyi yönetici de normal role çıkarabilir (admin_demo_cikar, 0132)
+  const kendiSatiriMi = !!GIRIS_YAPAN_PROFIL?.id && GIRIS_YAPAN_PROFIL.id === u.id;
+  // Kimse kendi rolünü bu listeden değiştiremez; owner satırı hiç değişmez; admin başka admin'e dokunamaz (yalnızca owner).
+  const devreDisi = kendiSatiriMi || u.role === "owner" || (hedefZatenAdminMi && !benOwnerMi);
 
   const secenekler = [
     { rol: "user", etiket: "Üye" },
@@ -415,8 +417,8 @@ function rolSecimHtml(u) {
     // "Yönetici" seçeneği sadece owner'a (ya da hedef zaten admin ise —
     // değeri korumak için) gösterilir.
     ...(benOwnerMi || hedefZatenAdminMi ? [{ rol: "admin", etiket: "Yönetici" }] : []),
-    // "Demo" seçeneği yalnızca owner'a (ya da hedef zaten demo ise değeri korumak için) gösterilir.
-    ...(benOwnerMi || hedefDemoMu ? [{ rol: "demo", etiket: "Demo (vitrin, salt-okunur)" }] : []),
+    // "Demo" (en alt rol): Site Sahibi de Yönetici de atayabilir (admin_set_user_role, migration 0165).
+    { rol: "demo", etiket: "Demo (vitrin, salt-okunur)" },
   ];
 
   return `
@@ -473,12 +475,10 @@ function wireKartOlaylari(liste) {
       const yeniRol = select.value;
       const durum = liste.querySelector(`.rol-durum[data-id="${userId}"]`);
 
-      // Demo rolü ayrı, yalnızca-owner RPC'siyle atanır/geri alınır (admin_set_user_role 'demo' vermez; migration 0083).
+      // 7 rolün hepsi (demo dahil) admin_set_user_role ile atanır; hiyerarşiyi sunucu (0165) denetler.
       const eskiRol = TUM_KULLANICILAR.find((u) => u.id === userId)?.role;
       let error = null;
-      if (yeniRol === "demo") {
-        ({ error } = await supabase.rpc("owner_demo_rolu_ata", { p_user_id: userId, p_demo: true }));
-      } else {
+      {
         if (eskiRol === "demo") {
           // demo → normal rol: Site Sahibi de, Yönetici de yapabilir (tek RPC, rol doğrudan atanır)
           ({ error } = await supabase.rpc("admin_demo_cikar", { p_user_id: userId, p_yeni_rol: yeniRol }));

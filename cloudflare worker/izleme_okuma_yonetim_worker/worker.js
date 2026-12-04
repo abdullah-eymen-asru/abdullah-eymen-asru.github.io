@@ -116,7 +116,35 @@ function hataYaniti(baslik, err, ekBilgi) {
   } else if (/geçici olarak yanıt veremedi|ağ hatası|rate limit|secondary/i.test(ham)) {
     ipucu = "GitHub geçici olarak yanıt vermiyor; bir dakika sonra tekrar dene.";
   }
-  return { message: `${baslik}: ${ipucu || ham.slice(0, 240)}`, ipucu: ipucu || undefined, detay: ham.slice(0, 800), ...(ekBilgi || {}) };
+  const durum = Number(err?.durum) || (/HTTP (\d{3})/.exec(ham)?.[1] ? Number(/HTTP (\d{3})/.exec(ham)[1]) : undefined);
+  return { message: `${baslik}: ${ipucu || ham.slice(0, 240)}`, ipucu: ipucu || undefined, durum, detay: ham.slice(0, 800), ...(ekBilgi || {}) };
+}
+
+// ── Issue tabanlı listeleme (Projects V2'den BAĞIMSIZ) ──
+// Panodaki kayıtlar GitHub Issues'tur. Projects V2 (token izni, node ID, pano numarası) bozuk olsa bile kayıtlar listelenebilsin diye
+// ana kaynak repo issue'larıdır (açık + kapalı, PR'lar hariç); Projects V2 yalnızca alan değerlerini (puan, tarih vb.) ekler.
+const KATEGORI_ETIKETLERI = {
+  izleme: [/^izle/i, /^izled/i],
+  okuma: [/^oku/i, /^okud/i],
+};
+const etiketNormal = (ad) => String(ad || "").toLocaleLowerCase("tr").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ş/g, "s").replace(/ç/g, "c").replace(/ğ/g, "g").trim();
+function issueKategorileri(issue) {
+  const sonuc = new Set();
+  for (const l of issue.labels || []) {
+    const ad = etiketNormal(typeof l === "string" ? l : l.name);
+    for (const [anahtar, desenler] of Object.entries(KATEGORI_ETIKETLERI)) if (desenler.some((d) => d.test(ad))) sonuc.add(anahtar);
+  }
+  return sonuc;
+}
+async function tumIssuelariGetir(token) {
+  const hepsi = [];
+  for (let sayfa = 1; sayfa <= 10; sayfa++) {
+    const dizi = await githubRest(token, `/repos/${REPO_OWNER}/${REPO_NAME}/issues?state=all&per_page=100&sort=created&direction=desc&page=${sayfa}`);
+    if (!Array.isArray(dizi) || !dizi.length) break;
+    hepsi.push(...dizi.filter((i) => !i.pull_request));
+    if (dizi.length < 100) break;
+  }
+  return hepsi;
 }
 
 const GECICI_HATA_RE = /something went wrong while executing|timeout|timed out|rate limit|abuse|temporar|try again|502|503|504/i;
@@ -131,6 +159,7 @@ async function githubGraphql(token, query, variables, deneme = 1) {
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
+        Accept: "application/vnd.github+json",
         "User-Agent": "portfolyo-site-izleme-okuma-yonetim-worker",
       },
       body: JSON.stringify({ query, variables }),
@@ -147,7 +176,11 @@ async function githubGraphql(token, query, variables, deneme = 1) {
       await bekle(600 * deneme);
       return githubGraphql(token, query, variables, deneme + 1);
     }
-    throw new Error(`GitHub API hatası: ${res.status} ${res.statusText}`);
+    let govde = "";
+    try { govde = (JSON.parse(await res.text())?.message || "").slice(0, 300); } catch (_e) { /* gövde yok */ }
+    const e = new Error(`GitHub GraphQL HTTP ${res.status} ${res.statusText}${govde ? " — " + govde : ""}`);
+    e.durum = res.status;
+    throw e;
   }
   const json = await res.json();
   if (json.errors) {
@@ -183,8 +216,10 @@ async function githubRest(token, path, options = {}) {
   const bodyText = await res.text();
   const body = bodyText ? JSON.parse(bodyText) : null;
   if (!res.ok) {
-    const mesaj = body?.message || `GitHub REST hatası: ${res.status}`;
-    throw new Error(mesaj);
+    const mesaj = body?.message || `GitHub REST hatası`;
+    const e = new Error(`GitHub REST HTTP ${res.status} — ${mesaj}`);
+    e.durum = res.status;
+    throw e;
   }
   return body;
 }
@@ -616,7 +651,7 @@ const ASIL_ISLEYICI = {
     // GET /tani — Site Sahibi/yetkili yönetici için GitHub bağlantı tanısı (token DEĞERİ dönmez): token kimliği, scope'lar,
     // repo erişimi ve iki panonun okunabilirliği. "Kayıt eklenemedi / liste boş" sorunlarının kök nedenini tek istekte gösterir.
     if (request.method === "GET" && url.pathname === "/tani") {
-      const rapor = { token: {}, repo: {}, projeler: {} };
+      const rapor = { token: {}, repo: {}, issues: {}, projeler: {} };
       try {
         const r = await fetch("https://api.github.com/user", { headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "portfolyo-site-izleme-okuma-yonetim-worker" } });
         rapor.token = { gecerli: r.ok, durum: r.status, kullanici: r.ok ? (await r.json()).login : undefined, scopes: r.headers.get("x-oauth-scopes") || "(fine-grained token: scope başlığı yok)" };
@@ -625,6 +660,18 @@ const ASIL_ISLEYICI = {
         const rp = await githubRest(env.GITHUB_TOKEN, `/repos/${REPO_OWNER}/${REPO_NAME}`);
         rapor.repo = { erisilebilir: true, ad: rp.full_name, ozel: rp.private, issuesAcik: rp.has_issues, yazmaIzni: rp.permissions?.push ?? null };
       } catch (e) { rapor.repo = { erisilebilir: false, hata: String(e.message || e).slice(0, 300) }; }
+      try {
+        const is = await tumIssuelariGetir(env.GITHUB_TOKEN);
+        const sayac = { izleme: 0, okuma: 0, kategorisiz: 0 };
+        const etiketler = new Set();
+        for (const i of is) {
+          (i.labels || []).forEach((l) => etiketler.add(typeof l === "string" ? l : l.name));
+          const k = issueKategorileri(i);
+          if (k.size === 0) sayac.kategorisiz++;
+          for (const a of k) sayac[a]++;
+        }
+        rapor.issues = { okunabilir: true, toplam: is.length, izleme: sayac.izleme, okuma: sayac.okuma, etiketsiz: sayac.kategorisiz, etiketler: [...etiketler].slice(0, 30) };
+      } catch (e) { rapor.issues = { okunabilir: false, ...hataYaniti("Issue listesi okunamadı", e) }; }
       for (const [anahtar, cfg] of Object.entries(PROJECTS)) {
         try {
           const pr = await projeBilgisiGetir(env.GITHUB_TOKEN, cfg.number);
@@ -682,71 +729,42 @@ const ASIL_ISLEYICI = {
 
       let olusanIssue = null;
       try {
-        // a) Repo node ID'sini al (issue oluşturmak için gerekli).
-        const repoData = await githubGraphql(
-          env.GITHUB_TOKEN,
-          `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }`,
-          { owner: REPO_OWNER, name: REPO_NAME }
-        );
-        const repositoryId = repoData.repository?.id;
-        if (!repositoryId) throw new Error("Repo bulunamadı: " + REPO_OWNER + "/" + REPO_NAME);
-
-        // b) Label'ın var olduğundan emin ol, id'sini al.
+        // a) Label'ın var olduğundan emin ol (başarısızsa issue yine açılır).
         await labelGarantiEt(env.GITHUB_TOKEN, projectConfig.label);
-        let labelIds;
+
+        // b) Issue'yu REST ile oluştur: POST /repos/{owner}/{repo}/issues — Projects V2 sorunlarından BAĞIMSIZ.
+        const issue = await githubRest(env.GITHUB_TOKEN, `/repos/${REPO_OWNER}/${REPO_NAME}/issues`, {
+          method: "POST",
+          body: JSON.stringify({
+            title: title.trim(),
+            body: typeof aciklama === "string" && aciklama.trim() ? aciklama : undefined,
+            labels: [projectConfig.label],
+          }),
+        });
+        olusanIssue = { number: issue.number, url: issue.html_url, nodeId: issue.node_id };
+
+        // c) Panoya ekleme + alan doldurma AYRI bir adımdır: burada hata olursa issue zaten oluşmuştur → hata DEĞİL, bilgi uyarısı döner.
+        let alanSonuclari = [];
+        let projeUyarisi = null;
         try {
-          const labelData = await githubGraphql(
-            env.GITHUB_TOKEN,
-            `query($owner: String!, $name: String!, $label: String!) {
-              repository(owner: $owner, name: $name) { label(name: $label) { id } }
-            }`,
-            { owner: REPO_OWNER, name: REPO_NAME, label: projectConfig.label }
-          );
-          const labelId = labelData.repository?.label?.id;
-          labelIds = labelId ? [labelId] : undefined;
-        } catch (_err) {
-          labelIds = undefined; // label alınamazsa issue'yu etiketsiz açmaya devam et
+          const project = await projeBilgisiGetir(env.GITHUB_TOKEN, projectConfig.number);
+          const addData = await githubGraphql(env.GITHUB_TOKEN, ADD_ITEM_MUTATION, { projectId: project.id, contentId: issue.node_id });
+          const itemId = addData.addProjectV2ItemById.item.id;
+          alanSonuclari = alanlar && typeof alanlar === "object" ? await alanlariDoldur(env.GITHUB_TOKEN, project, project.id, itemId, alanlar) : [];
+        } catch (pErr) {
+          console.error("Worker uyarısı (/kayit-ekle › Projects V2):", pErr);
+          const y = hataYaniti("Issue oluşturuldu ama GitHub Projects panosuna eklenemedi", pErr);
+          projeUyarisi = { message: y.message, ipucu: y.ipucu, durum: y.durum, detay: y.detay };
         }
 
-        // c) Issue'yu oluştur (açıklama/body opsiyonel).
-        const issueData = await githubGraphql(env.GITHUB_TOKEN, CREATE_ISSUE_MUTATION, {
-          repositoryId,
-          title: title.trim(),
-          body: typeof aciklama === "string" && aciklama.trim() ? aciklama : undefined,
-          labelIds,
-        });
-        const issue = issueData.createIssue.issue;
-        olusanIssue = { number: issue.number, url: issue.url };
-
-        // d) Proje bilgisini (field'lar dahil) al ve issue'yu panoya ekle.
-        const project = await projeBilgisiGetir(env.GITHUB_TOKEN, projectConfig.number);
-        const addData = await githubGraphql(env.GITHUB_TOKEN, ADD_ITEM_MUTATION, {
-          projectId: project.id,
-          contentId: issue.id,
-        });
-        const itemId = addData.addProjectV2ItemById.item.id;
-
-        // e) Formda doldurulan alanları panoya yaz.
-        const alanSonuclari = alanlar && typeof alanlar === "object"
-          ? await alanlariDoldur(env.GITHUB_TOKEN, project, project.id, itemId, alanlar)
-          : [];
-
         return jsonYanit(
-          {
-            basarili: true,
-            issue: { number: issue.number, url: issue.url },
-            alanSonuclari,
-          },
+          { basarili: true, issue: { number: issue.number, url: issue.html_url }, alanSonuclari, projeUyarisi },
           200,
           corsHeaders
         );
       } catch (err) {
         console.error("Worker hatası (/kayit-ekle):", err);
-        return jsonYanit(
-          hataYaniti(olusanIssue ? `Issue #${olusanIssue.number} açıldı ama panoya eklenemedi` : "Kayıt eklenemedi", err, olusanIssue ? { issue: olusanIssue } : {}),
-          502,
-          corsHeaders
-        );
+        return jsonYanit(hataYaniti(olusanIssue ? `Issue #${olusanIssue.number} açıldı ama işlem tamamlanamadı` : "Issue oluşturulamadı", err, olusanIssue ? { issue: olusanIssue } : {}), 502, corsHeaders);
       }
     }
 
@@ -764,24 +782,51 @@ const ASIL_ISLEYICI = {
       const q = (url.searchParams.get("q") || "").trim().toLocaleLowerCase("tr");
 
       try {
-        const tumItems = await projeItemleriGetir(env.GITHUB_TOKEN, projectConfig.number);
-        const items = q
-          ? tumItems.filter((it) => {
-              const arananMetin = [it.title, it.body, ...Object.values(it.alanlar || {})]
-                .filter((v) => v !== undefined && v !== null)
-                .join(" ")
-                .toLocaleLowerCase("tr");
-              return arananMetin.includes(q);
-            })
-          : tumItems;
+        // 1) ANA KAYNAK: repo issue'ları (açık + kapalı). Başarısızsa gerçek HTTP durum kodu/mesajı ekrana gider.
+        const issuelar = await tumIssuelariGetir(env.GITHUB_TOKEN);
 
-        // En yeni (en yüksek issue numarası) en üstte görünsün.
+        // 2) EK KAYNAK (başarısız olsa da liste bozulmaz): Projects V2 üyeliği + alan değerleri.
+        let projeItemleri = [];
+        let projeUyarisi = null;
+        try {
+          projeItemleri = await projeItemleriGetir(env.GITHUB_TOKEN, projectConfig.number);
+        } catch (pErr) {
+          console.error("Worker uyarısı (/liste › Projects V2):", pErr);
+          const y = hataYaniti("GitHub Projects panosu okunamadı (kayıtlar yine de issue olarak listelendi)", pErr);
+          projeUyarisi = { message: y.message, ipucu: y.ipucu, durum: y.durum, detay: y.detay };
+        }
+        const projeSayisi = new Map(projeItemleri.map((it) => [it.number, it]));
+
+        // 3) Kategorilendirme: etiket (izleme*/izled* ya da okuma*/okud*) VEYA bu panonun Projects üyeliği.
+        let kategorisiz = 0;
+        let items = [];
+        for (const is of issuelar) {
+          const pit = projeSayisi.get(is.number);
+          const kat = issueKategorileri(is);
+          if (!(kat.has(projectKey) || pit)) {
+            if (kat.size === 0) kategorisiz++;
+            continue;
+          }
+          items.push({
+            itemId: pit?.itemId || null,
+            number: is.number,
+            title: is.title,
+            url: is.html_url,
+            body: is.body || "",
+            state: String(is.state || "").toUpperCase(),
+            etiketler: (is.labels || []).map((l) => (typeof l === "string" ? l : l.name)),
+            alanlar: pit?.alanlar || {},
+          });
+        }
+        if (q) {
+          items = items.filter((it) => [it.title, it.body, ...Object.values(it.alanlar || {})].filter((v) => v != null).join(" ").toLocaleLowerCase("tr").includes(q));
+        }
         items.sort((a, b) => (b.number || 0) - (a.number || 0));
 
-        return jsonYanit({ count: items.length, items }, 200, corsHeaders);
+        return jsonYanit({ count: items.length, items, toplamIssue: issuelar.length, kategorisiz, projeUyarisi }, 200, corsHeaders);
       } catch (err) {
         console.error("Worker hatası (/liste):", err);
-        return jsonYanit(hataYaniti("Liste alınamadı", err), 502, corsHeaders);
+        return jsonYanit(hataYaniti("Issue listesi alınamadı", err), 502, corsHeaders);
       }
     }
 
@@ -832,22 +877,27 @@ const ASIL_ISLEYICI = {
           guncelIssue = updateData.updateIssue.issue;
         }
 
-        // c) Proje bilgisini (field tanımları) al; item kimliği (a)'da bulunduysa tüm panoyu ÇEKMEYİZ.
-        const project = await projeBilgisiGetir(env.GITHUB_TOKEN, projectConfig.number);
+        // c) Alan değerleri istenmediyse Projects V2'ye HİÇ dokunulmaz (issue güncellemesi bağımsızdır).
+        let alanSonuclari = [];
+        let projeUyarisi = null;
         let hedefItem = hafifItem ? { itemId: hafifItem.id, url: issueDugumu.url, title: issueDugumu.title } : null;
-        if (!hedefItem) {
-          // Yedek: hafif sorgu item'ı döndürmediyse (nadir) eski yola düş.
-          const tumItems = await projeItemleriGetir(env.GITHUB_TOKEN, projectConfig.number);
-          hedefItem = tumItems.find((it) => it.number === number);
+        const alanIstendi = alanlar && typeof alanlar === "object" && Object.keys(alanlar).length > 0;
+        if (alanIstendi || guncelIssue === null) {
+          try {
+            const project = await projeBilgisiGetir(env.GITHUB_TOKEN, projectConfig.number);
+            if (!hedefItem) {
+              const tumItems = await projeItemleriGetir(env.GITHUB_TOKEN, projectConfig.number);
+              hedefItem = tumItems.find((it) => it.number === number) || null;
+            }
+            if (!hedefItem) throw new Error(`#${number} numaralı kayıt bu panoda bulunamadı (panoya eklenmemiş olabilir).`);
+            if (alanIstendi) alanSonuclari = await alanlariDoldur(env.GITHUB_TOKEN, project, project.id, hedefItem.itemId, alanlar);
+          } catch (pErr) {
+            if (guncelIssue === null) throw pErr; // yalnızca alan güncellemesi istenmişti → gerçek hata
+            const y = hataYaniti("Başlık/açıklama güncellendi ama Projects panosu alanları güncellenemedi", pErr);
+            projeUyarisi = { message: y.message, ipucu: y.ipucu, durum: y.durum, detay: y.detay };
+          }
         }
-        if (!hedefItem) {
-          throw new Error(`#${number} numaralı kayıt bu panoda bulunamadı (panoya eklenmemiş olabilir).`);
-        }
-
-        // d) Alan değerlerini güncelle.
-        const alanSonuclari = alanlar && typeof alanlar === "object"
-          ? await alanlariDoldur(env.GITHUB_TOKEN, project, project.id, hedefItem.itemId, alanlar)
-          : [];
+        hedefItem = hedefItem || { url: issueDugumu.url, title: issueDugumu.title };
 
         return jsonYanit(
           {
@@ -858,6 +908,7 @@ const ASIL_ISLEYICI = {
               title: guncelIssue?.title || hedefItem.title,
             },
             alanSonuclari,
+            projeUyarisi,
           },
           200,
           corsHeaders

@@ -489,7 +489,7 @@ const stilistOnbellek = new Map();
  * GET /openmeteo?u=<ücretsiz Open-Meteo URL'si>  → site ticari anahtarıyla (env.OPEN_METEO_API_KEY, SECRET) isteği yapar. Oturum + HavaStil yetkisi şart;
  *                  kota openmeteo_kota_al() ile KULLANICININ JETONUYLA sunucuda ayrılır (istemci atlatamaz). Anahtar hiçbir yanıtta görünmez.
  *                  Yalnızca Open-Meteo alan adları + /v1/ yolları geçer (SSRF yok). */
-const OM_MUSTERI = { "api.open-meteo.com": "customer-api.open-meteo.com", "archive-api.open-meteo.com": "customer-archive-api.open-meteo.com", "air-quality-api.open-meteo.com": "customer-air-quality-api.open-meteo.com", "climate-api.open-meteo.com": "customer-climate-api.open-meteo.com" };
+const OM_MUSTERI = { "api.open-meteo.com": "customer-api.open-meteo.com", "archive-api.open-meteo.com": "customer-archive-api.open-meteo.com", "air-quality-api.open-meteo.com": "customer-air-quality-api.open-meteo.com", "climate-api.open-meteo.com": "customer-climate-api.open-meteo.com", "seasonal-api.open-meteo.com": "customer-seasonal-api.open-meteo.com" };
 function omAgirlik(u) {
   const p = u.searchParams, say = (a) => (p.get(a) || "").split(",").filter(Boolean).length;
   const konum = Math.max(1, say("latitude")), degisken = say("hourly") + say("daily") + say("current") + say("minutely_15");

@@ -395,6 +395,11 @@ permalink: "/panel/dashboard.html"
       <h1>İzleme ve Okuma Yönetimi</h1>
         <p class="muted">Yalnızca <strong>Site Sahibi</strong>. <code>{{ site.kutuphane_repo }}</code> reposunda Issue açar ya da kaydı günceller.</p>
 
+        <div class="iy-tani-kutu">
+          <button type="button" class="so-btn" id="iy-tani-btn">🩺 Bağlantı ve Token Teşhisi Çalıştır</button>
+          <div id="iy-tani-sonuc" class="iy-tani-kart" hidden role="status" aria-live="polite"></div>
+        </div>
+
         <nav id="iy-nav" class="gy-klasor-tur-sekmeleri" role="tablist" aria-label="İzleme/Okuma arasında geçiş yap">
           <button type="button" class="gy-klasor-tur-sekme active" data-koleksiyon="izleme" role="tab" aria-selected="true">🎬 İzlediklerim</button>
           <button type="button" class="gy-klasor-tur-sekme" data-koleksiyon="okuma" role="tab" aria-selected="false">📚 Okuduklarım</button>
@@ -429,6 +434,7 @@ permalink: "/panel/dashboard.html"
               <button type="submit" id="iy-submit-btn" class="btn-primary csp-w-auto">➕ Kaydı Ekle</button>
             </form>
             <div id="iy-message" class="auth-message" hidden></div>
+            <div id="iy-proje-uyari-ekle" hidden></div>
             <div id="iy-basari-kutu" class="gy-onizleme-kutusu" hidden>
               <div class="gy-onizleme-baslik">✅ Kayıt eklendi</div>
               <p class="muted" id="iy-basari-metin"></p>
@@ -464,6 +470,7 @@ permalink: "/panel/dashboard.html"
                 </div>
               </form>
               <div id="iy-duzenle-message" class="auth-message" hidden></div>
+              <div id="iy-proje-uyari-liste" hidden></div>
             </div>
 
             <div class="gy-arama-kutu csp-mb-14">

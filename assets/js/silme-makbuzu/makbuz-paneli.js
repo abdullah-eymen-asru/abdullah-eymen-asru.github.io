@@ -23,7 +23,7 @@ function el(etiket, oz = {}, ...cocuklar) {
   return d;
 }
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
-const BICIMLER = [["pdf", "PDF / Yazdır"], ["txt", "TXT"], ["csv", "CSV (Excel)"], ["json", "JSON"]];
+const KVKK_ARAMA_NOTU = "Makbuzunu kaybeden kullanıcılar kayıtlı e-posta adreslerini bildirdiğinde, adresi buraya yazarak KVKK'ya aykırı şekilde açık veri saklamadan anlık kriptografik hash eşleştirmesiyle kayıtlarını bulup resmi silme kanıtı verebilirsiniz.";
 
 const durum = { satirlar: [], toplam: 0, secili: new Set(), yukleniyor: false, sira: 0 };
 
@@ -68,9 +68,10 @@ export function makbuzPaneliKur(kok) {
   const hepsiL = el("label", { class: "mk-hepsi" }, hepsi, el("span", { text: "Tümünü Seç" }));
   const sayac = el("span", { class: "muted mk-sayac", role: "status", "aria-live": "polite" });
   const topluSil = el("button", { type: "button", class: "so-btn so-btn-tehlike", text: "Seçilenleri Toplu Sil" });
-  const topluMenu = menuYap("Toplu Tutanak İndir ▾", (bicim, kapsam) => topluIndir(bicim, kapsam), true);
+  // Seçili kayıt varsa seçilenleri, yoksa filtrelenmiş tüm listeyi indirir.
+  const topluMenu = menuYap("Toplu tutanak indir", (bicim) => topluIndir(bicim, durum.secili.size > 0 ? "secili" : "filtre"), true);
 
-  const aramaIpucu = el("p", { class: "muted mk-not", role: "status" });
+  const aramaIpucu = el("p", { class: "muted mk-not", role: "status", text: KVKK_ARAMA_NOTU });
   const liste = el("div", { class: "mk-liste", role: "list", tabindex: "0", "aria-label": "Silme makbuzları listesi" });
   const dahaFazla = el("button", { type: "button", class: "so-btn", text: "Daha fazla yükle", hidden: true });
 
@@ -93,24 +94,16 @@ export function makbuzPaneliKur(kok) {
     el("div", { class: "mk-arac" }, hepsiL, topluSil, topluMenu.kok, sayac),
     liste, dahaFazla, mesaj, ayarKutu);
 
-  // ── Dışa aktarma düğme grubu (açılır menü yok; boşluklu, okunaklı) ──
-  function menuYap(etiket, tetikle, toplu = false) {
-    const kok = el("div", { class: "mk-bgrup" });
-    const ekle = (baslik, kapsam) => {
-      const satir = el("div", { class: "mk-bgrup-satir" });
-      if (baslik) satir.append(el("span", { class: "mk-bgrup-baslik", text: baslik }));
-      const dugmeler = el("div", { class: "mk-bgrup-dugmeler", role: "group", "aria-label": baslik || etiket });
-      for (const [b, t] of BICIMLER) {
-        const dg = el("button", { type: "button", class: "so-btn mk-bicim", text: t });
-        dg.addEventListener("click", () => tetikle(b, kapsam));
-        dugmeler.append(dg);
-      }
-      satir.append(dugmeler);
-      kok.append(satir);
-    };
-    if (!toplu) kok.append(el("span", { class: "mk-bgrup-baslik", text: etiket.replace(/\s*▾/, "") }));
-    if (toplu) { ekle("Seçilen kayıtları indir", "secili"); ekle("Filtrelenen tüm kayıtları indir", "filtre"); } else ekle("", null);
-    return { kok };
+  // ── Kompakt dışa aktarma: biçim listesi (<select>) + TEK "İndir" düğmesi ──
+  function menuYap(etiket, tetikle, uzunEtiket = false) {
+    const secenekler = uzunEtiket
+      ? [["pdf", "PDF / Resmi Tutanak"], ["txt", "TXT (Metin Tutanağı)"], ["csv", "CSV (Excel)"], ["json", "JSON (Denetim Verisi)"]]
+      : [["pdf", "PDF"], ["txt", "TXT"], ["csv", "CSV"], ["json", "JSON"]];
+    const liste = el("select", { class: "mk-format", "aria-label": etiket });
+    for (const [b, t] of secenekler) liste.append(el("option", { value: b, text: t }));
+    const indir = el("button", { type: "button", class: "so-btn mk-indir", text: "İndir" });
+    indir.addEventListener("click", () => tetikle(liste.value));
+    return { kok: el("div", { class: "mk-indir-grup", role: "group", "aria-label": etiket }, liste, indir) };
   }
 
   // ── Veri ─────────────────────────────────────────────────────
@@ -132,7 +125,8 @@ export function makbuzPaneliKur(kok) {
     }
     durum.toplam = Number(data?.toplam || 0);
     const at = data?.arama_turu;
-    aramaIpucu.textContent = !arama.value.trim() ? "E-posta yazarsanız adres sunucuda aynı gizli tuzla özetlenip (kimlik_hash) eşleşen makbuzlar bulunur; adres saklanmaz." : (at === "eposta" ? "E-posta, sunucuda tuzlu özete çevrilerek arandı (adres saklanmadı)." : at === "hash_tam" ? "Özet/mühür (hash) ile arandı." : at === "makbuz_no" ? "Makbuz numarası ile arandı." : "");
+    const ipucuTur = at === "eposta" ? "E-posta sunucuda tuzlu özete çevrilerek arandı (adres saklanmadı)." : at === "hash_tam" ? "Özet/mühür (hash) ile arandı." : at === "makbuz_no" ? "Makbuz numarası ile arandı." : "";
+    aramaIpucu.textContent = KVKK_ARAMA_NOTU + (arama.value.trim() && ipucuTur ? " — " + ipucuTur : "");
     durum.satirlar = ekle ? durum.satirlar.concat(data?.satirlar || []) : (data?.satirlar || []);
     for (const id of [...durum.secili]) if (!durum.satirlar.some((s) => s.id === id)) durum.secili.delete(id);
     ciz();
@@ -156,7 +150,7 @@ export function makbuzPaneliKur(kok) {
     detay.addEventListener("click", () => detayAc(m));
     const sil = el("button", { type: "button", class: "so-btn so-btn-tehlike", text: "Sil" });
     sil.addEventListener("click", () => silOnay([m]));
-    const menu = menuYap("Tutanak İndir ▾", (b) => disaAktar([m], b));
+    const menu = menuYap("Tutanak indir", (b) => disaAktar([m], b));
     const bitis = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(m.saklama_bitis));
     return el("div", { class: "mk-satir", role: "listitem" },
       el("label", { class: "mk-sec" }, kutu),
@@ -189,7 +183,7 @@ export function makbuzPaneliKur(kok) {
     const dl = el("dl", { class: "mk-detay" });
     for (const [e, v] of belgeAlanlari(m)) dl.append(el("div", {}, el("dt", { text: e }), el("dd", { text: String(v ?? "—") })));
     const md = modalAc(`Silme Makbuzu ${m.makbuz_no}`, dl);
-    const menu = menuYap("Tutanak İndir ▾", (b) => disaAktar([m], b));
+    const menu = menuYap("Tutanak indir", (b) => disaAktar([m], b));
     md.alt.prepend(menu.kok);
   }
 

@@ -68,3 +68,15 @@
 
 /* Mevcut kayıtlar listesi: kendi içinde kaydırılır, sayfa uzamaz (üstteki arama kutusu sabit kalır). */
 #iy-liste { max-height: min(70vh, 44rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding-right: 4px; }
+
+/* Panel içi bağlantı/token teşhisi (yalnızca owner/admin) */
+.iy-tani-kutu { display: grid; gap: 10px; margin: 12px 0 16px; }
+.iy-tani-kutu .so-btn { justify-self: start; min-height: 40px; }
+.iy-tani-kart { border: 1px solid var(--border, #8884); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.iy-tani-kart h3 { margin: 0; font-size: 1rem; }
+.iy-tani-satir { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 6px 12px; font-size: .92rem; }
+.iy-tani-satir b { font-weight: 600; }
+.iy-tani-ok { color: #1a7f37; font-weight: 700; }
+.iy-tani-hata { color: #cf222e; font-weight: 700; }
+.iy-bilgi { border-left: 4px solid #bf8700; padding: 8px 12px; margin: 8px 0; border-radius: 6px; background: rgba(191, 135, 0, .1); overflow-wrap: anywhere; }
+@media (max-width: 600px) { .iy-tani-satir { grid-template-columns: 1fr; } .iy-tani-kutu .so-btn { justify-self: stretch; } }

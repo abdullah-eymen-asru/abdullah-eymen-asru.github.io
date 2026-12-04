@@ -10,7 +10,7 @@
  *                                  ya da onay metni "HESABIMI SİL" ile TEK ADIMDA silme.
  * Yeniden doğrulama GEÇİCİ ikinci bir istemciyle yapılır (ana oturum bozulmaz); sunucu (delete-account) "son 10 dk içinde taze giriş"i
  * auth.users.last_sign_in_at üzerinden KENDİ doğrular — istemci beyanına güvenmez.
- * Tam hesap silme isteği hesabı HEMEN askıya alır (oturumlar kapanır, içerik gizlenir) ve 30 gün içinde iptal edilmezse kalıcı silinir; kısmi veri silme ve boş hesap silme anındadır. Bitince anonim KVKK Silme Makbuzu döner ve indirilebilir.
+ * Tam hesap silme isteği hesabı HEMEN askıya alır (oturumlar kapanır, içerik gizlenir) ve 30 gün içinde iptal edilmezse kalıcı silinir; yalnızca kısmi veri silme anındadır (boş hesap dahil tüm tam silme talepleri 30 gün askıya alınır). Bitince anonim KVKK Silme Makbuzu döner ve indirilebilir.
  * CSP: innerHTML YOK, inline stil/olay YOK; tüm olaylar addEventListener.
  */
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "../core/supabase-client.js";
@@ -295,8 +295,22 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
       }
     } else if (birincil === "eposta") {
       const parola = el("input", { type: "password", class: "hs-girdi hs-parola-girdi", id: id + "parola", autocomplete: "current-password", placeholder: "Parolan" });
-      const goz = el("button", { type: "button", class: "hs-goz", "aria-label": "Parolayı göster", "aria-pressed": "false", title: "Parolayı göster / gizle", text: "👁" });
-      goz.addEventListener("click", () => { const g = parola.type === "password"; parola.type = g ? "text" : "password"; goz.setAttribute("aria-pressed", String(g)); goz.setAttribute("aria-label", g ? "Parolayı gizle" : "Parolayı göster"); goz.textContent = g ? "🙈" : "👁"; });
+      // TEK göz düğmesi: input'un İÇİNDE (sağda), SVG ikon; tarayıcının yerel göstergeleri CSS ile gizlenir.
+      const SVG = "http://www.w3.org/2000/svg";
+      const ikon = (kapali) => {
+        const svg = document.createElementNS(SVG, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "20"); svg.setAttribute("height", "20");
+        svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round"); svg.setAttribute("aria-hidden", "true");
+        const yol = (d) => { const p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); svg.appendChild(p); };
+        yol("M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z");
+        const c = document.createElementNS(SVG, "circle"); c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "3"); svg.appendChild(c);
+        if (kapali) yol("M3 3l18 18");
+        return svg;
+      };
+      const goz = el("button", { type: "button", class: "hs-goz", "aria-label": "Parolayı göster", "aria-pressed": "false", title: "Parolayı göster / gizle" });
+      goz.appendChild(ikon(false));
+      goz.addEventListener("click", () => { const g = parola.type === "password"; parola.type = g ? "text" : "password"; goz.setAttribute("aria-pressed", String(g)); goz.setAttribute("aria-label", g ? "Parolayı gizle" : "Parolayı göster"); goz.replaceChildren(ikon(g)); });
       const bP = el("button", { type: "button", class: "btn-danger", text: "Parolamı Doğrula ve Devam Et" });
       bP.addEventListener("click", async () => {
         if (!parola.value) return goster("Parolanı yaz.");

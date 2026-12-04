@@ -19,8 +19,8 @@ import { hata as trHata } from "../core/hata-metni.js";
 // Kasa (şifreleme + notlar/kasa.js) YALNIZCA kullanıcı kendi anahtarını kullanırken/yönetirken yüklenir (misafir/demo açılışı ağırlaşmasın).
 const kasaModulu = () => import("./ai-kasa.js");
 
-const OM_HOST = /^(api|archive-api|air-quality-api|climate-api)\.open-meteo\.com$/;
-const MUSTERI_HOST = { "api.open-meteo.com": "customer-api.open-meteo.com", "archive-api.open-meteo.com": "customer-archive-api.open-meteo.com", "air-quality-api.open-meteo.com": "customer-air-quality-api.open-meteo.com", "climate-api.open-meteo.com": "customer-climate-api.open-meteo.com" };
+const OM_HOST = /^(api|archive-api|air-quality-api|climate-api|seasonal-api)\.open-meteo\.com$/;
+const MUSTERI_HOST = { "api.open-meteo.com": "customer-api.open-meteo.com", "archive-api.open-meteo.com": "customer-archive-api.open-meteo.com", "air-quality-api.open-meteo.com": "customer-air-quality-api.open-meteo.com", "climate-api.open-meteo.com": "customer-climate-api.open-meteo.com", "seasonal-api.open-meteo.com": "customer-seasonal-api.open-meteo.com" };
 const TERCIH_ANAHTARI = "hv_om_tercih_v1", MISAFIR_ANAHTARI = "hv_om_misafir_v1", IP_ANAHTARI = "hv_om_ip_v1";
 const VARSAYILAN_AYAR = Object.freeze({
   plan: "ucretsiz", ucretsiz_limit: { dakika: 600, saat: 5000, gun: 10000, ay: 300000 }, ticari_limit: { dakika: null, saat: null, gun: null, ay: 1000000 },
