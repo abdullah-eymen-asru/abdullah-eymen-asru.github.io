@@ -1,7 +1,7 @@
 ---
 layout: default
 title: "Hesap ve Veri Silme"
-description: "Hesabını ve kişisel verilerini kalıcı olarak sil: Google veya e-posta ile kimliğini doğrula, tüm hesabını ya da yalnızca seçtiğin verileri anında sil, KVKK silme makbuzunu indir. Google Play Hesap Silme URL'si."
+description: "Hesabını ve kişisel verilerini kalıcı olarak sil: Google veya e-posta ile kimliğini doğrula, tüm hesabını (30 günlük askı sonrası) ya da yalnızca seçtiğin verileri hemen sil, KVKK silme makbuzunu indir. Google Play Hesap Silme URL'si."
 permalink: "/hesap/veri-silme.html"
 yayinda: true
 auth_css: true

@@ -49,7 +49,7 @@ export function makbuzPaneliKur(kok) {
   const bildir = (t, tip = "info") => { mesaj.textContent = t; mesaj.className = `auth-message auth-message--${tip} ${tip}`; mesaj.hidden = !t; };
 
   // ── Filtre çubuğu ─────────────────────────────────────────────
-  const arama = el("input", { type: "search", class: "mk-girdi mk-arama", placeholder: "Makbuz no, kimlik özeti, belge özeti, neden/not veya rol ara…", "aria-label": "Silme makbuzlarında ara", autocomplete: "off" });
+  const arama = el("input", { type: "search", class: "mk-girdi mk-arama", placeholder: "E-posta adresi, KVKK-IMHA-… makbuz no, kimlik özeti (kimlik_hash) veya belge mührü (belge_sha256_hash) ara…", "aria-label": "Silme makbuzlarında ara", autocomplete: "off" });
   const sec = (id, etiket, secenekler) => {
     const s = el("select", { class: "mk-girdi", id, "aria-label": etiket }, secenekler.map(([v, t]) => el("option", { value: v, text: t })));
     return el("label", { class: "mk-alan" }, el("span", { text: etiket }), s);
@@ -70,6 +70,7 @@ export function makbuzPaneliKur(kok) {
   const topluSil = el("button", { type: "button", class: "so-btn so-btn-tehlike", text: "Seçilenleri Toplu Sil" });
   const topluMenu = menuYap("Toplu Tutanak İndir ▾", (bicim, kapsam) => topluIndir(bicim, kapsam), true);
 
+  const aramaIpucu = el("p", { class: "muted mk-not", role: "status" });
   const liste = el("div", { class: "mk-liste", role: "list", tabindex: "0", "aria-label": "Silme makbuzları listesi" });
   const dahaFazla = el("button", { type: "button", class: "so-btn", text: "Daha fazla yükle", hidden: true });
 
@@ -87,28 +88,29 @@ export function makbuzPaneliKur(kok) {
   kok.replaceChildren(
     el("h2", { class: "mk-baslik", text: "Silme Makbuzları & Resmi İmha Tutanakları" }),
     el("p", { class: "muted", text: "Hesap/veri silme işlemlerinin anonim, değiştirilemez kayıtları. Makbuzlarda isim, e-posta veya ham IP bulunmaz; yalnızca tuzlu SHA-256 kimlik özeti vardır. Kayıtlar 10 yıl saklanır." }),
-    arama,
+    arama, aramaIpucu,
     el("div", { class: "mk-filtre" }, kaynakL, turL, tarihL, siraL), ozelKab,
     el("div", { class: "mk-arac" }, hepsiL, topluSil, topluMenu.kok, sayac),
     liste, dahaFazla, mesaj, ayarKutu);
 
-  // ── Açılır dışa aktarma menüsü ───────────────────────────────
+  // ── Dışa aktarma düğme grubu (açılır menü yok; boşluklu, okunaklı) ──
   function menuYap(etiket, tetikle, toplu = false) {
-    const ozet = el("summary", { class: "so-btn", text: etiket });
-    const kutu = el("div", { class: "mk-menu-kutu" });
-    const d = el("details", { class: "mk-menu" }, ozet, kutu);
-    const kapat = () => { d.open = false; };
+    const kok = el("div", { class: "mk-bgrup" });
     const ekle = (baslik, kapsam) => {
-      if (baslik) kutu.append(el("p", { class: "mk-menu-baslik", text: baslik }));
+      const satir = el("div", { class: "mk-bgrup-satir" });
+      if (baslik) satir.append(el("span", { class: "mk-bgrup-baslik", text: baslik }));
+      const dugmeler = el("div", { class: "mk-bgrup-dugmeler", role: "group", "aria-label": baslik || etiket });
       for (const [b, t] of BICIMLER) {
-        const dg = el("button", { type: "button", class: "mk-menu-oge", text: t });
-        dg.addEventListener("click", () => { kapat(); tetikle(b, kapsam); });
-        kutu.append(dg);
+        const dg = el("button", { type: "button", class: "so-btn mk-bicim", text: t });
+        dg.addEventListener("click", () => tetikle(b, kapsam));
+        dugmeler.append(dg);
       }
+      satir.append(dugmeler);
+      kok.append(satir);
     };
-    if (toplu) { ekle("Seçilen kayıtlar", "secili"); ekle("Filtrelenen tüm kayıtlar", "filtre"); } else ekle("", null);
-    document.addEventListener("click", (e) => { if (d.open && !d.contains(e.target)) kapat(); });
-    return { kok: d };
+    if (!toplu) kok.append(el("span", { class: "mk-bgrup-baslik", text: etiket.replace(/\s*▾/, "") }));
+    if (toplu) { ekle("Seçilen kayıtları indir", "secili"); ekle("Filtrelenen tüm kayıtları indir", "filtre"); } else ekle("", null);
+    return { kok };
   }
 
   // ── Veri ─────────────────────────────────────────────────────
@@ -129,6 +131,8 @@ export function makbuzPaneliKur(kok) {
       return;
     }
     durum.toplam = Number(data?.toplam || 0);
+    const at = data?.arama_turu;
+    aramaIpucu.textContent = !arama.value.trim() ? "E-posta yazarsanız adres sunucuda aynı gizli tuzla özetlenip (kimlik_hash) eşleşen makbuzlar bulunur; adres saklanmaz." : (at === "eposta" ? "E-posta, sunucuda tuzlu özete çevrilerek arandı (adres saklanmadı)." : at === "hash_tam" ? "Özet/mühür (hash) ile arandı." : at === "makbuz_no" ? "Makbuz numarası ile arandı." : "");
     durum.satirlar = ekle ? durum.satirlar.concat(data?.satirlar || []) : (data?.satirlar || []);
     for (const id of [...durum.secili]) if (!durum.satirlar.some((s) => s.id === id)) durum.secili.delete(id);
     ciz();

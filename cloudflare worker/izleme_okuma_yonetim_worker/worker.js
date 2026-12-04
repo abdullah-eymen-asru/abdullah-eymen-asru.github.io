@@ -99,6 +99,26 @@ function jsonYanit(body, status, corsHeaders) {
 // birkaç yüz ms sonra genellikle geçer. Bu yüzden geçici hatalarda 3 denemeye kadar artan bekleyişle tekrar denenir.
 // Kalıcı hatalar (geçersiz girdi, yetki, bulunamadı) HEMEN fırlatılır. Mutasyonlar bu tür hatada çoğunlukla işlenmemiştir;
 // tekrar edilmeleri idempotent'tir (aynı alan değerini yeniden yazmak/aynı issue'yu aynı başlığa güncellemek zararsız).
+// GitHub'dan gelen GERÇEK hatayı kullanıcıya (Site Sahibi) anlaşılır Türkçe ipucu + ham ayrıntıyla döndürür.
+// Eskiden tüm hatalar "Kayıt eklenemedi. Lütfen tekrar deneyin." olarak yutuluyordu; token yetkisi/proje erişimi gibi KALICI
+// sorunlar bu yüzden teşhis edilemiyordu. Token değeri hiçbir zaman buraya girmez (yalnızca GitHub'ın hata metni).
+function hataYaniti(baslik, err, ekBilgi) {
+  const ham = String(err?.message || err || "bilinmeyen hata").replace(/ghp_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+/g, "[gizlendi]");
+  let ipucu = "";
+  if (/Resource not accessible by (personal access token|integration)|insufficient.?scopes|FORBIDDEN/i.test(ham)) {
+    ipucu = "GITHUB_TOKEN bu işlem için yetkisiz. Classic PAT'ta 'repo' + 'project' (tam project, yalnızca read:project değil) işaretli olmalı; fine-grained PAT'ta Issues = Read and write, Projects = Read and write (kullanıcı projeleri için hesap düzeyi 'Projects' izni) gerekir.";
+  } else if (/Bad credentials|\b401\b/i.test(ham)) {
+    ipucu = "GITHUB_TOKEN geçersiz ya da süresi dolmuş. Yeni bir PAT üretip Worker secret'ını (GITHUB_TOKEN) güncelle.";
+  } else if (/Could not resolve to a (User|Repository)|Repo bulunamadı/i.test(ham)) {
+    ipucu = `Repo/kullanıcı bulunamadı ya da token göremiyor: ${REPO_OWNER}/${REPO_NAME}. Repo adı ve token'ın bu repoya erişimi kontrol edilmeli.`;
+  } else if (/Proje bulunamadı/i.test(ham)) {
+    ipucu = "GitHub Projects panosu bulunamadı: proje numaraları (izleme = 2, okuma = 3) ya da token'ın proje erişimi yanlış. /tani uç noktası ayrıntı verir.";
+  } else if (/geçici olarak yanıt veremedi|ağ hatası|rate limit|secondary/i.test(ham)) {
+    ipucu = "GitHub geçici olarak yanıt vermiyor; bir dakika sonra tekrar dene.";
+  }
+  return { message: `${baslik}: ${ipucu || ham.slice(0, 240)}`, ipucu: ipucu || undefined, detay: ham.slice(0, 800), ...(ekBilgi || {}) };
+}
+
 const GECICI_HATA_RE = /something went wrong while executing|timeout|timed out|rate limit|abuse|temporar|try again|502|503|504/i;
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -218,14 +238,28 @@ query($login: String!, $number: Int!) {
 }
 `;
 
+// Kullanıcı projesi (user.projectV2) okunamazsa (fine-grained token'da sık görülür) repoya bağlı projeyi (repository.projectV2) dener.
+function repoSorgusu(sorgu) {
+  return sorgu
+    .replace("query($login: String!, $number: Int!", "query($owner: String!, $name: String!, $number: Int!")
+    .replace("user(login: $login)", "repository(owner: $owner, name: $name)");
+}
+async function projeSorgusuCalistir(token, sorgu, number, ekDegiskenler = {}) {
+  let ilkHata = null;
+  try {
+    const d = await githubGraphql(token, sorgu, { login: GITHUB_LOGIN, number, ...ekDegiskenler });
+    if (d?.user?.projectV2) return d.user.projectV2;
+  } catch (e) { ilkHata = e; }
+  try {
+    const d = await githubGraphql(token, repoSorgusu(sorgu), { owner: REPO_OWNER, name: REPO_NAME, number, ...ekDegiskenler });
+    if (d?.repository?.projectV2) return d.repository.projectV2;
+  } catch (e) { ilkHata = ilkHata || e; }
+  if (ilkHata) throw ilkHata;
+  throw new Error(`Proje bulunamadı: number=${number}`);
+}
+
 async function projeBilgisiGetir(token, projectNumber) {
-  const data = await githubGraphql(token, PROJE_FIELDS_QUERY, {
-    login: GITHUB_LOGIN,
-    number: projectNumber,
-  });
-  const project = data.user?.projectV2;
-  if (!project) throw new Error(`Proje bulunamadı: number=${projectNumber}`);
-  return project;
+  return projeSorgusuCalistir(token, PROJE_FIELDS_QUERY, projectNumber);
 }
 
 const CREATE_ISSUE_MUTATION = `
@@ -458,13 +492,7 @@ async function projeItemleriGetir(token, projectNumber) {
   let cursor = null;
   let hasNextPage = true;
   while (hasNextPage) {
-    const data = await githubGraphql(token, PROJE_ITEMS_QUERY, {
-      login: GITHUB_LOGIN,
-      number: projectNumber,
-      cursor,
-    });
-    const project = data.user?.projectV2;
-    if (!project) throw new Error(`Proje bulunamadı: number=${projectNumber}`);
+    const project = await projeSorgusuCalistir(token, PROJE_ITEMS_QUERY, projectNumber, { cursor });
     const sayfaItems = project.items.nodes
       .filter((node) => node.content)
       .map((node) => ({
@@ -585,6 +613,28 @@ const ASIL_ISLEYICI = {
 
     const url = new URL(request.url);
 
+    // GET /tani — Site Sahibi/yetkili yönetici için GitHub bağlantı tanısı (token DEĞERİ dönmez): token kimliği, scope'lar,
+    // repo erişimi ve iki panonun okunabilirliği. "Kayıt eklenemedi / liste boş" sorunlarının kök nedenini tek istekte gösterir.
+    if (request.method === "GET" && url.pathname === "/tani") {
+      const rapor = { token: {}, repo: {}, projeler: {} };
+      try {
+        const r = await fetch("https://api.github.com/user", { headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "portfolyo-site-izleme-okuma-yonetim-worker" } });
+        rapor.token = { gecerli: r.ok, durum: r.status, kullanici: r.ok ? (await r.json()).login : undefined, scopes: r.headers.get("x-oauth-scopes") || "(fine-grained token: scope başlığı yok)" };
+      } catch (e) { rapor.token = { gecerli: false, hata: String(e.message || e) }; }
+      try {
+        const rp = await githubRest(env.GITHUB_TOKEN, `/repos/${REPO_OWNER}/${REPO_NAME}`);
+        rapor.repo = { erisilebilir: true, ad: rp.full_name, ozel: rp.private, issuesAcik: rp.has_issues, yazmaIzni: rp.permissions?.push ?? null };
+      } catch (e) { rapor.repo = { erisilebilir: false, hata: String(e.message || e).slice(0, 300) }; }
+      for (const [anahtar, cfg] of Object.entries(PROJECTS)) {
+        try {
+          const pr = await projeBilgisiGetir(env.GITHUB_TOKEN, cfg.number);
+          rapor.projeler[anahtar] = { okunabilir: true, numara: cfg.number, alanSayisi: pr.fields?.nodes?.length ?? 0 };
+          try { rapor.projeler[anahtar].kayitSayisi = (await projeItemleriGetir(env.GITHUB_TOKEN, cfg.number)).length; } catch (e) { rapor.projeler[anahtar].kayitHatasi = String(e.message || e).slice(0, 300); }
+        } catch (e) { rapor.projeler[anahtar] = { okunabilir: false, numara: cfg.number, ...hataYaniti("Proje okunamadı", e) }; }
+      }
+      return jsonYanit({ tani: rapor }, 200, corsHeaders);
+    }
+
     // GET /alanlar?project=izleme|okuma — panelin formu dinamik olarak
     // kurabilmesi için projedeki field adlarını/tiplerini/seçeneklerini
     // döner (yazma yapmaz, sadece okur). SADECE panelin yazabildiği 4
@@ -608,7 +658,7 @@ const ASIL_ISLEYICI = {
         return jsonYanit({ fields }, 200, corsHeaders);
       } catch (err) {
         console.error("Worker hatası (/alanlar):", err);
-        return jsonYanit({ message: "Alan bilgisi alınamadı." }, 502, corsHeaders);
+        return jsonYanit(hataYaniti("Alan bilgisi alınamadı", err), 502, corsHeaders);
       }
     }
 
@@ -630,6 +680,7 @@ const ASIL_ISLEYICI = {
         return jsonYanit({ message: "Başlık zorunludur." }, 400, corsHeaders);
       }
 
+      let olusanIssue = null;
       try {
         // a) Repo node ID'sini al (issue oluşturmak için gerekli).
         const repoData = await githubGraphql(
@@ -665,6 +716,7 @@ const ASIL_ISLEYICI = {
           labelIds,
         });
         const issue = issueData.createIssue.issue;
+        olusanIssue = { number: issue.number, url: issue.url };
 
         // d) Proje bilgisini (field'lar dahil) al ve issue'yu panoya ekle.
         const project = await projeBilgisiGetir(env.GITHUB_TOKEN, projectConfig.number);
@@ -690,7 +742,11 @@ const ASIL_ISLEYICI = {
         );
       } catch (err) {
         console.error("Worker hatası (/kayit-ekle):", err);
-        return jsonYanit({ message: "Kayıt eklenemedi. Lütfen tekrar deneyin." }, 502, corsHeaders);
+        return jsonYanit(
+          hataYaniti(olusanIssue ? `Issue #${olusanIssue.number} açıldı ama panoya eklenemedi` : "Kayıt eklenemedi", err, olusanIssue ? { issue: olusanIssue } : {}),
+          502,
+          corsHeaders
+        );
       }
     }
 
@@ -725,7 +781,7 @@ const ASIL_ISLEYICI = {
         return jsonYanit({ count: items.length, items }, 200, corsHeaders);
       } catch (err) {
         console.error("Worker hatası (/liste):", err);
-        return jsonYanit({ message: "Liste alınamadı. Lütfen tekrar deneyin." }, 502, corsHeaders);
+        return jsonYanit(hataYaniti("Liste alınamadı", err), 502, corsHeaders);
       }
     }
 
@@ -808,7 +864,7 @@ const ASIL_ISLEYICI = {
         );
       } catch (err) {
         console.error("Worker hatası (/kayit-guncelle):", err);
-        return jsonYanit({ message: "Kayıt güncellenemedi. Lütfen tekrar deneyin." }, 502, corsHeaders);
+        return jsonYanit(hataYaniti("Kayıt güncellenemedi", err), 502, corsHeaders);
       }
     }
 

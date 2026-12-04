@@ -225,6 +225,36 @@ Supabase varsayılan e-posta şablonları İngilizce gelir. Dashboard →
 | **Reset password** | "Şifremi Unuttum" gönderilince | `hesap/sifremi-unuttum.md` → `hesap/sifre-guncelle.md` |
 | **Change Email Address** | Panelden e-posta değiştirilince — "Secure email change" açıkken hem eski hem yeni adrese ayrı ayrı gider | `panel/panel.md` ("E-posta Değiştir") → `hesap/giris.md` (veya panelden kodla) |
 
+### "Hesap ve Veri Silme Doğrulama Kodunuz" e-postası (Magic Link şablonuna tek ekleme)
+
+Hesap silerken gönderilen kod, giriş kodu ile **aynı Supabase şablonunu (Magic Link)** kullanır; bu yüzden varsayılan haliyle
+"Giriş Bağlantınız / Your Sign-in Link" başlığıyla gelir ve kullanıcıyı yanıltır. Site silme kodunu isterken
+`emailRedirectTo` olarak `/hesap/veri-silme.html` adresini gönderir; şablon bu adrese göre **iki ayrı metin** gösterebilir:
+
+1. Dashboard → **Authentication → Email Templates → Magic Link**.
+2. **Subject** alanına nötr (her iki durumda da doğru) bir konu yaz:
+   `Doğrulama Kodunuz / Your Verification Code`
+3. **Message body**'yi aşağıdaki kodla değiştir (`{{ if ... }}` Supabase şablonlarında desteklenir; iki alan adresini de kapsar):
+
+```html
+{{ if or (eq .RedirectTo "https://abdullah-eymen-asru.github.io/hesap/veri-silme.html") (eq .RedirectTo "https://abdullah-eymen-asru.pages.dev/hesap/veri-silme.html") }}
+<h2>Hesap ve Veri Silme Doğrulama Kodunuz</h2>
+<p>Hesabınızı / verilerinizi silme talebini doğrulamak için aşağıdaki kodu kullanın. Bu talebi siz yapmadıysanız e-postayı yok sayın; hesabınızda hiçbir değişiklik yapılmaz.</p>
+<p style="font-size:28px;letter-spacing:6px;font-weight:700">{{ .Token }}</p>
+<p><em>Your Account and Data Deletion verification code is shown above. If you did not request this, ignore this email.</em></p>
+{{ else }}
+<h2>Giriş Bağlantınız / Your Sign-in Link</h2>
+<p><a href="{{ .ConfirmationURL }}">Giriş Yap / Sign In</a> veya doğrulama kodunuzu kullanın:</p>
+<p style="font-size:28px;letter-spacing:6px;font-weight:700">{{ .Token }}</p>
+{{ end }}
+```
+
+4. **Save** et. Kontrol: `/hesap/veri-silme.html` → "Alternatif E-posta Doğrulama Kodu Gönder" → gelen e-postanın başlığı
+   "Hesap ve Veri Silme Doğrulama Kodunuz" olmalı; normal giriş kodu e-postası eskisi gibi kalır.
+5. Gmail SMTP kullanıyorsan başka bir ayar gerekmez (gönderen adı **Project Settings → Auth → SMTP Settings → Sender name**).
+6. Şablon sihirbazı `.RedirectTo` değerini boş döndürürse (Supabase sürümüne bağlı) metin "Giriş" varyantında kalır; bu durumda
+   **Redirect URLs** listesinde `https://abdullah-eymen-asru.github.io/hesap/veri-silme.html` adreslerinin birebir olduğunu doğrula (yukarıdaki adım adım bölüm).
+
 Ücretsiz katmanda Supabase'in kendi SMTP'si **saatte sadece birkaç
 e-postayla sınırlıdır**; gerçek kullanıcı trafiği bekliyorsan
 **Project Settings → Auth → SMTP Settings** kısmından kendi SMTP'ni
@@ -892,8 +922,10 @@ Kod, Supabase'e şu adresleri gönderir (`assets/js/auth/auth-pages.js`, `assets
   5. **Edge Function'ı yeniden deploy et:** `supabase functions deploy delete-account` (Dashboard'dan yapıyorsan Edge Functions → delete-account → güncel `index.ts`'i yapıştırıp **Deploy**). Secret'lar yeni deploy/yeniden başlatmadan sonra aktif olur.
   6. **Worker'ı güncel `worker.js` ile yeniden deploy et** (`cloudflare worker/sistem_yedek_worker/worker.js` → Workers sayfasında *Edit code* → yapıştır → **Deploy**).
   7. **Doğrula:** `https://sistem-yedek-worker.aeymena.workers.dev/saglik` açılmalı (`{"ok":true,...}`). Sonra bir **test hesabı** aç, birkaç dosya yükle, hesabı sil; Supabase → Edge Functions → delete-account → **Logs**'ta hata olmamalı ve R2 kovasında o kullanıcının klasörü kalmamalı. "SISTEM_YEDEK_WORKER_URL tanımlı değil" hatası → 4. adım eksik; "yetkisiz/401/403" → anahtarlar iki tarafta aynı değil.
+- **30 günlük otomatik silme (zamanlanmış):** `sistem-yedek-worker` zaten her dakika çalışan bir Cron Trigger'a sahiptir (Workers & Pages → sistem-yedek-worker → Settings → Triggers → Cron: `* * * * *`). Worker günde bir kez (02:00–02:09 UTC) `delete-account` fonksiyonunu **aynı `HESAP_SILME_ANAHTARI`** ile çağırıp süresi dolan (30 gün) talepleri kalıcı sildirir. Worker'da `SUPABASE_URL`, `SUPABASE_ANON_KEY` ve `HESAP_SILME_ANAHTARI` tanımlı olmalıdır (rehber/04). Elle denemek için: `curl -X POST "$SUPABASE_URL/functions/v1/delete-account" -H "Authorization: Bearer $ANON_KEY" -H "apikey: $ANON_KEY" -H "X-Hesap-Silme-Anahtari: $HESAP_SILME_ANAHTARI" -d '{"mod":"otomatik"}'` → `{"success":true,"islenen":N,...}`.
   - Hiç R2 dosyası olmayan üyeler için bu iki secret olmadan da silme çalışır; ama dosyası olan üyede, secret yoksa **hiçbir şey silinmez** (güvenli taraf) ve hata gösterilir.
-- **Önemli:** Üye kendi hesabını silince hesap **anında ve kalıcı** silinir (R2 dosyaları dahil); Site Sahibi onayı beklenmez. Geriye yalnızca anonim silme makbuzu kalır.
+- **Önemli:** Üye kendi hesabını silmek isteyince hesap **hemen askıya alınır** (oturumlar kapanır, içerik gizlenir) ve **30 gün** içinde iptal edilmezse R2 dosyaları dahil kalıcı silinir; Site Sahibi onayı gerekmez. Kısmi veri silme ve boş hesap silme hemen yapılır. Her işlemde anonim silme makbuzu üretilir.
+- **SQL sırası:** `0164` → `0165_rol_hiyerarsisi_standardi.sql` (rol hatası düzeltmesi) → `0166_silme_askiya_alma_ve_makbuz_arama.sql`. Üçü de tekrar çalıştırılabilir.
 - **Tuz uyarısı:** Makbuzdaki `kimlik_hash`, veritabanındaki gizli tuzla üretilir (`silme_makbuzu_tuzu`; yedeğe girmez). Projeyi başka bir Supabase projesine taşırsan bu tuzu elle taşımazsan eski makbuzların *kimlik doğrulaması* yapılamaz (belge mührü yine doğrulanır).
 
 ### Danışman (Advisor) uyarıları — hangisi neden kalır?

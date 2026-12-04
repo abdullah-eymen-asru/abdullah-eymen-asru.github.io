@@ -271,6 +271,7 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 | Variable *(ya da Secret)* | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
 | **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı | Bölüm 2.2 |
 
+- **Sorun giderme ("Kayıt eklenemedi" / "Mevcut Kayıtlar" boş):** Worker artık GitHub'ın gerçek hata nedenini ekranda gösterir. Ayrıca oturum açıkken tarayıcı konsolunda `fetch(IZLEME_OKUMA_WORKER_URL + "/tani", {headers:{Authorization:"Bearer <oturum token>"}})` ya da panel hatasındaki ipucu, şunu söyler: token geçerli mi, hangi scope'lar var, `abdullah-eymen-asru/izleme-okuma-listem` reposuna yazma izni var mı, 2 (izleme) ve 3 (okuma) numaralı Projects panoları okunabiliyor mu. En sık neden: token'da **`project`** (tam, yalnızca `read:project` değil) ya da fine-grained token'da **Projects: Read and write** izni olmaması. Worker kodu değiştiği için **yeniden deploy** et.
 - **Binding:** yok.
 - **Adres nereye yazılır?** `assets/js/izleme-okuma-yonetim/izleme-okuma-yonetim.js` → `IZLEME_OKUMA_WORKER_URL`
 - **Kod içinde değiştirilecekler:** `GITHUB_LOGIN`, `REPO_OWNER`, `REPO_NAME` (izleme/okuma kayıtlarının issue olarak tutulduğu repo), izinli origin listesi.

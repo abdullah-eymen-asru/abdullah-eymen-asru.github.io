@@ -12,7 +12,7 @@ import { jsonAl } from "./veri.js";
 const IKLIM_URL = "https://climate-api.open-meteo.com/v1/climate";
 export const IKLIM_MODELLERI = ["EC_Earth3P_HR", "MRI_AGCM3_2_S", "CMCC_CM2_VHR4"];
 export const NORMAL_BASLANGIC = 1991, NORMAL_BITIS = 2020, SON_YIL = 2050;
-const ONBELLEK = "hv_iklim1_", OMUR_MS = 14 * 24 * 3600 * 1000;
+const ONBELLEK = "hv_iklim2_", OMUR_MS = 14 * 24 * 3600 * 1000;
 const k2 = (x) => Number(x).toFixed(2);
 
 /** Günlük diziler → { "YYYY-M": { t: ortalama °C, y: toplam mm, n: gün } }. Saf fonksiyon (test edilebilir). */
@@ -34,13 +34,51 @@ export function aylikaIndir(yanit) {
   return Object.fromEntries(Object.entries(aylar).map(([a, o]) => [a, { t: Math.round((o.ts / o.n) * 100) / 100, y: Math.round(o.ys * 10) / 10, n: o.n }]));
 }
 
-export async function iklimGetir(lat, lon) {
-  const anahtar = `${ONBELLEK}${k2(lat)}_${k2(lon)}`;
-  try { const k = JSON.parse(localStorage.getItem(anahtar) || "null"); if (k && Date.now() - k.t < OMUR_MS) return { aylar: k.aylar, onbellek: true, modeller: IKLIM_MODELLERI.length }; } catch { /* depo kapalı */ }
-  const url = `${IKLIM_URL}?latitude=${k2(lat)}&longitude=${k2(lon)}&start_date=${NORMAL_BASLANGIC}-01-01&end_date=${SON_YIL}-12-31&models=${IKLIM_MODELLERI.join(",")}&daily=temperature_2m_mean,precipitation_sum`;
-  const aylar = aylikaIndir(await jsonAl(url, 25000));
+/** Kullanıcıya gösterilebilir, nedeni belli iklim hatası. tur: kota | ag | aralik | sunucu | yanit */
+export class IklimHatasi extends Error { constructor(m, tur = "sunucu", ayrinti = "") { super(m); this.name = "IklimHatasi"; this.tur = tur; this.ayrinti = ayrinti; } }
+
+/** Seçilen ay için desteklenen aralık denetimi. Climate API verisi 1950–2050 arasıdır; ilk 16 gün gerçek tahmin sekmesindedir. */
+export function ufukKontrol(y, m, simdi = new Date()) {
+  const ayBasi = new Date(Date.UTC(y, m, 1)), ayHaric = new Date(Date.UTC(y, m + 1, 1));
+  if (y > SON_YIL) return { tamam: false, mesaj: `Model verisi en fazla ${SON_YIL} yılının Aralık ayına kadardır. ${y} için eğilim verilemez; ${SON_YIL} veya öncesinden bir ay seç.` };
+  if (ayHaric <= new Date(Date.UTC(simdi.getFullYear(), simdi.getMonth(), simdi.getDate()))) return { tamam: false, mesaj: "Geçmiş bir ayı seçtin. Mevsimlik eğilim yalnızca bugünden sonraki aylar içindir." };
+  const on6 = new Date(Date.UTC(simdi.getFullYear(), simdi.getMonth(), simdi.getDate() + 16));
+  if (ayHaric <= on6) return { tamam: false, mesaj: "Bu ay 16 günlük kesin tahmin aralığında; günlük/saatlik tahmin sekmesini kullan. Eğilim için daha ileri bir ay seç." };
+  return { tamam: true, mesaj: "", kismenTahmin: ayBasi < on6 };
+}
+
+const dilimUrl = (lat, lon, b, e) => `${IKLIM_URL}?latitude=${k2(lat)}&longitude=${k2(lon)}&start_date=${b}-01-01&end_date=${e}-12-31&models=${IKLIM_MODELLERI.join(",")}&daily=temperature_2m_mean,precipitation_sum`;
+
+/** Tek zaman dilimi (yıl aralığı): aylık özet; kendi önbelleği vardır (normal dönemi uzun, hedef pencere kısa süre saklanır). */
+async function dilimGetir(lat, lon, b, e, omurMs) {
+  const anahtar = `${ONBELLEK}${k2(lat)}_${k2(lon)}_${b}-${e}`;
+  try { const k = JSON.parse(localStorage.getItem(anahtar) || "null"); if (k && Date.now() - k.t < omurMs) return { aylar: k.aylar, onbellek: true }; } catch { /* depo kapalı */ }
+  let yanit;
+  try { yanit = await jsonAl(dilimUrl(lat, lon, b, e), 40000); }
+  catch (h) {
+    const m = String(h?.message || h || "");
+    if (h?.kota || h?.name === "OmKotaHatasi") throw new IklimHatasi(`Open-Meteo kotası şu an yetersiz: ${m}`, "kota", m);
+    if (h?.name === "AbortError" || /abort|timeout|zaman/i.test(m)) throw new IklimHatasi("İklim modeli sunucusu zamanında yanıt vermedi. Biraz sonra tekrar dene.", "ag", m);
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) throw new IklimHatasi("Open-Meteo iklim servisine bağlanılamadı (ağ ya da tarayıcı engeli). İnternetini kontrol edip tekrar dene.", "ag", m);
+    if (/HTTP 400/.test(m)) throw new IklimHatasi(`Open-Meteo bu tarih aralığını reddetti (${b}–${e}). ${m}`, "aralik", m);
+    throw new IklimHatasi(`İklim servisi hata verdi: ${m}`, "sunucu", m);
+  }
+  if (yanit?.error) throw new IklimHatasi(`İklim servisi hata verdi: ${yanit.reason || "bilinmeyen neden"}`, "sunucu", String(yanit.reason || ""));
+  let aylar;
+  try { aylar = aylikaIndir(yanit); } catch (h) { throw new IklimHatasi("İklim servisinden beklenmeyen biçimde yanıt geldi.", "yanit", String(h?.message || h)); }
   try { localStorage.setItem(anahtar, JSON.stringify({ t: Date.now(), aylar })); } catch { /* yok say */ }
-  return { aylar, onbellek: false, modeller: IKLIM_MODELLERI.length };
+  return { aylar, onbellek: false };
+}
+
+/** Normal dönemi (1991–2020, 2 parça, 90 gün önbellek) + hedef yılın ±2 yıllık penceresi (14 gün önbellek). 60 yıllık tek dev istek YOKTUR (kota/zaman aşımı sorunu). */
+export async function iklimGetir(lat, lon, hedefYil = new Date().getFullYear() + 1) {
+  const bas = Math.max(NORMAL_BITIS + 1, hedefYil - 2), son = Math.min(SON_YIL, hedefYil + 2);
+  const parcalar = await Promise.all([
+    dilimGetir(lat, lon, NORMAL_BASLANGIC, 2005, 90 * 24 * 3600 * 1000),
+    dilimGetir(lat, lon, 2006, NORMAL_BITIS, 90 * 24 * 3600 * 1000),
+    dilimGetir(lat, lon, bas, son, OMUR_MS),
+  ]);
+  return { aylar: Object.assign({}, ...parcalar.map((p) => p.aylar)), onbellek: parcalar.every((p) => p.onbellek), modeller: IKLIM_MODELLERI.length, yil: hedefYil };
 }
 
 const ortalama = (d) => (d.length ? d.reduce((a, b) => a + b, 0) / d.length : null);

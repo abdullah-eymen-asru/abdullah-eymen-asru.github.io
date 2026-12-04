@@ -166,7 +166,7 @@ async function fetchAllItems(token, projectNumber, manuelSutunSirasi) {
       cursor,
     });
 
-    const project = data.user.projectV2;
+    const project = data?.user?.projectV2;
     if (!project) {
       throw new Error(`Proje bulunamadı: number=${projectNumber}`);
     }

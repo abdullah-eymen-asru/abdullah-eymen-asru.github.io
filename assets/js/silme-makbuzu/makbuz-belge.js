@@ -15,6 +15,16 @@ export const HUKUKI_DAYANAK =
 export const HASH_ACIKLAMA =
   "Kimlik özeti, ilgili kişinin e-posta adresinin sunucuya özel gizli tuzla tek yönlü SHA-256 ile özetlenmesiyle üretilmiştir; e-posta adresi bu belgede veya sistemde makbuz olarak SAKLANMAZ. " +
   "İlgili kişi kendi e-posta adresini ibraz ettiğinde sistem yöneticisi, aynı tuzla yeniden hesaplanan özeti bu değerle karşılaştırarak kaydın o kişiye ait olduğunu doğrulayabilir.";
+export const TALIMAT_BASLIK = "RESMİ BAŞVURU VE DOĞRULAMA TALİMATI";
+/** Makbuzun ilgili kişiye ait olduğunu doğrulatmak için resmi başvuruda sunulacak 3 öğe. */
+export function talimatMaddeleri(m) {
+  return [
+    `1. Makbuz numarası: ${m.makbuz_no}`,
+    "2. Kayıtlı e-posta adresiniz (sistem, adresi gizli tuzla özetleyip kimlik_hash ile eşleştirir; adres saklanmaz).",
+    `3. Anonim kimlik özeti (kimlik_hash): ${m.kimlik_hash || "—"}  —  veya belge bütünlük mührü (belge_sha256_hash): ${m.belge_sha256_hash || "—"}`,
+  ];
+}
+export const TALIMAT_GIRIS = "Bu makbuza ilişkin resmi başvuruda (KVKK Madde 11 / Google Play veri silme doğrulaması) aşağıdaki üç bilgiyi Site Yönetimi'ne iletiniz:";
 export const ETIKETLER = {
   kaynak: { kullanici_paneli: "Kullanıcı Paneli", google_play_web: "Google Play Web Sayfası", google_oauth: "Google OAuth Doğrulamalı Silme", yonetici: "Yönetici İşlemi" },
   tur: { tam_hesap: "Tam Hesap Silme", kismi_veri: "Kısmi Veri Temizliği" },
@@ -84,7 +94,7 @@ export async function makbuzMetni(kayitlar) {
   dizi.forEach((m, i) => {
     satirlar.push(ince, `KAYIT ${i + 1} / ${dizi.length}`, ince);
     for (const [e, d] of belgeAlanlari(m)) satirlar.push(`${e}: ${d ?? "—"}`);
-    satirlar.push("", "Hash Doğrulama Açıklaması:", HASH_ACIKLAMA, "");
+    satirlar.push("", "Hash Doğrulama Açıklaması:", HASH_ACIKLAMA, "", TALIMAT_BASLIK, TALIMAT_GIRIS, ...talimatMaddeleri(m), "");
   });
   const olusturma = new Date().toISOString();
   const govde = satirlar.join("\n");
@@ -98,6 +108,7 @@ export async function makbuzJson(kayitlar) {
     const { kac_gun_once, ...temiz } = m; // kac_gun_once anlık değerdir, kanıt paketine girmez
     return temiz;
   });
+  const talimat = { baslik: TALIMAT_BASLIK, aciklama: TALIMAT_GIRIS, kayitlar: dizi.map((m) => ({ makbuz_no: m.makbuz_no, kayitli_eposta_adresi: "(ilgili kişi ibraz eder; sistem tuzla özetleyip kimlik_hash ile eşleştirir)", kimlik_hash: m.kimlik_hash || null, belge_sha256_hash: m.belge_sha256_hash || null })) };
   const kayitMetni = JSON.stringify(dizi);
   const olusturma = new Date().toISOString();
   return JSON.stringify({
@@ -106,6 +117,7 @@ export async function makbuzJson(kayitlar) {
     veri_sorumlusu: VERI_SORUMLUSU,
     hukuki_dayanak: HUKUKI_DAYANAK,
     hash_dogrulama_aciklamasi: HASH_ACIKLAMA,
+    resmi_basvuru_ve_dogrulama_talimati: talimat,
     olusturulma_utc: olusturma,
     belge_sayisi: dizi.length,
     paket_sha256: await sha256Hex(kayitMetni),
@@ -127,7 +139,7 @@ export function makbuzCsv(kayitlar) {
     const z = zamanParcalari(m);
     return [m.makbuz_no, z.tarih, z.saat, z.dilim, z.utc, et("kaynak", m.silme_kaynagi), et("tur", m.silme_turu), et("yontem", m.dogrulama_yontemi), et("rol", m.islem_rolu), m.kimlik_hash, liste(m.silinen_kategoriler), liste(m.sistem_katmanlari), saklamaBitisTr(m), m.belge_sha256_hash].map(kacir).join(";");
   });
-  return "﻿" + [`"${BELGE_BASLIK}"`, `"Veri Sorumlusu: ${VERI_SORUMLUSU}"`, baslik.map(kacir).join(";"), ...satir].join("\r\n") + "\r\n";
+  return "﻿" + [`"${BELGE_BASLIK}"`, `"Veri Sorumlusu: ${VERI_SORUMLUSU}"`, `"${TALIMAT_BASLIK}: makbuz no + kayıtlı e-posta adresi + kimlik_hash veya belge_sha256_hash"`, baslik.map(kacir).join(";"), ...satir].join("\r\n") + "\r\n";
 }
 
 export function indir(dosyaAdi, icerik, mime) {
@@ -175,6 +187,9 @@ export async function makbuzYazdir(kayitlar) {
     }
     sayfa.appendChild(tablo);
     ekle(sayfa, "p", "makbuz-belge-not", HASH_ACIKLAMA);
+    ekle(sayfa, "h2", "makbuz-belge-talimat-baslik", TALIMAT_BASLIK);
+    ekle(sayfa, "p", "makbuz-belge-not", TALIMAT_GIRIS);
+    for (const madde of talimatMaddeleri(m)) ekle(sayfa, "p", "makbuz-belge-not makbuz-belge-madde", madde);
     ekle(sayfa, "p", "makbuz-belge-not", `Belge Bütünlük Mührü — Oluşturulma: ${olusturma} (UTC) · Kayıt ${i + 1}/${dizi.length}`);
     ekle(sayfa, "div", "makbuz-belge-imza", "Resmi İmza / Kaşe");
     kok.appendChild(sayfa);

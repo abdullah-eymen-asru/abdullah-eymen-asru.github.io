@@ -3,7 +3,7 @@
  * göre beklenen sıcaklık ve yağış sapması (Open-Meteo Climate API, bkz. iklim.js). Takvimden 16 gün ötesi bir güne dokunmak bu sekmeyi o ayla açar.
  */
 import { el, kart, ipucu, bolumBasligi, olay, rozet } from "./ui-temel.js";
-import { iklimGetir, sapmaHesapla, IKLIM_MODELLERI, NORMAL_BASLANGIC, NORMAL_BITIS, SON_YIL } from "./iklim.js";
+import { iklimGetir, sapmaHesapla, ufukKontrol, IklimHatasi, IKLIM_MODELLERI, NORMAL_BASLANGIC, NORMAL_BITIS, SON_YIL } from "./iklim.js";
 
 const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const isaret = (x, n = 1) => (x == null ? "—" : `${x > 0 ? "+" : ""}${Number(x).toFixed(n)}`);
@@ -45,8 +45,11 @@ export function mevsimSekmesi(d, kb) {
   async function yukle() {
     const benim = ++no, { y, m } = d.mevsimAy;
     sonuc.replaceChildren(ipucu("İklim modelleri okunuyor… (ilk seferde birkaç saniye sürebilir)"));
+    const ufuk = ufukKontrol(y, m, simdi);
+    if (!ufuk.tamam) { sonuc.replaceChildren(el("p", { class: "hv-uyari", text: ufuk.mesaj })); return; }
     try {
-      if (!d.iklim || d.iklim.anahtar !== `${d.konum.lat},${d.konum.lon}`) d.iklim = { anahtar: `${d.konum.lat},${d.konum.lon}`, ...(await iklimGetir(d.konum.lat, d.konum.lon)) };
+      const anahtar = `${d.konum.lat},${d.konum.lon},${y}`;
+      if (!d.iklim || d.iklim.anahtar !== anahtar) d.iklim = { anahtar, ...(await iklimGetir(d.konum.lat, d.konum.lon, y)) };
       if (benim !== no) return;
       const s = sapmaHesapla(d.iklim.aylar, y, m);
       const kutu = (baslik, deger, alt, sinif) => el("div", { class: `hv-ozet-kutu ${sinif}${Array.isArray(deger) ? " hv-ozet-genis" : ""}` }, el("small", { class: "hv-ozet-baslik", text: baslik }),
@@ -66,7 +69,10 @@ export function mevsimSekmesi(d, kb) {
         el("small", { class: "hv-ipucu", text: `Kaynak: Open-Meteo Climate API (${IKLIM_MODELLERI.join(", ")} ortalaması${d.iklim.onbellek ? " · önbellekten" : ""}).` }));
     } catch (h) {
       if (benim !== no) return;
-      sonuc.replaceChildren(el("p", { class: "hv-uyari", text: "İklim eğilimi şu an alınamadı. Biraz sonra tekrar dene." }), olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "↻ Tekrar dene" }), "click", () => { d.iklim = null; yukle(); }));
+      const neden = h instanceof IklimHatasi ? h.message : (h?.message ? `Beklenmeyen hata: ${h.message}` : "Neden belirlenemedi.");
+      const tur = h instanceof IklimHatasi ? h.tur : "";
+      const ek = tur === "kota" ? " (Kota: HavaStil › Ayarlar › Open-Meteo bölümünden kendi anahtarını girebilirsin.)" : tur === "aralik" ? ` Desteklenen aralık: bugünden ${SON_YIL} sonuna kadar.` : "";
+      sonuc.replaceChildren(el("p", { class: "hv-uyari", text: `İklim eğilimi alınamadı. ${neden}${ek}` }), olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "↻ Tekrar dene" }), "click", () => { d.iklim = null; yukle(); }));
       console.warn("HavaStil iklim:", h);
     }
   }

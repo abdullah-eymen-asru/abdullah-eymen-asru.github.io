@@ -920,9 +920,33 @@ async function r2Kota(env, kimlik, cors) {
   return new Response(govde, { status: 200, headers: { ...cors, "Content-Type": "application/json" } });
 }
 
+/**
+ * Süresi dolan hesap silme taleplerini kalıcı silmek için Supabase Edge Function'ı (delete-account) ortak gizli anahtarla çağırır.
+ * Gateway JWT doğrulaması için anon anahtar Authorization'a, asıl yetki X-Hesap-Silme-Anahtari (HESAP_SILME_ANAHTARI) ile verilir.
+ * Anahtar/URL tanımlı değilse sessizce atlanır. Aynı çağrı birden fazla kez yapılsa da zararsızdır (işlenecek talep kalmaz).
+ */
+async function otomatikHesapSilmeyiTetikle(env) {
+  if (!env.SUPABASE_URL || !env.HESAP_SILME_ANAHTARI) return;
+  await fetch(`${String(env.SUPABASE_URL).replace(/\/+$/, "")}/functions/v1/delete-account`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.SUPABASE_ANON_KEY || ""}`,
+      apikey: env.SUPABASE_ANON_KEY || "",
+      "X-Hesap-Silme-Anahtari": env.HESAP_SILME_ANAHTARI,
+    },
+    body: JSON.stringify({ mod: "otomatik" }),
+  });
+}
+
 export default {
   /** Cron Trigger (Cloudflare › Workers › sistem-yedek-worker › Triggers › Cron: "* * * * *"): günlük Worker limitlerini uygular. */
-  async scheduled(_olay, env, ctx) { ctx.waitUntil(limitleriUygula(env).catch(() => {})); },
+  async scheduled(_olay, env, ctx) {
+    ctx.waitUntil(limitleriUygula(env).catch(() => {}));
+    // Günde bir (02:00–02:09 UTC): 30 günlük bekleme süresi dolan hesap silme taleplerini kalıcı sildir (migration 0166).
+    const simdi = new Date();
+    if (simdi.getUTCHours() === 2 && simdi.getUTCMinutes() < 10) ctx.waitUntil(otomatikHesapSilmeyiTetikle(env).catch(() => {}));
+  },
 
   async fetch(istek, env) {
     const cors = corsBasliklari(istek);

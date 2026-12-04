@@ -18,7 +18,7 @@ import { el, btn, normalize, basHarfler, avatarSinifi, trSirala } from "./ortak.
 import { hata as trHata } from "../core/hata-metni.js";
 
 const ROLLER = [
-  ["admin", "Yönetici (Admin)"], ["manager", "İçerik Sorumlusu"], ["editor", "İçerik Editörü"],
+  ["admin", "Yönetici (Admin)"], ["manager", "İçerik Sorumlusu"], ["editor", "Editör"],
   ["special_user", "Özel Üye"], ["user", "Üye"],
 ];
 const DUZEYLER = [

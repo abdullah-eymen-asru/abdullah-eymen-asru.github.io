@@ -45,7 +45,7 @@ let TUM_KULLANICILAR = [];
 
 /** "Özel içerik" atama listesinde SEÇİLEBİLİR roller. BUG DÜZELTMESİ: eskiden
  * sadece special_user/admin vardı — 'owner' (Site Sahibi), 'manager'
- * (İçerik Sorumlusu) ve 'editor' (İçerik Editörü) hiç görünmüyordu.
+ * (İçerik Sorumlusu) ve 'editor' (Editör) hiç görünmüyordu.
  * renderContentAssigneeOptions() ve wireIcerikAtamaArama() bu TEK listeyi
  * paylaşır ki ikisi asla birbirinden sapmasın. Sade 'user' (sıradan üye)
  * hâlâ bilinçli olarak dışarıda: "özel içerik" amacı işaretli hesaplara

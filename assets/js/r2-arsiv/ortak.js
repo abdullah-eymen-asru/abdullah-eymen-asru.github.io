@@ -94,7 +94,7 @@ export function vurgulu(hedef, metin, kelimeler) {
 }
 
 export const ROL_ETIKETI = {
-  owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "İçerik Editörü",
+  owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör",
   special_user: "Özel Üye", user: "Üye",
 };
 

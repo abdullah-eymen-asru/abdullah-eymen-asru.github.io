@@ -10,7 +10,7 @@
  *                                  ya da onay metni "HESABIMI SİL" ile TEK ADIMDA silme.
  * Yeniden doğrulama GEÇİCİ ikinci bir istemciyle yapılır (ana oturum bozulmaz); sunucu (delete-account) "son 10 dk içinde taze giriş"i
  * auth.users.last_sign_in_at üzerinden KENDİ doğrular — istemci beyanına güvenmez.
- * Silme ANINDA ve geri döndürülemezdir (kuyruk yok). Bitince anonim KVKK Silme Makbuzu döner ve indirilebilir.
+ * Tam hesap silme isteği hesabı HEMEN askıya alır (oturumlar kapanır, içerik gizlenir) ve 30 gün içinde iptal edilmezse kalıcı silinir; kısmi veri silme ve boş hesap silme anındadır. Bitince anonim KVKK Silme Makbuzu döner ve indirilebilir.
  * CSP: innerHTML YOK, inline stil/olay YOK; tüm olaylar addEventListener.
  */
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from "../core/supabase-client.js";
@@ -67,7 +67,7 @@ export async function parolaDogrula(email, parola) {
 }
 export async function kodGonder(email) {
   const g = geciciIstemci();
-  const { error } = await g.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  const { error } = await g.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: veriSilmeUrl() } });
   return error ? String(error.message || "Kod gönderilemedi") : null;
 }
 export async function kodDogrula(email, kod) {
@@ -90,19 +90,30 @@ export async function silIstegi(accessToken, govde) {
 }
 
 /* ------------------------------ makbuz kartı ------------------------------ */
-/** Silme sonrası makbuz indirme kartı (PDF/Yazdır · TXT · JSON). */
+const tarihTr = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "—" : new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "long" }).format(d); };
+
+/** Adım başlığı (dinamik): aşamaya göre "1. Kimlik Doğrulama" · "2. Silinecek Verilerin Onayı" · "3. … Makbuzunuz". */
+function adimBasligi(metin) { return el("h2", { class: "hs-adim", text: metin }); }
+
+/** Silme sonrası makbuz indirme kartı (PDF/Yazdır · TXT · JSON). sonuc: { makbuz, makbuz_hatasi, kismi, askida, otomatik_silme_tarihi } */
 export function makbuzKartiCiz(kok, sonuc) {
   kok.replaceChildren();
   const m = sonuc?.makbuz;
   const kart = el("section", { class: "silme-sonuc" });
-  kart.appendChild(el("h3", { text: sonuc?.kismi ? "Seçtiğin veriler silindi" : "Hesabın ve verilerin silindi" }));
-  kart.appendChild(el("p", { text: sonuc?.kismi ? "Seçtiğin veri grupları kalıcı olarak silindi; hesabın açık kalmaya devam ediyor." : "Tüm oturumların kapatıldı. İşlem geri alınamaz." }));
+  const baslik = sonuc?.askida ? "3. Hesap Askıya Alındı — Resmi Silme Makbuzunuz" : sonuc?.kismi ? "3. Seçilen Veriler Silindi — Resmi Silme Makbuzunuz" : "3. Hesap Silindi — Resmi Silme Makbuzunuz";
+  kart.appendChild(adimBasligi(baslik));
+  if (sonuc?.askida) {
+    kart.appendChild(el("p", { text: `Hesabın askıya alındı: tüm oturumların kapatıldı ve içeriklerin siteden gizlendi. Hesabın ve verilerin ${tarihTr(sonuc.otomatik_silme_tarihi)} tarihinde (30 gün sonra) otomatik olarak kalıcı silinecek.` }));
+    kart.appendChild(el("p", { class: "auth-message auth-message--info", text: "Vazgeçersen bu tarihten önce siteye giriş yapıp \"Silme Talebini İptal Et\" demen yeterli (hesap, e-posta kodu ya da Google ile bu sayfadan da açılır)." }));
+  } else {
+    kart.appendChild(el("p", { text: sonuc?.kismi ? "Seçtiğin veri grupları kalıcı olarak silindi; hesabın açık kalmaya devam ediyor." : "Tüm oturumların kapatıldı. İşlem geri alınamaz." }));
+  }
   if (m) {
     kart.appendChild(el("p", { class: "silme-sonuc-no", text: `Makbuz No: ${m.makbuz_no}` }));
     const tablo = el("dl", { class: "silme-sonuc-ozet" });
     for (const [e, d] of belgeAlanlari(m).filter(([e]) => /Tarihi|Saati|Dilimi|Kaynağı|Türü|Kategoriler|Mührü/.test(e))) { tablo.appendChild(el("dt", { text: e })); tablo.appendChild(el("dd", { text: String(d ?? "—") })); }
     kart.appendChild(tablo);
-    kart.appendChild(el("p", { class: "silme-sonuc-not", text: "Bu KVKK Veri İmha & Silme Makbuzu kişisel veri içermez; verilerinin silindiğinin ispatıdır. Şimdi indirip saklamanı öneririz." }));
+    kart.appendChild(el("p", { class: "silme-sonuc-not", text: "Bu KVKK Veri İmha & Silme Makbuzu kişisel veri içermez; işlemin ispatıdır. Şimdi indirip saklamanı öneririz. İleride hak talebinde bulunurken makbuz numaranı, kayıtlı e-posta adresini ve kimlik özetini (kimlik_hash) bildirmen gerekir; belgenin içinde ayrıntılı talimat vardır." }));
     const dugmeler = el("div", { class: "silme-sonuc-dugmeler" });
     for (const [bicim, ad] of [["pdf", "PDF / Yazdır"], ["txt", "TXT (Resmi Tutanak)"], ["json", "JSON"]]) {
       const b = el("button", { type: "button", class: "btn-primary", text: `Makbuzu indir — ${ad}` });
@@ -111,10 +122,41 @@ export function makbuzKartiCiz(kok, sonuc) {
     }
     kart.appendChild(dugmeler);
   } else {
-    kart.appendChild(el("p", { class: "auth-message auth-message--warning", text: "Silme tamamlandı ancak makbuz üretilemedi" + (sonuc?.makbuz_hatasi ? ` (${sonuc.makbuz_hatasi})` : "") + ". Gerekirse info@ bağlantısından yönetime başvurabilirsin." }));
+    kart.appendChild(el("p", { class: "auth-message auth-message--warning", text: "İşlem tamamlandı ancak makbuz üretilemedi" + (sonuc?.makbuz_hatasi ? ` (${sonuc.makbuz_hatasi})` : "") + ". Gerekirse info@ adresine yazarak makbuz talep edebilirsin." }));
   }
   kart.appendChild(el("p", {}, [el("a", { href: "/", text: "← Ana sayfaya dön" })]));
   kok.appendChild(kart);
+}
+
+/** Hesap askıdayken (30 gün) gösterilen "Silme Talebini İptal Et" kartı. */
+function askidaKartiCiz(kok, durum, user) {
+  kok.replaceChildren();
+  const kart = el("section", { class: "silme-sonuc" });
+  kart.appendChild(adimBasligi("Hesabın silinmek üzere askıda"));
+  if (!durum.kendi_talebi) {
+    kart.appendChild(el("p", { class: "auth-message auth-message--warning", text: "Hesabın Site Sahibi tarafından silinmek üzere işaretlendi; bu talebi buradan iptal edemezsin. Bilgi için info@ adresine yazabilirsin." }));
+    kok.appendChild(kart); return;
+  }
+  kart.appendChild(el("p", { text: `Hesabın ${durum.otomatik_silme_tarihi ? tarihTr(durum.otomatik_silme_tarihi) : "30 gün içinde"} tarihinde kalıcı silinecek${durum.kalan_gun != null ? ` (${durum.kalan_gun} gün kaldı)` : ""}. O zamana kadar içeriklerin siteden gizli kalır.` }));
+  kart.appendChild(el("p", { class: "hs-ipucu", text: `Giriş yapılmış hesap: ${user.email || "(e-posta yok)"}. Vazgeçtiysen aşağıdaki düğmeyle talebi iptal edebilirsin; hesabın ve içeriklerin olduğu gibi geri gelir.` }));
+  const iptal = el("button", { type: "button", class: "btn-primary", text: "Silme Talebini İptal Et" });
+  const mesaj = el("div", { class: "auth-message", hidden: true, role: "alert" });
+  iptal.addEventListener("click", async () => {
+    iptal.disabled = true; mesaj.hidden = true;
+    const { error } = await supabase.rpc("hesap_silme_talebimi_iptal_et");
+    if (error) { iptal.disabled = false; mesaj.textContent = "İptal edilemedi: " + trHata(error); mesaj.className = "auth-message auth-message--error"; mesaj.hidden = false; return; }
+    kart.replaceChildren(adimBasligi("Silme talebin iptal edildi"), el("p", { text: "Hesabın yeniden aktif; içeriklerin yeniden görünür." }), el("p", {}, [el("a", { href: "/panel/dashboard.html", text: "Panele git →" })]));
+  });
+  kart.appendChild(iptal); kart.appendChild(mesaj);
+  kok.appendChild(kart);
+}
+
+/** Erişim belirtecinden kimlik doğrulama yöntemleri (amr): oauth | password | otp … */
+function jwtAmr(token) {
+  try {
+    const yuk = JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return (yuk.amr || []).map((x) => String(x.method || x)).filter(Boolean);
+  } catch { return []; }
 }
 
 /* ------------------------------ form ------------------------------ */
@@ -125,169 +167,190 @@ const GRUPLAR = [
 ];
 
 /**
- * kok içine formu kurar. ayarlar: { kaynak: "kullanici_paneli"|"google_play_web", yonetici: bool (uyarı metni), onceden?: {mod,kapsam} }
- * Oturum yoksa false döner (çağıran oturumsuz akışı kendisi gösterir).
+ * kok içine TEK BİRLEŞİK silme akışını kurar (çift kutu yok):
+ *   Adım 1 — Kimlik Doğrulama: birincil yöntem oturum türüne göre (Google ile girdiysen Google; e-posta ile girdiysen parola);
+ *            başarısız/erişilemezse yedek: "Alternatif E-posta Doğrulama Kodu Gönder".
+ *   Adım 2 — Silinecek Verilerin Onayı: tam hesap (30 gün askıya alma) ya da yalnız seçilen veriler (hemen).
+ *   Adım 3 — Makbuz kartı (makbuzKartiCiz).
+ * ayarlar: { kaynak: "kullanici_paneli"|"google_play_web", yonetici: bool }. Oturum yoksa false döner.
  */
 export async function silmeFormuKur(kok, ayarlar = {}) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user) return false;
   const user = session.user;
   const sg = saglayiciBilgisi(user);
+
+  // Hesap zaten askıdaysa (30 gün): iptal kartı
+  try {
+    const { data: d } = await supabase.rpc("hesap_silme_durumum");
+    if (d?.bekliyor) { askidaKartiCiz(kok, d, user); return true; }
+  } catch (e) { console.warn("Silme durumu okunamadı:", e); }
+
   const kaynakVarsayilan = ayarlar.kaynak || "kullanici_paneli";
   const bekleyen = bekleyenOku();
   const tazeGeri = !!bekleyen && Date.now() - (bekleyen.t || 0) < 15 * 60 * 1000 && (bekleyen.kullanici == null || bekleyen.kullanici === user.id);
-  kok.replaceChildren();
   const id = "hs" + Math.random().toString(36).slice(2, 7);
 
   const mesaj = el("div", { class: "auth-message", hidden: true, role: "alert" });
   const goster = (t, tip = "error") => { mesaj.textContent = t; mesaj.className = `auth-message auth-message--${tip}`; mesaj.hidden = false; };
 
-  // 1) Ne silinecek?
-  const modTam = el("input", { type: "radio", name: id + "mod", id: id + "tam", value: "tam", checked: true });
-  const modKismi = el("input", { type: "radio", name: id + "mod", id: id + "kismi", value: "kismi" });
-  const kutular = GRUPLAR.map(([k, ad]) => { const c = el("input", { type: "checkbox", id: `${id}-${k}`, value: k }); return [k, c, el("label", { class: "hs-secenek", for: `${id}-${k}` }, [c, " " + ad])]; });
-  const kismiAlan = el("div", { class: "hs-kismi", hidden: true }, kutular.map((x) => x[2]));
-  const modDegisti = () => { kismiAlan.hidden = !modKismi.checked; };
-  modTam.addEventListener("change", modDegisti); modKismi.addEventListener("change", modDegisti);
-  if (bekleyen?.mod === "kismi") { modKismi.checked = true; modTam.checked = false; for (const [k, c] of kutular) c.checked = !!bekleyen.kapsam?.[k]; modDegisti(); }
+  // Birincil yöntem: bu oturumu açtığın yöntem (amr); belirsizse sağlayıcılara göre.
+  const amr = jwtAmr(session.access_token);
+  const epostaVar = sg.eposta && !!user.email;
+  const birincil = sg.sadeceGoogle ? "google" : (amr.includes("oauth") && sg.google) ? "google" : epostaVar ? "eposta" : sg.google ? "google" : null;
 
-  kok.appendChild(el("fieldset", { class: "hs-grup" }, [
-    el("legend", { text: "Ne silmek istiyorsun?" }),
-    el("label", { class: "hs-secenek", for: id + "tam" }, [modTam, " Tüm hesabımı ve verilerimi kalıcı olarak sil"]),
-    el("label", { class: "hs-secenek", for: id + "kismi" }, [modKismi, " Hesabımı kapatmadan yalnızca seçtiğim verileri sil"]),
-    kismiAlan,
-  ]));
-
-  const govdeOlustur = (dogrulama, kaynak) => {
-    const kismi = modKismi.checked;
-    const kapsam = Object.fromEntries(kutular.map(([k, c]) => [k, c.checked]));
-    return { mod: kismi ? "kismi" : "tam", kapsam: kismi ? kapsam : undefined, dogrulama, kaynak: kaynak || kaynakVarsayilan };
-  };
-  const onayMetni = () => {
-    if (modKismi.checked && !kutular.some(([, c]) => c.checked)) { goster("Silinecek en az bir veri grubu seç."); return null; }
-    if (!modKismi.checked && ayarlar.yonetici) return window.confirm("DİKKAT: Bu bir YÖNETİCİ hesabı. Silersen ve başka yönetici yoksa siteyi yönetecek kimse kalmaz. Bu işlem GERİ ALINAMAZ. Devam edilsin mi?") ? true : null;
-    return window.confirm(modKismi.checked ? "Seçtiğin veriler HEMEN ve geri döndürülemez biçimde silinecek. Emin misin?" : "Hesabın ve tüm verilerin HEMEN ve geri döndürülemez biçimde silinecek. Emin misin?") ? true : null;
-  };
-
-  const butonlar = [];
-  const kilitle = (k, metin) => { for (const b of butonlar) b.disabled = k; if (metin) metin.dugme.textContent = k ? "Siliniyor…" : metin.eski; };
-
-  const calistir = async (dogrulama, kaynak, dugme) => {
-    if (!onayMetni()) return;
-    const eski = dugme.textContent;
-    kilitle(true, { dugme, eski });
+  /* ---------------- ADIM 2: silinecek verilerin onayı ---------------- */
+  const adim2 = (dogrulama, kaynak) => {
+    kok.replaceChildren();
     mesaj.hidden = true;
-    try {
-      const { data: { session: s } } = await supabase.auth.getSession();
-      if (!s) throw new Error("Oturum bulunamadı. Lütfen yeniden giriş yap.");
-      const govde = govdeOlustur(dogrulama, kaynak);
-      const sonuc = await silIstegi(s.access_token, govde);
-      bekleyenYaz(null);
-      sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi });
-      if (!sonuc.kismi) {
-        try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.warn("Hesap silindi; signOut hatası önemsiz:", e); }
-        window.location.assign(VERI_SILME_YOLU + "?sonuc=1");
-        return;
+    const modTam = el("input", { type: "radio", name: id + "mod", id: id + "tam", value: "tam", checked: true });
+    const modKismi = el("input", { type: "radio", name: id + "mod", id: id + "kismi", value: "kismi" });
+    const kutular = GRUPLAR.map(([k, ad]) => { const c = el("input", { type: "checkbox", id: `${id}-${k}`, value: k }); return [k, c, el("label", { class: "hs-secenek", for: `${id}-${k}` }, [c, " " + ad])]; });
+    const kismiAlan = el("div", { class: "hs-kismi", hidden: true }, kutular.map((x) => x[2]));
+    const bilgi = el("p", { class: "auth-message auth-message--info" });
+    const bOnay = el("button", { type: "button", class: "btn-danger", text: "Silme Talebini Onayla" });
+    const guncelle = () => {
+      kismiAlan.hidden = !modKismi.checked;
+      bilgi.textContent = modKismi.checked
+        ? "Seçtiğin veriler HEMEN ve geri döndürülemez biçimde silinir; hesabın açık kalır."
+        : "Hesabın hemen askıya alınır: tüm oturumların kapanır ve içeriklerin siteden gizlenir. 30 gün içinde giriş yapıp \"Silme Talebini İptal Et\" diyebilirsin; süre dolunca hesabın ve tüm verilerin (R2 dosyaları dahil) otomatik olarak kalıcı silinir.";
+      bOnay.textContent = modKismi.checked ? "Seçili Verileri Şimdi Sil" : "Hesabımı Askıya Al ve 30 Gün Sonra Sil";
+    };
+    modTam.addEventListener("change", guncelle); modKismi.addEventListener("change", guncelle);
+    if (bekleyen?.mod === "kismi") { modKismi.checked = true; modTam.checked = false; for (const [k, c] of kutular) c.checked = !!bekleyen.kapsam?.[k]; }
+    guncelle();
+
+    bOnay.addEventListener("click", async () => {
+      const kismi = modKismi.checked;
+      if (kismi && !kutular.some(([, c]) => c.checked)) return goster("Silinecek en az bir veri grubu seç.");
+      const soru = !kismi && ayarlar.yonetici
+        ? "DİKKAT: Bu bir YÖNETİCİ hesabı. Silersen ve başka yönetici yoksa siteyi yönetecek kimse kalmaz. Devam edilsin mi?"
+        : kismi ? "Seçtiğin veriler HEMEN ve geri döndürülemez biçimde silinecek. Emin misin?"
+        : "Hesabın askıya alınacak ve 30 gün sonra kalıcı silinecek. Emin misin?";
+      if (!window.confirm(soru)) return;
+      const eski = bOnay.textContent; bOnay.disabled = true; bOnay.textContent = "İşleniyor…"; mesaj.hidden = true;
+      try {
+        const { data: { session: s } } = await supabase.auth.getSession();
+        if (!s) throw new Error("Oturum bulunamadı. Lütfen yeniden giriş yap.");
+        const kapsam = Object.fromEntries(kutular.map(([k, c]) => [k, c.checked]));
+        const sonuc = await silIstegi(s.access_token, { mod: kismi ? "kismi" : "tam", kapsam: kismi ? kapsam : undefined, dogrulama, kaynak });
+        bekleyenYaz(null);
+        sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi, askida: !!sonuc.askida, otomatik_silme_tarihi: sonuc.otomatik_silme_tarihi || null });
+        if (!sonuc.kismi) {
+          try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.warn("Oturum zaten kapatıldı:", e); }
+          window.location.assign(VERI_SILME_YOLU + "?sonuc=1");
+          return;
+        }
+        makbuzKartiCiz(kok, sonucOku());
+      } catch (err) {
+        if (err.yeniden_dogrula) { adim1("Doğrulama süresi doldu, kimliğini yeniden doğrula."); return; }
+        goster("İşlem yapılamadı: " + trHata(err));
+        bOnay.disabled = false; bOnay.textContent = eski;
       }
-      makbuzKartiCiz(kok, sonucOku());
-    } catch (err) {
-      goster("Silinemedi: " + trHata(err) + (err.yeniden_dogrula ? " — aşağıdaki doğrulamayı yenileyip tekrar dene." : ""));
-      kilitle(false, { dugme, eski });
-    }
+    });
+
+    kok.appendChild(adimBasligi("2. Silinecek Verilerin Onayı"));
+    kok.appendChild(el("p", { class: "auth-message auth-message--success", text: "Kimliğin doğrulandı. Ne silmek istediğini seç ve onayla." }));
+    kok.appendChild(el("fieldset", { class: "hs-grup" }, [
+      el("legend", { text: "Ne silmek istiyorsun?" }),
+      el("label", { class: "hs-secenek", for: id + "tam" }, [modTam, " Tüm hesabımı ve verilerimi sil (30 gün askı, sonra kalıcı)"]),
+      el("label", { class: "hs-secenek", for: id + "kismi" }, [modKismi, " Hesabımı kapatmadan yalnızca seçtiğim verileri sil"]),
+      kismiAlan,
+    ]));
+    kok.appendChild(bilgi);
+    kok.appendChild(bOnay);
+    kok.appendChild(mesaj);
   };
 
-  // 2) Sağlayıcıya göre doğrulama
-  if (tazeGeri) {
-    const b = el("button", { type: "button", class: "btn-danger", text: "Kimliğin doğrulandı — Silme İşlemini Tamamla" });
-    b.addEventListener("click", () => calistir({ yontem: bekleyen.yontem || "google_oauth" }, bekleyen.kaynak || "google_oauth", b));
-    butonlar.push(b);
-    kok.appendChild(el("div", { class: "hs-grup hs-dogrulandi" }, [el("p", { class: "auth-message auth-message--success", text: "Google ile kimliğin az önce doğrulandı. Seçimini kontrol et ve işlemi tamamla." }), b]));
-  }
+  /* ---------------- ADIM 1: kimlik doğrulama (tek birleşik kart) ---------------- */
+  const adim1 = (uyari) => {
+    kok.replaceChildren();
+    mesaj.hidden = true;
+    const kart = el("section", { class: "hs-grup hs-kart" });
+    kart.appendChild(adimBasligi("1. Kimlik Doğrulama"));
+    const butonlar = [];
+    const kilit = (k) => butonlar.forEach((b) => { b.disabled = k; });
+    const devam = (dogrulama, kaynak) => adim2(dogrulama, kaynak || kaynakVarsayilan);
 
-  if (sg.eposta && user.email) {
-    const parola = el("input", { type: "password", id: id + "parola", autocomplete: "current-password", placeholder: "Parolan" });
-    const bP = el("button", { type: "button", class: "btn-danger", text: "Parolamı Doğrula ve Sil" });
-    bP.addEventListener("click", async () => {
-      if (!parola.value) return goster("Parolanı yaz.");
-      if (!onayMetni()) return;
-      bP.disabled = true; mesaj.hidden = true;
-      const h = await parolaDogrula(user.email, parola.value);
-      bP.disabled = false;
-      if (h) return goster("Parola doğrulanamadı: " + trHata(new Error(h)));
-      parola.value = "";
-      await calistirOnaysiz({ yontem: "parola" }, bP);
-    });
-    butonlar.push(bP);
-
-    const kod = el("input", { type: "text", id: id + "kod", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "E-postana gelen kod", hidden: true });
-    const bKodGonder = el("button", { type: "button", class: "btn-secondary", text: "Parolamı hatırlamıyorum — e-postama kod gönder" });
-    const bKod = el("button", { type: "button", class: "btn-danger", text: "Kodu Doğrula ve Sil", hidden: true });
-    bKodGonder.addEventListener("click", async () => {
-      bKodGonder.disabled = true; mesaj.hidden = true;
-      const h = await kodGonder(user.email);
-      bKodGonder.disabled = false;
-      if (h) return goster("Kod gönderilemedi: " + trHata(new Error(h)));
-      kod.hidden = false; bKod.hidden = false; kod.focus();
-      goster(`Doğrulama kodu ${user.email} adresine gönderildi (spam klasörünü de kontrol et).`, "success");
-    });
-    bKod.addEventListener("click", async () => {
-      if (!kod.value.trim()) return goster("E-postana gelen kodu yaz.");
-      if (!onayMetni()) return;
-      bKod.disabled = true; mesaj.hidden = true;
-      const h = await kodDogrula(user.email, kod.value);
-      bKod.disabled = false;
-      if (h) return goster("Kod doğrulanamadı: " + trHata(new Error(h)));
-      await calistirOnaysiz({ yontem: "eposta_otp" }, bKod);
-    });
-    butonlar.push(bKodGonder, bKod);
-    kok.appendChild(el("div", { class: "hs-grup" }, [
-      el("h4", { text: "E-posta ile kayıtlı hesap — kimliğini doğrula" }),
-      el("label", { for: id + "parola", text: "Parolan" }), parola, bP,
-      el("div", { class: "hs-alt" }, [bKodGonder, kod, bKod]),
-    ]));
-  }
-
-  if (sg.google) {
-    const bG = el("button", { type: "button", class: "btn-danger", text: "Google ile Yeniden Doğrula ve Hesabımı Sil" });
-    bG.addEventListener("click", async () => {
-      if (modKismi.checked && !kutular.some(([, c]) => c.checked)) return goster("Silinecek en az bir veri grubu seç.");
-      bekleyenYaz({ mod: modKismi.checked ? "kismi" : "tam", kapsam: Object.fromEntries(kutular.map(([k, c]) => [k, c.checked])), yontem: "google_oauth", kaynak: "google_oauth", kullanici: user.id, t: Date.now() });
-      bG.disabled = true;
-      const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: veriSilmeUrl(), queryParams: { prompt: "select_account" } } });
-      if (error) { bekleyenYaz(null); bG.disabled = false; goster("Google yönlendirmesi başlatılamadı: " + trHata(error)); }
-    });
-    butonlar.push(bG);
-    const metin = el("input", { type: "text", id: id + "onay", autocomplete: "off", placeholder: "HESABIMI SİL" });
-    const bM = el("button", { type: "button", class: "btn-danger", text: "Onay Metniyle Tek Adımda Sil" });
-    bM.addEventListener("click", () => {
-      if (metin.value.trim().toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/\s+/g, " ") !== "HESABIMI SIL") return goster('Onaylamak için kutuya "HESABIMI SİL" yaz.');
-      calistir({ yontem: "onay_metni", onay_metni: metin.value }, "kullanici_paneli", bM);
-    });
-    butonlar.push(bM);
-    kok.appendChild(el("div", { class: "hs-grup" }, [
-      el("h4", { text: "Google ile kayıtlı hesap — parola gerekmez" }),
-      el("p", { class: "hs-ipucu", text: "Hesabın Google ile açıldığı için parolan yok. Google ile yeniden doğrula ya da onay metnini yazarak tek adımda sil." }),
-      bG,
-      el("label", { for: id + "onay" }, ["Ya da kutuya ", el("strong", { text: "HESABIMI SİL" }), " yaz"]), metin, bM,
-    ]));
-  }
-  // parola/kod doğrulandıktan sonra ikinci kez confirm sorulmasın diye
-  async function calistirOnaysiz(dogrulama, dugme) {
-    const eski = dugme.textContent; kilitle(true, { dugme, eski });
-    try {
-      const { data: { session: s } } = await supabase.auth.getSession();
-      const sonuc = await silIstegi(s.access_token, govdeOlustur(dogrulama, kaynakVarsayilan));
-      sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi });
-      if (!sonuc.kismi) {
-        try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.warn(e); }
-        window.location.assign(VERI_SILME_YOLU + "?sonuc=1");
-        return;
+    // Birincil yöntem
+    if (birincil === "google") {
+      kart.appendChild(el("p", { class: "hs-ipucu", text: "Google ile giriş yaptığın için parola gerekmez. Kimliğini Google ile yeniden doğrula." }));
+      const bG = el("button", { type: "button", class: "btn-danger", text: "Google ile Kimliğimi Doğrula" });
+      bG.addEventListener("click", async () => {
+        bekleyenYaz({ mod: "tam", kapsam: {}, yontem: "google_oauth", kaynak: "google_oauth", kullanici: user.id, t: Date.now() });
+        kilit(true);
+        const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: veriSilmeUrl(), queryParams: { prompt: "select_account" } } });
+        if (error) { bekleyenYaz(null); kilit(false); goster("Google yönlendirmesi başlatılamadı: " + trHata(error)); }
+      });
+      butonlar.push(bG); kart.appendChild(bG);
+      if (sg.sadeceGoogle) {
+        const metin = el("input", { type: "text", class: "hs-girdi", id: id + "onay", autocomplete: "off", placeholder: "HESABIMI SİL" });
+        const bM = el("button", { type: "button", class: "btn-secondary", text: "Onay Metniyle Devam Et" });
+        bM.addEventListener("click", () => {
+          if (onayMetniNormal(metin.value) !== "HESABIMI SIL") return goster('Devam etmek için kutuya "HESABIMI SİL" yaz.');
+          devam({ yontem: "onay_metni", onay_metni: metin.value }, "kullanici_paneli");
+        });
+        butonlar.push(bM);
+        kart.appendChild(el("div", { class: "hs-alt" }, [el("label", { for: id + "onay" }, ["Ya da kutuya ", el("strong", { text: "HESABIMI SİL" }), " yaz"]), metin, bM]));
       }
-      makbuzKartiCiz(kok, sonucOku());
-    } catch (err) { goster("Silinemedi: " + trHata(err)); kilitle(false, { dugme, eski }); }
-  }
+    } else if (birincil === "eposta") {
+      const parola = el("input", { type: "password", class: "hs-girdi hs-parola-girdi", id: id + "parola", autocomplete: "current-password", placeholder: "Parolan" });
+      const goz = el("button", { type: "button", class: "hs-goz", "aria-label": "Parolayı göster", "aria-pressed": "false", title: "Parolayı göster / gizle", text: "👁" });
+      goz.addEventListener("click", () => { const g = parola.type === "password"; parola.type = g ? "text" : "password"; goz.setAttribute("aria-pressed", String(g)); goz.setAttribute("aria-label", g ? "Parolayı gizle" : "Parolayı göster"); goz.textContent = g ? "🙈" : "👁"; });
+      const bP = el("button", { type: "button", class: "btn-danger", text: "Parolamı Doğrula ve Devam Et" });
+      bP.addEventListener("click", async () => {
+        if (!parola.value) return goster("Parolanı yaz.");
+        kilit(true); mesaj.hidden = true;
+        const h = await parolaDogrula(user.email, parola.value);
+        kilit(false);
+        if (h) return goster("Parola doğrulanamadı: " + trHata(new Error(h)) + ' Parolanı hatırlamıyorsan aşağıdaki "Alternatif E-posta Doğrulama Kodu" yolunu kullan.');
+        parola.value = "";
+        devam({ yontem: "parola" });
+      });
+      butonlar.push(bP);
+      kart.appendChild(el("label", { for: id + "parola", text: "Parolan" }));
+      kart.appendChild(el("div", { class: "hs-parola-kutu" }, [parola, goz]));
+      kart.appendChild(bP);
+    }
 
-  if (!sg.google && !(sg.eposta && user.email)) kok.appendChild(el("p", { class: "auth-message auth-message--warning", text: "Hesap türün algılanamadı. Lütfen çıkış yapıp yeniden giriş yaptıktan sonra dene." }));
-  kok.appendChild(mesaj);
+    // Yedek: alternatif e-posta doğrulama kodu
+    if (user.email) {
+      const kod = el("input", { type: "text", class: "hs-girdi", id: id + "kod", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "E-postana gelen kod", hidden: true });
+      const bKod = el("button", { type: "button", class: "btn-danger", text: "Kodu Doğrula ve Devam Et", hidden: true });
+      const bGonder = el("button", { type: "button", class: "btn-secondary", text: "Alternatif E-posta Doğrulama Kodu Gönder" });
+      bGonder.addEventListener("click", async () => {
+        kilit(true); mesaj.hidden = true;
+        const h = await kodGonder(user.email);
+        kilit(false);
+        if (h) return goster("Kod gönderilemedi: " + trHata(new Error(h)));
+        kod.hidden = false; bKod.hidden = false; kod.focus();
+        goster(`"Hesap ve Veri Silme Doğrulama Kodunuz" konulu e-posta ${user.email} adresine gönderildi (spam klasörünü de kontrol et).`, "success");
+      });
+      bKod.addEventListener("click", async () => {
+        if (!kod.value.trim()) return goster("E-postana gelen kodu yaz.");
+        kilit(true); mesaj.hidden = true;
+        const h = await kodDogrula(user.email, kod.value);
+        kilit(false);
+        if (h) return goster("Kod doğrulanamadı: " + trHata(new Error(h)));
+        devam({ yontem: "eposta_otp" });
+      });
+      butonlar.push(bGonder, bKod);
+      kart.appendChild(el("div", { class: "hs-alt" }, [
+        el("p", { class: "hs-ipucu", text: birincil === "google" ? "Google hesabına şu an erişemiyorsan:" : "Parolanı hatırlamıyorsan ya da başarısız olduysa:" }),
+        bGonder, kod, bKod,
+      ]));
+    }
+
+    if (!birincil && !user.email) kart.appendChild(el("p", { class: "auth-message auth-message--warning", text: "Hesap türün algılanamadı. Lütfen çıkış yapıp yeniden giriş yaptıktan sonra dene." }));
+    kok.appendChild(kart);
+    kok.appendChild(mesaj);
+    if (uyari) goster(uyari, "warning");
+  };
+
+  if (tazeGeri) adim2({ yontem: bekleyen.yontem || "google_oauth" }, bekleyen.kaynak || "google_oauth");
+  else adim1();
   return true;
 }
+
+/** "hesabımı sil" / "HESABIMI SİL" → "HESABIMI SIL" (Türkçe İ/I farkından bağımsız). */
+function onayMetniNormal(s) { return String(s ?? "").trim().toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/\s+/g, " "); }

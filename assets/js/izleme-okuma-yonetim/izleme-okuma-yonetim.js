@@ -71,7 +71,11 @@ async function workerRequest(path, options = {}) {
   });
   const body = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new Error(trHata(body, `İstek başarısız (${res.status}).`));
+    // Worker artık GitHub'dan gelen gerçek nedeni (message/ipucu/detay) döndürür; Site Sahibi'nin teşhis edebilmesi için olduğu gibi gösterilir.
+    const e = new Error(body?.message || `İstek başarısız (${res.status}).`);
+    e.kullaniciMesaji = [body?.message || `İstek başarısız (HTTP ${res.status}).`, body?.detay && !String(body.message || "").includes(String(body.detay).slice(0, 40)) ? `Ayrıntı: ${body.detay}` : "", body?.issue?.number ? `(Oluşan issue: #${body.issue.number})` : ""].filter(Boolean).join(" ");
+    console.error("İzleme/Okuma Worker hatası:", res.status, body);
+    throw e;
   }
   return body;
 }

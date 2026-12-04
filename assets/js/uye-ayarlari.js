@@ -461,7 +461,8 @@ function sahipYapButonuHtml(u) {
  * kendiYetkimiDusur() içindeki confirm() penceresiyle karşılanıyor.
  */
 function kendiYetkimiDusurButonuHtml(u) {
-  if (GIRIS_YAPAN_PROFIL?.role !== "owner" || u.id !== GIRIS_YAPAN_PROFIL?.id) return "";
+  return ""; // Site Sahibi kendi yetkisini düşüremez (migration 0165; sunucu da reddeder) — buton kaldırıldı.
+  // eslint-disable-next-line no-unreachable
   return `<button class="btn-danger tablo-aksiyon-btn kendi-yetkimi-dusur-btn" data-id="${u.id}">⚠️ Kendi Yetkimi Düşür</button>`;
 }
 
@@ -566,9 +567,6 @@ function wireKartOlaylari(liste) {
     btn.addEventListener("click", () => sahipYap(btn.dataset.id, btn.dataset.isim, btn));
   });
 
-  liste.querySelectorAll(".kendi-yetkimi-dusur-btn").forEach((btn) => {
-    btn.addEventListener("click", () => kendiYetkimiDusur(btn));
-  });
 }
 
 /* ---------------------------------------------------------------------- */

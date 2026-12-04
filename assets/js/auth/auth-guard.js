@@ -141,6 +141,18 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
     return demoyaGec(redirectTo);
   }
 
+  // SİLME ASKISI (migration 0166): üye kendi hesabını silmek üzere 30 günlük askıya aldıysa panele/sayfaya girmek yerine
+  // "Silme Talebini İptal Et" ekranına (veri-silme.html) yönlendirilir. RPC yoksa/hata verirse sessizce devam edilir.
+  if (!window.location.pathname.startsWith("/hesap/veri-silme")) {
+    try {
+      const { data: silmeDurumu } = await supabase.rpc("hesap_silme_durumum");
+      if (silmeDurumu?.bekliyor && silmeDurumu?.kendi_talebi) {
+        window.location.replace("/hesap/veri-silme.html");
+        return new Promise(() => {});
+      }
+    } catch (e) { console.warn("Silme durumu okunamadı:", e); }
+  }
+
   // SÖZLEŞME VERSİYON TAKİBİ + ESKİ KULLANICILAR İÇİN RIZA YENİLEME MODALI
   // ---------------------------------------------------------------------
   // Kullanıcının en son onayladığı Aydınlatma Metni sürümü (kvkk_onay_versiyonu)
@@ -257,9 +269,12 @@ export async function requireAuthOrShowError(opts) {
     const loading = document.getElementById("loading");
     if (loading) {
       loading.hidden = false;
-      loading.innerHTML =
-        "Sayfa yüklenemedi. Bağlantını kontrol edip " +
-        '<a href="javascript:location.reload()">yeniden dene</a>.';
+      // CSP: javascript: adresi engellenir → düğme + addEventListener
+      const yeniden = document.createElement("button");
+      yeniden.type = "button";
+      yeniden.textContent = "yeniden dene";
+      yeniden.addEventListener("click", () => location.reload());
+      loading.replaceChildren("Sayfa yüklenemedi. Bağlantını kontrol edip ", yeniden, ".");
     }
     // requireAuth() kendi hata dallarındaki davranışla tutarlı olsun diye
     // (redirect sonrası "sonsuza kadar bekleyen" promise) burada da

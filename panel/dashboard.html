@@ -276,7 +276,7 @@ permalink: "/panel/dashboard.html"
           <summary><h2>Tehlikeli Bölge</h2></summary>
           <div class="ui-cekmece-icerik">
           <p>Hesabını sildiğinde profilin, listelerin, yorum/notların ve yüklediğin dosyalar dahil TÜM
-          verilerin <strong>anında ve geri döndürülemez</strong> biçimde silinir. İstersen hesabını kapatmadan yalnızca seçtiğin verileri de silebilirsin.</p>
+          verilerin silinir: hesabın <strong>hemen askıya alınır</strong> (oturumlar kapanır, içerikler gizlenir) ve <strong>30 gün içinde iptal etmezsen</strong> kalıcı olarak silinir. İstersen hesabını kapatmadan yalnızca seçtiğin verileri de (hemen) silebilirsin.</p>
           {% include veri-isleme-karti.html kimlik="panel" %}
           <div id="hesap-sil-form" class="hesap-sil-form"><p class="hs-ipucu">Yükleniyor…</p></div>
           <p class="hs-ipucu">Uygulamadan veya siteden çıkış yapmış olsan da <a href="{{ '/hesap/veri-silme.html' | relative_url }}">herkese açık silme sayfasını</a> kullanabilirsin.</p>
@@ -1036,7 +1036,7 @@ permalink: "/panel/dashboard.html"
       <!-- Silme Makbuzları (assets/js/silme-makbuzu/makbuz-paneli.js; migration 0164): owner + admin. -->
       <div id="mk-kok" class="mk-kok"><p class="muted">Yükleniyor...</p></div>
       <h2 class="mk-baslik" id="so-eski-baslik">Silinen Hesap Verileri (onay bekleyenler)</h2>
-      <p class="muted" id="so-eski-aciklama">Hesabını silen üyenin hesabı hemen kapanır; verileri <strong>Site Sahibi onayını</strong> bekler. Onaydan önce dökümü indirip silinecek grupları seçebilirsin. Onayla her şey kalıcı silinir (denetim kayıtları hariç).</p>
+      <p class="muted" id="so-eski-aciklama">Site Sahibi'nin silmek üzere işaretlediği üyelerin verileri <strong>Site Sahibi onayını</strong> bekler (üyelerin kendi silme talepleri 30 gün sonra otomatik silinir). Onaydan önce dökümü indirip silinecek grupları seçebilirsin. Onayla her şey kalıcı silinir (denetim kayıtları hariç).</p>
       <div id="so-kok"><p class="muted">Yükleniyor...</p></div>
       <div id="so-mesaj" class="auth-message" hidden></div>
     </section>
@@ -1257,7 +1257,7 @@ permalink: "/panel/dashboard.html"
                 sayfasındaki <strong>Sil</strong> butonunu kullan.
               </p>
               <p>Hesabını sildiğinde profilin, listelerin, yorum/notların ve yüklediğin dosyalar dahil TÜM
-              verilerin <strong>anında ve geri döndürülemez</strong> biçimde silinir. Başka yönetici yoksa siteyi yönetecek kimse kalmaz.</p>
+              verilerin silinir: hesabın <strong>hemen askıya alınır</strong>, 30 gün içinde iptal etmezsen kalıcı silinir. Başka yönetici yoksa siteyi yönetecek kimse kalmaz.</p>
               {% include veri-isleme-karti.html kimlik="yonetici" %}
               <div id="admin-kendi-hesap-sil-form" class="hesap-sil-form"><p class="hs-ipucu">Yükleniyor…</p></div>
               <p class="csp-mt-16"><a href="#me-panel" data-dash-git="me-panel">← Panelim sekmesine git (şifre değiştir, 2FA, KVKK)</a></p>

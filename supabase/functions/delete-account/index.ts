@@ -16,9 +16,11 @@
 //      (owner) ise izin verilir (bkz. migration 0027 § B).
 //
 // MİGRATION 0164 İLE DEĞİŞTİ — ÜÇ KATMANLI YASAL SİLME (KVKK + 5651):
-//   KATMAN 1 — ANINDA: Üye KENDİ hesabını (ya da kendi verilerinin bir kısmını) silerse işlem BEKLEMEZ:
-//     R2 nesneleri + Storage + veritabanı satırları + auth hesabı + tüm oturumlar saniyeler içinde, geri döndürülemez silinir.
-//     (Eski "kuyruğa al, Site Sahibi onaylasın" akışı yalnızca Site Sahibi'nin BAŞKASINI silmesinde kalır.)
+//   KATMAN 1 — ASKIYA ALMA + 30 GÜN (migration 0166, KVKK Md.13): Üye KENDİ hesabını silmek isterse hesap ANINDA askıya alınır
+//     (tüm oturumlar kapatılır, profil/içerik siteden gizlenir) ve 30 günlük geri sayım başlar; üye bu sürede giriş yapıp
+//     "Silme Talebini İptal Et" diyebilir. 30. günde Worker cron'u bu fonksiyonu ortak anahtarla (X-Hesap-Silme-Anahtari) çağırır ve
+//     hesap R2 + Storage + veritabanı + auth dahil kalıcı silinir (otomatik imha makbuzu). Kısmi veri temizliği ve boş hesap HEMEN silinir.
+//     Site Sahibi'nin BAŞKASINI silmesi eski kuyruk akışında kalır.
 //   KATMAN 2 — GÜVENLİK LOGLARI: maskeli IP + ip_hash ile 180 gün (veri_saklama_ayarlari) tutulur; hesap silinince kullanıcı bağı koparılır.
 //   KATMAN 3 — ANONİM SİLME MAKBUZU: işlem bitince silme_makbuzlari'na kişisel veri İÇERMEYEN (tuzlanmış SHA-256 kimlik özeti, kaynak,
 //     kategoriler, UTC+TR damgası, bütünlük mührü) bir kayıt düşer ve yanıtta `makbuz` olarak kullanıcıya döner (10 yıl saklanır).
@@ -28,7 +30,7 @@
 //     Google OAuth ile yeniden doğrulama bunu günceller) → kabul.
 //   • Yalnızca Google ile (parolasız) kayıtlı hesap: gövdede dogrulama.onay_metni = "HESABIMI SİL" → kabul (tek adım).
 //   • Aksi halde 403 + { yeniden_dogrula: true }.
-//   İstisna: KVKK onayı hiç verilmemiş boş hesap (Google ile gelip vazgeçen) doğrulamasız silinir (makbuz üretilmez).
+//   İstisna: KVKK onayı hiç verilmemiş boş hesap (Google ile gelip vazgeçen) doğrulamasız ve hemen silinir (yine de makbuz üretilir).
 //
 // İSTEK GÖVDESİ (hepsi isteğe bağlı):
 //   { hedef_kullanici_id?, mod?: "talep"|"kalici"|"geri_al"|"kismi",
@@ -100,6 +102,149 @@ function onayMetniNormal(s: unknown): string {
 const KAYNAKLAR = ["kullanici_paneli", "google_play_web", "google_oauth"];
 const YONTEMLER = ["parola", "eposta_otp", "google_oauth", "onay_metni"];
 
+
+class HataDurum extends Error {
+  durum: number;
+  constructor(durum: number, mesaj: string) { super(mesaj); this.durum = durum; }
+}
+
+const TAM_KATEGORILER = ["Hesap profili ve kimlik kaydı", "Okuma/izleme ve erişim listeleri", "Yorum ve not kayıtları", "Yüklenen dosyalar ve ekler", "Özel içerik ve taslaklar", "Mesajlaşma kayıtları", "Aktif oturumlar (tüm cihazlar)"];
+const TAM_KATMANLAR = ["Supabase Auth", "Supabase Veritabanı", "Cloudflare R2 Nesne Depolama", "Yerel Oturumlar"];
+const BEKLEME_GUN = 30; // KVKK Md.13: başvuru en geç 30 gün içinde sonuçlandırılır
+
+/** Sabit zamanlı karşılaştırma (gizli anahtar). */
+function gizliEsit(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let fark = 0;
+  for (let i = 0; i < a.length; i++) fark |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return fark === 0;
+}
+
+type TemizlikSecenek = {
+  kismi: boolean;
+  kapsam: { listeler: boolean; r2_dosyalari: boolean; yorumlar_notlar: boolean };
+  ownerSecimli: boolean;
+  secimler: { arsiv: boolean; icerik: boolean };
+  bearer: string | null; // Worker anahtarı yoksa eski yol (owner JWT'si)
+};
+
+/**
+ * Depolama envanteri → R2 temizliği → Storage → satır temizliği → (tam silmede) auth hesabı.
+ * Hata olursa HataDurum fırlatır; R2/Worker aşamasında hata olduysa HİÇBİR veri satırı silinmemiştir.
+ */
+async function veriTemizle(admin: any, hedef: string, o: TemizlikSecenek) {
+  const { data: yollar, error: yolErr } = await admin.rpc("hesap_silme_depolama_yollari", { p_user: hedef });
+  if (yolErr) throw yolErr;
+  const ozet = yollar?.ozet ?? {};
+  const { kismi, kapsam, ownerSecimli, secimler } = o;
+  const arsivDahil = kismi ? kapsam.r2_dosyalari : (ownerSecimli ? secimler.arsiv : true);
+  const notekDahil = kismi ? kapsam.yorumlar_notlar : true;
+  const akademikDahil = kismi ? kapsam.r2_dosyalari : true;
+  const storageDahil = kismi ? false : (ownerSecimli ? secimler.icerik : true);
+  const arsivAnahtarlari: string[] = arsivDahil ? (yollar?.arsiv_anahtarlari ?? []) : [];
+  const ozelDosyalar: string[] = storageDahil ? (yollar?.ozel_dosya_yollari ?? []) : [];
+  const r2Beklenen =
+    arsivAnahtarlari.length + (notekDahil ? Number(ozet.not_ek ?? 0) : 0) + (akademikDahil ? Number(ozet.akademik_pdf ?? 0) : 0);
+
+  let r2Silinen: Record<string, number> = {};
+  if (r2Beklenen > 0) {
+    if (!WORKER_URL) throw new HataDurum(500, "Bu üyenin R2 dosyaları var ama SISTEM_YEDEK_WORKER_URL tanımlı değil; hiçbir şey silinmedi. Edge Function Secret'ını ekleyip tekrar dene.");
+    const workerBasliklari: Record<string, string> = { "Content-Type": "application/json" };
+    if (WORKER_ANAHTARI) workerBasliklari["X-Hesap-Silme-Anahtari"] = WORKER_ANAHTARI;
+    else if (o.bearer) workerBasliklari["Authorization"] = `Bearer ${o.bearer}`; // eski yol: yalnızca owner JWT'si Worker'da kabul edilir
+    else throw new HataDurum(500, "HESAP_SILME_ANAHTARI tanımlı değil; R2 dosyaları silinemedi. Hiçbir şey silinmedi.");
+    const wr = await fetch(`${WORKER_URL}/uye-temizle`, {
+      method: "POST",
+      headers: workerBasliklari,
+      body: JSON.stringify({ hedef, arsiv_anahtarlari: arsivAnahtarlari, kapsam: { arsiv: arsivDahil, notek: notekDahil, akademik: akademikDahil } }),
+    });
+    const wj = await wr.json().catch(() => ({}));
+    if (!wr.ok) throw new HataDurum(502, `R2 temizliği başarısız (${wr.status}): ${wj?.error ?? "bilinmeyen"}. Hiçbir veri satırı silinmedi.`);
+    r2Silinen = wj?.silinen ?? {};
+    const bagsiz: string[] = wj?.bagsiz ?? [];
+    if (
+      (bagsiz.includes("notek") && notekDahil && Number(ozet.not_ek ?? 0) > 0) ||
+      (bagsiz.includes("akademik") && akademikDahil && Number(ozet.akademik_pdf ?? 0) > 0) ||
+      (bagsiz.includes("arsiv") && arsivAnahtarlari.length > 0)
+    ) throw new HataDurum(501, `Worker'da şu R2 kovası bağlı değil: ${bagsiz.join(", ")}. Hiçbir veri satırı silinmedi.`);
+  }
+
+  if (ozelDosyalar.length) {
+    const { error: stErr } = await admin.storage.from("ozel-dosyalar").remove(ozelDosyalar);
+    if (stErr) console.warn("Storage temizliği uyarısı:", stErr);
+  }
+
+  let temizlik: unknown;
+  if (ownerSecimli) {
+    const { data, error } = await admin.rpc("hesap_silme_kalici_temizle", { p_user: hedef, p_secimler: secimler });
+    if (error) throw error;
+    temizlik = data;
+  } else {
+    const { data, error } = await admin.rpc("hesap_silme_anlik_temizle", { p_user: hedef, p_kapsam: kismi ? kapsam : { tam: true } });
+    if (error) throw error;
+    temizlik = data;
+  }
+
+  if (!kismi) {
+    try {
+      const { error: rpcErr } = await admin.rpc("admin_delete_user_data", { p_user_id: hedef });
+      if (rpcErr) console.warn("admin_delete_user_data RPC uyarısı (cascade zaten halledecek):", rpcErr);
+    } catch (e) {
+      console.warn("admin_delete_user_data RPC uyarısı (cascade zaten halledecek):", e);
+    }
+    const { error: delErr } = await admin.auth.admin.deleteUser(hedef);
+    if (delErr) throw delErr;
+  }
+  return { ozet, r2Silinen, temizlik };
+}
+
+/** Anonim Silme Makbuzu (2 deneme). Hata olsa bile işlem geri alınmaz: çağırana makbuz_hatasi döner. */
+async function makbuzUret(admin: any, govde: Record<string, unknown>) {
+  let makbuz: unknown = null;
+  let hata: string | null = null;
+  for (let deneme = 0; deneme < 2 && !makbuz; deneme++) {
+    const { data, error } = await admin.rpc("silme_makbuzu_olustur", govde);
+    if (error) hata = String(error.message ?? error).slice(0, 200);
+    else { makbuz = data; hata = null; }
+  }
+  return { makbuz, hata };
+}
+
+function sayilarOzet(ozet: Record<string, unknown> | null | undefined) {
+  const sayilar: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(ozet ?? {})) if (typeof v === "number") sayilar[k] = v;
+  return sayilar;
+}
+
+/** Zamanlanmış çağrı (Worker cron → X-Hesap-Silme-Anahtari): 30 günlük bekleme süresi dolan TÜM kendi-talepleri kalıcı siler. */
+async function otomatikSil(admin: any) {
+  const { data: liste, error } = await admin.rpc("hesap_silme_suresi_dolanlar");
+  if (error) throw error;
+  const sonuclar: Array<Record<string, unknown>> = [];
+  for (const r of (liste ?? []) as Array<{ user_id: string; kaynak?: string }>) {
+    try {
+      const { data: hu } = await admin.auth.admin.getUserById(r.user_id);
+      const eposta = hu?.user?.email ?? null;
+      const t = await veriTemizle(admin, r.user_id, {
+        kismi: false, kapsam: { listeler: true, r2_dosyalari: true, yorumlar_notlar: true }, ownerSecimli: false,
+        secimler: { arsiv: true, icerik: true }, bearer: null,
+      });
+      const { makbuz, hata } = await makbuzUret(admin, {
+        p_eposta: eposta, p_user: r.user_id, p_kaynak: KAYNAKLAR.includes(String(r.kaynak)) ? r.kaynak : "kullanici_paneli",
+        p_tur: "tam_hesap", p_yontem: "otomatik_30_gun", p_rol: "sistem",
+        p_kategoriler: TAM_KATEGORILER, p_katmanlar: TAM_KATMANLAR,
+        p_ozet: { asama: "kalici_imha", silinmeden_onceki_sayilar: sayilarOzet(t.ozet), r2_silinen: t.r2Silinen, temizlik: t.temizlik },
+        p_neden: `${BEKLEME_GUN} günlük bekleme süresi doldu; hesap otomatik olarak kalıcı silindi`,
+      });
+      sonuclar.push({ id: r.user_id, ok: true, makbuz_no: (makbuz as any)?.makbuz_no ?? null, makbuz_hatasi: hata });
+    } catch (e: any) {
+      console.error("otomatik silme hatası", r.user_id, e);
+      sonuclar.push({ id: r.user_id, ok: false, hata: String(e?.message ?? e).slice(0, 200) });
+    }
+  }
+  return sonuclar;
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   const headers = { ...corsHeaders(origin), "Content-Type": "application/json" };
@@ -109,6 +254,22 @@ Deno.serve(async (req) => {
   }
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Sadece POST." }), { status: 405, headers });
+  }
+
+  // Zamanlanmış otomatik silme (Worker cron): sunucudan sunucuya, ortak gizli anahtarla.
+  const cronAnahtar = req.headers.get("x-hesap-silme-anahtari") ?? "";
+  if (cronAnahtar) {
+    if (!WORKER_ANAHTARI || !gizliEsit(cronAnahtar, WORKER_ANAHTARI)) {
+      return new Response(JSON.stringify({ error: "Geçersiz anahtar." }), { status: 401, headers });
+    }
+    try {
+      const cronAdmin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
+      const sonuclar = await otomatikSil(cronAdmin);
+      return new Response(JSON.stringify({ success: true, islenen: sonuclar.length, sonuclar }), { status: 200, headers });
+    } catch (e: any) {
+      console.error("otomatik silme hatası:", e);
+      return new Response(JSON.stringify({ error: String(e?.message ?? e) }), { status: 500, headers });
+    }
   }
 
   const authHeader = req.headers.get("authorization") ?? "";
@@ -258,131 +419,69 @@ Deno.serve(async (req) => {
       return json({ success: true, bekliyor: true, silinen_id: targetId });
     }
 
-    // ---- KALICI / ANINDA SİLME ----
+    const kaynak = kendiHesabi
+      ? (KAYNAKLAR.includes(istenenKaynak) && !(istenenKaynak === "google_oauth" && dogrulamaYontemi !== "google_oauth") ? istenenKaynak : "kullanici_paneli")
+      : "yonetici";
+
+    // ---- KENDİ HESABI, TAM SİLME → ANINDA ASKIYA ALMA + 30 günlük bekleme (boş hesap hariç: silinecek veri yok → hemen) ----
+    if (kendiHesabi && !kismiIstendi && !bosHesap && !kaliciIstendi) {
+      const { data: son, error: askiErr } = await adminClient.rpc("hesap_silme_askiya_al", {
+        p_user: targetId, p_kaynak: kaynak, p_yontem: dogrulamaYontemi, p_gun: BEKLEME_GUN,
+      });
+      if (askiErr) throw askiErr;
+      try { await adminClient.auth.admin.signOut(accessToken, "global"); } catch (e) { console.warn("Oturum kapatma uyarısı:", e); }
+      const { data: yollar } = await adminClient.rpc("hesap_silme_depolama_yollari", { p_user: targetId });
+      const tarihTr = new Date(String(son)).toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" });
+      const { makbuz, hata } = await makbuzUret(adminClient, {
+        p_eposta: hedefEposta, p_user: targetId, p_kaynak: kaynak, p_tur: "tam_hesap", p_yontem: dogrulamaYontemi, p_rol: "uye",
+        p_kategoriler: ["Oturumlar kapatıldı (tüm cihazlar)", "Profil ve içerikler siteden gizlendi", ...TAM_KATEGORILER.slice(0, 6).map((k) => `${k} — ${tarihTr} tarihinde kalıcı silinecek`)],
+        p_katmanlar: ["Supabase Auth (oturumlar)", ...TAM_KATMANLAR.slice(0, 3).map((k) => `${k} (${tarihTr} tarihinde)`)],
+        p_ozet: { asama: "talep_alindi", otomatik_silme_tarihi: son, bekleme_gun: BEKLEME_GUN, silinmeden_onceki_sayilar: sayilarOzet(yollar?.ozet) },
+        p_neden: `Kullanıcı talebiyle hesap silme: hesap askıya alındı; ${BEKLEME_GUN} gün içinde iptal edilmezse ${tarihTr} tarihinde kalıcı silinecek`,
+      });
+      return json({ success: true, askida: true, bekliyor: false, kismi: false, otomatik_silme_tarihi: son, silinen_id: targetId, makbuz, makbuz_hatasi: hata });
+    }
+
+    // ---- KALICI / ANINDA SİLME (kısmi veri · boş hesap · owner kalıcı) ----
     const kismi = kendiHesabi && kismiIstendi && !bosHesap;
     if (kismi && !(kapsam.listeler || kapsam.r2_dosyalari || kapsam.yorumlar_notlar)) {
       return json({ error: "Silinecek en az bir veri grubu seç." }, 400);
     }
     const ownerSecimli = !kendiHesabi && kaliciIstendi; // eski "Silinen Hesap Verileri" sekmesi: arşiv/içerik seçimi
 
-    // 3) Depolama envanteri + R2 temizliği (DB satırları silinmeden ÖNCE: anahtarlar buradan okunur).
-    const { data: yollar, error: yolErr } = await adminClient.rpc("hesap_silme_depolama_yollari", { p_user: targetId });
-    if (yolErr) throw yolErr;
-    const ozet = yollar?.ozet ?? {};
-    const arsivDahil = kismi ? kapsam.r2_dosyalari : (ownerSecimli ? secimler.arsiv : true);
-    const notekDahil = kismi ? kapsam.yorumlar_notlar : true;
-    const akademikDahil = kismi ? kapsam.r2_dosyalari : true;
-    const storageDahil = kismi ? false : (ownerSecimli ? secimler.icerik : true);
-    const arsivAnahtarlari: string[] = arsivDahil ? (yollar?.arsiv_anahtarlari ?? []) : [];
-    const ozelDosyalar: string[] = storageDahil ? (yollar?.ozel_dosya_yollari ?? []) : [];
-    const r2Beklenen =
-      arsivAnahtarlari.length + (notekDahil ? Number(ozet.not_ek ?? 0) : 0) + (akademikDahil ? Number(ozet.akademik_pdf ?? 0) : 0);
+    const t = await veriTemizle(adminClient, targetId, { kismi, kapsam, ownerSecimli, secimler, bearer: accessToken });
 
-    let r2Silinen: Record<string, number> = {};
-    if (r2Beklenen > 0) {
-      if (!WORKER_URL) {
-        return json({ error: "Bu üyenin R2 dosyaları var ama SISTEM_YEDEK_WORKER_URL tanımlı değil; hiçbir şey silinmedi. Edge Function Secret'ını ekleyip tekrar dene." }, 500);
-      }
-      const workerBasliklari: Record<string, string> = { "Content-Type": "application/json" };
-      if (WORKER_ANAHTARI) workerBasliklari["X-Hesap-Silme-Anahtari"] = WORKER_ANAHTARI;
-      else workerBasliklari["Authorization"] = `Bearer ${accessToken}`; // eski yol: yalnızca owner JWT'si Worker'da kabul edilir
-      const wr = await fetch(`${WORKER_URL}/uye-temizle`, {
-        method: "POST",
-        headers: workerBasliklari,
-        body: JSON.stringify({
-          hedef: targetId,
-          arsiv_anahtarlari: arsivAnahtarlari,
-          kapsam: { arsiv: arsivDahil, notek: notekDahil, akademik: akademikDahil },
-        }),
-      });
-      const wj = await wr.json().catch(() => ({}));
-      if (!wr.ok) return json({ error: `R2 temizliği başarısız (${wr.status}): ${wj?.error ?? "bilinmeyen"}. Hiçbir veri satırı silinmedi.` }, 502);
-      r2Silinen = wj?.silinen ?? {};
-      const bagsiz: string[] = wj?.bagsiz ?? [];
-      if (
-        (bagsiz.includes("notek") && notekDahil && Number(ozet.not_ek ?? 0) > 0) ||
-        (bagsiz.includes("akademik") && akademikDahil && Number(ozet.akademik_pdf ?? 0) > 0) ||
-        (bagsiz.includes("arsiv") && arsivAnahtarlari.length > 0)
-      ) {
-        return json({ error: `Worker'da şu R2 kovası bağlı değil: ${bagsiz.join(", ")}. Hiçbir veri satırı silinmedi.` }, 501);
-      }
-    }
-
-    // 4) Supabase Storage ('ozel-dosyalar') — özel içeriğe eklenmiş dosyalar.
-    if (ozelDosyalar.length) {
-      const { error: stErr } = await adminClient.storage.from("ozel-dosyalar").remove(ozelDosyalar);
-      if (stErr) console.warn("Storage temizliği uyarısı:", stErr);
-    }
-
-    // 5) Hesapla birlikte gitmeyen satırlar.
-    let temizlik: unknown;
-    if (ownerSecimli) {
-      const { data, error } = await adminClient.rpc("hesap_silme_kalici_temizle", { p_user: targetId, p_secimler: secimler });
-      if (error) throw error;
-      temizlik = data;
-    } else {
-      const { data, error } = await adminClient.rpc("hesap_silme_anlik_temizle", {
-        p_user: targetId,
-        p_kapsam: kismi ? kapsam : { tam: true },
-      });
-      if (error) throw error;
-      temizlik = data;
-    }
-
-    // 6) KISMİ silmede hesap kalır; TAM silmede ilişkili veriler + auth hesabı (FK cascade kalan her şeyi götürür).
+    // KATMAN 3 — Anonim Silme Makbuzu: boş hesap dahil HER silmede üretilir.
+    const kategoriler: string[] = [];
+    const katmanlar: string[] = [];
     if (!kismi) {
-      try {
-        const { error: rpcErr } = await adminClient.rpc("admin_delete_user_data", { p_user_id: targetId });
-        if (rpcErr) console.warn("admin_delete_user_data RPC uyarısı (cascade zaten halledecek):", rpcErr);
-      } catch (e) {
-        console.warn("admin_delete_user_data RPC uyarısı (cascade zaten halledecek):", e);
-      }
-      const { error: delErr } = await adminClient.auth.admin.deleteUser(targetId);
-      if (delErr) throw delErr;
+      kategoriler.push(...(bosHesap ? ["Hesap profili ve kimlik kaydı (içerik/veri bulunmayan boş hesap)", "Aktif oturumlar (tüm cihazlar)"] : TAM_KATEGORILER));
+      katmanlar.push(...(bosHesap ? ["Supabase Auth", "Yerel Oturumlar"] : TAM_KATMANLAR));
+    } else {
+      if (kapsam.listeler) kategoriler.push("Okuma/izleme ve erişim listeleri");
+      if (kapsam.yorumlar_notlar) kategoriler.push("Yorum ve not kayıtları");
+      if (kapsam.r2_dosyalari) kategoriler.push("Yüklenen dosyalar ve ekler");
+      katmanlar.push("Supabase Veritabanı");
+      if (kapsam.r2_dosyalari || kapsam.yorumlar_notlar) katmanlar.push("Cloudflare R2 Nesne Depolama");
     }
+    const { makbuz, hata: makbuzHata } = await makbuzUret(adminClient, {
+      p_eposta: hedefEposta,
+      p_user: targetId,
+      p_kaynak: kaynak,
+      p_tur: kismi ? "kismi_veri" : "tam_hesap",
+      p_yontem: kendiHesabi ? dogrulamaYontemi : "yonetici",
+      p_rol: kendiHesabi ? "uye" : callerRol,
+      p_kategoriler: kategoriler,
+      p_katmanlar: katmanlar,
+      p_ozet: { asama: "kalici_imha", bos_hesap: bosHesap, silinmeden_onceki_sayilar: sayilarOzet(t.ozet), r2_silinen: t.r2Silinen, temizlik: t.temizlik },
+      p_neden: kendiHesabi
+        ? (kismi ? "Kullanıcı talebiyle kısmi veri silme" : bosHesap ? "Kullanıcı talebiyle boş hesap silme" : "Kullanıcı talebiyle hesap silme")
+        : "Site Sahibi işlemiyle hesap silme",
+    });
 
-    // 7) KATMAN 3 — Anonim Silme Makbuzu (boş hesap temizliği hariç). Hata olsa bile silme geri alınamaz: kullanıcıya haber verilir.
-    let makbuz: unknown = null;
-    let makbuzHata: string | null = null;
-    if (!bosHesap) {
-      const kategoriler: string[] = [];
-      const katmanlar: string[] = [];
-      if (!kismi) {
-        kategoriler.push("Hesap profili ve kimlik kaydı", "Okuma/izleme ve erişim listeleri", "Yorum ve not kayıtları", "Yüklenen dosyalar ve ekler", "Özel içerik ve taslaklar", "Mesajlaşma kayıtları", "Aktif oturumlar (tüm cihazlar)");
-        katmanlar.push("Supabase Auth", "Supabase Veritabanı", "Cloudflare R2 Nesne Depolama", "Yerel Oturumlar");
-      } else {
-        if (kapsam.listeler) kategoriler.push("Okuma/izleme ve erişim listeleri");
-        if (kapsam.yorumlar_notlar) kategoriler.push("Yorum ve not kayıtları");
-        if (kapsam.r2_dosyalari) kategoriler.push("Yüklenen dosyalar ve ekler");
-        katmanlar.push("Supabase Veritabanı");
-        if (kapsam.r2_dosyalari || kapsam.yorumlar_notlar) katmanlar.push("Cloudflare R2 Nesne Depolama");
-      }
-      const kaynak = kendiHesabi
-        ? (KAYNAKLAR.includes(istenenKaynak) && !(istenenKaynak === "google_oauth" && dogrulamaYontemi !== "google_oauth") ? istenenKaynak : "kullanici_paneli")
-        : "yonetici";
-      const sayilar: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(ozet ?? {})) if (typeof v === "number") sayilar[k] = v;
-      const rpcGovde = {
-        p_eposta: hedefEposta,
-        p_user: targetId,
-        p_kaynak: kaynak,
-        p_tur: kismi ? "kismi_veri" : "tam_hesap",
-        p_yontem: kendiHesabi ? dogrulamaYontemi : "yonetici",
-        p_rol: kendiHesabi ? "uye" : callerRol,
-        p_kategoriler: kategoriler,
-        p_katmanlar: katmanlar,
-        p_ozet: { silinmeden_onceki_sayilar: sayilar, r2_silinen: r2Silinen, temizlik },
-        p_neden: kendiHesabi ? (kismi ? "Kullanıcı talebiyle kısmi veri silme" : "Kullanıcı talebiyle hesap silme") : "Site Sahibi işlemiyle hesap silme",
-      };
-      for (let deneme = 0; deneme < 2 && !makbuz; deneme++) {
-        const { data, error } = await adminClient.rpc("silme_makbuzu_olustur", rpcGovde);
-        if (error) makbuzHata = String(error.message ?? error).slice(0, 200);
-        else { makbuz = data; makbuzHata = null; }
-      }
-    }
-
-    return json({ success: true, bekliyor: false, kismi, silinen_id: targetId, temizlik, makbuz, makbuz_hatasi: makbuzHata });
+    return json({ success: true, bekliyor: false, kismi, silinen_id: targetId, temizlik: t.temizlik, makbuz, makbuz_hatasi: makbuzHata });
   } catch (err: any) {
+    if (err instanceof HataDurum) return json({ error: err.message }, err.durum);
     console.error("delete-account error:", err);
     return json({ error: "Hesap silinirken bir hata oluştu: " + (err?.message ?? String(err)) }, 500);
   }

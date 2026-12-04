@@ -1177,7 +1177,7 @@ function wireYetkiAltSekmeler() {
   sec(sekmeler.find((s) => s.dataset.yaPane === kayitli) || sekmeler[0]);
 }
 
-const ROL_ADLARI_TR = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "İçerik Editörü", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
+const ROL_ADLARI_TR = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
 
 async function init() {
   // Tek, paylaşılan temel oturum/rol kontrolü — role:null, yani sadece

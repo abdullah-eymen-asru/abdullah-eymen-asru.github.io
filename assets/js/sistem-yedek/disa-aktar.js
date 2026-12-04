@@ -167,7 +167,7 @@ async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, 
     }
     ozet.tablolar[hedef] = say;
   }
-  // Silme makbuzları (0164): anonim imha kayıtları + saklama ayarı yedeğe girer; adet özet/manifest'te raporlanır. Tuz (silme_makbuzu_tuzu) HİÇ girmez.
+  // Silme makbuzları (0164): anonim imha kayıtları + saklama ayarı yedeğe girer; adet özet/manifest'te raporlanır. Tuz (silme_makbuzu_tuzu, 0167) yalnızca Site Sahibi yedeğinde yer alır: yedekten dönüşte e-posta→kimlik_hash arama/doğrulama sürsün diye. Yedek dosyası gizli saklanmalıdır.
   const mk = Object.values(ozet.tablolar).reduce((a, g) => a + Number(g?.silme_makbuzlari || 0), 0);
   const ay = Object.values(ozet.tablolar).reduce((a, g) => a + Number(g?.veri_saklama_ayarlari || 0), 0);
   if (mk || ay || Object.values(ozet.tablolar).some((g) => g && "silme_makbuzlari" in g)) ozet.silmeMakbuzlari = { makbuz: mk, saklamaAyari: ay };
@@ -341,7 +341,7 @@ function okubeni(o) {
     "  notlar/ekler/                  Şifreli not ekleri (TÜM SİSTEM yedeğinde notlar/ekler/<kullanıcı-id>/<ek-id>.bin); notların ve klasör ağacının kendisi şifrelidir",
     "  icerik-md/                     Depodaki tüm .md dosyaları (klasör yapısı korunur)",
     "  github/                        Kaynak kod zip'i",
-    "  veritabani/json/silme_makbuzlari.json  Anonim silme makbuzları (KVKK, 10 yıl) + veri_saklama_ayarlari; makbuz mühürleri geri yüklemede korunur",
+    "  veritabani/json/silme_makbuzlari.json  Anonim silme makbuzları (KVKK, 10 yıl) + veri_saklama_ayarlari; makbuz mühürleri geri yüklemede korunur; veritabani/json/silme_makbuzu_tuzu.json = e-posta→kimlik_hash doğrulaması için GİZLİ tuz (yedeği paylaşma)",
     "  yorumlar/<kategori>/<sayfa>.json  Yorumlar, yazı/sayfa bazlı ve kategori klasörlü (yanıt zinciri dâhil) · yorumlar/INDEKS.json özet liste",
     "",
     "ÖNEMLİ",

@@ -154,8 +154,8 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
   <a href="{{ '/kurumsal/iletisim.html' | relative_url }}">iletişim sayfası</a>
   üzerinden başvurabilir ya da <strong>Panelim</strong> sayfasındaki
   <strong>"Hesabımı Kalıcı Olarak Sil"</strong> seçeneğiyle hesabınızı ve
-  tüm ilişkili verilerinizi doğrudan, anında ve kalıcı olarak
-  silebilirsiniz. Bu işlem geri alınamaz; profil bilgileriniz ve özel
+  tüm ilişkili verilerinizi doğrudan silebilirsiniz: hesabınız hemen askıya alınır ve 30 gün içinde iptal etmezseniz
+  kalıcı olarak silinir (KVKK md. 13). Bu işlem süre sonunda geri alınamaz; profil bilgileriniz ve özel
   içerik erişim kayıtlarınız dahil tüm verileriniz otomatik olarak yok
   edilir.
 </p>
@@ -164,7 +164,7 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
 <h2>6. Saklama ve Silme</h2>
 <ul>
   <li><strong>Hesap ve profil verileri:</strong> hesabınız açık olduğu
-    sürece saklanır; "Hesabımı Kalıcı Olarak Sil" ile anında ve geri
+    sürece saklanır; "Hesabımı Kalıcı Olarak Sil" ile hemen askıya alınır, 30 gün içinde iptal edilmezse geri
     alınamaz şekilde silinir (bkz. § 5).</li>
   <li><strong>Mesajlar:</strong> “Sadece benden sil” yalnızca kendi görünümünüzden
     kaldırır; “Herkesten sil” (yalnızca kendi mesajınız için) mesajı tüm taraflar
