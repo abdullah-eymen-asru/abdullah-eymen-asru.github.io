@@ -83,9 +83,10 @@ export async function eklentiPaneliKur(yer) {
     const ekleKutu = el("details", { class: "ak-ek-ekle" }, el("summary", { text: "Başka bir arama sitesi eklemek ister misin? (isteğe bağlı)" }),
       el("ol", { class: "ak-alt" }, el("li", { text: "Eklemek istediğin sitede (ör. kendi üniversiten, bir dergi) “test” kelimesini arat." }), el("li", { text: "Çıkan sonuç sayfasının adresini aşağıya yapıştır." }), el("li", { text: "PDF'te metin seçince bu site o metni arar." })),
       ad, url, ekle);
-    yer.replaceChildren(el("details", { class: "ak-motor-kart ak-ek-kart" },
-      el("summary", {}, "🧩 Okuyucu eklentileri", el("small", { class: "ak-alt" }, " — PDF'te metin seçince balonda çıkar (çeviri, sözlük, Vikipedi, künye bulma…)")),
-      el("p", { class: "ak-alt" }, "PDF'te metin seçince çıkan balonda hangi araçların görüneceğini seç."),
+    // "Gelişmiş seçenekler" zaten açılır bir çekmece: eklentiler ikinci bir tıklama istemeden HEMEN altında, açık bir bölüm olarak görünür.
+    yer.replaceChildren(el("section", { class: "ak-motor-kart ak-ek-kart", "aria-labelledby": "ak-ek-baslik" },
+      el("h4", { class: "ak-ek-baslik", id: "ak-ek-baslik" }, "🧩 Okuyucu eklentileri"),
+      el("p", { class: "ak-alt" }, "PDF'te metin seçince çıkan balonda hangi araçların (çeviri, sözlük, Vikipedi, künye bulma…) görüneceğini seç."),
       liste, ekleKutu, durum));
   };
   ciz();

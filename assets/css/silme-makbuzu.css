@@ -7,22 +7,22 @@
 .mk-alan { display: grid; gap: 4px; font-size: .85rem; font-weight: 600; min-width: 0; }
 .mk-ozel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mk-ozel[hidden], .mk-modal-arka[hidden] { display: none; }
-.mk-arac { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mk-arac { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .mk-arac .mk-sayac { margin-left: auto; }
 .mk-hepsi { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
 .mk-liste { max-height: 540px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: 8px; display: grid; gap: 8px; align-content: start; min-width: 0; }
-.mk-satir { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; overflow: hidden; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); min-width: 0; }
+.mk-satir { cursor: pointer; transition: border-color .12s ease, background-color .12s ease; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; overflow: hidden; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg); min-width: 0; }
 .mk-sec { display: flex; align-items: flex-start; min-height: 44px; min-width: 32px; }
 .mk-bilgi { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
 .mk-no { font-family: ui-monospace, monospace; }
 .mk-rozet { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: .8rem; }
 .mk-rozet-2 { opacity: .85; }
-.mk-eylem { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
-/* Tek standart buton/seçici ölçüsü: yükseklik 38px, iç boşluk 0 14px, 13px / 500, boşluk 8px (panel + modal) */
-.mk-kok .so-btn, .mk-modal .so-btn, .mk-kok .mk-format, .mk-kok .mk-hepsi {
-  box-sizing: border-box; height: 38px; min-height: 38px; padding: 0 14px; font-size: 13px; font-weight: 500; line-height: 1;
-  display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; white-space: nowrap; margin: 0; }
-.mk-kok .mk-format { justify-content: flex-start; padding-right: 8px; min-width: 150px; max-width: 100%; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); }
+.mk-eylem { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+/* Tek standart buton/seçici ölçüsü: yükseklik 42px, iç boşluk 0 16px, 14px / 500, boşluk 10px (panel + modal) — dokunmatikte rahat, kaba durmaz */
+.mk-kok .so-btn, .mk-modal .so-btn, .mk-kok .mk-format, .mk-modal .mk-format, .mk-kok .mk-hepsi {
+  box-sizing: border-box; height: 42px; min-height: 42px; padding: 0 16px; font-size: 14px; font-weight: 500; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; white-space: nowrap; margin: 0; }
+.mk-kok .mk-format, .mk-modal .mk-format { appearance: auto; -webkit-appearance: menulist-button; justify-content: flex-start; padding-right: 8px; min-width: 150px; max-width: 100%; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); }
 .mk-kok .mk-hepsi { gap: 8px; border: 1px solid var(--border); background: var(--card-bg); cursor: pointer; }
 .mk-kok .mk-hepsi input { margin: 0; }
 .mk-indir-grup { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
@@ -32,10 +32,24 @@
 .mk-gun { width: 100px; }
 .mk-not { margin: 8px 0 0; }
 .mk-modal-arka { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .55); }
-.mk-modal { width: min(680px, 100%); max-height: 90vh; overflow-y: auto; padding: 18px; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); box-sizing: border-box; }
-.mk-modal h3 { margin-top: 0; overflow-wrap: anywhere; }
-.mk-modal-alt { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.mk-detay { display: grid; gap: 8px; margin: 0; }
-.mk-detay dt { font-size: .8rem; font-weight: 700; opacity: .75; }
-.mk-detay dd { margin: 0; overflow-wrap: anywhere; word-break: break-word; }
+/* Modal = üç bölge: sabit başlık, kayan gövde, SABİT alt çubuk (butonlar içerik uzasa da aşağı kaymaz) */
+.mk-modal { width: min(720px, 100%); max-height: min(90vh, 900px); display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); box-sizing: border-box; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.mk-modal h3 { margin: 0; padding: 16px 20px; font-size: 1.05rem; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+.mk-modal-govde { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 20px; overscroll-behavior: contain; }
+.mk-modal-alt { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--card-bg); }
+.mk-modal .mk-format { min-width: 210px; }
+.mk-detay { display: grid; gap: 0; margin: 0; }
+.mk-detay > div { display: grid; grid-template-columns: minmax(150px, 34%) minmax(0, 1fr); gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.mk-detay > div:last-child { border-bottom: 0; }
+.mk-detay dt { font-size: .8rem; font-weight: 700; opacity: .75; line-height: 1.4; }
+.mk-detay dd { margin: 0; font-size: .92rem; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
 @media (max-width: 600px) { .mk-arac .mk-sayac { margin-left: 0; flex: 1 1 100%; } .mk-eylem > .so-btn, .mk-arac > .so-btn { flex: 1 1 100%; } .mk-indir-grup { flex: 1 1 100%; } .mk-indir-grup .mk-format { flex: 1 1 auto; } }
+@media (max-width: 600px) { .mk-modal-arka { padding: 8px; } .mk-detay > div { grid-template-columns: 1fr; } .mk-modal-alt { flex-direction: column; align-items: stretch; } .mk-modal-alt > *, .mk-modal .mk-indir-grup { width: 100%; } .mk-modal .mk-indir-grup .mk-format { flex: 1 1 auto; min-width: 0; } }
+/* Modal içi alt çubuk: gövde metniyle orantılı (40px / 14px), seçici + İndir + Kapat aynı yükseklik ve hizada */
+.mk-modal .mk-modal-alt .so-btn, .mk-modal .mk-modal-alt .mk-format { height: 44px; min-height: 44px; font-size: 15px; }
+.mk-modal .mk-modal-alt .so-btn { min-width: 96px; }
+
+.mk-satir.secili { border-color: var(--accent, #3b82f6); background: color-mix(in srgb, var(--accent, #3b82f6) 9%, var(--card-bg)); }
+.mk-satir .mk-eylem { cursor: default; }
+.mk-sec input[type="checkbox"] { width: 20px; height: 20px; }
+@media (max-width: 600px) { .mk-eylem > .so-btn { flex: 1 1 calc(50% - 5px); } .mk-eylem > .mk-indir-grup { order: 3; flex: 1 1 100%; } }

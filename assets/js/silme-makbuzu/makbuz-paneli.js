@@ -86,13 +86,74 @@ export function makbuzPaneliKur(kok) {
     el("p", { class: "muted", text: "Güvenlik ve trafik logları varsayılan 180 gün saklanır (30–730 arası), süresi dolanlar her gece otomatik silinir. Silme makbuzları ise anonimdir ve 10 yıl saklanır." }),
     el("div", { class: "mk-ayar-satir" }, el("label", { text: "Saklama süresi (gün): " }, gunGirdi), gunKaydet, simdiTemizle), ayarNot);
 
+  // ── Makbuz yedeği (yalnızca Site Sahibi): indir + yedekten içe aktar (Sistem Yedeği › "Silme Makbuzları (KVKK)" bileşeniyle AYNI biçim) ──
+  const yedekIndir = el("button", { type: "button", class: "so-btn so-btn-birincil", text: "Makbuz Yedeğini İndir (JSON)" });
+  const yedekAktar = el("button", { type: "button", class: "so-btn", text: "Yedekten İçe Aktar" });
+  const yedekDosya = el("input", { type: "file", accept: ".json,application/json", hidden: true, "aria-label": "Makbuz yedeği dosyası seç" });
+  const yedekNot = el("p", { class: "muted mk-not", role: "status" });
+  const yedekKutu = el("details", { class: "mk-ayar", hidden: true },
+    el("summary", { text: "Makbuz yedeği ve geri yükleme (Site Sahibi)" }),
+    el("p", { class: "muted", text: "Silme makbuzları, makbuz silme günlüğü, saklama ayarı ve kimlik özeti tuzu tek JSON dosyasına yedeklenir. İçe aktarmada mevcut makbuzlar ezilmez (yalnızca eksikler eklenir) ve mühürler korunur. Aynı veriler Sistem Yedekleme › \"Silme Makbuzları (KVKK)\" bileşeniyle ve tam sistem yedeğiyle de alınır; tam yedek ZIP'ini Sistem Yedekleme › İçe Aktar bölümünden yüklersin. Dosya gizli veri (tuz) içerir: güvenli sakla." }),
+    el("div", { class: "mk-ayar-satir" }, yedekIndir, yedekAktar, yedekDosya), yedekNot);
+  yedekIndir.addEventListener("click", async () => {
+    yedekIndir.disabled = true; yedekNot.textContent = "Makbuzlar okunuyor…";
+    try {
+      const { makbuzYedegiOku } = await import("../sistem-yedek/disa-aktar.js");
+      const mk = await makbuzYedegiOku(null, (m) => { yedekNot.textContent = m; });
+      const tablolar = {};
+      for (const d of mk.dosyalar) tablolar[d.ad.split("/").pop().replace(/\.json$/, "")] = JSON.parse(d.icerik);
+      const blob = new Blob([JSON.stringify({ tur: "silme-makbuzlari-yedegi", surum: 1, olusturma: new Date().toISOString(), tablolar }, null, 1)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = el("a", { href: url, download: `silme-makbuzlari-yedek-${new Date().toISOString().slice(0, 10)}.json` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      yedekNot.textContent = `Yedek indirildi: ${sayi(mk.makbuz)} makbuz.`;
+    } catch (h) { yedekNot.textContent = "Yedek alınamadı: " + trHata(h); }
+    finally { yedekIndir.disabled = false; }
+  });
+  yedekAktar.addEventListener("click", () => yedekDosya.click());
+  yedekDosya.addEventListener("change", async () => {
+    const f = yedekDosya.files?.[0]; yedekDosya.value = "";
+    if (!f) return;
+    yedekAktar.disabled = true;
+    try {
+      let v; try { v = JSON.parse(await f.text()); } catch { throw new Error("Dosya geçerli bir JSON değil."); }
+      const tablolar = v?.tablolar && typeof v.tablolar === "object" ? v.tablolar : Array.isArray(v) && v[0]?.makbuz_no ? { silme_makbuzlari: v } : null;
+      if (!tablolar) throw new Error("Bu dosya bir silme makbuzu yedeği değil.");
+      const SIRA = ["silme_makbuzlari", "silme_makbuzu_silme_gunlugu", "veri_saklama_ayarlari", "silme_makbuzu_tuzu"];
+      const adet = SIRA.reduce((t, k) => t + (Array.isArray(tablolar[k]) ? tablolar[k].length : 0), 0);
+      if (!adet) throw new Error("Dosyada geri yüklenecek satır yok.");
+      if (!window.confirm(`${sayi(adet)} satır geri yüklenecek. Mevcut makbuzlar ezilmez; yalnızca eksikler eklenir. Devam edilsin mi?`)) { yedekNot.textContent = "İptal edildi."; return; }
+      let eklenen = 0, hatali = 0; const ilkHata = [];
+      for (const tablo of SIRA) {
+        const satirlar = Array.isArray(tablolar[tablo]) ? tablolar[tablo] : [];
+        for (let i = 0; i < satirlar.length; i += 200) {
+          yedekNot.textContent = `${tablo}: ${Math.min(i + 200, satirlar.length)} / ${satirlar.length}`;
+          const { data, error } = await supabase.rpc("sistem_geri_yukle_tablo", { p_tablo: tablo, p_satirlar: satirlar.slice(i, i + 200), p_mod: "eksikleri" });
+          if (error) throw new Error(`${tablo}: ${trHata(error)}`);
+          eklenen += data.eklenen || 0; hatali += data.hatali || 0;
+          for (const h of data.hatalar || []) if (ilkHata.length < 3) ilkHata.push(h);
+        }
+      }
+      yedekNot.textContent = `Geri yükleme bitti: ${sayi(eklenen)} satır eklendi, ${sayi(adet - eklenen - hatali)} satır zaten vardı${hatali ? `, ${sayi(hatali)} satır hatalı (${ilkHata.join("; ")})` : ""}.`;
+      durum.secili.clear(); yukle(false);
+    } catch (h) { yedekNot.textContent = "İçe aktarılamadı: " + trHata(h); }
+    finally { yedekAktar.disabled = false; }
+  });
+  // Yalnızca Site Sahibi görür (gerçek yetki sunucuda: sistem_makbuz_yedegi_oku / sistem_geri_yukle_tablo is_owner()).
+  supabase.auth.getUser().then(async ({ data }) => {
+    const uid = data?.user?.id; if (!uid) return;
+    const { data: p } = await supabase.from("profiles").select("role").eq("id", uid).maybeSingle();
+    yedekKutu.hidden = p?.role !== "owner";
+  }).catch(() => {});
+
   kok.replaceChildren(
     el("h2", { class: "mk-baslik", text: "Silme Makbuzları & Resmi İmha Tutanakları" }),
     el("p", { class: "muted", text: "Hesap/veri silme işlemlerinin anonim, değiştirilemez kayıtları. Makbuzlarda isim, e-posta veya ham IP bulunmaz; yalnızca tuzlu SHA-256 kimlik özeti vardır. Kayıtlar 10 yıl saklanır." }),
     arama, aramaIpucu,
     el("div", { class: "mk-filtre" }, kaynakL, turL, tarihL, siraL), ozelKab,
     el("div", { class: "mk-arac" }, hepsiL, topluSil, topluMenu.kok, sayac),
-    liste, dahaFazla, mesaj, ayarKutu);
+    liste, dahaFazla, mesaj, ayarKutu, yedekKutu);
 
   // ── Kompakt dışa aktarma: biçim listesi (<select>) + TEK "İndir" düğmesi ──
   function menuYap(etiket, tetikle, uzunEtiket = false) {
@@ -120,7 +181,8 @@ export function makbuzPaneliKur(kok) {
     durum.yukleniyor = false;
     if (error) {
       const eksik = /does not exist|PGRST202|schema cache/i.test(error.message || "");
-      liste.replaceChildren(el("p", { class: "auth-message error", text: eksik ? "Gerekli migration (0164) henüz çalıştırılmamış." : trHata(error) }));
+      const yetkisiz = error.code === "42501" || /Yetkisiz|yetki/i.test(error.message || "");
+      liste.replaceChildren(el("p", { class: "auth-message error", text: eksik ? "Gerekli migration (0164) henüz çalıştırılmamış." : yetkisiz ? "Silme makbuzlarına erişim bu hesap için kapalı (Yetki Ayarları › Özellikler › Silme Makbuzları Sekmesi). Site Sahibi açabilir." : trHata(error) }));
       return;
     }
     durum.toplam = Number(data?.toplam || 0);
@@ -152,7 +214,7 @@ export function makbuzPaneliKur(kok) {
     sil.addEventListener("click", () => silOnay([m]));
     const menu = menuYap("Tutanak indir", (b) => disaAktar([m], b));
     const bitis = new Intl.DateTimeFormat("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(m.saklama_bitis));
-    return el("div", { class: "mk-satir", role: "listitem" },
+    const satir = el("div", { class: "mk-satir" + (durum.secili.has(m.id) ? " secili" : ""), role: "listitem", title: "Seçmek için kartın herhangi bir yerine dokunun" },
       el("label", { class: "mk-sec" }, kutu),
       el("div", { class: "mk-bilgi" },
         el("strong", { class: "mk-no", text: m.makbuz_no }),
@@ -161,6 +223,14 @@ export function makbuzPaneliKur(kok) {
         el("span", { class: "muted", text: `${zt} (Europe/Istanbul, UTC+3) · ${sayi(m.kac_gun_once)} gün önce` }),
         el("span", { class: "muted", text: `Saklama bitişi: ${bitis}${m.butunluk_ok === false ? " · ⚠ MÜHÜR UYUMSUZ" : ""}` })),
       el("div", { class: "mk-eylem" }, detay, menu.kok, sil));
+    // Kartın HERHANGİ bir yerine bir kez tıklayınca seç/bırak (düğme, liste, bağlantı ve metin seçimi hariç)
+    satir.addEventListener("click", (e) => {
+      if (e.target.closest("button, select, a, input, label, option, textarea")) return;
+      if (String(window.getSelection?.() || "").length > 0) return;
+      kutu.checked = !kutu.checked;
+      kutu.dispatchEvent(new Event("change"));
+    });
+    return satir;
   }
 
   // ── Modal ────────────────────────────────────────────────────
@@ -170,7 +240,7 @@ export function makbuzPaneliKur(kok) {
     const tus = (e) => { if (e.key === "Escape") kapat(); };
     const x = el("button", { type: "button", class: "so-btn", text: "Kapat" });
     x.addEventListener("click", kapat);
-    const govde = el("div", { class: "mk-modal", role: "dialog", "aria-modal": "true", "aria-label": baslik }, el("h3", { text: baslik }), ...icerik, el("div", { class: "mk-modal-alt" }, x));
+    const govde = el("div", { class: "mk-modal", role: "dialog", "aria-modal": "true", "aria-label": baslik }, el("h3", { text: baslik }), el("div", { class: "mk-modal-govde" }, ...icerik), el("div", { class: "mk-modal-alt" }, x));
     const arka = el("div", { class: "mk-modal-arka" }, govde);
     arka.addEventListener("click", (e) => { if (e.target === arka) kapat(); });
     document.addEventListener("keydown", tus);
@@ -183,7 +253,7 @@ export function makbuzPaneliKur(kok) {
     const dl = el("dl", { class: "mk-detay" });
     for (const [e, v] of belgeAlanlari(m)) dl.append(el("div", {}, el("dt", { text: e }), el("dd", { text: String(v ?? "—") })));
     const md = modalAc(`Silme Makbuzu ${m.makbuz_no}`, dl);
-    const menu = menuYap("Tutanak indir", (b) => disaAktar([m], b));
+    const menu = menuYap("Tutanak indir", (b) => disaAktar([m], b), true);
     md.alt.prepend(menu.kok);
   }
 

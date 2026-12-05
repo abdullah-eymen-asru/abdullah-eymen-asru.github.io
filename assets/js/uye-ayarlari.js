@@ -751,7 +751,7 @@ async function davetAyarlariniYukle() {
       ? `Dönem: ${a.baslangic ? new Date(a.baslangic).toLocaleString("tr-TR") : "başlangıç yok"} → ${a.bitis ? new Date(a.bitis).toLocaleString("tr-TR") : "bitiş yok"}`
       : "Süre sınırı yok");
     parca.push(a.toplam_limit ? `Toplam: ${a.toplam_gonderilen}/${a.toplam_limit}` : `Toplam: sınırsız (${a.toplam_gonderilen} gönderildi)`);
-    parca.push(a.gunluk_limit ? `Günlük: ${a.gunluk_limit}` : "Günlük: sınırsız (tavan 500)");
+    parca.push(a.gunluk_limit ? `Günlük: ${a.gunluk_limit}` : "Günlük: sınırsız");
     if (ozet) ozet.textContent = parca.join(" · ");
     document.getElementById("davet-acik-kutu").checked = a.davetler_acik !== false;
     document.getElementById("davet-baslangic").value = tarihYerele(a.baslangic);

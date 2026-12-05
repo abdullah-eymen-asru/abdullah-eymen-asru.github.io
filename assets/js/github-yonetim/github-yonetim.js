@@ -459,6 +459,14 @@ const OZELLIK_KATALOGU = [
     kaynak: "kapali",
   },
   {
+    // bkz. migration 0168 — Panel › Sistem › "Silme Makbuzları & Silinen Hesap Verileri" sekmesine Yönetici erişimi. Site Sahibi HER ZAMAN erişir. Varsayılan AÇIK.
+    anahtar: "silme_makbuzlari_sekmesi",
+    baslik: "Silme Makbuzları Sekmesi (Admin Erişimi)",
+    aciklama: "Yöneticilerin Panel › Sistem › Silme Makbuzları sekmesini görmesine, makbuzları aramasına, indirmesine ve silmesine izin verir. Site Sahibi her zaman erişir. Kapatılırsa Yönetici sekmeyi görmez; makbuz RPC'leri ve tablo okuma/silme izinleri sunucuda da reddeder.",
+    rolSutunlari: ["admin"],
+    kaynak: "kapali",
+  },
+  {
     // bkz. migration 0108 — "İzleme ve Okuma Yönetimi" (GitHub Project'e kayıt ekleme). Eskiden yalnızca owner. VARSAYILAN KAPALI.
     anahtar: "izleme_okuma_yonetimi",
     baslik: "İzleme ve Okuma Yönetimi",

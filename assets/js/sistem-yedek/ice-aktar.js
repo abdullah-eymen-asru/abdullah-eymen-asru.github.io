@@ -24,6 +24,8 @@ import * as Rewrap from "../kurtarma-kiti/yeniden-zarfla.js"; // farklı hesap/a
 import { el, bayt, hataMetni, workerFetch, dugme, ikon, onayIste, r2AnahtarGecerli, R2_KAYNAK_ADLARI } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
+const MAKBUZ_TABLOLARI = new Set(["silme_makbuzlari", "silme_makbuzu_silme_gunlugu", "veri_saklama_ayarlari", "silme_makbuzu_tuzu"]); // Sistem Yedeği › "Silme Makbuzları (KVKK)" bileşeni (0168)
+
 // FK BAĞIMLILIK SIRASI (ebeveyn → çocuk). Sunucu RPC'si her satırı UPSERT eder (INSERT … ON CONFLICT (pk) DO UPDATE | DO NOTHING):
 // yeniden çalıştırma / kısmi yedek çakışmada patlamaz. Listede olmayan tablolar en sona (999) gider; FK hatası alanlar sonraki turda yeniden denenir.
 const SIRA = ["profiles", "e2ee_kullanici_anahtarlari", "conversations", "konusma_uyeleri", "konusma_zarflari", "messages", "mesaj_sabitleri", "mesaj_yildizlari", "konusma_gizlemeleri", "mesaj_gizlemeleri", "konusma_durumlari", "not_kasasi", "notlar", "not_ek_kayitlari", "akademik_kaynaklar", "akademik_koleksiyonlar", "akademik_koleksiyon_ogeleri", "akademik_notlar", "akademik_eklenti_ayarlari", "akademik_paylasimlari", "r2_arsiv", "ozel_icerik_anahtarlar", "taslak_icerikler", "special_content", "content_access", "yorumlar"];
@@ -304,6 +306,7 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
       t.secili = true;
       return el("li", { class: "sy-ia-satir" }, k,
         el("code", { text: t.tablo }),
+        MAKBUZ_TABLOLARI.has(t.tablo) ? el("span", { class: "sy-rozet", title: "KVKK silme makbuzu yedeği: mevcut makbuzlar ezilmez; mühür (belge_sha256_hash) aynı alanlardan yeniden hesaplanıp korunur." }, "🧾 silme makbuzu") : null,
         el("span", { class: "muted", text: `${t.satirlar.length.toLocaleString("tr-TR")} satır · ${t.yontem}` }),
         t.korumali ? el("span", { class: "sy-rozet sy-rozet--uyari", title: "Korumalı tablo: yalnızca eksik satırlar eklenir, mevcutlar ezilmez." }, "🔒 yalnızca eksikler") : null);
     });

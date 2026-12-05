@@ -276,12 +276,43 @@ export const SIFRE_KURALI_OZET =
 
 export const ZAYIF_SIFRE_BAYRAGI = "zayifSifreUyari";
 
-/** Giriş başarılı olunca çağrılır: eski (yeni kurala uymayan) şifreyle girenlere panelde uyarı gösterilsin diye bayrak bırakır. Girişi ENGELLEMEZ. */
+const ZAYIF_SIFRE_KALICI = "zayifSifreKalici"; // localStorage: { uid, t } — sekme/tarayıcı kapansa da şerit kaybolmasın
+
+/** Giriş başarılı olunca çağrılır: eski (yeni kurala uymayan) şifreyle girenlere panelde uyarı gösterilsin diye bayrak bırakır. Girişi ENGELLEMEZ.
+ *  Bayrak 3 yerde tutulur: sessionStorage (hızlı), localStorage (sekme/tarayıcı yeniden açılınca) ve hesabın user_metadata.sifre_zayif alanı (başka cihazda da görünür). */
 export function eskiSifreUyarisiniIsaretle(sifre) {
+  const zayif = !!sifreKuraliHatasi(sifre);
   try {
-    if (sifreKuraliHatasi(sifre)) sessionStorage.setItem(ZAYIF_SIFRE_BAYRAGI, "1");
+    if (zayif) sessionStorage.setItem(ZAYIF_SIFRE_BAYRAGI, "1");
     else sessionStorage.removeItem(ZAYIF_SIFRE_BAYRAGI);
   } catch { /* depolama kapalıysa uyarı atlanır */ }
+  supabase.auth.getUser().then(({ data }) => {
+    const uid = data?.user?.id;
+    try {
+      if (zayif && uid) localStorage.setItem(ZAYIF_SIFRE_KALICI, JSON.stringify({ uid, t: Date.now() }));
+      else localStorage.removeItem(ZAYIF_SIFRE_KALICI);
+    } catch { /* yok say */ }
+    // Yalnızca değer değiştiyse yaz (gereksiz auth güncellemesi yapma)
+    if (uid && (data.user.user_metadata?.sifre_zayif === true) !== zayif) return supabase.auth.updateUser({ data: { sifre_zayif: zayif } });
+  }).catch(() => { /* ağ/oturum hatası: sessionStorage bayrağı yine de çalışır */ });
+}
+
+/** Şerit gösterilmeli mi? (oturumdaki kullanıcı için; her sekmede/cihazda ve yenilemede aynı sonuç) */
+export function zayifSifreBayragiVarMi(user) {
+  try { if (sessionStorage.getItem(ZAYIF_SIFRE_BAYRAGI) === "1") return true; } catch { /* yok say */ }
+  if (user?.user_metadata?.sifre_zayif === true) return true;
+  try {
+    const k = JSON.parse(localStorage.getItem(ZAYIF_SIFRE_KALICI) || "null");
+    if (k && user && k.uid === user.id) return true;
+  } catch { /* yok say */ }
+  return false;
+}
+
+/** Şifre başarıyla değişince: her üç yerdeki bayrağı da sil. */
+export async function zayifSifreBayragiTemizle() {
+  try { sessionStorage.removeItem(ZAYIF_SIFRE_BAYRAGI); } catch { /* yok say */ }
+  try { localStorage.removeItem(ZAYIF_SIFRE_KALICI); } catch { /* yok say */ }
+  try { await supabase.auth.updateUser({ data: { sifre_zayif: false } }); } catch { /* yok say */ }
 }
 
 export function sifreKuraliHatasi(sifre) {

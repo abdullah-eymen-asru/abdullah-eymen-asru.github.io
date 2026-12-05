@@ -269,6 +269,31 @@ async function githubYaz(zip, oturum, secili, ilerleme, sinyal, ozet) {
   }
 }
 
+/* ---------------------------- silme makbuzları (görünür bileşen) ---------------------------- */
+
+export const MAKBUZ_TABLOLARI = ["silme_makbuzlari", "silme_makbuzu_silme_gunlugu", "veri_saklama_ayarlari", "silme_makbuzu_tuzu"];
+
+/** Site Sahibi için makbuz tablolarını (sistem_makbuz_yedegi_oku) okuyup ZIP'e girecek dosyaları döndürür: veritabani/json/<tablo>.json
+ *  (içe aktarma motoru bu yolu zaten tanır). Dönüş: { dosyalar:[{ad,icerik}], adet:{tablo:n}, makbuz:n } */
+export async function makbuzYedegiOku(sinyal, her = () => {}) {
+  const dosyalar = []; const adet = {};
+  for (const tablo of MAKBUZ_TABLOLARI) {
+    const satirlar = [];
+    for (let ofset = 0; ; ofset += 500) {
+      if (sinyal?.aborted) throw new DOMException("İptal edildi", "AbortError");
+      her(`Silme makbuzları: ${tablo}`);
+      const { data, error } = await supabase.rpc("sistem_makbuz_yedegi_oku", { p_tablo: tablo, p_ofset: ofset, p_adet: 500 });
+      if (error) throw new Error(`${tablo}: ${hataMetni(error)}`);
+      const parca = data || [];
+      satirlar.push(...parca);
+      if (parca.length < 500) break;
+    }
+    adet[tablo] = satirlar.length;
+    dosyalar.push({ ad: `veritabani/json/${tablo}.json`, icerik: JSON.stringify(satirlar, null, 1) + "\n" });
+  }
+  return { dosyalar, adet, makbuz: adet.silme_makbuzlari || 0 };
+}
+
 /* ------------------------------------- ana akış ------------------------------------- */
 
 export function dosyaAdi() {

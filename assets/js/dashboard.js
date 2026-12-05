@@ -43,6 +43,7 @@ import { hubCiz, sonKullanilanKaydet } from "./hub/hub.js";
 // (izinli sekme listesi + Site Sahibi'nin canlı yapılandırması). Ayrıntı: assets/js/demo/*.
 import { isDemoMode, configHazir, demoSekmeAcikMi, demoHubKartiAcikMi } from "./demo/demo-durum.js";
 import { hizliKur } from "./dashboard-hizli.js";
+import { zayifSifreSeridiKur } from "./core/zayif-sifre-serit.js";
 import { hata as trHata } from "./core/hata-metni.js";
 
 /* ------------------------------------------------------------------ */
@@ -291,8 +292,9 @@ function gorunurMu(item, profile) {
     return profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.duyuru);
   }
   if (item.izin === "silmeonayi") {
-    // Silme Makbuzları (0164): owner + admin her zaman; eski onay kuyruğu ayrıca RPC ile yetkilendirilir.
-    return profile.role === "owner" || profile.role === "admin";
+    // Silme Makbuzları (0164/0168): owner her zaman; admin yalnızca Yetki Ayarları › "Silme Makbuzları Sekmesi" AÇIKSA
+    // (ya da eski "Silinen Hesapların Artık Verisi" onay kuyruğu yetkisi varsa). Gerçek yetki RPC/RLS'tedir.
+    return profile.role === "owner" || (profile.role === "admin" && (profile.izinler?.silmeMakbuzSekme !== false || !!profile.izinler?.silmeOnayi));
   }
   if (item.izin === "medya") {
     return profile.role === "owner" || Object.values(profile.izinler?.araclar || {}).some((v) => v === true);
@@ -321,7 +323,7 @@ async function izinleriYukle(rol) {
       .rpc("ozellik_erisimi_var_mi", { p_ozellik: anahtar, p_rol: rol })
       .then((r) => (r.error ? true : r.data !== false))
       .catch(() => true);
-  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme] = await Promise.all([
+  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme, silmeMakbuzSekme] = await Promise.all([
     supabase.rpc("r2_arsiv_yetkilerim").then((r) => (r.error ? undefined : r.data)).catch(() => undefined),
     supabase.rpc("hukuki_metin_yetkisi_var_mi").then((r) => (r.error ? false : !!r.data)).catch(() => false),
     ozellikSor("ozel_icerik_yonetimi"),
@@ -352,6 +354,8 @@ async function izinleriYukle(rol) {
     // Turnstile Güvenliği sekmesi (migration 0162): Site Sahibi her zaman; Yönetici yalnızca Yetki Ayarları anahtarı AÇIKSA.
     // Migration henüz çalışmadıysa (RPC yok) önceki davranış korunur: Yönetici erişir (true) — gerçek yetki yine SQL'dedir.
     supabase.rpc("turnstile_sekmesi_yetkili").then((r) => (r.error ? true : !!r.data)).catch(() => true),
+    // Silme Makbuzları sekmesi (migration 0168): Site Sahibi her zaman; Yönetici yalnızca Yetki Ayarları anahtarı AÇIKSA. Varsayılan AÇIK; migration yoksa önceki davranış (true).
+    supabase.rpc("silme_makbuzlari_yetkili").then((r) => (r.error ? true : !!r.data)).catch(() => true),
   ]);
   return {
     arsiv,
@@ -365,6 +369,7 @@ async function izinleriYukle(rol) {
     duyuru,
     kotaYonetim,
     turnstileSekme,
+    silmeMakbuzSekme,
     araclar: { transkript: aracTranskript, medya_donustur: aracMedyaDonustur, medya_indir: aracMedyaIndir },
     ozellikler: { ozel_icerik_yonetimi: ozelIcerik, dosya_paylasimi_yonetimi: dosyaPaylasimi, akademik_kutuphane: akademikKutuphane, sistem_durumu: sistemDurumuAcik, pdf_bol: pdfBolAcik, pdf_duzenle: pdfDuzenleAcik, arac_belge_goruntule: aracBelgeG, arac_belge_tarayici: aracBelgeT, arac_metadata: aracMeta, arac_donusturucu_editor: aracDonEd },
   };
@@ -1194,6 +1199,7 @@ async function init() {
     profile.full_name || [profile.first_name, profile.last_name].filter(Boolean).join(" ") || profile.email || "";
   document.getElementById("dash-rol").textContent = isDemoMode ? "Demo / Vitrin Modu" : `Rol: ${ROL_ADLARI_TR[profile.role] || profile.role}`;
   hizliKur(); // Hemen Çıkış Yap + canlı okunmamış rozeti (assets/js/dashboard-hizli.js)
+  if (!isDemoMode) zayifSifreSeridiKur(); // şifre güncel kurallara uymuyorsa Ana Ekran'da sarı şerit (her açılışta; bkz. core/zayif-sifre-serit.js)
   // Demo: görünürlük yapılandırması hazır olmadan menü çizilmez (en geç ~6 sn; başarısızsa varsayılan/önbellek).
   if (isDemoMode) await configHazir();
 

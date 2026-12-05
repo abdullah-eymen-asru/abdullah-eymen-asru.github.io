@@ -19,7 +19,8 @@
 .hs-grup input[type="text"], .hs-grup input[type="email"], .hs-grup input[type="password"] { width: 100%; max-width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
 .hs-grup button { margin: 4px 8px 4px 0; max-width: 100%; white-space: normal; }
 .hs-secenek { display: block; margin: 6px 0; cursor: pointer; }
-.hs-kismi { margin: 4px 0 4px 22px; }
+.hs-kismi { margin: 8px 0 4px; display: grid; gap: 10px; min-width: 0; }
+.hs-kismi[hidden] { display: none; }
 .hs-ipucu, .hs-oturum { color: var(--muted); font-size: 0.9rem; }
 .hs-alt { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .hs-dogrulandi { border-color: var(--ok); }
@@ -49,28 +50,49 @@
   .makbuz-belge-tablo th { width: 38%; background: #eee; }
   .makbuz-belge-imza { margin-top: 18mm; border-top: 1px solid #000; width: 70mm; padding-top: 2mm; font-size: 10pt; }
 }
-@media (max-width: 480px) { .silme-sonuc-ozet { grid-template-columns: 1fr; } .hs-kismi { margin-left: 8px; } }
+@media (max-width: 480px) { .silme-sonuc-ozet { grid-template-columns: 1fr; } }
 
-/* ── Form düzeni (tek birleşik kart): ferah girdiler, parola kutusu + göz düğmesi (parola yöneticisi simgesiyle çakışmaz) ── */
+/* ── Form düzeni (tek birleşik kart): ferah girdiler, parola kutusu (göz düğmesini site geneli sifre-goster.js ekler; burada ikinci düğme YOK) ── */
 .hs-adim { margin: 4px 0 10px; font-size: 1.15rem; }
 .hs-kart label { display: block; margin: 10px 0 6px; font-weight: 600; }
 .hs-grup input.hs-girdi, .hs-grup input[type="text"], .hs-grup input[type="email"], .hs-grup input[type="password"] {
-  min-height: 46px; padding: 12px 44px 12px 14px; font-size: 1rem; line-height: 1.3; border-radius: var(--radius-md, 12px);
+  min-height: 46px; padding: 12px 14px; font-size: 1rem; line-height: 1.3; border-radius: var(--radius-md, 12px);
 }
 .hs-parola-kutu { position: relative; display: block; margin-bottom: 14px; }
-.hs-parola-kutu input { width: 100%; box-sizing: border-box; height: 46px; padding: 12px 44px 12px 14px; transition: border-color .15s ease, box-shadow .15s ease; }
-.hs-parola-kutu input:focus { outline: none; border-color: var(--accent, currentColor); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #3b82f6) 25%, transparent); }
-/* Tarayıcının YEREL parola göstergeleri/otomatik doldurma simgeleri bizim göz düğmemizin üstüne binmesin */
+.hs-parola-kutu input { width: 100%; box-sizing: border-box; height: 46px; padding: 12px 14px; transition: border-color .15s ease, box-shadow .15s ease; }
+/* Göz düğmesi dikey ortada kalsın: sarmalayıcı yüksekliği = girdi yüksekliği (girdinin kendi dış boşluğu sıfırlanır; boşluk kutuya verilir) */
+.hs-parola-kutu .sifre-goster-sarmalayici { margin: 0; }
+.hs-parola-kutu .sifre-goster-sarmalayici > input { margin: 0 !important; }
+/* Tarayıcının YEREL parola göstergeleri çift ikon oluşturmasın */
 .hs-parola-kutu input::-ms-reveal, .hs-parola-kutu input::-ms-clear { display: none !important; }
 .hs-parola-kutu input::-webkit-credentials-auto-fill-button, .hs-parola-kutu input::-webkit-contacts-auto-fill-button, .hs-parola-kutu input::-webkit-caps-lock-indicator {
   visibility: hidden !important; display: none !important; pointer-events: none !important; position: absolute; right: 0; }
-.hs-goz { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); z-index: 2; width: 34px; height: 34px; margin: 0 !important; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted, currentColor); cursor: pointer; }
-.hs-goz:hover, .hs-goz:focus-visible { color: var(--text, currentColor); background: color-mix(in srgb, currentColor 10%, transparent); outline: none; }
 /* Tüm form düğmeleri: aynı genişlik/yükseklik/boşluk (akademik portfolyo için sade ve tutarlı) */
 .hs-kart button.btn-danger, .hs-kart button.btn-secondary, .hs-kart button.btn-primary { width: 100%; height: 46px; min-height: 46px; padding: 0 18px; margin: 0 0 10px; box-sizing: border-box; font-size: .98rem; font-weight: 600; border-radius: var(--radius-md, 12px); }
 .hs-kart button[hidden] { display: none; }
 .hs-alt { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
 .hs-alt > .hs-ipucu { margin: 0 0 10px; }
 .hs-alt input.hs-girdi { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
-@media (max-width: 480px) { .hs-kart button:not(.hs-goz) { margin-right: 0; } }
+@media (max-width: 480px) { .hs-kart button { margin-right: 0; } }
+
+/* ── Kaydırmalı anahtar satırları + "Neler silinir?" açılır kutuları (veri silme formu) ── */
+.hs-surgu-satir { display: flex; align-items: flex-start; gap: 12px; margin: 6px 0; cursor: pointer; min-width: 0; }
+.hs-surgu-satir input.ui-surgu { flex: 0 0 auto; margin: 2px 0 0; }
+.hs-surgu-metin { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.hs-mod { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg, transparent); }
+.hs-secenek-kutu { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); min-width: 0; }
+.hs-secenek-kutu .hs-surgu-satir { margin: 0; }
+.hs-ipucu { color: var(--muted); font-size: .86rem; font-weight: 400; }
+.hs-rol-not { margin: 0 0 8px; color: var(--muted); font-size: .9rem; }
+.hs-adet { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: .78rem; font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.hs-adet-bos { opacity: .7; }
+.hs-detay { margin: 8px 0 0; min-width: 0; }
+.hs-detay[hidden] { display: none; }
+.hs-detay > summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 36px; padding: 0 2px; color: var(--accent); font-size: .9rem; font-weight: 600; }
+.hs-detay > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.hs-detay[open] > summary { margin-bottom: 4px; }
+.hs-detay-baslik { margin: 10px 0 4px; font-size: .92rem; }
+.hs-detay-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hs-detay-liste li { display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid var(--border); min-width: 0; overflow-wrap: anywhere; }
+.hs-detay-ad { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+.hs-detay-not { font-size: .84rem; color: #b26a00; }

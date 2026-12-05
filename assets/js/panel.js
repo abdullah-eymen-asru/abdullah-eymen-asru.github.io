@@ -9,8 +9,9 @@
  * genelindeki "Hakkımda" metninin sadece admin panelinden yönetilmesi
  * istendiği için). Ad Soyad hâlâ düzenlenebilir.
  */
-import { supabase, showMessage, showSpamNotice, escapeHtml, turkceOtpHatasi, sifreKuraliHatasi, turkceSifreHatasi, ZAYIF_SIFRE_BAYRAGI, SIFRE_KURALI_OZET, guncelOnaySurumleri } from "./core/supabase-client.js";
+import { supabase, showMessage, showSpamNotice, escapeHtml, turkceOtpHatasi, sifreKuraliHatasi, turkceSifreHatasi, ZAYIF_SIFRE_BAYRAGI, SIFRE_KURALI_OZET, zayifSifreBayragiVarMi, zayifSifreBayragiTemizle, guncelOnaySurumleri } from "./core/supabase-client.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
+import { zayifSifreSeridiKur } from "./core/zayif-sifre-serit.js";
 import { hata as trHata } from "./core/hata-metni.js";
 import { silmeFormuKur } from "./hesap-silme/hesap-silme.js";
 // NOT (TAŞINDI): Mesajlaşma (wireUserChat) artık bu sayfada değil — bkz.
@@ -319,27 +320,12 @@ function wireEmailChange(profile) {
 }
 
 /* Eski şifreyle girenlere (giriş engellenmez) uyarı: Ana Ekran'da bir şerit + şifre formunda mesaj. */
-function zayifSifreUyarisiGoster(msg) {
-  let var_ = false;
-  try { var_ = sessionStorage.getItem(ZAYIF_SIFRE_BAYRAGI) === "1"; } catch { /* yok say */ }
-  if (!var_) return;
-  const metin = "Şifren güncel güvenlik kurallarına uymuyor. " + SIFRE_KURALI_OZET + " Hesabın çalışmaya devam ediyor; lütfen şifreni değiştir.";
-  if (msg) showMessage(msg, metin, "warning");
-  const hub = document.getElementById("view-me-hub");
-  const kok = document.getElementById("hub-kok");
-  if (hub && kok && !document.getElementById("zayif-sifre-serit")) {
-    const serit = document.createElement("div");
-    serit.id = "zayif-sifre-serit";
-    serit.className = "auth-message auth-message--warning";
-    const yazi = document.createElement("span");
-    yazi.textContent = metin + " ";
-    const baglanti = document.createElement("a");
-    baglanti.href = "#me-panel";
-    baglanti.dataset.dashGit = "me-panel";
-    baglanti.textContent = "Şifreyi şimdi değiştir";
-    serit.append(yazi, baglanti);
-    hub.insertBefore(serit, kok);
-  }
+async function zayifSifreUyarisiGoster(msg) {
+  // Ana Ekran şeridi dashboard.js'te (core/zayif-sifre-serit.js) HER açılışta kurulur; burada yalnızca şifre formundaki mesaj + şeridin yedek kurulumu.
+  const { data } = await supabase.auth.getUser();
+  if (!zayifSifreBayragiVarMi(data?.user)) return;
+  if (msg) showMessage(msg, "Şifren güncel güvenlik kurallarına uymuyor. " + SIFRE_KURALI_OZET + " Hesabın çalışmaya devam ediyor; lütfen şifreni değiştir.", "warning");
+  zayifSifreSeridiKur(data?.user);
 }
 
 function wirePasswordChange() {
@@ -392,7 +378,7 @@ function wirePasswordChange() {
     const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
     if (signOutError) console.error("Diğer oturumlardan çıkış yapılamadı:", signOutError);
 
-    try { sessionStorage.removeItem(ZAYIF_SIFRE_BAYRAGI); } catch { /* yok say */ }
+    await zayifSifreBayragiTemizle();
     document.getElementById("zayif-sifre-serit")?.remove();
     showMessage(msg, "Şifre değiştirildi. Diğer cihazlardaki oturumların kapatıldı.", "success");
     form.reset();

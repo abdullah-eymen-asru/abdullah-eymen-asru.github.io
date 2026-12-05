@@ -166,6 +166,42 @@ const GRUPLAR = [
   ["r2_dosyalari", "Yüklediğim dosyalar ve akademik PDF'lerim (R2)"],
 ];
 
+const ROL_ADLARI = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye", demo: "Demo" };
+
+/** Üye bazlı kapsam taraması (migration 0168). Başarısızsa (migration yok / ağ) null döner; form sayısız, sabit liste ile çalışır. */
+async function kapsamTara() {
+  try {
+    const { data, error } = await supabase.rpc("hesap_silme_kapsam_taramasi");
+    if (error || !data || !Array.isArray(data.gruplar)) return null;
+    return data;
+  } catch { return null; }
+}
+
+/** Tıklanabilir "ne silinir?" kutusu. g verilirse yalnızca o grubun öğeleri; gruplar verilirse hepsi (tam silme özeti). CSP: yalnızca DOM API. */
+function detayKutusu(g, baslik, gruplar = null) {
+  const liste = gruplar || (g ? [g] : []);
+  const kutu = el("details", { class: "hs-detay" }, [el("summary", { text: baslik })]);
+  if (!liste.length) {
+    kutu.appendChild(el("p", { class: "hs-ipucu", text: "Bu hesap için ayrıntılı döküm alınamadı; seçtiğin kategorideki tüm kayıtların silinir." }));
+    return kutu;
+  }
+  for (const grup of liste) {
+    if (gruplar) kutu.appendChild(el("h4", { class: "hs-detay-baslik", text: grup.ad }));
+    const ul = el("ul", { class: "hs-detay-liste" });
+    for (const o of grup.ogeler || []) {
+      const sayi = o.adet == null ? "" : o.adet === 0 ? "kayıt yok" : `${o.adet} kayıt`;
+      ul.appendChild(el("li", {}, [
+        el("span", { class: "hs-detay-ad" }, [el("strong", { text: o.ad }), sayi ? el("span", { class: "hs-adet" + (o.adet === 0 ? " hs-adet-bos" : ""), text: sayi }) : null]),
+        o.aciklama ? el("span", { class: "hs-ipucu", text: o.aciklama }) : null,
+        o.not ? el("span", { class: "hs-detay-not", text: o.not }) : null,
+      ]));
+    }
+    if (!(grup.ogeler || []).length) ul.appendChild(el("li", { class: "hs-ipucu", text: "Bu rol ve hesap için bu kategoride silinecek kayıt bulunmuyor." }));
+    kutu.appendChild(ul);
+  }
+  return kutu;
+}
+
 /**
  * kok içine TEK BİRLEŞİK silme akışını kurar (çift kutu yok):
  *   Adım 1 — Kimlik Doğrulama: birincil yöntem oturum türüne göre (Google ile girdiysen Google; e-posta ile girdiysen parola);
@@ -200,24 +236,40 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
   const birincil = sg.sadeceGoogle ? "google" : (amr.includes("oauth") && sg.google) ? "google" : epostaVar ? "eposta" : sg.google ? "google" : null;
 
   /* ---------------- ADIM 2: silinecek verilerin onayı ---------------- */
-  const adim2 = (dogrulama, kaynak) => {
-    kok.replaceChildren();
+  const adim2 = async (dogrulama, kaynak) => {
+    kok.replaceChildren(el("p", { class: "muted", text: "Hesabındaki veriler taranıyor…" }));
     mesaj.hidden = true;
-    const modTam = el("input", { type: "radio", name: id + "mod", id: id + "tam", value: "tam", checked: true });
-    const modKismi = el("input", { type: "radio", name: id + "mod", id: id + "kismi", value: "kismi" });
-    const kutular = GRUPLAR.map(([k, ad]) => { const c = el("input", { type: "checkbox", id: `${id}-${k}`, value: k }); return [k, c, el("label", { class: "hs-secenek", for: `${id}-${k}` }, [c, " " + ad])]; });
+    const tarama = await kapsamTara();
+    // Üye bazlı kapsam: sunucu (hesap_silme_kapsam_taramasi) rolüne + Yetki Ayarları'na + hesabındaki gerçek kayıtlara bakarak hazırlar.
+    const gruplarSunucu = new Map((tarama?.gruplar || []).map((g) => [g.anahtar, g]));
+    const rolAd = tarama?.rol ? (ROL_ADLARI[tarama.rol] || tarama.rol) : null;
+    // Tek anahtar: KAPALI = tüm hesap (30 gün askı), AÇIK = hesap kalsın, yalnızca seçilen veriler hemen silinsin
+    const modKismi = el("input", { type: "checkbox", class: "ui-surgu", id: id + "kismi", role: "switch", "data-ui-sessiz": "1" });
+    const kutular = GRUPLAR.map(([k, ad]) => {
+      const g = gruplarSunucu.get(k);
+      const c = el("input", { type: "checkbox", class: "ui-surgu", id: `${id}-${k}`, value: k, role: "switch", "data-ui-sessiz": "1" });
+      const bos = !!g && g.toplam === 0;
+      const rozet = g ? el("span", { class: "hs-adet" + (bos ? " hs-adet-bos" : ""), text: bos ? "kayıt yok" : `${g.toplam} kayıt` }) : null;
+      const satir = el("div", { class: "hs-secenek-kutu" }, [
+        el("label", { class: "hs-surgu-satir", for: c.id }, [c, el("span", { class: "hs-surgu-metin" }, [el("strong", { text: ad }), rozet])]),
+        detayKutusu(g, "Neler silinir?"),
+      ]);
+      return [k, c, satir];
+    });
     const kismiAlan = el("div", { class: "hs-kismi", hidden: true }, kutular.map((x) => x[2]));
+    const tamDetay = detayKutusu(null, "Hesabımı tamamen silersem tam olarak neler silinir?", [...gruplarSunucu.values()]);
     const bilgi = el("p", { class: "auth-message auth-message--info" });
     const bOnay = el("button", { type: "button", class: "btn-danger", text: "Silme Talebini Onayla" });
     const guncelle = () => {
       kismiAlan.hidden = !modKismi.checked;
+      tamDetay.hidden = modKismi.checked;
       bilgi.textContent = modKismi.checked
         ? "Seçtiğin veriler HEMEN ve geri döndürülemez biçimde silinir; hesabın açık kalır."
         : "Hesabın hemen askıya alınır: tüm oturumların kapanır ve içeriklerin siteden gizlenir. 30 gün içinde giriş yapıp \"Silme Talebini İptal Et\" diyebilirsin; süre dolunca hesabın ve tüm verilerin (R2 dosyaları dahil) otomatik olarak kalıcı silinir.";
       bOnay.textContent = modKismi.checked ? "Seçili Verileri Şimdi Sil" : "Hesabımı Askıya Al ve 30 Gün Sonra Sil";
     };
-    modTam.addEventListener("change", guncelle); modKismi.addEventListener("change", guncelle);
-    if (bekleyen?.mod === "kismi") { modKismi.checked = true; modTam.checked = false; for (const [k, c] of kutular) c.checked = !!bekleyen.kapsam?.[k]; }
+    modKismi.addEventListener("change", guncelle);
+    if (bekleyen?.mod === "kismi") { modKismi.checked = true; for (const [k, c] of kutular) c.checked = !!bekleyen.kapsam?.[k]; }
     guncelle();
 
     bOnay.addEventListener("click", async () => {
@@ -253,9 +305,10 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
     kok.appendChild(el("p", { class: "auth-message auth-message--success", text: "Kimliğin doğrulandı. Ne silmek istediğini seç ve onayla." }));
     kok.appendChild(el("fieldset", { class: "hs-grup" }, [
       el("legend", { text: "Ne silmek istiyorsun?" }),
-      el("label", { class: "hs-secenek", for: id + "tam" }, [modTam, " Tüm hesabımı ve verilerimi sil (30 gün askı, sonra kalıcı)"]),
-      el("label", { class: "hs-secenek", for: id + "kismi" }, [modKismi, " Hesabımı kapatmadan yalnızca seçtiğim verileri sil"]),
+      rolAd ? el("p", { class: "hs-rol-not" }, ["Rolün: ", el("strong", { text: rolAd }), ". Liste, rolüne ve Yetki Ayarları'ndaki özelliklere göre hazırlandı; sayılar hesabındaki gerçek kayıtlardır."]) : null,
+      el("label", { class: "hs-surgu-satir hs-mod", for: id + "kismi" }, [modKismi, el("span", { class: "hs-surgu-metin" }, [el("strong", { text: "Hesabımı kapatmadan yalnızca seçtiğim verileri sil" }), el("span", { class: "hs-ipucu", text: "Kapalıyken: tüm hesabın ve verilerin silinir (30 gün askı, sonra kalıcı)." })])]),
       kismiAlan,
+      tamDetay,
     ]));
     kok.appendChild(bilgi);
     kok.appendChild(bOnay);
@@ -295,22 +348,9 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
       }
     } else if (birincil === "eposta") {
       const parola = el("input", { type: "password", class: "hs-girdi hs-parola-girdi", id: id + "parola", autocomplete: "current-password", placeholder: "Parolan" });
-      // TEK göz düğmesi: input'un İÇİNDE (sağda), SVG ikon; tarayıcının yerel göstergeleri CSS ile gizlenir.
-      const SVG = "http://www.w3.org/2000/svg";
-      const ikon = (kapali) => {
-        const svg = document.createElementNS(SVG, "svg");
-        svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "20"); svg.setAttribute("height", "20");
-        svg.setAttribute("fill", "none"); svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2");
-        svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round"); svg.setAttribute("aria-hidden", "true");
-        const yol = (d) => { const p = document.createElementNS(SVG, "path"); p.setAttribute("d", d); svg.appendChild(p); };
-        yol("M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z");
-        const c = document.createElementNS(SVG, "circle"); c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "3"); svg.appendChild(c);
-        if (kapali) yol("M3 3l18 18");
-        return svg;
-      };
-      const goz = el("button", { type: "button", class: "hs-goz", "aria-label": "Parolayı göster", "aria-pressed": "false", title: "Parolayı göster / gizle" });
-      goz.appendChild(ikon(false));
-      goz.addEventListener("click", () => { const g = parola.type === "password"; parola.type = g ? "text" : "password"; goz.setAttribute("aria-pressed", String(g)); goz.setAttribute("aria-label", g ? "Parolayı gizle" : "Parolayı göster"); goz.replaceChildren(ikon(g)); });
+      // Göz (göster/gizle) düğmesini BİLİNÇLİ OLARAK burada eklemiyoruz: site genelindeki assets/js/auth/sifre-goster.js
+      // her type="password" alanını zaten otomatik sarıp göz düğmesi ekler (giriş sayfasıyla aynı bileşen).
+      // Burada ikinci bir düğme eklemek üst üste binen çift göze yol açıyordu.
       const bP = el("button", { type: "button", class: "btn-danger", text: "Parolamı Doğrula ve Devam Et" });
       bP.addEventListener("click", async () => {
         if (!parola.value) return goster("Parolanı yaz.");
@@ -323,7 +363,7 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
       });
       butonlar.push(bP);
       kart.appendChild(el("label", { for: id + "parola", text: "Parolan" }));
-      kart.appendChild(el("div", { class: "hs-parola-kutu" }, [parola, goz]));
+      kart.appendChild(el("div", { class: "hs-parola-kutu" }, [parola]));
       kart.appendChild(bP);
     }
 

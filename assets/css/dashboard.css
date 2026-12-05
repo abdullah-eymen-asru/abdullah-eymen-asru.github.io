@@ -946,3 +946,9 @@ html.header-gizli .dash-shell { --dash-header-h: 0px !important; }   /* .dash-sh
 .gy-klasor-grup { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .4rem .7rem; background: var(--card-bg, transparent); min-width: 0; }
 .gy-klasor-grup > summary { cursor: pointer; font-weight: 600; padding: .35rem 0; overflow-wrap: anywhere; }
 .gy-klasor-icerik { display: grid; gap: .5rem; padding: .3rem 0 .4rem .6rem; border-left: 2px solid var(--border); margin-left: .3rem; min-width: 0; }
+
+/* Kullanıcı Davet Et: mektup simgesi (satır içi SVG — emoji/✉ yazı tipi bağımlılığı yok, masaüstünde de görünür) + SMTP bilgi kutusu */
+.dv-ikon { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; flex: 0 0 auto; }
+.dv-smtp { margin-top: 10px; }
+.dv-smtp > summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+.dv-smtp-liste { margin: 6px 0 6px 1.1rem; padding: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }

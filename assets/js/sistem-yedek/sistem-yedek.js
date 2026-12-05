@@ -20,7 +20,7 @@ import { kodBicimle } from "../kurtarma-kiti/kit.js";
 import { kitKartiAc, cssYukle as kitCssYukle } from "../kurtarma-kiti/kit-arayuz.js";
 import { depolamaCiz } from "./depolama.js";
 import { gunlukCiz } from "./gunluk.js";
-import { yedekAl, dosyaAdi } from "./disa-aktar.js";
+import { yedekAl, dosyaAdi, makbuzYedegiOku } from "./disa-aktar.js";
 import { aliciOlustur } from "./zip-yazici.js";
 import { gezginCiz } from "./gezgin.js";
 import { icAktarCiz } from "./ice-aktar.js";
@@ -192,7 +192,7 @@ async function kur() {
 
   // Bileşenler
   const kutular = new Map();
-  const bilesenKartlari = BILESENLER.filter((b) => tamMi || !["icerik_md", "github"].includes(b.id)).map((b) => {
+  const bilesenKartlari = BILESENLER.filter((b) => tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id)).map((b) => {
     const k = secenekKarti({ id: `sy-b-${b.id}`, baslik: `${b.ikon} ${b.ad}`, aciklama: b.aciklama });
     kutular.set(b.id, k);
     return k.etiket;
@@ -262,7 +262,8 @@ async function kur() {
     const secili = [...kutular.entries()].filter(([, k]) => k.girdi.checked).map(([id]) => id);
     if (!secili.length) return mesaj("En az bir bileşen seç.");
     const mesajlarSecili = secili.includes("mesajlar");                       // sunucu RPC'sine gitmez: tarayıcıda çözülüp kodla şifrelenir (kisisel-veri.js ile aynı yol)
-    const sunucuBilesenleri = secili.filter((x) => x !== "mesajlar");
+    const makbuzSecili = secili.includes("makbuzlar");                         // sunucu bileşen listesine GİTMEZ: sistem_makbuz_yedegi_oku ile (yalnızca Site Sahibi) pakete eklenir
+    const sunucuBilesenleri = secili.filter((x) => x !== "mesajlar" && x !== "makbuzlar");
     const bicimler = { json: jsonK.girdi.checked, sql: sqlK.girdi.checked };
     if (secili.includes("veritabani") && !bicimler.json && !bicimler.sql) return mesaj("Veritabanı için JSON ve/veya SQL seç.");
 
@@ -324,6 +325,13 @@ async function kur() {
       alici = await aliciOlustur(dosyaAdi());
       const ek = [];
       if (mesajlarSecili) { asama.textContent = "Mesajlar çözülüyor ve kodunla şifreleniyor…"; ek.push({ ad: MESAJ_YEDEK_YOLU, icerik: await mesajYedegiOlustur(kodDogru, (m) => { ayrinti.textContent = m || ""; }, { kodlu: true }) }); }
+      let makbuzSayisi = 0;
+      // Tam sistem + veritabanı: makbuz tabloları zaten kendi planında (0167) gelir; çift dosya olmasın.
+      if (makbuzSecili && !(kapsam === "tum" && secili.includes("veritabani"))) {
+        asama.textContent = "Silme makbuzları okunuyor…";
+        const mk = await makbuzYedegiOku(denetci.signal, (m) => { ayrinti.textContent = m || ""; });
+        ek.push(...mk.dosyalar); makbuzSayisi = mk.makbuz;
+      }
       const sonuc = await yedekAl({
         bilesenler: sunucuBilesenleri.length ? sunucuBilesenleri : ["notlar"], kapsam: sunucuBilesenleri.length ? kapsam : "kendi", hassas: hassasK.girdi.checked, bicimler, alici, sinyal: denetci.signal, hedefler, hedefAdlari,
         ekDosyalar: ek, sadeceEk: !sunucuBilesenleri.length,
@@ -337,7 +345,7 @@ async function kur() {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       }
-      const mkOzet = sonuc.ozet.silmeMakbuzlari ? ` ${sonuc.ozet.silmeMakbuzlari.makbuz} silme makbuzu yedeklendi.` : "";
+      const mkOzet = sonuc.ozet.silmeMakbuzlari ? ` ${sonuc.ozet.silmeMakbuzlari.makbuz} silme makbuzu yedeklendi.` : makbuzSayisi ? ` ${makbuzSayisi} silme makbuzu yedeklendi.` : "";
       const uyari = mkOzet + (sonuc.ozet.hatalar.length ? ` ${sonuc.ozet.hatalar.length} dosya alınamadı (ayrıntı pakettedeki OKUBENI.txt'de).` : "");
       mesaj(`Yedek hazır: ${dosyaAdi()} (${bayt(sonuc.boyut)}).${uyari}`, sonuc.ozet.hatalar.length ? "error" : "success");
       if (tamMi) depolamaCiz(depolamaKok);

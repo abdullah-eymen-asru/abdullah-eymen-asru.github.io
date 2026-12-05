@@ -9,7 +9,7 @@
 // Bot koruması (Turnstile/captcha) admin API'sini etkilemez; yetki denetimi aşağıdaki rol kontrolüdür.
 //
 // GÜVENLİK: (1) çağıranın token'ı doğrulanır, (2) rol veritabanından okunur (admin/owner), (3) davet rolü seçilebilir
-// (user/special_user/editor/manager; "admin" yalnızca Site Sahibi; "owner" asla; "demo" admin+owner; migration 0154/0155), (4) Site Sahibi ayarları (açık/kapalı, tarih penceresi, toplam/günlük sınır) + mutlak günlük tavan 500,
+// (user/special_user/editor/manager; "admin" yalnızca Site Sahibi; "owner" asla; "demo" admin+owner; migration 0154/0155), (4) Site Sahibi ayarları (açık/kapalı, tarih penceresi, toplam/günlük sınır) + (artık mutlak tavan yok) günlük tavan 500,
 // (5) redirect adresi istemciden alınmaz; yalnızca izinli Origin + sabit yol kullanılır.
 //
 // Deploy:  supabase functions deploy admin-invite-user
@@ -27,7 +27,7 @@ const ALLOWED_ORIGINS = [
   "https://abdullah-eymen-asru.github.io",
   "http://localhost:4000",
 ];
-const MUTLAK_GUNLUK_TAVAN = 500; // "sınırsız" ayarında bile geçerli güvenlik tavanı (kişi başı / 24 saat)
+// Mutlak günlük tavan KALDIRILDI (0168): günlük sınır boşsa gerçekten sınırsızdır; sınır yalnızca Site Sahibi koyarsa uygulanır.
 // Davetle verilebilecek roller (admin + Site Sahibi): user, special_user, editor, manager, demo. 'admin' yalnızca Site Sahibi; 'owner' davetle ASLA verilmez.
 const ROL_HERKES = ["user", "special_user", "editor", "manager", "demo"];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -98,16 +98,17 @@ Deno.serve(async (req) => {
       if ((toplam ?? 0) >= ay.toplam_limit) return yanit({ error: `Toplam davet sınırına (${ay.toplam_limit}) ulaşıldı.` }, 429);
     }
   }
-  const gunlukSinir = Math.min(ay?.gunluk_limit ?? MUTLAK_GUNLUK_TAVAN, MUTLAK_GUNLUK_TAVAN);
+  const gunlukSinir: number | null = ay?.gunluk_limit ?? null; // null = sınırsız
 
-  // Kötüye kullanım sınırı (sınırsız ayarlansa bile mutlak tavan: ele geçirilmiş yönetici hesabı mail bombardımanı yapamasın)
-  const dun = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const { count } = await admin
-    .from("kullanici_davetleri")
-    .select("id", { count: "exact", head: true })
-    .eq("davet_eden", callerId)
-    .gte("olusturma", dun);
-  if ((count ?? 0) >= gunlukSinir) return yanit({ error: `24 saatte en fazla ${gunlukSinir} davet gönderilebilir.` }, 429);
+  if (gunlukSinir !== null) {
+    const dun = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    const { count } = await admin
+      .from("kullanici_davetleri")
+      .select("id", { count: "exact", head: true })
+      .eq("davet_eden", callerId)
+      .gte("olusturma", dun);
+    if ((count ?? 0) >= gunlukSinir) return yanit({ error: `24 saatte en fazla ${gunlukSinir} davet gönderilebilir (Site Sahibi'nin koyduğu sınır).` }, 429);
+  }
 
   // Zaten kayıtlı mı?
   const { data: mevcut } = await admin.from("profiles").select("id").ilike("email", eposta).maybeSingle();

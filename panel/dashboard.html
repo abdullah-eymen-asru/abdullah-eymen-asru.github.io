@@ -612,7 +612,7 @@ permalink: "/panel/dashboard.html"
         <!-- Kullanıcı davet et (Edge Function admin-invite-user, migration 0152). Davetli maildeki linkle şifresini belirler;
              kayıtlar kapalı olsa bile hesap açılabilir. Wiring: uye-ayarlari.js -> wireDavet(). -->
         <details class="panel-section csp-mt-16" id="davet-kutu">
-          <summary><strong>✉ Kullanıcı Davet Et</strong></summary>
+          <summary><strong><svg class="dv-ikon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 7l8.5 6.5L20.5 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Kullanıcı Davet Et</strong></summary>
           <p class="muted">Girdiğin e-postaya davet maili gider. Kişi şifresini belirler ve KVKK onayını verir. Hesap "Üye" olarak açılır; rolü aşağıdan değiştirebilirsin. Davet sınırlarını yalnızca Site Sahibi koyar.</p>
           <p id="davet-durum" class="muted"></p>
 
@@ -655,10 +655,22 @@ permalink: "/panel/dashboard.html"
                 <input id="davet-toplam" type="number" min="1" placeholder="boş = sınırsız">
               </div>
               <div class="form-field">
-                <label for="davet-gunluk">Günlük sınır (yönetici başına, 24 saat; en çok 500)</label>
-                <input id="davet-gunluk" type="number" min="1" max="500" placeholder="boş = sınırsız (tavan 500)">
+                <label for="davet-gunluk">Günlük sınır (yönetici başına, 24 saat)</label>
+                <input id="davet-gunluk" type="number" min="1" placeholder="boş = sınırsız">
               </div>
-              <p class="muted">Not: Supabase'in ücretsiz yerleşik e-posta servisi saatte çok az mail gönderir; çok sayıda davet için özel SMTP bağlaman gerekir (rehber).</p>
+              <p class="muted">Boş bırakılan sınırlar <strong>gerçekten sınırsızdır</strong>: sitede gizli bir 500 / 24 saat tavanı yoktur. Sınır koymak istersen sayı yaz.</p>
+              <details class="dv-smtp">
+                <summary>E-posta sağlayıcı sınırları (bilgi)</summary>
+                <p class="muted">Siten sınırsız izin verse bile mailin geçtiği SMTP sağlayıcısı kendi sınırını uygular; aşılırsa davet maili gitmeyebilir. Aşağıdakiler yaklaşık/örnek değerlerdir, sağlayıcının güncel sayfasından doğrula:</p>
+                <ul class="muted dv-smtp-liste">
+                  <li><strong>Supabase yerleşik e-posta:</strong> çok düşük (saatte yalnızca birkaç mail) ve yalnızca deneme içindir; sık davet için özel SMTP bağla.</li>
+                  <li><strong>Gmail SMTP (kişisel hesap):</strong> günde ~500 alıcı. <strong>Google Workspace:</strong> günde ~2.000.</li>
+                  <li><strong>Resend (ücretsiz):</strong> günde ~100, ayda ~3.000 mail.</li>
+                  <li><strong>Brevo (ücretsiz):</strong> günde ~300 mail.</li>
+                  <li><strong>Amazon SES / Mailgun / SendGrid (ücretli planlar):</strong> plana göre binlerce–milyonlarca; yeni hesaplarda başlangıç kotası düşük olabilir.</li>
+                </ul>
+                <p class="muted">Özel SMTP ayarı: Supabase › Authentication › SMTP Settings (rehbere bak).</p>
+              </details>
             </details>
             <button type="button" id="davet-ayar-kaydet" class="btn-primary csp-w-auto csp-mt-16">Ayarları Kaydet</button>
             <div id="davet-ayar-message" class="auth-message" hidden></div>
