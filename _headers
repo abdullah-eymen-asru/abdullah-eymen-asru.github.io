@@ -32,11 +32,18 @@
 # Pages'e deploy ediliyor (bkz. .github/workflows/github-pages-deploy.yml).
 
 # Cloudflare Pages HTTP Header Configuration
+#
+# KRİPTO / PQC NOTU: Tarayıcı ⇄ Cloudflare TLS el sıkışması (TLS 1.3 + hibrit X25519MLKEM768 anahtar anlaşması) Cloudflare tarafından edge'de
+# yönetilir; bu dosyadan açılıp kapatılmaz. Kontrol listesi (Dashboard → SSL/TLS → Edge Certificates): "Minimum TLS Version" = 1.2 (tercihen 1.3),
+# "TLS 1.3" = On, "Automatic HTTPS Rewrites" = On. HSTS burada; 'preload' bilerek EKLENMEDİ (geri alınması aylar sürer; github.io kanonik alanı
+# GitHub'ın kontrolündedir). GitHub Pages (kanonik) kendi TLS yığınını kullanır ve bu başlıkları HİÇ uygulamaz.
 
 /*
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=()
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), xr-spatial-tracking=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  X-Permitted-Cross-Domain-Policies: none
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Content-Security-Policy: default-src 'self' https:; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cloud.umami.is https://www.googletagmanager.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' https: 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; connect-src 'self' https: https://*.onrender.com https://*.hf.space https://*.workers.dev https://*.pages.dev https://*.supabase.co wss:; img-src 'self' data: https: blob:; media-src 'self' data: https: blob:; font-src 'self' data: https:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none';

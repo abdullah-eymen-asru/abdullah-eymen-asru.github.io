@@ -542,22 +542,33 @@ const b64u = {
   yaz: (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
   oku: (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0)),
 };
-async function sifreAnahtari(env) {
+// KRİPTOGRAFİK ÇEVİKLİK: şifreli değerler "<sürüm>.<iv>.<ct>" biçiminde sürüm etiketlidir.
+//   v2 (YENİ yazımlar) : AES-256-GCM, anahtar = HKDF-SHA-384(sır, salt, info)   — sırdan anahtar türetmenin standart yolu.
+//   v1 (yalnızca OKUMA): AES-256-GCM, anahtar = SHA-256("havastil-hava-anahtar-v1|" + sır)  — mevcut kayıtlar bozulmasın diye çözülmeye devam eder.
+async function sifreAnahtari(env, surum = "v2") {
   const sir = String(env.HAVA_ANAHTAR_SIFRESI || "");
   if (sir.length < 32) return null;
-  const ham = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`havastil-hava-anahtar-v1|${sir}`));
-  return crypto.subtle.importKey("raw", ham, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  const te = new TextEncoder();
+  if (surum === "v1") {
+    const ham = await crypto.subtle.digest("SHA-256", te.encode(`havastil-hava-anahtar-v1|${sir}`));
+    return crypto.subtle.importKey("raw", ham, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  }
+  if (surum !== "v2") return null;
+  const hkdf = await crypto.subtle.importKey("raw", te.encode(sir), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-384", salt: te.encode("havastil-hava-anahtar|salt"), info: te.encode("havastil-hava-anahtar|aes-256-gcm|v2") },
+    hkdf, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 async function anahtarSifrele(env, acik) {
-  const k = await sifreAnahtari(env); if (!k) return null;
+  const k = await sifreAnahtari(env, "v2"); if (!k) return null;
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, new TextEncoder().encode(acik)));
-  return `v1.${b64u.yaz(iv)}.${b64u.yaz(ct)}`;
+  return `v2.${b64u.yaz(iv)}.${b64u.yaz(ct)}`;
 }
 async function anahtarCoz(env, sifreli) {
   try {
-    const k = await sifreAnahtari(env); if (!k) return null;
-    const [, iv, ct] = String(sifreli).split(".");
+    const [surum, iv, ct] = String(sifreli).split(".");
+    const k = await sifreAnahtari(env, surum); if (!k) return null;
     return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64u.oku(iv) }, k, b64u.oku(ct)));
   } catch { return null; }
 }
@@ -783,6 +794,16 @@ function wkHizAsildiMi(istek) {
   k.n += 1;
   return k.n > WK_HIZ_LIMIT;
 }
+// GÜVENLİK (derinlemesine savunma): iç işleyicinin döndürdüğü HER yanıta nosniff + Referrer-Policy ekler (zaten varsa dokunmaz).
+// WebSocket (101) yanıtları olduğu gibi geçer; gövde akışı korunur.
+function wkGuvenlikBasliklari(r) {
+  if (!r || r.status === 101 || r.webSocket) return r;
+  const n = new Response(r.body, r);
+  if (!n.headers.has("X-Content-Type-Options")) n.headers.set("X-Content-Type-Options", "nosniff");
+  if (!n.headers.has("Referrer-Policy")) n.headers.set("Referrer-Policy", "no-referrer");
+  return n;
+}
+
 export default {
   async fetch(istek, env, ctx) {
     if (wkHizAsildiMi(istek)) {
@@ -803,6 +824,6 @@ export default {
         status: 503, headers: { "Content-Type": "application/json", "Retry-After": "300", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },
       });
     }
-    return ASIL_ISLEYICI.fetch(istek, env, ctx);
+    return wkGuvenlikBasliklari(await ASIL_ISLEYICI.fetch(istek, env, ctx));
   },
 };

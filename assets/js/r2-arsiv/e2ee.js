@@ -234,10 +234,23 @@ export async function ozelAnahtariIceAktar(pkcs8, { cihazdaHatirla = false } = {
 
 /* ------------------------- KURTARMA PAROLASI ------------------------- */
 
-/** PBKDF2-SHA256(parola, tuz, tur) → AES-GCM-256 (yalnızca şifrele/çöz). Mesaj yedeği de aynı türetmeyi kullanır. */
-export async function parolaAnahtariTuret(parola, tuzU8, tur = KURTARMA_KDF_TUR, kullanim = ["encrypt", "decrypt"]) {
+/**
+ * KRİPTOGRAFİK ÇEVİKLİK — KDF adı ⇄ Web Crypto özet adı. Yeni, kendi kendini tanımlayan (self-describing) çıktılar KDF_ADI_VARSAYILAN ile
+ * üretilir; okuyucular kayıttaki adı kullanır, ad yoksa (eski kayıt) PBKDF2-SHA256 varsayılır. Sunucuda saklanan kasa/kit zarfları
+ * (notlar_kasasi, e2ee_kit_*, kurtarma_*) henüz kdf adı taşımadığı için bilerek SHA-256'da bırakıldı (bkz. DEGISIKLIK_OZETI.md, "Danışılacak konular").
+ */
+export const KDF_HASHLERI = Object.freeze({ "PBKDF2-SHA256": "SHA-256", "PBKDF2-SHA384": "SHA-384", "PBKDF2-SHA512": "SHA-512" });
+export const KDF_ADI_VARSAYILAN = "PBKDF2-SHA384";
+export const kdfHashAdi = (ad) => {
+  const h = KDF_HASHLERI[ad == null ? "PBKDF2-SHA256" : ad];
+  if (!h) throw new Error("Desteklenmeyen KDF: " + String(ad).slice(0, 40));
+  return h;
+};
+
+/** PBKDF2-<hash>(parola, tuz, tur) → AES-GCM-256 (yalnızca şifrele/çöz). hash verilmezse ESKİ varsayılan SHA-256 (mevcut kayıtlar bozulmasın). */
+export async function parolaAnahtariTuret(parola, tuzU8, tur = KURTARMA_KDF_TUR, kullanim = ["encrypt", "decrypt"], hash = "SHA-256") {
   const malzeme = await crypto.subtle.importKey("raw", enc.encode(String(parola).normalize("NFKC")), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: tuzU8, iterations: tur }, malzeme, { name: "AES-GCM", length: 256 }, false, kullanim);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash, salt: tuzU8, iterations: tur }, malzeme, { name: "AES-GCM", length: 256 }, false, kullanim);
 }
 export const b64Kodla = b64;
 export const b64Coz = b64coz;

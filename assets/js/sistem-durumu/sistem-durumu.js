@@ -82,7 +82,7 @@ const durumMetni = { ok: "Çalışıyor", yavas: "Yavaş", kesinti: "Kesinti", v
 let kalici = null;   // Worker/Render sınama kutuları ve rehber: 60 sn'lik yenilemede SIFIRLANMAZ (sonuçlar kaybolmasın)
 
 async function kaliciKur(oturum) {
-  const [turnstileModul, havastilModul, ortakModul, kimlikModul, workerModul, renderModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js"), ikincil("./worker-bolumu.js"), ikincil("./render-bolumu.js")]);
+  const [turnstileModul, havastilModul, ortakModul, kimlikModul, workerModul, renderModul, kriptoModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js"), ikincil("./worker-bolumu.js"), ikincil("./render-bolumu.js"), ikincil("./kripto-durumu.js")]);
   const workerJson = (...a) => (ortakModul?.workerJson ? ortakModul.workerJson(...a) : Promise.reject(new Error("Worker yardımcısı yüklenemedi")));
   const r2Yer = el("div", { hidden: true });
   let rol = null;
@@ -146,9 +146,11 @@ async function kaliciKur(oturum) {
   /* Anahtar/Secret/bağlantı denetimi (iptal edilmiş token, boş anahtar, eksik Secret…) — yalnızca Site Sahibi/Admin */
   let kimlikKutu = null;
   if (yonetici) { try { kimlikKutu = kimlikModul ? kimlikModul.kimlikDenetimKutusu({ supabase, yonetici }) : kart("Anahtarlar ve bağlantılar", "yok", "Bu kart yüklenemedi", "kimlik-denetimi.js yüklenemedi; sayfayı sert yenile (Cmd+Shift+R)."); } catch (h) { console.error("Kimlik denetimi kurulamadı:", h); kimlikKutu = kart("Anahtarlar ve bağlantılar", "uyari", "Bu kart çizilemedi", String(h?.message || "").slice(0, 120)); } }
+  let kriptoKutu = null;   // Kriptografi / PQC özeti (yalnızca Site Sahibi/Admin; ağ isteği yok)
+  if (yonetici && kriptoModul) { try { kriptoKutu = kriptoModul.kriptoDurumuKutusu(); } catch (h) { console.error("Kripto durumu kartı çizilemedi:", h); } }
   let havastil = null;
   if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true && havastilModul) havastil = havastilModul.havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
-  return { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu };
+  return { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu, kriptoKutu };
 }
 
 const SONDA_YOK = Object.freeze({ ok: false, durum: 0, ms: 0, hata: "ulaşılamadı", veri: null });
@@ -276,7 +278,7 @@ async function ciz() {
   try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
   const kaliciKutular = kalici || { r2Yer: el("div", { hidden: true }), workerKutu: kart("Worker sınaması", "yok", "Bu bölüm kurulamadı", "Sayfayı yenileyip tekrar dene; diğer kartlar etkilenmedi."), turnstileKutu: el("div"), renderKutu: el("div"), kesintiRehberi: el("div"), rol: null, yonetici: false, workerIzin: false, havastil: null };
   const cihazVeriKarti = await cihazMerkeziKarti().catch((h) => { console.error("Sistem Durumu: cihaz merkezi:", h); return kart("Cihaz Depolaması ve Önbellek Merkezi", "uyari", "Okunamadı", String(h?.message || "").slice(0, 120)); });
-  const { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu } = kaliciKutular;
+  const { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu, kriptoKutu } = kaliciKutular;
 
   /* ---- 4 alt sekme (yatay kaydırmalı; URL parçasıyla eşzamanlı: #sys-durum~workerlar) ---- */
   const genel = [
@@ -291,7 +293,7 @@ async function ciz() {
   const sekmeler = [{ k: "genel", ad: "Genel Bakış & Servisler", icerik: genel }];
   if (yonetici || workerIzin) sekmeler.push(
     { k: "workerlar", ad: "Cloudflare Worker'lar", icerik: [workerKutu] },
-    { k: "anahtarlar", ad: "Anahtarlar & Bağlantılar", icerik: kimlikKutu ? [kimlikKutu] : [el("p", { class: "muted", text: "Anahtar denetimi yüklenemedi." })] },
+    { k: "anahtarlar", ad: "Anahtarlar & Bağlantılar", icerik: [...(kimlikKutu ? [kimlikKutu] : [el("p", { class: "muted", text: "Anahtar denetimi yüklenemedi." })]), ...(kriptoKutu ? [kriptoKutu] : [])] },
     { k: "kotalar", ad: "Kotalar & R2 Sınırları", icerik: [r2Yer, ...(r2KovaKutu ? [r2KovaKutu] : [])] });
   const hashSekme = () => (location.hash.split("~")[1] || "");
   if (!aktifSekme || !sekmeler.some((x) => x.k === aktifSekme)) aktifSekme = sekmeler.some((x) => x.k === hashSekme()) ? hashSekme() : "genel";

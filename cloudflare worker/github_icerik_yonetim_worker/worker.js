@@ -1401,6 +1401,16 @@ function wkHizAsildiMi(istek) {
   k.n += 1;
   return k.n > WK_HIZ_LIMIT;
 }
+// GÜVENLİK (derinlemesine savunma): iç işleyicinin döndürdüğü HER yanıta nosniff + Referrer-Policy ekler (zaten varsa dokunmaz).
+// WebSocket (101) yanıtları olduğu gibi geçer; gövde akışı korunur.
+function wkGuvenlikBasliklari(r) {
+  if (!r || r.status === 101 || r.webSocket) return r;
+  const n = new Response(r.body, r);
+  if (!n.headers.has("X-Content-Type-Options")) n.headers.set("X-Content-Type-Options", "nosniff");
+  if (!n.headers.has("Referrer-Policy")) n.headers.set("Referrer-Policy", "no-referrer");
+  return n;
+}
+
 export default {
   async fetch(istek, env, ctx) {
     if (wkHizAsildiMi(istek)) {
@@ -1437,6 +1447,6 @@ export default {
         },
       });
     }
-    return ASIL_ISLEYICI.fetch(istek, env, ctx);
+    return wkGuvenlikBasliklari(await ASIL_ISLEYICI.fetch(istek, env, ctx));
   },
 };

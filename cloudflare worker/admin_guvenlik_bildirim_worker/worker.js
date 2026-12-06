@@ -88,7 +88,7 @@ export default {
       return new Response(JSON.stringify({
         ok: true, ad: "admin-guvenlik-bildirim-worker",
         secretlar: { GIZLI_YOL: !!env.GIZLI_YOL, WEBHOOK_SHARED_SECRET: !!env.WEBHOOK_SHARED_SECRET, TELEGRAM_BOT_TOKEN: !!env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: !!env.TELEGRAM_CHAT_ID, TWILIO_ACCOUNT_SID: !!env.TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN: !!env.TWILIO_AUTH_TOKEN },
-      }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsBasliklari } });
+      }), { status: 200, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...corsBasliklari } });
     }
     const beklenenYol = `/${env.GIZLI_YOL || ""}`;
     if (!env.GIZLI_YOL || url.pathname !== beklenenYol) {

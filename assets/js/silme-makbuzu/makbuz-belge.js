@@ -33,13 +33,17 @@ export const ETIKETLER = {
 };
 const et = (grup, k) => ETIKETLER[grup][k] || String(k ?? "—");
 
-/** SHA-256 (hex). crypto.subtle yoksa (çok eski tarayıcı) null döner. */
-export async function sha256Hex(metin) {
+/** Özet (hex). alg: "SHA-256" | "SHA-384" | "SHA-512". crypto.subtle yoksa (çok eski tarayıcı) null döner. */
+export async function ozetHex(metin, alg = "SHA-384") {
   try {
-    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(metin)));
+    const buf = await crypto.subtle.digest(alg, new TextEncoder().encode(String(metin)));
     return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
   } catch { return null; }
 }
+/** Geriye dönük uyumluluk: eski belgelerdeki SHA-256 özetlerini doğrulamak için. */
+export const sha256Hex = (metin) => ozetHex(metin, "SHA-256");
+/** Kaydın mühür türü: sunucu 'belge_hash_alg' verir; yoksa (eski kayıt) SHA-256. */
+const muhurEtiketi = (m) => (m && m.belge_hash_alg === "sha384" ? "SHA-384" : "SHA-256");
 
 /** İşlem zamanını (UTC ISO) Gün.Ay.Yıl / Saat:Dk:Sn / dilim olarak ayırır. */
 export function zamanParcalari(m) {
@@ -82,7 +86,7 @@ export function belgeAlanlari(m) {
     ["İmha Edilen Veri Kategorileri", liste(m.silinen_kategoriler)],
     ["Sistem Katmanları", liste(m.sistem_katmanlari)],
     ["Yasal Saklama Süresi Bitişi (10 yıl)", saklamaBitisTr(m)],
-    ["Kayıt Bütünlük Mührü (belge_sha256_hash)", m.belge_sha256_hash],
+    [`Kayıt Bütünlük Mührü (belge_sha256_hash alanı, tür: ${muhurEtiketi(m)})`, m.belge_sha256_hash],
   ];
 }
 
@@ -98,8 +102,10 @@ export async function makbuzMetni(kayitlar) {
   });
   const olusturma = new Date().toISOString();
   const govde = satirlar.join("\n");
-  const ozet = await sha256Hex(govde + "\n" + olusturma);
-  return `${govde}\n${ince}\nBELGE BÜTÜNLÜK MÜHRÜ\nSHA-256 Digest : ${ozet || "(hesaplanamadı)"}\nOluşturulma    : ${olusturma} (UTC)\n(Özet, bu satırdan önceki metin + oluşturulma zaman damgası üzerinden hesaplanmıştır.)\n${ince}\n\nResmi İmza / Kaşe: ______________________________\n`;
+  const metin = govde + "\n" + olusturma;
+  const ozet = await sha256Hex(metin);
+  const ozet384 = await ozetHex(metin, "SHA-384");   // kriptografik çeviklik: eski doğrulayıcılar için SHA-256, yeni için SHA-384
+  return `${govde}\n${ince}\nBELGE BÜTÜNLÜK MÜHRÜ\nSHA-256 Digest : ${ozet || "(hesaplanamadı)"}\nSHA-384 Digest : ${ozet384 || "(hesaplanamadı)"}\nOluşturulma    : ${olusturma} (UTC)\n(Özet, bu satırdan önceki metin + oluşturulma zaman damgası üzerinden hesaplanmıştır.)\n${ince}\n\nResmi İmza / Kaşe: ______________________________\n`;
 }
 
 /** JSON — Doğrulanabilir Denetim Paketi. paket_sha256 = "kayitlar" dizisinin kanonik JSON'unun SHA-256 özeti. */
@@ -121,7 +127,8 @@ export async function makbuzJson(kayitlar) {
     olusturulma_utc: olusturma,
     belge_sayisi: dizi.length,
     paket_sha256: await sha256Hex(kayitMetni),
-    paket_sha256_aciklama: "SHA-256( JSON.stringify(kayitlar) ) — kayitlar dizisi bu dosyadaki haliyle yeniden serileştirilip özetlenerek doğrulanır.",
+    paket_sha384: await ozetHex(kayitMetni, "SHA-384"),
+    paket_sha256_aciklama: "SHA-256 (paket_sha256) ve SHA-384 (paket_sha384) = özet( JSON.stringify(kayitlar) ) — kayitlar dizisi bu dosyadaki haliyle yeniden serileştirilip özetlenerek doğrulanır.",
     kayitlar: dizi,
   }, null, 2);
 }
@@ -194,10 +201,12 @@ export async function makbuzYazdir(kayitlar) {
     ekle(sayfa, "div", "makbuz-belge-imza", "Resmi İmza / Kaşe");
     kok.appendChild(sayfa);
   });
-  const ozet = await sha256Hex(dizi.map((m) => m.belge_sha256_hash).join("|") + olusturma);
+  const ozetMetni = dizi.map((m) => m.belge_sha256_hash).join("|") + olusturma;
+  const ozet = await sha256Hex(ozetMetni);
+  const ozet384 = await ozetHex(ozetMetni, "SHA-384");
   const son = document.createElement("p");
   son.className = "makbuz-belge-not makbuz-belge-ozet";
-  son.textContent = `SHA-256 Digest (kayıt mühürleri + oluşturulma damgası): ${ozet || "(hesaplanamadı)"}`;
+  son.textContent = `SHA-256 Digest (kayıt mühürleri + oluşturulma damgası): ${ozet || "(hesaplanamadı)"} · SHA-384: ${ozet384 || "(hesaplanamadı)"}`;
   kok.appendChild(son);
   document.body.appendChild(kok);
   document.body.classList.add("makbuz-yazdiriliyor");

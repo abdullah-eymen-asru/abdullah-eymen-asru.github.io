@@ -1,7 +1,7 @@
 /*
  * assets/js/sistem-yedek/mesaj-yedek.js — PAROLALI MESAJ YEDEĞİ (evrensel içe aktarma).   [2026-10, migration 0095]
  * DIŞA AKTARMA: kullanıcının erişebildiği şifreli sohbetler tarayıcıda çözülür; her sohbetin düz içeriği, kullanıcının 16 haneli YEDEK KURTARMA KODUNDAN
- *   (Notlar + Mesajlar için TEK kod; PBKDF2-SHA256 600k + AES-GCM-256) türetilen anahtarla YENİDEN şifrelenip tek JSON dosyasına yazılır
+ *   (Notlar + Mesajlar için TEK kod; PBKDF2-SHA384 600k [yeni yedekler; eski dosyalar kdf.ad ile PBKDF2-SHA256 olarak açılır] + AES-GCM-256) türetilen anahtarla YENİDEN şifrelenip tek JSON dosyasına yazılır
  *   (mesajlar/mesajlarim.parolali.json). AYRI "yedekleme parolası" YOKTUR; kod hesabın kayıtlı kit'ine karşı doğrulanır. (Eski sürümün parolalı
  *   dosyaları hâlâ açılır.) Dosya sistem anahtarlarından BAĞIMSIZDIR → başka e-posta/hesap, sıfırlanmış veritabanı veya farklı altyapıya taşınabilir.
  * İÇE AKTARMA: parola girilir → çözülür → her sohbet için YENİ sohbet anahtarı üretilir, hedef hesabın AÇIK anahtarıyla YENİDEN ZARFLANIR
@@ -9,7 +9,7 @@
  * Parola yedek dosyasında YOK; unutulursa kimse çözemez (sıfır-bilgi).
  */
 import { supabase } from "../core/supabase-client.js";
-import { parolaAnahtariTuret, b64Kodla, b64Coz, rastgele, KURTARMA_KDF_TUR } from "../r2-arsiv/e2ee.js";
+import { parolaAnahtariTuret, b64Kodla, b64Coz, rastgele, KURTARMA_KDF_TUR, KDF_ADI_VARSAYILAN, kdfHashAdi } from "../r2-arsiv/e2ee.js";
 import * as V from "../mesajlasma/veri.js";
 import * as S from "../mesajlasma/sifre.js";
 import { kodAyristir, kodBicimle, kitSatiriniAc } from "../kurtarma-kiti/kit.js";
@@ -51,7 +51,7 @@ export async function mesajYedegiOlustur(parola, ilerleme = () => {}, { kodlu = 
   else if (typeof parola !== "string" || parola.length < YEDEK_PAROLA_MIN) throw new Error(`Yedekleme güvenlik parolası en az ${YEDEK_PAROLA_MIN} karakter olmalı.`);
   const sohbetler = await V.sohbetleriYukle();
   const tuz = rastgele(16);
-  const k = await parolaAnahtariTuret(parola, tuz, KURTARMA_KDF_TUR);
+  const k = await parolaAnahtariTuret(parola, tuz, KURTARMA_KDF_TUR, ["encrypt", "decrypt"], kdfHashAdi(KDF_ADI_VARSAYILAN));   // yeni yedekler PBKDF2-SHA384
   const kimlik = (await supabase.auth.getUser()).data.user.id;
   const cikti = [];
   let n = 0;
@@ -61,7 +61,7 @@ export async function mesajYedegiOlustur(parola, ilerleme = () => {}, { kodlu = 
     const duz = { konu: c.konu_gosterim, grup: !!c.grup, olusturma: c.created_at, mesajlar: msjlar.filter((m) => m.metin != null).map((m) => ({ g: m.sender_id, gad: m.gonderen?.ad || null, t: m.created_at, m: m.metin })) };
     cikti.push({ id: c.id, veri: await sifreleJson(k, duz, `sohbet:${c.id}`) });
   }
-  return JSON.stringify({ tur: "aea-mesaj-yedegi", surum: SURUM, ...(kodlu ? { kod_turu: KOD_TURU } : {}), kdf: { ad: "PBKDF2-SHA256", tur: KURTARMA_KDF_TUR, tuz: b64Kodla(tuz) }, kaynak_kullanici: kimlik, olusturma: new Date().toISOString(), sohbetler: cikti });
+  return JSON.stringify({ tur: "aea-mesaj-yedegi", surum: SURUM, ...(kodlu ? { kod_turu: KOD_TURU } : {}), kdf: { ad: KDF_ADI_VARSAYILAN, tur: KURTARMA_KDF_TUR, tuz: b64Kodla(tuz) }, kaynak_kullanici: kimlik, olusturma: new Date().toISOString(), sohbetler: cikti });
 }
 
 export const mesajYedegiKodluMu = (nesne) => nesne?.kod_turu === KOD_TURU;
@@ -72,7 +72,7 @@ export async function mesajYedeginiIceAktar(nesne, parola, ilerleme = () => {}) 
   if (!mesajYedegiMi(nesne)) throw new Error("Bu dosya bir mesaj yedeği değil.");
   if (mesajYedegiKodluMu(nesne)) { kodAyristir(parola); parola = kodBicimle(parola); }   // kanonik "XXXX-XXXX-XXXX-XXXX"
   let k;
-  try { k = await parolaAnahtariTuret(parola, b64Coz(nesne.kdf.tuz), nesne.kdf.tur || KURTARMA_KDF_TUR); } catch { throw new Error("Yedek dosyası bozuk."); }
+  try { k = await parolaAnahtariTuret(parola, b64Coz(nesne.kdf.tuz), nesne.kdf.tur || KURTARMA_KDF_TUR, ["encrypt", "decrypt"], kdfHashAdi(nesne.kdf.ad)); } catch { throw new Error("Yedek dosyası bozuk."); }
   const sonuc = { sohbet: 0, mesaj: 0, atlanan: 0 };
   let n = 0;
   for (const s of nesne.sohbetler) {

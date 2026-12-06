@@ -44,7 +44,11 @@ import GK from "../assets/js/core/gatekeeper.js";
 
 /* ============================== sabitler ============================== */
 const COOKIE_AD = "__Host-gk";
-const COOKIE_SURUM = "v1";
+// KRİPTOGRAFİK ÇEVİKLİK: çerez sürümü imza algoritmasını da etiketler.
+//   v2 = HMAC-SHA-384 (yeni çerezler), v1 = HMAC-SHA-256 (yalnızca geçiş süresince doğrulanır; çerez ömrü ≤ 120 dk,
+//   dolayısıyla v1 desteği en geç 2 saat sonra kendiliğinden anlamsızlaşır ve istenirse kaldırılabilir).
+const COOKIE_SURUM = "v2";
+const COOKIE_ALG = { v2: "SHA-384", v1: "SHA-256" };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUPABASE_ZAMAN_ASIMI_MS = 2500;
 
@@ -256,14 +260,15 @@ async function gatekeeperFonksiyonuAcikMi(env) {
 
 /* ================================ cookie (HMAC) ================================ */
 const anahtarOnbellek = new Map();
-async function hmacAnahtari(secret) {
-  if (!anahtarOnbellek.has(secret)) {
+async function hmacAnahtari(secret, hash = COOKIE_ALG[COOKIE_SURUM]) {
+  const k = `${hash}|${secret}`;
+  if (!anahtarOnbellek.has(k)) {
     anahtarOnbellek.set(
-      secret,
-      crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]),
+      k,
+      crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash }, false, ["sign", "verify"]),
     );
   }
-  return anahtarOnbellek.get(secret);
+  return anahtarOnbellek.get(k);
 }
 const secretGecerli = (env) => typeof env.GK_COOKIE_SECRET === "string" && env.GK_COOKIE_SECRET.length >= 32;
 
@@ -289,12 +294,12 @@ async function cookieGecerli(request, env) {
   const c = cookieOku(request);
   if (!c) return false;
   const p = c.split(".");
-  if (p.length !== 4 || p[0] !== COOKIE_SURUM || !UUID_RE.test(p[1]) || !/^\d{1,12}$/.test(p[2])) return false;
+  if (p.length !== 4 || !Object.hasOwn(COOKIE_ALG, p[0]) || !UUID_RE.test(p[1]) || !/^\d{1,12}$/.test(p[2])) return false;
   if (Number(p[2]) <= Math.floor(Date.now() / 1000)) return false;
   try {
     return await crypto.subtle.verify(
       "HMAC",
-      await hmacAnahtari(env.GK_COOKIE_SECRET),
+      await hmacAnahtari(env.GK_COOKIE_SECRET, COOKIE_ALG[p[0]]),
       b64uCoz(p[3]),
       enc.encode(`${p[0]}.${p[1]}.${p[2]}`),
     ); // sabit-zamanlı karşılaştırma
