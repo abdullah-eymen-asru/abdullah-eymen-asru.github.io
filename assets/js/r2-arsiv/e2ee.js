@@ -237,7 +237,7 @@ export async function ozelAnahtariIceAktar(pkcs8, { cihazdaHatirla = false } = {
 /**
  * KRİPTOGRAFİK ÇEVİKLİK — KDF adı ⇄ Web Crypto özet adı. Yeni, kendi kendini tanımlayan (self-describing) çıktılar KDF_ADI_VARSAYILAN ile
  * üretilir; okuyucular kayıttaki adı kullanır, ad yoksa (eski kayıt) PBKDF2-SHA256 varsayılır. Sunucuda saklanan kasa/kit zarfları
- * (notlar_kasasi, e2ee_kit_*, kurtarma_*) henüz kdf adı taşımadığı için bilerek SHA-256'da bırakıldı (bkz. DEGISIKLIK_OZETI.md, "Danışılacak konular").
+ * kendi algoritma etiketini taşır (not_kasasi.kdf_alg, e2ee_kullanici_anahtarlari.kit_kdf_alg); geçiş ayrıntısı: rehber/10-kriptografi-pqc.md.
  */
 export const KDF_HASHLERI = Object.freeze({ "PBKDF2-SHA256": "SHA-256", "PBKDF2-SHA384": "SHA-384", "PBKDF2-SHA512": "SHA-512" });
 export const KDF_ADI_VARSAYILAN = "PBKDF2-SHA384";

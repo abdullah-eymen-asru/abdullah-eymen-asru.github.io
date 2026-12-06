@@ -86,6 +86,8 @@ const MODULES = {
   kvkkSurum: { src: "./kvkk/kvkk-surum-paneli.js", role: "admin" },
   // Turnstile Güvenliği (migration 0157): yalnızca Site Sahibi + Admin. Gerçek yetki: RLS + turnstile_ayar_* RPC (is_owner()/is_admin()).
   turnstileYonetim: { src: "./turnstile-yonetim/turnstile-yonetim.js", role: "admin" },
+  // Kriptografi & PQC (migration 0171): varsayılan YALNIZCA Site Sahibi; Yönetici yalnızca Yetki Ayarları › Özellikler anahtarı AÇIKSA. Gerçek yetki: kripto_pqc_yetkili() / kripto_gecis_durumu().
+  kriptoPqc: { src: "./kripto-pqc/kripto-pqc.js", role: "admin" },
   // "Panelim" (eski /panel/panel.html) — giriş yapmış HERKESE açık:
   // sıradan üye de, owner da aynı sekmeyi görür.
   panelim: { src: "./panel.js", role: null },
@@ -239,6 +241,8 @@ const NAV = [
       { id: "sys-github", icon: "🔑", label: "GitHub / Worker Bağlantısı", module: "gy" },
       { id: "sys-hakkimda", icon: "🙋", label: "Hakkımda & Sosyal Linkler", module: "gy" },
       { id: "sys-hesabim", icon: "⚠️", label: "Hesabım (Tehlikeli Bölge)", module: "admin" },
+      // Grubun EN ALTI: Kriptografi & PQC (owner; admin yalnızca owner anahtarını açtıysa). Fail-closed: RPC hata verirse görünmez.
+      { id: "sys-kripto", icon: "🔐", label: "Kriptografi & PQC", module: "kriptoPqc", role: "admin", izin: "kriptopqc", defaultAcilis: false },
     ],
   },
 ];
@@ -285,6 +289,9 @@ function gorunurMu(item, profile) {
   if (item.izin === "turnstile") {
     return profile.role === "owner" || (profile.role === "admin" && profile.izinler?.turnstileSekme !== false);
   }
+  if (item.izin === "kriptopqc") {
+    return profile.role === "owner" || (profile.role === "admin" && profile.izinler?.kriptoPqcSekme === true);
+  }
   if (item.izin === "izleme") {
     return profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.izleme);
   }
@@ -323,7 +330,7 @@ async function izinleriYukle(rol) {
       .rpc("ozellik_erisimi_var_mi", { p_ozellik: anahtar, p_rol: rol })
       .then((r) => (r.error ? true : r.data !== false))
       .catch(() => true);
-  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme, silmeMakbuzSekme] = await Promise.all([
+  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme, silmeMakbuzSekme, kriptoPqcSekme] = await Promise.all([
     supabase.rpc("r2_arsiv_yetkilerim").then((r) => (r.error ? undefined : r.data)).catch(() => undefined),
     supabase.rpc("hukuki_metin_yetkisi_var_mi").then((r) => (r.error ? false : !!r.data)).catch(() => false),
     ozellikSor("ozel_icerik_yonetimi"),
@@ -356,6 +363,8 @@ async function izinleriYukle(rol) {
     supabase.rpc("turnstile_sekmesi_yetkili").then((r) => (r.error ? true : !!r.data)).catch(() => true),
     // Silme Makbuzları sekmesi (migration 0168): Site Sahibi her zaman; Yönetici yalnızca Yetki Ayarları anahtarı AÇIKSA. Varsayılan AÇIK; migration yoksa önceki davranış (true).
     supabase.rpc("silme_makbuzlari_yetkili").then((r) => (r.error ? true : !!r.data)).catch(() => true),
+    // Kriptografi & PQC sekmesi (migration 0171): varsayılan KAPALI (yalnızca owner) → hata/migration yoksa false (fail-closed).
+    supabase.rpc("kripto_pqc_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
   ]);
   return {
     arsiv,
@@ -370,6 +379,7 @@ async function izinleriYukle(rol) {
     kotaYonetim,
     turnstileSekme,
     silmeMakbuzSekme,
+    kriptoPqcSekme,
     araclar: { transkript: aracTranskript, medya_donustur: aracMedyaDonustur, medya_indir: aracMedyaIndir },
     ozellikler: { ozel_icerik_yonetimi: ozelIcerik, dosya_paylasimi_yonetimi: dosyaPaylasimi, akademik_kutuphane: akademikKutuphane, sistem_durumu: sistemDurumuAcik, pdf_bol: pdfBolAcik, pdf_duzenle: pdfDuzenleAcik, arac_belge_goruntule: aracBelgeG, arac_belge_tarayici: aracBelgeT, arac_metadata: aracMeta, arac_donusturucu_editor: aracDonEd },
   };

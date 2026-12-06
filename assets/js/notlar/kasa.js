@@ -275,9 +275,16 @@ export const bekleyenParolaMalzemesiniSil = () => depoSil(BEKLEYEN_ANAHTARI);
 /* 4) Anahtar türetme / sarma / açma                                   */
 /* ------------------------------------------------------------------ */
 
-function kekTuret(baz, tuzBayt, tur) {
+/** Zarfın KDF algoritma etiketi (kdf_alg sütunu) → Web Crypto hash adı. Etiketsiz/bilinmeyen = eski SHA-256 (geriye dönük). */
+export const KDF_ALG_ESKI = "PBKDF2-SHA256";
+export const KDF_ALG_YENI = "PBKDF2-SHA384";
+const KDF_HASH = { [KDF_ALG_ESKI]: "SHA-256", [KDF_ALG_YENI]: "SHA-384" };
+
+function kekTuret(baz, tuzBayt, tur, alg = KDF_ALG_ESKI) {
+  const hash = KDF_HASH[alg];
+  if (!hash) throw new Error("Bilinmeyen kasa KDF algoritması.");
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", hash: "SHA-256", salt: tuzBayt, iterations: tur },
+    { name: "PBKDF2", hash, salt: tuzBayt, iterations: tur },
     baz,
     { name: "AES-GCM", length: 256 },
     false, // extractable:false
@@ -383,7 +390,7 @@ async function yeniKasaKur(uid, baz, { parolaTur = "giris", kurtarma = true } = 
   // DEK: SADECE burada, sarılana kadar geçici olarak extractable:true.
   const dekGecici = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
   const tuz = rastgele(16);
-  const kek = await kekTuret(baz, tuz, KDF_TUR);
+  const kek = await kekTuret(baz, tuz, KDF_TUR, KDF_ALG_YENI);
 
   // TEK KOD (migration 0096): yeni kasalara ESKİ 256-bit "kurtarma anahtarı" artık üretilmez. Kurtarma, Notlar + Mesajları birlikte kapsayan
   // 16 haneli Yedek Kurtarma Koduyla yapılır (kurtarma-kiti/kit.js); çağıran `kitOner` görünce kod üretim penceresini açar.
@@ -394,6 +401,7 @@ async function yeniKasaKur(uid, baz, { parolaTur = "giris", kurtarma = true } = 
 
   const satir = {
     user_id: uid,
+    kdf_alg: KDF_ALG_YENI,
     kdf_iter: KDF_TUR,
     kdf_salt: b64Kodla(tuz),
     dek_parola: await dekSar(dekGecici, kek, uid, "dek-parola"),
@@ -490,7 +498,7 @@ async function girisParolasiniUyumla(session, uid, satir, kekOnbellek) {
   try {
     const kayit = await bekleyenKayitAl(session);
     if (!kayit) return;
-    const yeniKek = await kekTuret(kayit.baz, b64Coz(satir.kdf_salt), satir.kdf_iter);
+    const yeniKek = await kekTuret(kayit.baz, b64Coz(satir.kdf_salt), satir.kdf_iter, satir.kdf_alg);
     if (await kekIleDekAc(satir, yeniKek, uid)) {
       await bekleyenParolaMalzemesiniSil(); // zaten uyumlu
       return;
@@ -498,7 +506,7 @@ async function girisParolasiniUyumla(session, uid, satir, kekOnbellek) {
     const dekGecici = await dekAc(satir.dek_parola, kekOnbellek, uid, "dek-parola", true);
     await zarfiYenile(uid, satir, dekGecici, kayit.baz);
     const taze = await kasaSatiriniGetir(uid);
-    const kek = await kekTuret(kayit.baz, b64Coz(taze.kdf_salt), taze.kdf_iter);
+    const kek = await kekTuret(kayit.baz, b64Coz(taze.kdf_salt), taze.kdf_iter, taze.kdf_alg);
     const dek = await dekAc(taze.dek_parola, kek, uid, "dek-parola", false);
     oturumKur({ uid, eposta: oturum?.eposta || "", dek, kek, satir: taze });
     await kekiOnbellegeAl(uid, kek);
@@ -515,12 +523,46 @@ async function bazIleBaslat(uid, eposta, satir, baz) {
     await kekiOnbellegeAl(uid, k.kek);
     return { durum: "yeni-kasa", kurtarmaMetni: null, kitOner: k.kitOner };
   }
-  const kek = await kekTuret(baz, b64Coz(satir.kdf_salt), satir.kdf_iter);
+  const kek = await kekTuret(baz, b64Coz(satir.kdf_salt), satir.kdf_iter, satir.kdf_alg);
   const dek = await kekIleDekAc(satir, kek, uid);
   if (!dek) return { durum: "kurtarma-gerekli" };
   oturumKur({ uid, eposta, dek, kek, satir });
   await kekiOnbellegeAl(uid, kek);
+  await kdfYukselt(uid, satir, kek, baz); // eski SHA-256 zarfı sessizce SHA-384'e taşı (en iyi çaba)
   return { durum: "acik" };
+}
+
+/**
+ * Eski (PBKDF2-SHA256) zarfı, parola doğrulandığı anda PBKDF2-SHA384'e yükseltir.
+ * ATOMİK: güncelleme `rev = okunan rev` VE `kdf_alg = eski` koşuluyla yapılır (sunucu tetikleyicisi rev'i artırır).
+ * İki cihaz aynı anda açarsa yalnızca biri kazanır; kaybeden 0 satır görür ve sessizce vazgeçer (veri bozulmaz).
+ * Başarısızlık kasayı etkilemez: kasa zaten açık, eski zarf geçerli kalır.
+ */
+async function kdfYukselt(uid, satir, eskiKek, baz) {
+  if (!satir || (satir.kdf_alg || KDF_ALG_ESKI) !== KDF_ALG_ESKI) return;
+  try {
+    const dekGecici = await dekAc(satir.dek_parola, eskiKek, uid, "dek-parola", true);
+    const tuz = rastgele(16);
+    const yeniKek = await kekTuret(baz, tuz, KDF_TUR, KDF_ALG_YENI);
+    const { data, error } = await supabase
+      .from("not_kasasi")
+      .update({
+        kdf_alg: KDF_ALG_YENI,
+        kdf_iter: KDF_TUR,
+        kdf_salt: b64Kodla(tuz),
+        dek_parola: await dekSar(dekGecici, yeniKek, uid, "dek-parola"),
+      })
+      .eq("user_id", uid)
+      .eq("rev", satir.rev)
+      .eq("kdf_alg", KDF_ALG_ESKI)
+      .select("*");
+    if (error || !data?.length) return; // yarış kaybedildi ya da migration yok → eski zarf geçerli
+    const dek = await dekAc(data[0].dek_parola, yeniKek, uid, "dek-parola", false);
+    oturumKur({ ...oturum, dek, kek: yeniKek, satir: data[0] });
+    await kekiOnbellegeAl(uid, yeniKek);
+  } catch (hata) {
+    console.warn("Not Kasası: KDF yükseltmesi atlandı (eski zarf geçerli):", hata);
+  }
 }
 
 /**
@@ -560,7 +602,7 @@ export async function kasaParolasiniDegistir(mevcutParola, yeniParola) {
   let m = mevcutParola;
   const eskiBaz = await parolaMalzemesiOlustur(m);
   m = null;
-  const eskiKek = await kekTuret(eskiBaz, b64Coz(satir.kdf_salt), satir.kdf_iter);
+  const eskiKek = await kekTuret(eskiBaz, b64Coz(satir.kdf_salt), satir.kdf_iter, satir.kdf_alg);
   let dekGecici;
   try {
     dekGecici = await dekAc(satir.dek_parola, eskiKek, uid, "dek-parola", true);
@@ -574,7 +616,7 @@ export async function kasaParolasiniDegistir(mevcutParola, yeniParola) {
   await zarfiYenile(uid, satir, dekGecici, yeniBaz, { parola_tur: "kasa" });
 
   const taze = await kasaSatiriniGetir(uid);
-  const kek = await kekTuret(yeniBaz, b64Coz(taze.kdf_salt), taze.kdf_iter);
+  const kek = await kekTuret(yeniBaz, b64Coz(taze.kdf_salt), taze.kdf_iter, taze.kdf_alg);
   const dek = await dekAc(taze.dek_parola, kek, uid, "dek-parola", false);
   oturumKur({ ...oturum, dek, kek, satir: taze });
   await kekiOnbellegeAl(uid, kek);
@@ -647,7 +689,7 @@ export async function kurtarmaIleAc(session, kurtarmaMetni, parola) {
 
   await zarfiYenile(uid, satir, dekGecici, baz);
   const taze = await kasaSatiriniGetir(uid);
-  const kek = await kekTuret(baz, b64Coz(taze.kdf_salt), taze.kdf_iter);
+  const kek = await kekTuret(baz, b64Coz(taze.kdf_salt), taze.kdf_iter, taze.kdf_alg);
   const dek = await dekAc(taze.dek_parola, kek, uid, "dek-parola", false);
   oturumKur({ uid, eposta, dek, kek, satir: taze });
   await kekiOnbellegeAl(uid, kek);
@@ -658,10 +700,11 @@ export async function kurtarmaIleAc(session, kurtarmaMetni, parola) {
 /** dek_parola zarfını YENİ bir tuz + yeni KEK ile baştan yazar (iyimser kilitli). */
 async function zarfiYenile(uid, satir, dekGecici, yeniBaz, ekAlanlar = {}) {
   const tuz = rastgele(16);
-  const yeniKek = await kekTuret(yeniBaz, tuz, KDF_TUR);
+  const yeniKek = await kekTuret(yeniBaz, tuz, KDF_TUR, KDF_ALG_YENI);
   const { data, error } = await supabase
     .from("not_kasasi")
     .update({
+      kdf_alg: KDF_ALG_YENI,
       kdf_iter: KDF_TUR,
       kdf_salt: b64Kodla(tuz),
       dek_parola: await dekSar(dekGecici, yeniKek, uid, "dek-parola"),
@@ -695,7 +738,7 @@ export async function parolaDegisimindeZarfiYenile(uid, yeniBaz) {
   await zarfiYenile(uid, satir, dekGecici, yeniBaz);
 
   const taze = await kasaSatiriniGetir(uid);
-  const yeniKek = await kekTuret(yeniBaz, b64Coz(taze.kdf_salt), taze.kdf_iter);
+  const yeniKek = await kekTuret(yeniBaz, b64Coz(taze.kdf_salt), taze.kdf_iter, taze.kdf_alg);
   const dek = await dekAc(taze.dek_parola, yeniKek, uid, "dek-parola", false);
   oturumKur({ uid, eposta: oturum?.eposta || "", dek, kek: yeniKek, satir: taze });
   await kekiOnbellegeAl(uid, yeniKek);
@@ -908,7 +951,7 @@ export async function kitIleKasaAc(session, dekHam, parola) {
   p = null;
   await zarfiYenile(uid, satir, dekGecici, baz);
   const taze = await kasaSatiriniGetir(uid);
-  const kek = await kekTuret(baz, b64Coz(taze.kdf_salt), taze.kdf_iter);
+  const kek = await kekTuret(baz, b64Coz(taze.kdf_salt), taze.kdf_iter, taze.kdf_alg);
   const dek = await dekAc(taze.dek_parola, kek, uid, "dek-parola", false);
   oturumKur({ uid, eposta: session.user.email || "", dek, kek, satir: taze });
   await kekiOnbellegeAl(uid, kek);

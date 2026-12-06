@@ -50,7 +50,7 @@ function urlDogrula(ham) {
   let u; try { u = new URL(ham.trim()); } catch { throw new HttpHata(400, "Bağlantı biçimi geçersiz."); }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new HttpHata(400, "Yalnızca http(s) bağlantıları desteklenir.");
   const h = u.hostname.toLowerCase();
-  if (!h.includes(".") || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || /^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) throw new HttpHata(400, "Bu adres desteklenmiyor.");
+  if (!h.includes(".") || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan") || h.endsWith(".home.arpa") || h.endsWith(".intranet") || /^[\d.]+$/.test(h) || h.includes(":") || h.startsWith("[")) throw new HttpHata(400, "Bu adres desteklenmiyor.");
   return u;
 }
 

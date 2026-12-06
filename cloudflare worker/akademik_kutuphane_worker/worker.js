@@ -196,8 +196,9 @@ const META_UST_SINIR_BAYT = 1024 * 1024; // yalnızca <head> gerekir; 1 MB'ta ke
 function ozelAdresMi(host) {
   // Cloudflare Workers zaten iç ağa ulaşamaz; yine de açık bir kötüye kullanım reddi:
   return (
-    /^(localhost|.*\.local|.*\.internal)$/i.test(host) ||
-    /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) ||
+    /^(localhost|.*\.localhost|.*\.local|.*\.internal|.*\.lan|.*\.home\.arpa|.*\.intranet)$/i.test(host) ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host) ||
+    /^\d+(\.\d+){0,3}$/.test(host) ||   // çıplak IPv4 (herkese açık olsa da): alan adı beklenir
     /^\[?(::1|fc|fd|fe80)/i.test(host) ||
     !host.includes(".")
   );

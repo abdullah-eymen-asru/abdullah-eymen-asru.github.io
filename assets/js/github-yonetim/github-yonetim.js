@@ -467,6 +467,14 @@ const OZELLIK_KATALOGU = [
     kaynak: "kapali",
   },
   {
+    // bkz. migration 0171 — Panel › Sistem › "Kriptografi & PQC" sekmesine Yönetici erişimi. VARSAYILAN KAPALI: yalnızca Site Sahibi görür; yalnızca Site Sahibi açabilir.
+    anahtar: "kripto_pqc_sekmesi",
+    baslik: "Kriptografi & PQC Sekmesi (Admin Erişimi)",
+    aciklama: "Yöneticilerin Panel › Sistem › Kriptografi & PQC sekmesini (algoritma envanteri, geçiş sayaçları, tarayıcı Web Crypto sınaması) görmesine izin verir. Varsayılan KAPALI; Site Sahibi her zaman görür. Kapalıyken sekme gizlenir ve sayaç RPC'si sunucuda reddeder. Hiçbir anahtar/sır gösterilmez.",
+    rolSutunlari: ["admin"],
+    kaynak: "kapali",
+  },
+  {
     // bkz. migration 0108 — "İzleme ve Okuma Yönetimi" (GitHub Project'e kayıt ekleme). Eskiden yalnızca owner. VARSAYILAN KAPALI.
     anahtar: "izleme_okuma_yonetimi",
     baslik: "İzleme ve Okuma Yönetimi",
@@ -1317,7 +1325,7 @@ async function wireAdminAdinaTalep() {
     const secenekler = hedefler
       .map(
         (p) =>
-          `<option value="${p.id}" data-ad="${escapeHtml(p.full_name || p.email)}" data-rol="${p.role}">${escapeHtml(p.full_name || p.email)} (${ROL_ETIKETI_KISA[p.role] || p.role})</option>`
+          `<option value="${escapeHtml(p.id)}" data-ad="${escapeHtml(p.full_name || p.email)}" data-rol="${escapeHtml(p.role)}">${escapeHtml(p.full_name || p.email)} (${ROL_ETIKETI_KISA[p.role] || p.role})</option>`
       )
       .join("");
     // 2+ hedef varken bir PLACEHOLDER ekliyoruz — böylece kutuyu
@@ -4760,7 +4768,7 @@ function profilFotoDurumYukle() {
   const src =
     dosya.download_url ||
     `data:${profilMimeTuruTahminEt(PROFIL_YOLU)};base64,${(dosya.content || "").replace(/\n/g, "")}`;
-  el.innerHTML = `<img src="${src}" alt="Mevcut profil fotoğrafı"><span class="muted">Mevcut dosya: <code>${escapeHtml(
+  el.innerHTML = `<img src="${escapeHtml(src)}" alt="Mevcut profil fotoğrafı"><span class="muted">Mevcut dosya: <code>${escapeHtml(
     PROFIL_YOLU
   )}</code> (sha: ${escapeHtml(dosya.sha.slice(0, 8))}...)</span>`;
 }

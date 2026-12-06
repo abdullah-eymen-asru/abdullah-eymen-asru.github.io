@@ -12,7 +12,7 @@ import { supabase } from "../core/supabase-client.js";
 import { parolaAnahtariTuret, b64Kodla, b64Coz, rastgele, KURTARMA_KDF_TUR, KDF_ADI_VARSAYILAN, kdfHashAdi } from "../r2-arsiv/e2ee.js";
 import * as V from "../mesajlasma/veri.js";
 import * as S from "../mesajlasma/sifre.js";
-import { kodAyristir, kodBicimle, kitSatiriniAc } from "../kurtarma-kiti/kit.js";
+import { kodAyristir, kodBicimle, kitSatiriniAc, kitSatiriOku } from "../kurtarma-kiti/kit.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 export const MESAJ_YEDEK_YOLU = "mesajlar/mesajlarim.parolali.json";
@@ -26,11 +26,10 @@ export const KOD_TURU = "kurtarma-kodu";
 export async function mesajKodunuDogrula(kodMetni) {
   kodAyristir(kodMetni);                                   // biçim: 16 karakter, geçerli alfabe
   const { data: o } = await supabase.auth.getUser();
-  const { data: satir, error } = await supabase.from("e2ee_kullanici_anahtarlari")
-    .select("kullanici_id, kit_sarili, kit_iv, kit_tuz, kit_kdf_tur").eq("kullanici_id", o.user.id).maybeSingle();
+  const { data: satir, error } = await kitSatiriOku(o.user.id);
   if (error) throw new Error("Anahtar kaydı okunamadı.");
   if (!satir?.kit_sarili) throw new Error("Bu hesapta henüz Yedek Kurtarma Kodu üretilmemiş. Önce Notlar ya da Mesajlar kilit panelinden kod üret.");
-  const k = await kitSatiriniAc(satir, kodMetni);          // yanlışsa KitHatasi("Kod yanlış…")
+  const k = await kitSatiriniAc(satir, kodMetni, { yukselt: true });          // yanlışsa KitHatasi("Kod yanlış…")
   k.dek?.fill(0); k.rsa?.fill(0);
   return kodBicimle(kodMetni);
 }
