@@ -212,16 +212,30 @@ async function urlKunyesi(env, istek, cors) {
     return json({ error: "Yalnızca herkese açık https adresleri çözümlenir." }, 400, cors);
   }
 
+  // Yönlendirmeler ELLE izlenir: her adım yeniden doğrulanır (https + herkese açık ad); en çok 4 adım. (Eskiden redirect:"follow" ara adımları denetlemiyordu.)
   let yanit;
+  let adres = u;
   try {
-    yanit = await fetch(u.toString(), {
-      redirect: "follow",
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; AkademikKutuphane/1.0)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      cf: { cacheTtl: 300 },
-    });
+    for (let adim = 0; ; adim++) {
+      yanit = await fetch(adres.toString(), {
+        redirect: "manual",
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; AkademikKutuphane/1.0)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+        cf: { cacheTtl: 300 },
+      });
+      if (yanit.status >= 300 && yanit.status < 400 && yanit.headers.get("Location")) {
+        if (adim >= 4) return json({ error: "Çok fazla yönlendirme." }, 422, cors);
+        let sonraki;
+        try { sonraki = new URL(yanit.headers.get("Location"), adres); } catch { return json({ error: "Geçersiz yönlendirme." }, 422, cors); }
+        if (sonraki.protocol !== "https:" || ozelAdresMi(sonraki.hostname)) return json({ error: "Yönlendirme herkese açık bir https adresine gitmiyor." }, 422, cors);
+        try { yanit.body?.cancel(); } catch { /* önemsiz */ }
+        adres = sonraki;
+        continue;
+      }
+      break;
+    }
   } catch {
     return json({ error: "Sayfaya ulaşılamadı." }, 502, cors);
   }
@@ -293,7 +307,7 @@ async function urlKunyesi(env, istek, cors) {
         yayinevi: ilk("citation_publisher", "dc.publisher"),
         site: ilk("og:site_name"),
         pdf_url: ilk("citation_pdf_url"),
-        url: yanit.url || u.toString(),
+        url: adres.toString(),
       },
     },
     200,

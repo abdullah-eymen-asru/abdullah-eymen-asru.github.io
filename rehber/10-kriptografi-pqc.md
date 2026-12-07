@@ -13,7 +13,11 @@ gizli_sayfa: true
 
 Bu sayfa, sitenin kullandığı **tüm kriptografik ilkelleri**, hangi verinin hangi algoritmayla korunduğunu, algoritma geçişlerinin
 **geriye dönük uyumu nasıl koruduğunu** ve kuantum sonrası (PQC) yol haritasını anlatır. Panel › Sistem › **Kriptografi & PQC** sekmesi
-bu sayfaya bağlanır. (Sekme varsayılan olarak yalnızca Site Sahibi'ne görünür; Yönetici için Yetki Ayarları › Özellikler'den açılır.)
+aynı içeriği **sekmenin içinde (Rehber bölümü)** gösterir; bu dosya depodaki kalıcı karşılığıdır ve GitHub'da okunur (Pages sitesinde yayınlanmaz).
+Sekme varsayılan olarak yalnızca Site Sahibi'ne görünür; Yönetici için Yetki Ayarları › Özellikler'den açılır.
+
+**Yeni özellik eklerken:** `assets/js/kripto-pqc/kripto-kayit.js` dosyasına kayıt ekle (kriptografi kullanıyorsa `OZELLIKLER`, kullanmıyorsa gerekçesiyle `KRIPTOSUZ`).
+Sekmedeki *Denetim* bölümü, kaydı olmayan menü sekmelerini otomatik uyarır; *Özellikler* bölümü kartı ve canlı sınamayı kendisi çizer.
 
 > Dürüstlük notu: aşağıdaki tablolar depodaki gerçek kullanımı yansıtır. Bir şey yeni bir algoritmaya taşındıysa "yeni kayıtlar" ile
 > "eski kayıtlar" ayrı ayrı belirtilir; hiçbir eski kayıt sessizce geçersiz kılınmaz.

@@ -952,3 +952,15 @@ html.header-gizli .dash-shell { --dash-header-h: 0px !important; }   /* .dash-sh
 .dv-smtp { margin-top: 10px; }
 .dv-smtp > summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
 .dv-smtp-liste { margin: 6px 0 6px 1.1rem; padding: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+
+
+/* MASAÜSTÜ YAN MENÜ: iç kaydırma YOK (dashboard.js › yanMenuKonumla). Menü uzunsa sayfayla akar, alt kenarı görünümün altına gelince yapışır;
+   kısaysa üstte yapışır. Böylece "sayfa kaydırılırken menü de ayrıca kayıyor" çift kaydırma sorunu biter. Mobil çekmece değişmez. */
+@media (min-width: 981px) {
+  .dash-sidebar[data-yapisik="1"] {
+    top: var(--dash-yan-ust, calc(var(--dash-header-h) + 8px));
+    max-height: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+}

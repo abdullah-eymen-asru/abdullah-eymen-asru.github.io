@@ -914,7 +914,7 @@ async function showView(viewId, moduleKey, altArac = null) {
   requestAnimationFrame(() => {
     const kenar = document.getElementById("dash-sidebar");
     const link = document.querySelector(`#dash-nav a[data-view-id="${viewId}"]`);
-    if (!kenar || !link || kenar.scrollHeight <= kenar.clientHeight) return;
+    if (!kenar || !link || kenar.dataset.yapisik === "1" || kenar.scrollHeight <= kenar.clientHeight) return; // masaüstünde menünün iç kaydırması yok
     const k = kenar.getBoundingClientRect(), l = link.getBoundingClientRect();
     if (l.top < k.top + 8) kenar.scrollTop -= k.top + 8 - l.top;
     else if (l.bottom > k.bottom - 8) kenar.scrollTop += l.bottom - (k.bottom - 8);
@@ -1047,6 +1047,40 @@ function olcuHeaderYuksekligi() {
   shell.style.setProperty("--dash-header-h", `${Math.round(header.getBoundingClientRect().height)}px`);
 }
 
+/**
+ * MASAÜSTÜ YAN MENÜ KAYMA DÜZELTMESİ: eskiden yan menü kendi içinde kaydırılıyordu (max-height + overflow:auto); sayfayı kaydırırken
+ * tekerlek/dokunma menüye de "yapışıp" menüyü ayrıca kaydırıyor, iki katmanlı kayma sorunu çıkarıyordu.
+ * Artık menünün İÇ kaydırması yok: menü uzunsa sayfayla birlikte akar ve ALT kenarı görünüm alanının altına hizalanınca yapışır
+ * (sticky top = görünüm yüksekliği − menü yüksekliği); kısaysa klasik olarak üstte yapışır. Üst değeri burada ölçülüp CSS değişkenine yazılır.
+ * Mobilde (çekmece) davranış değişmez. JS çalışmazsa eski iç-kaydırma davranışı CSS'te korunur (data-yapisik yokken).
+ */
+function yanMenuKonumla() {
+  const kenar = document.getElementById("dash-sidebar");
+  const shell = document.querySelector(".dash-shell");
+  if (!kenar || !shell) return;
+  if (!window.matchMedia("(min-width: 981px)").matches) {
+    kenar.removeAttribute("data-yapisik");
+    kenar.style.removeProperty("--dash-yan-ust");
+    return;
+  }
+  const hdr = parseFloat(getComputedStyle(shell).getPropertyValue("--dash-header-h")) || 0;
+  const ust = hdr + 8;
+  const gerek = window.innerHeight - kenar.offsetHeight - 8;
+  kenar.setAttribute("data-yapisik", "1");
+  kenar.style.setProperty("--dash-yan-ust", `${Math.round(Math.min(ust, gerek))}px`);
+}
+
+function yanMenuIzle() {
+  const kenar = document.getElementById("dash-sidebar");
+  if (!kenar) return;
+  yanMenuKonumla();
+  window.addEventListener("resize", yanMenuKonumla, { passive: true });
+  window.addEventListener("orientationchange", yanMenuKonumla, { passive: true });
+  if (typeof ResizeObserver === "function") new ResizeObserver(yanMenuKonumla).observe(kenar); // grup aç/kapa, yeni sekme, yazı tipi
+  if (typeof MutationObserver === "function") new MutationObserver(yanMenuKonumla).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] }); // akıllı üst menü gizlenince
+  window.addEventListener("load", yanMenuKonumla, { once: true });
+}
+
 function wireMobileNav() {
   const toggle = document.getElementById("dash-nav-toggle");
   const sidebar = document.getElementById("dash-sidebar");
@@ -1074,12 +1108,14 @@ function wireMobileNav() {
   const mqDinleyici = (e) => {
     if (e.matches) closeMobileSidebar();
     olcuHeaderYuksekligi();
+    yanMenuKonumla();
   };
   // addEventListener("change") Safari 14+; eski Safari için addListener.
   if (typeof mq.addEventListener === "function") mq.addEventListener("change", mqDinleyici);
   else if (typeof mq.addListener === "function") mq.addListener(mqDinleyici);
 
   olcuHeaderYuksekligi();
+  yanMenuIzle();
 
   // Header yüksekliği yazı tipi yüklenmesi/tema değişimi/döndürme ile
   // değişebiliyor. ResizeObserver varsa onu kullanıyoruz (resize
