@@ -124,6 +124,9 @@ const MODULES = {
   // HavaStil (migration 0099): hava durumuna göre katman/giyim danışmanı. Görünürlük role DEĞİL, Yetki Ayarları › Özellikler'deki
   // "havastil" anahtarına bağlı (VARSAYILAN KAPALI; owner her zaman). NAV'daki izin:"havastil" + izinleriYukle. Modül kendi içinde RPC ile tekrar doğrular.
   havastil: { src: "./havastil/panel.js", role: null },
+  // Gündem 360 (migration 0175): küresel RSS/think-tank istihbarat paneli. Görünürlük "gundem_360" anahtarına bağlı (VARSAYILAN KAPALI; owner kendi sürgüsü açıksa).
+  // NAV'daki izin:"gundem360" + izinleriYukle (gundem_yetkisi_var_mi). Modül kendi içinde RPC ile tekrar doğrular; Worker da aynı RPC'yi çağırır.
+  gundem360: { src: "./gundem/panel.js", role: null },
   // Silinen hesapların artık verisi (migration 0078). Görünürlük: owner her zaman; admin yalnızca owner anahtarı açıksa
   // (NAV'daki izin:"silmeonayi"). Gerçek yetki RPC'lerde; kalıcı silme yalnızca owner (Edge Function).
   silmeOnayi: { src: "./silme-onayi/silme-onayi.js", role: null },
@@ -212,6 +215,7 @@ const NAV = [
       { id: "tool-medya", icon: "🎧", label: "Medya Araçları (Dönüştür · Transkript · İndir)", module: "medyadonustur", role: null, izin: "medya", defaultAcilis: false },
       // role:null + izin:"havastil": owner her zaman görür; diğer roller yalnızca Yetki Ayarları'nda HavaStil açıldıysa.
       { id: "tool-havastil", icon: "🌦️", label: "HavaStil (Giyim Danışmanı)", module: "havastil", role: null, izin: "havastil", defaultAcilis: false },
+      { id: "tool-gundem360", icon: "🧭", label: "Gündem 360", module: "gundem360", role: null, izin: "gundem360", defaultAcilis: false },
     ],
   },
   {
@@ -315,6 +319,10 @@ function gorunurMu(item, profile) {
   if (item.izin === "havastil") {
     return profile.role === "owner" || !!profile.izinler?.havastil;
   }
+  if (item.izin === "gundem360") {
+    // Owner için de sunucu kararı geçerlidir (owner sürgüsünü kapatmışsa menü gizlenir); varsayılan owner AÇIK.
+    return !!profile.izinler?.gundem360;
+  }
   if (item.izin === "arsiv") {
     const y = profile.izinler?.arsiv;
     return !!(y && (y.oku || y.yukle || y.sil || y.paylasilan_var));
@@ -330,7 +338,7 @@ async function izinleriYukle(rol) {
       .rpc("ozellik_erisimi_var_mi", { p_ozellik: anahtar, p_rol: rol })
       .then((r) => (r.error ? true : r.data !== false))
       .catch(() => true);
-  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme, silmeMakbuzSekme, kriptoPqcSekme] = await Promise.all([
+  const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme, silmeMakbuzSekme, kriptoPqcSekme, gundem360] = await Promise.all([
     supabase.rpc("r2_arsiv_yetkilerim").then((r) => (r.error ? undefined : r.data)).catch(() => undefined),
     supabase.rpc("hukuki_metin_yetkisi_var_mi").then((r) => (r.error ? false : !!r.data)).catch(() => false),
     ozellikSor("ozel_icerik_yonetimi"),
@@ -365,6 +373,8 @@ async function izinleriYukle(rol) {
     supabase.rpc("silme_makbuzlari_yetkili").then((r) => (r.error ? true : !!r.data)).catch(() => true),
     // Kriptografi & PQC sekmesi (migration 0171): varsayılan KAPALI (yalnızca owner) → hata/migration yoksa false (fail-closed).
     supabase.rpc("kripto_pqc_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
+    // Gündem 360 (migration 0175): varsayılan KAPALI → hata/migration yoksa false (fail-closed).
+    supabase.rpc("gundem_yetkisi_var_mi").then((r) => (r.error ? false : !!r.data)).catch(() => false),
   ]);
   return {
     arsiv,
@@ -380,6 +390,7 @@ async function izinleriYukle(rol) {
     turnstileSekme,
     silmeMakbuzSekme,
     kriptoPqcSekme,
+    gundem360,
     araclar: { transkript: aracTranskript, medya_donustur: aracMedyaDonustur, medya_indir: aracMedyaIndir },
     ozellikler: { ozel_icerik_yonetimi: ozelIcerik, dosya_paylasimi_yonetimi: dosyaPaylasimi, akademik_kutuphane: akademikKutuphane, sistem_durumu: sistemDurumuAcik, pdf_bol: pdfBolAcik, pdf_duzenle: pdfDuzenleAcik, arac_belge_goruntule: aracBelgeG, arac_belge_tarayici: aracBelgeT, arac_metadata: aracMeta, arac_donusturucu_editor: aracDonEd },
   };

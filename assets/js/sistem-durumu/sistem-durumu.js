@@ -82,7 +82,7 @@ const durumMetni = { ok: "Çalışıyor", yavas: "Yavaş", kesinti: "Kesinti", v
 let kalici = null;   // Worker/Render sınama kutuları ve rehber: 60 sn'lik yenilemede SIFIRLANMAZ (sonuçlar kaybolmasın)
 
 async function kaliciKur(oturum) {
-  const [turnstileModul, havastilModul, ortakModul, kimlikModul, workerModul, renderModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js"), ikincil("./worker-bolumu.js"), ikincil("./render-bolumu.js")]);
+  const [turnstileModul, havastilModul, gundemModul, ortakModul, kimlikModul, workerModul, renderModul] = await Promise.all([ikincil("./turnstile-sinama.js"), ikincil("./havastil-saglik.js"), ikincil("./gundem-saglik.js"), ikincil("../sistem-yedek/ortak.js"), ikincil("./kimlik-denetimi.js"), ikincil("./worker-bolumu.js"), ikincil("./render-bolumu.js")]);
   const workerJson = (...a) => (ortakModul?.workerJson ? ortakModul.workerJson(...a) : Promise.reject(new Error("Worker yardımcısı yüklenemedi")));
   const r2Yer = el("div", { hidden: true });
   let rol = null;
@@ -148,7 +148,9 @@ async function kaliciKur(oturum) {
   if (yonetici) { try { kimlikKutu = kimlikModul ? kimlikModul.kimlikDenetimKutusu({ supabase, yonetici }) : kart("Anahtarlar ve bağlantılar", "yok", "Bu kart yüklenemedi", "kimlik-denetimi.js yüklenemedi; sayfayı sert yenile (Cmd+Shift+R)."); } catch (h) { console.error("Kimlik denetimi kurulamadı:", h); kimlikKutu = kart("Anahtarlar ve bağlantılar", "uyari", "Bu kart çizilemedi", String(h?.message || "").slice(0, 120)); } }
   let havastil = null;
   if (!isDemoMode && oturum) { try { const { data } = await supabase.rpc("havastil_yetkisi_var_mi"); if (data === true && havastilModul) havastil = havastilModul.havastilSaglikBolumu({ supabase, oturum, yonetici }); } catch { /* HavaStil yoksa bölüm de yok */ } }
-  return { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu };
+  let gundem = null;
+  if (!isDemoMode && oturum && yonetici && gundemModul) { try { gundem = gundemModul.gundemSaglikBolumu({ supabase }); } catch (h) { console.error("Gündem 360 sağlık bölümü kurulamadı:", h); } }
+  return { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, gundem, kimlikKutu };
 }
 
 const SONDA_YOK = Object.freeze({ ok: false, durum: 0, ms: 0, hata: "ulaşılamadı", veri: null });
@@ -276,7 +278,7 @@ async function ciz() {
   try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
   const kaliciKutular = kalici || { r2Yer: el("div", { hidden: true }), workerKutu: kart("Worker sınaması", "yok", "Bu bölüm kurulamadı", "Sayfayı yenileyip tekrar dene; diğer kartlar etkilenmedi."), turnstileKutu: el("div"), renderKutu: el("div"), kesintiRehberi: el("div"), rol: null, yonetici: false, workerIzin: false, havastil: null };
   const cihazVeriKarti = await cihazMerkeziKarti().catch((h) => { console.error("Sistem Durumu: cihaz merkezi:", h); return kart("Cihaz Depolaması ve Önbellek Merkezi", "uyari", "Okunamadı", String(h?.message || "").slice(0, 120)); });
-  const { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, kimlikKutu } = kaliciKutular;
+  const { r2Yer, r2KovaKutu, workerKutu, turnstileKutu, renderKutu, kesintiRehberi, rol, yonetici, workerIzin, havastil, gundem, kimlikKutu } = kaliciKutular;
 
   /* ---- 4 alt sekme (yatay kaydırmalı; URL parçasıyla eşzamanlı: #sys-durum~workerlar) ---- */
   const genel = [
@@ -287,6 +289,7 @@ async function ciz() {
     ...(yonetici ? [] : [el("p", { class: "kst-alt", text: "Worker ve kota harcayan sınamalar yalnızca site sahibi ve yöneticiler içindir. Yukarıdaki kontroller herkes için ücretsizdir ve kendi verilerinle çalışır." })]),
   ];
   if (havastil) genel.push(el("h3", { class: "sd-bolum-baslik", text: "HavaStil" }), havastil);   // AYNI düğüm: 60 sn'lik yenilemede durumunu korur
+  if (gundem) genel.push(el("h3", { class: "sd-bolum-baslik", text: "Gündem 360" }), gundem);
   if (yonetici) genel.push(kesintiRehberi);
   const sekmeler = [{ k: "genel", ad: "Genel Bakış & Servisler", icerik: genel }];
   if (yonetici || workerIzin) sekmeler.push(

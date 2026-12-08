@@ -462,3 +462,8 @@
 .sy-wk-limit { flex-basis: 100%; display: grid; gap: 6px; padding: 6px 0 2px 8px; border-left: 2px solid var(--border, rgba(127, 127, 127, .35)); }
 .sy-wk-limit .sy-eylemler { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sy-wk-limit-giris { width: 9.5rem; min-height: 36px; padding: 4px 8px; border-radius: var(--radius-sm, 8px); border: 1px solid var(--border, rgba(127, 127, 127, .5)); background: transparent; color: inherit; font: inherit; }
+
+/* Gündem 360 Worker ayar kartı (gundem-ayar.js) */
+.sy-wk-alan { display: grid; gap: .25rem; margin: 0 0 .8rem; }
+.sy-wk-alan--yatay { grid-template-columns: auto 1fr; align-items: start; gap: .2rem .7rem; }
+.sy-wk-alan .sy-girdi { max-width: 12rem; }

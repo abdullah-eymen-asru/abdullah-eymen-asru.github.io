@@ -29,6 +29,7 @@ const ACIKLAMA = {
   "tool-metadata": "Fotoğraf, video, Office, PDF ve ZIP dosyalarındaki gizli üst veriyi (konum, yazar, tarih) temizle.",
   "tool-pdfbol": "PDF'i aralıklara, sayfa sayısına, boyuta göre böl; küçük resimlerden sayfa seç, ayıkla, sil, döndür. Dosya cihazından çıkmaz.",
   "tool-havastil": "Hava durumuna göre katman, ayakkabı ve renk önerisi (CLO motoru) + doğrulanmış haber taktiği.",
+  "tool-gundem360": "Küresel haber ajansları, ekonomi, teknoloji ve dünya think-tank yayınlarından kişiselleştirilebilir 10 dakikalık gündem paneli (sunucuda depolama yok).",
   "sys-guvenlik": "Admin güvenliği, denetim ve onaylar.",
   "sys-yetki": "Rol bazlı yetkiler ve erişim kalkanı.",
   "sys-kvkk": "KVKK ve açık rıza metinleri / sürümleri.",

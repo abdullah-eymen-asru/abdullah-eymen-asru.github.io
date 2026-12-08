@@ -441,6 +441,16 @@ const OZELLIK_KATALOGU = [
     kaynak: "kapali",
   },
   {
+    // bkz. migration 0175 — Gündem 360 & Küresel Strateji İstihbarat Paneli. VARSAYILAN KAPALI (satır yok = kapalı) — TÜM roller için ayrı sürgü.
+    // Site Sahibi (owner) satırı tohumda AÇIK başlar; owner kendi sürgüsünü de kapatabilir (yalnızca bu özellik; yönetim paneli kilitlenmez).
+    // Kapalıyken menü yok, gundem_yetkisi_var_mi() ve gundem-360-worker reddeder. Kaynak: ozellik_varsayilan_kapali (kaynak:"kapali").
+    anahtar: "gundem_360",
+    baslik: "Gündem 360 (Küresel İstihbarat Paneli)",
+    aciklama: "Dünya haber ajansları, ekonomi, teknoloji ve think-tank yayınlarından kişiselleştirilebilir okuma paneli (Araçlar › Gündem 360). Varsayılan KAPALI; her rol için ayrı açılır. Haberler sunucuda saklanmaz; okuma listesi ve seçimler üyenin kendi tarayıcısındadır. Açıldığında üye, kaynak RSS adreslerine Cloudflare Worker üzerinden (kota korumalı) erişir.",
+    rolSutunlari: ["admin", "manager", "editor", "special_user", "user", "owner"],
+    kaynak: "kapali",
+  },
+  {
     // bkz. migration 0102 — HavaStil Groq kota/istek sayacını görüntüleme. VARSAYILAN KAPALI. Site Sahibi her zaman görür;
     // yalnızca Admin için açılabilir. Normal kullanıcı, demo ve misafir hiçbir koşulda göremez (karar veritabanındadır).
     anahtar: "havastil_groq_kota",

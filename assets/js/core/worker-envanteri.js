@@ -96,6 +96,11 @@ export const WORKERLAR = Object.freeze([
   { ad: "havastil-worker", klasor: "havastil_worker", etiket: "HavaStil — stilist yorumu (Groq)", tur: "worker",
     saglik: ["/saglik"], saglikAnahtar: { groq_anahtari_var: ["GROQ_API_KEY", true, "HavaStil yapay zekâ yorumu çalışmaz"], anahtar_sifresi_var: ["HAVA_ANAHTAR_SIFRESI", true, "HavaStil'de kullanıcı AI anahtarları kaydedilemez"], open_meteo_anahtari_var: ["OPEN_METEO_API_KEY", false, "ücretsiz kota kullanılır"], openaq_anahtari_var: ["OPENAQ_API_KEY", false, "hava kalitesi için yedek kaynak kullanılır"] },
     secretlar: [["GROQ_API_KEY", true, "HavaStil yapay zekâ yorumu çalışmaz"], ["HAVA_ANAHTAR_SIFRESI", true, "kullanıcı AI anahtarları kaydedilemez"], ["HAVASTIL_SAYAC_SIRRI", false, "misafir sayacı doğrulanamaz"], ["OPEN_METEO_API_KEY", false, "ücretsiz kota kullanılır"], ["OPENAQ_API_KEY", false, "yedek kaynak kullanılır"], ["SUPABASE_URL", true, "oturum doğrulanamaz"], ["SUPABASE_ANON_KEY", true, "oturum doğrulanamaz"]] },
+  // Gündem 360 (migration 0175): CORS engelli RSS kaynakları için TOPLU geçit + Edge Cache + Google News yedeği. İçerik SAKLAMAZ.
+  // Secret'ların ikisi de isteğe bağlıdır (tanımlı değilse koddaki herkese açık Supabase varsayılanları kullanılır).
+  { ad: "gundem-360-worker", klasor: "gundem_360_worker", etiket: "Gündem 360 — RSS toplu geçit (Edge Cache)", tur: "worker",
+    saglik: ["/saglik"], saglikAnahtar: { supabase_url_var: ["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], supabase_anon_var: ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"] },
+    secretlar: [["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"]] },
   { ad: "izleme-okuma-api", klasor: "izleme_okuma_api", etiket: "İzleme/Okuma — herkese açık liste API", tur: "worker", yapilandirmaMeta: "cloudflare-worker", githubTokenSinama: true,
     saglik: ["/saglik"], secretlar: [["GITHUB_TOKEN", true, "Listelerim yüklenmez"]] },
   { ad: "izleme-okuma-yonetim-worker", klasor: "izleme_okuma_yonetim_worker", etiket: "İzleme/Okuma — yönetim", tur: "worker",

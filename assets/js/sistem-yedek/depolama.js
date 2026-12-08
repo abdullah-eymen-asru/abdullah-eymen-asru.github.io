@@ -6,6 +6,7 @@
  * -----------------------------------------------------------------------
  */
 import { workerAnahtarKarti } from "./worker-anahtarlari.js";
+import { gundemAyarKarti } from "./gundem-ayar.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, bayt, hataMetni, workerFetch, workerJson, dugme, ikon, VARSAYILAN_DB_KOTA, VARSAYILAN_R2_KOTA } from "./ortak.js";
 import { kotaAnaliziKarti } from "./kota-analitigi.js";
@@ -328,7 +329,8 @@ export async function depolamaCiz(kok) {
       kota("Cloudflare R2 Depolama", "☁️", r2Bayt, r2Kota, r2Alt),
       workerKotaKarti(),
       kotaAnaliziKarti(),
-      workerAnahtarKarti()
+      workerAnahtarKarti(),
+      gundemAyarKarti()
     )
   );
 }

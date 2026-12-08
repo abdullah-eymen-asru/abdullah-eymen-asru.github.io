@@ -813,6 +813,40 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 3. Yedeklerim ve verilerim › Worker anahtarları › Gatekeeper satırına günlük sınır yaz.
 - Sınır aşılınca Function **kendini atlar** (istekleri işlemeden geçirir). Pages Function workers.dev ile kesilemediği için istek yine kotaya sayılır ve kilitli sayfalar o süre **herkese açık** kalır. Kullanım analitiği 1–5 dk geriden gelir.
 
+### 4.16 `gundem-360-worker` — Gündem 360 RSS toplu geçidi (Araçlar › Gündem 360) + Cloudflare Secret tanımlama kılavuzu
+
+**Ne yapar?** CORS izni vermeyen RSS kaynaklarını tek toplu istekle çeker, Edge Cache'te tutar; içerik saklamaz. Ayrıntı: [Gündem 360 rehberi](./11-gundem-360.md).
+
+| Tip | Ad | Zorunlu? | Değer / nereden? |
+|---|---|---|---|
+| **Secret** | `SUPABASE_URL` | Hayır (varsayılan kodda) | `https://<ref>.supabase.co` — Supabase › Project Settings › API › Project URL |
+| **Secret** | `SUPABASE_ANON_KEY` | Hayır (varsayılan kodda) | `anon public` anahtar (`eyJ…`) — Supabase › Project Settings › API |
+
+Worker bunları yalnızca (1) gelen kullanıcı JWT'sini doğrulamak ve (2) `gundem_yetkisi_var_mi` / `gundem_calisma_durumu` RPC'lerini çağırmak için kullanır. **Service-role anahtarı ASLA verilmez.**
+
+#### Cloudflare Secret nasıl tanımlanır? (Wrangler CLI)
+```bash
+cd "cloudflare worker/gundem_360_worker"
+npx wrangler login                          # tarayıcıdan bir kez yetkilendir
+npx wrangler secret put SUPABASE_URL        # istemde değeri yapıştır (ekranda görünmez)
+npx wrangler secret put SUPABASE_ANON_KEY
+npx wrangler secret list                    # yalnızca AD'ları listeler, değerleri göstermez
+npx wrangler deploy
+```
+Secret'ı silmek: `npx wrangler secret delete SUPABASE_ANON_KEY`. Secret'lar `wrangler.toml`'a veya Git'e **yazılmaz**; yalnızca gizli olmayan değerler `[vars]` altında durabilir.
+
+#### Dashboard ile
+1. Cloudflare Dashboard › **Workers & Pages** › `gundem-360-worker` › **Settings** › **Variables and Secrets**.
+2. **Add** › Tip: **Secret** › Ad: `SUPABASE_URL` › Değer › **Deploy**. Aynısını `SUPABASE_ANON_KEY` için yap.
+3. Tip **Text** düz metindir (görünür); anahtarlar için her zaman **Secret** seç.
+
+#### Worker binding'leri ve güvenlik notları
+- Secret'lar koda `env.SUPABASE_URL` / `env.SUPABASE_ANON_KEY` olarak **binding** biçiminde gelir; bu Worker KV/R2/D1 binding'i kullanmaz. Edge Cache `caches.default` ile yapılır (binding gerekmez).
+- Secret değerleri girildikten sonra Dashboard'da geri okunamaz; kaybedersen yenisini tanımla.
+- Anon anahtarı zaten herkese açıktır (RLS korur); yine de ayrı tanımlamak, projeyi değiştirdiğinde kodu düzenlemeden geçiş sağlar.
+- Sızıntı şüphesinde: Supabase'de anahtarı yenile → `wrangler secret put` ile güncelle.
+- Worker sağlığı: Sistem Durumu › Gündem 360 ve `GET /saglik` (yalnızca "tanımlı mı" bayrakları döner).
+
 ## 5. Cloudflare Pages ayarları
 
 Siteyi Cloudflare Pages'e bağladığında (**Workers & Pages → Create → Pages → Connect to Git**) ayarlar iki yerde durur: **Build** ve **Variables and secrets**. Pages ayarlarına sonradan:
@@ -1072,7 +1106,7 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 **Cihaz Depolaması ve Önbellek Merkezi** (Sistem Durumu › Genel Bakış ve sayfa altbilgisindeki **🧹 Önbellek ve Cihaz Verileri** düğmesi; ikisi aynı bileşendir, 6 satır: sayfa/SW önbelleği, panel tercihleri, bot bileti, çevrimdışı acil giriş anahtarı, bekleyen çevrimdışı kuyruk, aktif Supabase oturumu; düğmeler: *Hızlı Önbellek Yenile (oturum açık kalır)* / *Seçilen Öğeleri Temizle* / *Tüm Cihaz Verilerini ve Önbelleği Sıfırla (çıkış yapılır)*). Eski seçenekler: **A) Komple sıfırla** (oturum kapanır, uyarı ister) veya **B) Seçmeli** — *Sayfa/Service Worker önbelleği*, *Panel verileri*, *Bot Kalkanı bileti*, *Supabase Auth oturumu* (her birinin altında neyi sildiği ve oturumu kapatıp kapatmadığı yazar). Sunucudaki verilerin hiçbiri silinmez.
 
 ### 9.8 SQL çalıştırma sırası (Supabase SQL Editor)
-`0157` → `0158` → `0159` → `0160` → `0161` (hepsi tekrar çalıştırılabilir). 0161'den sonra **Sistem Durumu › Cloudflare Turnstile › Turnstile'ı sına** → "1. Veritabanı Ayarları" yeşil olmalı.
+`0157` → `0158` → `0159` → `0160` → `0161` (hepsi tekrar çalıştırılabilir). Gündem 360 için ayrıca **`0175_gundem_360.sql`** (bkz. [rehber 11](./11-gundem-360.md)). 0161'den sonra **Sistem Durumu › Cloudflare Turnstile › Turnstile'ı sına** → "1. Veritabanı Ayarları" yeşil olmalı.
 
 ### 9.9 Yetki, R2 sınırları ve Sistem Durumu sekmeleri
 - **Site Sahibi** tüm üyelerin rol ve yetkilerini değiştirebilir; Sistem Durumu sınama düğmeleri ve Worker/Secret/Turnstile/Render/R2 uç noktaları yalnızca **Site Sahibi + Yönetici** içindir (arayüz, sınama motoru ve Worker admin uçlarında doğrulanır).
