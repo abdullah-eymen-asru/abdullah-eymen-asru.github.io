@@ -30,7 +30,7 @@ const MAX_PARCA_SN = 1500;                    // 25 dk
 const GROQ = "https://api.groq.com/openai/v1";
 const CEVIRI_PARCA = 120;                     // tek çeviri isteğindeki en çok segment
 
-class HttpHata extends Error { constructor(kod, mesaj) { super(mesaj); this.kod = kod; } }
+class HttpHata extends Error { constructor(kod, mesaj, ek) { super(mesaj); this.kod = kod; this.ek = ek || null; } }
 const izinli = (env, o) => !!o && (VARSAYILAN_ORIGINLER.includes(o) || String(env.TRANSKRIPT_ORIGINLERI || "").split(",").map((s) => s.trim()).includes(o));
 const cors = (o) => ({ "Access-Control-Allow-Origin": o, "Vary": "Origin", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Groq-Anahtari", "Access-Control-Max-Age": "86400" });
 const json = (v, d, o) => new Response(JSON.stringify(v), { status: d, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...cors(o) } });
@@ -59,6 +59,60 @@ async function kotaHarca(env, auth, sn, kendi) {
   catch { return null; }                       // sayaç yazılamadıysa kullanıcının sonucu kaybolmaz
 }
 
+// ==== GROQ LİMİTLERİ — TEK KAYNAK: assets/js/core/groq-limitler.js (Worker dosyalarına AYNEN kopyalanır; ikisini birlikte güncelle) ====
+// Yeni bir Groq kullanan Worker/araç eklenince bu bloğu kopyala ve 429'da groqLimitMesaji(), başarılı yanıtta groqLimitGozlem() kullan:
+// sade "429" yerine hangi limitin dolduğunu, ne kadar sonra açılacağını ve güncel ücretsiz katman değerlerini Türkçe söyler.
+const GROQ_LIMIT_PLANLARI = [
+  // Groq duyurusu (e-posta): 14 Aralık 2026'dan itibaren Ücretsiz katman — her MODEL için dakikada 10 / günde 100 istek; Whisper için ses: saatte 30 dk, günde 2 saat.
+  { gecerli: "2026-12-14", ad: "Ücretsiz katman", sohbet: { rpm: 10, rpd: 100 }, ses: { rpm: 10, rpd: 100, saatSn: 1800, gunSn: 7200 } },
+  // Önceki değerler (console.groq.com/docs/rate-limits, Developer tabanı) — yalnızca geçiş öncesi mesajlar için.
+  { gecerli: "0000-01-01", ad: "Ücretsiz katman (önceki)", sohbet: { rpm: 30, rpd: 1000 }, ses: { rpm: 20, rpd: 2000, saatSn: 7200, gunSn: 28800 } },
+];
+const GROQ_LIMIT_SAYFASI = "console.groq.com/settings/limits";
+function groqPlan(tarih = new Date()) { const g = new Date(tarih).toISOString().slice(0, 10); return GROQ_LIMIT_PLANLARI.find((p) => g >= p.gecerli) || GROQ_LIMIT_PLANLARI[GROQ_LIMIT_PLANLARI.length - 1]; }
+function groqSureYaz(sn) {
+  sn = Math.max(0, Math.round(Number(sn) || 0)); if (sn < 60) return `${sn} sn`;
+  const s = Math.floor(sn / 3600), d = Math.floor((sn % 3600) / 60);
+  return s ? `${s} sa${d ? ` ${d} dk` : ""}` : `${d} dk${sn % 60 ? ` ${sn % 60} sn` : ""}`;
+}
+function groqBekleSn(metin, retryAfter) {
+  const m = /try again in\s+((?:\d+(?:\.\d+)?d)?(?:\d+(?:\.\d+)?h)?(?:\d+(?:\.\d+)?m(?!s))?(?:\d+(?:\.\d+)?s)?(?:\d+(?:\.\d+)?ms)?)/i.exec(String(metin || ""));
+  if (m && m[1]) { let t = 0; for (const [, n, b] of m[1].matchAll(/(\d+(?:\.\d+)?)(ms|d|h|m|s)/g)) t += Number(n) * ({ d: 86400, h: 3600, m: 60, s: 1, ms: 0.001 })[b]; if (t > 0) return Math.ceil(t); }
+  const r = Number(retryAfter); return Number.isFinite(r) && r > 0 ? Math.ceil(r) : null;
+}
+const GROQ_TURLER = { RPM: "dakikalık istek", RPD: "günlük istek", TPM: "dakikalık token", TPD: "günlük token", ASH: "saatlik ses süresi", ASD: "günlük ses süresi" };
+/** Groq 429 gövdesi + başlıklar → { mesaj, tur (RPM|RPD|TPM|TPD|ASH|ASD|null), bekle_sn, limit, kullanilan }. Gövde metni (error.message) ya da JSON olabilir. */
+function groqLimitMesaji({ govde, retryAfter, model, ses = false, tarih } = {}) {
+  let ham = govde; if (govde && typeof govde === "object") ham = govde?.error?.message || govde?.message || JSON.stringify(govde);
+  ham = String(ham || "");
+  const tur = (/\((RPM|RPD|TPM|TPD|ASH|ASD)\)/.exec(ham) || [])[1] || null;
+  const lim = /Limit\s+(\d+(?:\.\d+)?)\s*,\s*Used\s+(\d+(?:\.\d+)?)/i.exec(ham);
+  const limit = lim ? Number(lim[1]) : null, kullanilan = lim ? Number(lim[2]) : null;
+  const bekle = groqBekleSn(ham, retryAfter);
+  const sesTur = tur === "ASH" || tur === "ASD";
+  const deger = (v) => (sesTur ? groqSureYaz(v) : String(v));
+  const p = groqPlan(tarih), s = p.ses, c = p.sohbet;
+  const plan = ses || sesTur
+    ? `${p.ad}: model başına dakikada ${s.rpm} / günde ${s.rpd} istek; Whisper ses süresi saatte ${groqSureYaz(s.saatSn)}, günde ${groqSureYaz(s.gunSn)}.`
+    : `${p.ad}: model başına dakikada ${c.rpm} / günde ${c.rpd} istek.`;
+  const ne = tur ? `Groq ${GROQ_TURLER[tur]} limitin doldu` : "Groq limitin doldu";
+  const parca = [`${ne}${model ? ` (${model})` : ""}${limit != null ? `: ${deger(kullanilan)} / ${deger(limit)} kullanıldı` : ""}.`];
+  if (bekle) parca.push(`Yaklaşık ${groqSureYaz(bekle)} sonra yeniden açılır${tur === "RPD" || tur === "TPD" || tur === "ASD" ? " (günlük sınır)" : ""}.`);
+  else parca.push("Süre dolunca yeniden dene.");
+  parca.push(plan, `Güncel değerler: ${GROQ_LIMIT_SAYFASI}`);
+  return { mesaj: parca.join(" "), tur, bekle_sn: bekle, limit, kullanilan };
+}
+/** Başarılı yanıtın başlıklarını (x-ratelimit-limit-requests = günlük istek sınırı) beklenen plana göre denetler. Fark varsa { uyari, gozlenen } döner → kullanıcıya/yöneticiye bildirilir ve tarayıcı gözlenen değeri hatırlar. */
+function groqLimitGozlem(basliklar, { ses = false, tarih } = {}) {
+  const al = (k) => (typeof basliklar?.get === "function" ? basliklar.get(k) : basliklar?.[k]);
+  const gunluk = Number(al("x-ratelimit-limit-requests")); if (!Number.isFinite(gunluk) || gunluk <= 0) return null;
+  const p = groqPlan(tarih), beklenen = (ses ? p.ses : p.sohbet).rpd;
+  const gozlenen = { rpd: gunluk, tpm: Number(al("x-ratelimit-limit-tokens")) || null, zaman: new Date().toISOString() };
+  if (gunluk === beklenen) return { uyari: null, gozlenen };
+  return { uyari: `Groq bu hesap için günlük ${gunluk} istek sınırı bildiriyor; kayıtlı beklenti ${beklenen} (${p.ad}). Groq limitleri değişmiş ya da planın farklı olabilir; ${GROQ_LIMIT_SAYFASI} sayfasına bak ve gerekirse assets/js/core/groq-limitler.js içindeki değerleri güncelle.`, gozlenen };
+}
+// ==== /GROQ LİMİTLERİ ====
+
 const SES_MODELLERI = ["whisper-large-v3", "whisper-large-v3-turbo"];
 const CEVIRI_MODELLERI = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];   // llama-3.x modelleri Groq'ta kaldırıldı (Ağustos 2026)
 const zincir = (ozel, varsayilan) => [...new Set([String(ozel || "").trim(), ...varsayilan].filter(Boolean))];
@@ -81,9 +135,9 @@ async function groqSes(anahtar, env, yol, dosya, dil) {
     if (dil) f.append("language", dil);
     const r = await fetch(`${GROQ}/audio/${yol}`, { method: "POST", headers: { Authorization: `Bearer ${anahtar}` }, body: f });
     const j = await r.json().catch(() => null);
-    if (r.status === 429) throw new HttpHata(429, "Groq istek sınırına ulaşıldı (ücretsiz katman). Birkaç dakika sonra yeniden dene" + (r.headers.get("retry-after") ? ` (~${r.headers.get("retry-after")} sn).` : "."));
+    if (r.status === 429) { const l = groqLimitMesaji({ govde: j, retryAfter: r.headers.get("retry-after"), model, ses: true }); throw new HttpHata(429, l.mesaj, { groq_limit: { tur: l.tur, bekle_sn: l.bekle_sn, limit: l.limit, kullanilan: l.kullanilan } }); }
     if (r.status === 401) throw new HttpHata(anahtar === env.GROQ_API_KEY ? 500 : 400, anahtar === env.GROQ_API_KEY ? "Sistem Groq anahtarı geçersiz (GROQ_API_KEY)." : "Girdiğin Groq anahtarı geçersiz.");
-    if (r.ok && typeof j?.text === "string") return { j, sinir: groqSinir(r) };
+    if (r.ok && typeof j?.text === "string") return { j, sinir: groqSinir(r), gozlem: groqLimitGozlem(r.headers, { ses: true }) };
     son = modelYokMu(r, j) ? "model" : "hata";
     if (son !== "model") break;                     // yalnızca "model yok" ise sıradaki modeli dene
   }
@@ -107,7 +161,7 @@ async function segmentleriCevir(anahtar, env, segmentler) {
           { role: "user", content: istem }] }),
       });
       const j = await r.json().catch(() => null);
-      if (r.status === 429) throw new HttpHata(429, "Çeviri hizmeti şu an yoğun; biraz sonra yeniden dene.");
+      if (r.status === 429) { const gj = await r.clone().json().catch(() => null); const l = groqLimitMesaji({ govde: gj, retryAfter: r.headers.get("retry-after"), model }); throw new HttpHata(429, `Çeviri adımında ${l.mesaj}`, { groq_limit: { tur: l.tur, bekle_sn: l.bekle_sn, limit: l.limit, kullanilan: l.kullanilan } }); }
       const c = j?.choices?.[0]?.message?.content;
       if (r.ok && typeof c === "string" && c.trim()) { yanit = c; break; }
       sebep = modelYokMu(r, j) ? "model" : "hata";
@@ -158,14 +212,14 @@ async function transkript(env, istek) {
   }
   const anahtar = kendi ? kendiAnahtar : env.GROQ_API_KEY;
 
-  const { j, sinir } = await groqSes(anahtar, env, mod === "en" ? "translations" : "transcriptions", dosya, mod === "en" ? "" : dil);
+  const { j, sinir, gozlem } = await groqSes(anahtar, env, mod === "en" ? "translations" : "transcriptions", dosya, mod === "en" ? "" : dil);
   let segmentler = (Array.isArray(j.segments) ? j.segments : []).map((s) => ({ b: Math.round((Number(s.start) || 0) * 100) / 100 + ofset, s: Math.round((Number(s.end) || 0) * 100) / 100 + ofset, m: String(s.text || "").trim() })).filter((s) => s.m);
   if (!segmentler.length && j.text?.trim()) segmentler = [{ b: ofset, s: ofset + (bildirilen || altSinir), m: j.text.trim() }];
   if (mod === "tr" && segmentler.length) segmentler = await segmentleriCevir(anahtar, env, segmentler);
   const sureGercek = Number(j.duration) > 0 ? Number(j.duration) : tahminiSure;
   const harcanan = Math.min(MAX_PARCA_SN, Math.max(tahminiSure, Math.ceil(sureGercek)));
   const sonKota = await kotaHarca(env, auth, harcanan, kendi);
-  return { metin: segmentler.map((s) => s.m).join(" "), segmentler, dil: typeof j.language === "string" ? j.language : (dil || null), sure: Math.round(sureGercek), kaynak: kendi ? "kendi" : "site", kota: sonKota, groq: sinir };
+  return { metin: segmentler.map((s) => s.m).join(" "), segmentler, dil: typeof j.language === "string" ? j.language : (dil || null), sure: Math.round(sureGercek), kaynak: kendi ? "kendi" : "site", kota: sonKota, groq: sinir, groq_limit_uyari: gozlem?.uyari || null, groq_gozlenen: gozlem?.gozlenen || null };
 }
 
 /* ---------------- Konuşmacı ayrımı (Gemini) ---------------- */
@@ -272,7 +326,7 @@ export default {
       if (istek.method === "POST" && yol === "/konusmaci") return json(await konusmaci(env, istek), 200, origin);
       return json({ hata: "Bulunamadı." }, 404, origin);
     } catch (e) {
-      if (e instanceof HttpHata) return json({ hata: e.message }, e.kod, origin);
+      if (e instanceof HttpHata) return json({ hata: e.message, ...(e.ek || {}) }, e.kod, origin);
       return json({ hata: "Beklenmeyen bir hata oluştu." }, 500, origin);
     }
   },

@@ -11,10 +11,10 @@
  *   • OpenAI / Claude / OpenRouter → ses göndermez; yalnızca DÖKÜM METNİNDEN (soru–cevap düzeni, hitaplar, kendini tanıtma) çıkarım yapar.
  *     Sesi dinlemediği için daha az kesindir; sonucu "Konuşmacılar" sekmesinden düzeltebilirsin.
  */
-import { SAGLAYICILAR, SAGLAYICI_SIRASI, yorumIste, AiHatasi } from "../havastil/ai-saglayici.js";
+import { SAGLAYICILAR, SAGLAYICI_SIRASI, yorumIste, AiHatasi, modelOnbellekOku } from "../havastil/ai-saglayici.js";
 import * as Kasa from "../havastil/ai-kasa.js";
 
-export { SAGLAYICILAR, SAGLAYICI_SIRASI, Kasa };
+export { SAGLAYICILAR, SAGLAYICI_SIRASI, Kasa, modelOnbellekOku };
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
 const ZAMAN_ASIMI_MS = 120000;
 const temizEtiket = (v) => String(v || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 6);
@@ -36,6 +36,8 @@ function istemOlustur({ satirlar, onceki, sayi, sesVar }) {
     "Kurallar:",
     "- Konuşmacıları 'A', 'B', 'C'… etiketleriyle adlandır; aynı kişi her zaman aynı etiketi alsın. Farklı kişileri ayır; aynı kişiyi bölme.",
     "- Bir satırda konuşan değişiyorsa baskın konuşanı seç.",
+    sesVar ? "- Ayırt etmek için ses tonu/perdesi, konuşma hızı, vurgu, nefes ve oda yankısı gibi SES özelliklerini kullan; kelimelerin anlamı ikinci derecede kalsın." : "- Yanıt vermek için duraklama sonrası gelen satır genellikle diğer kişidir; kısa tepkiler ('evet', 'hı hı', 'tamam', 'peki') çoğunlukla bir önceki konuşmacıdan FARKLI kişiye aittir.",
+    "- Aynı kişi uzun süre konuşuyorsa etiketi KORU; her cümlede değiştirme. Tek kelimelik kısa araya girmeleri ancak ses/anlam açıkça farklı bir kişiyi gösteriyorsa ayır.",
     sesVar ? "- Atamayı mutlaka SESE bakarak yap; yalnızca metne bakarak tahmin etme." : "- Emin olamadığın satırda bir önceki konuşmacıyı koru; uydurma ayrıntı ekleme.",
     "- Kişi kayıtta adını/unvanını açıkça söylüyor ya da tanıtılıyorsa 'ad' alanına yaz (örn. 'Prof. Dr. Ayşe Yılmaz'); aksi hâlde 'ad' boş kalsın. ASLA uydurma ad yazma.",
     "- 'ozellik': o kişiyi sonraki bölümlerde tanımak için çok kısa tarif (ör. 'sunucu', 'konuk, tarihçi').",

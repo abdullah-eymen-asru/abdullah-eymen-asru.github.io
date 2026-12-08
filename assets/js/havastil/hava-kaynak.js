@@ -33,7 +33,7 @@ export const SAGLAYICI_ADI = { openaq: "Hava kalitesi istasyonları (OpenAQ)", m
 /* ------------------------------ ayar (yönetici) ------------------------------ */
 export const HK_VARSAYILAN = Object.freeze({
   gozlem_sira: ["mgm", "metar"], gozlem_acik: { mgm: false, metar: true }, kalite_istasyon_acik: true,
-  openaq_site_anahtari_tanimli: false, kendi_anahtar_izni: true, yaricap_km: 25, tazelik_dk: 180, aciklama: null, dogrulama_acik: true, duzeltme_acik: true, duzeltme_saat: 3, migrasyonYok: true,
+  openaq_site_anahtari_tanimli: false, kendi_anahtar_izni: true, yaricap_km: 25, tazelik_dk: 180, aciklama: null, dogrulama_acik: true, duzeltme_acik: true, duzeltme_saat: 3, duzeltme_dk: 180, migrasyonYok: true,
 });
 let ayarOnbellek = null, ayarZaman = 0, ayarSoz = null;
 export function hkOnbellekSifirla() { ayarOnbellek = null; ayarZaman = 0; kendiDurum = null; }
@@ -44,7 +44,7 @@ export async function hkAyar(zorla = false) {
     try {
       const { data, error } = await supabase.rpc("hava_kaynak_ayar_oku");
       if (error || !data) throw new Error(trHata(error, "ayar yok"));
-      ayarOnbellek = { ...HK_VARSAYILAN, ...data, gozlem_acik: { ...HK_VARSAYILAN.gozlem_acik, ...(data.gozlem_acik || {}) }, migrasyonYok: false };
+      ayarOnbellek = { ...HK_VARSAYILAN, ...data, duzeltme_dk: data.duzeltme_dk || (data.duzeltme_saat ? data.duzeltme_saat * 60 : 180), gozlem_acik: { ...HK_VARSAYILAN.gozlem_acik, ...(data.gozlem_acik || {}) }, migrasyonYok: false };
     } catch { ayarOnbellek = { ...HK_VARSAYILAN }; }
     ayarZaman = Date.now(); return ayarOnbellek;
   })().finally(() => { ayarSoz = null; });
@@ -54,7 +54,7 @@ export async function hkAyarKaydet(a) {
   const { error } = await supabase.rpc("hava_kaynak_ayar_kaydet", { p_ayar: {
     gozlem_sira: a.gozlem_sira, gozlem_acik: a.gozlem_acik, kalite_istasyon_acik: !!a.kalite_istasyon_acik, openaq_site_anahtari_tanimli: !!a.openaq_site_anahtari_tanimli,
     kendi_anahtar_izni: a.kendi_anahtar_izni !== false, yaricap_km: a.yaricap_km, tazelik_dk: a.tazelik_dk, aciklama: a.aciklama || null,
-    dogrulama_acik: a.dogrulama_acik !== false, duzeltme_acik: a.duzeltme_acik !== false, duzeltme_saat: a.duzeltme_saat || 3 } });
+    dogrulama_acik: a.dogrulama_acik !== false, duzeltme_acik: a.duzeltme_acik !== false, duzeltme_saat: Math.min(6, Math.max(1, Math.ceil((a.duzeltme_dk || 180) / 60))), duzeltme_dk: a.duzeltme_dk || (a.duzeltme_saat || 3) * 60 } });
   if (error) throw new Error(/does not exist|schema cache|42883/i.test(error.message || "") ? "Bu özellik şu an kullanılamıyor. Lütfen daha sonra tekrar dene." : trHata(error));
   hkOnbellekSifirla();
 }

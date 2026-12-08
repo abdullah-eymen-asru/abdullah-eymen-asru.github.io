@@ -19,7 +19,8 @@ import { kutuphaneListesi } from "./cdn.js";
 import { sifirla as bellekSifirla, kaydet as bellekKaydet, dugumKaydet } from "./bellek.js";
 import { ayrilmaKancasiKaydet, sekmeSifirlamaKaydet } from "../core/gezinme-kilidi.js";
 import { sunucuHedefleri, sunucuOrtakHedefler, sunucuTahminSn, yerelTahminSn, SUNUCU_UYKU_NOTU } from "./sunucu-matris.js";
-import { sunucuyuTemizle } from "./sunucu-donustur.js";
+import { sunucuyuTemizle, sunucudaDonustur } from "./sunucu-donustur.js";
+import { sunucuUyandirKutusu } from "../core/sunucu-uyandir.js";
 import { UYARI_ESIGI, buyukDosyaUyarisi, yerelYonerge } from "./buyuk-dosya.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -179,7 +180,7 @@ async function kontrolCiz() {
     sat.append(
       yb("tarayici", "💻 Tarayıcıda", "Dosya cihazından HİÇ çıkmaz. Hızlı; ama düzen birebir olmayabilir (özellikle eski .ppt, PDF→Word)."),
       yb("sunucu", "🖥️ Sunucuda (LibreOffice)", "Word, Excel, PowerPoint, PDF, ODF, RTF… arasında en sadık dönüşüm. Dosya yalnızca bu işlem için gönderilir, saklanmaz; günlük kotan düşer."));
-    yk.append(sat);
+    yk.append(sat, sunucuUyandirKutusu({ hedef: "belge" }));
     kontrolAlani.append(yk);
   } else if (!yerelVar) {
     kontrolAlani.append(el("div", { class: "dn-uyari", role: "note", text: "🖥️ Bu tür sunucuda dönüştürülür; dosya saklanmaz, günlük kotan düşer." }));
@@ -330,6 +331,8 @@ async function duzenleyiciKapat(sor = true) {
   bildir("");
 }
 
+const EK_AD = { doc: "Word 97-2003 (.doc)", odt: "OpenDocument Metin (.odt)", rtf: "Zengin Metin (.rtf)", odp: "OpenDocument Sunum (.odp)", ods: "OpenDocument Tablo (.ods)", xls: "Excel 97-2003 (.xls)", ppt: "PowerPoint 97-2003 (.ppt)", html: "HTML", txt: "Düz metin", pdf: "PDF", docx: "Word (.docx)", pptx: "PowerPoint (.pptx)", xlsx: "Excel (.xlsx)", csv: "CSV" };
+const sunucuAd = (h) => EK_AD[h] || FORMATLAR[h]?.ad || h;
 const DISA_BELGE = ["docx", "pdf", "pptx", "md", "html", "txt", "epub"];
 
 async function duzenleyiciAc() {
@@ -363,11 +366,40 @@ async function duzenleyiciAc() {
         ? [[d0.tur, `${FORMATLAR[d0.tur].ad} (kaydet)`], ...hedefler(d0.tur).map((h) => [h, FORMATLAR[h].ad])]
         : [[d0.tur === "md" ? "md" : "txt", d0.tur === "md" ? "Markdown (kaydet)" : `Metin (.${d0.uzanti || "txt"}) (kaydet)`], ...DISA_BELGE.filter((h) => h !== (d0.tur === "md" ? "md" : "txt")).map((h) => [h, FORMATLAR[h].ad])];
     }
+    // Sunucu (LibreOffice) yöntemi için kaynak türü: PDF → pdf; zengin → html; metin → txt (veri ise csv). Desteklenmiyorsa seçenek hiç çıkmaz.
+    const sunucuKaynakTur = edTur === "pdf" ? "pdf" : edTur === "zengin" ? "html" : (FORMATLAR[d0.tur]?.aile === "veri" ? (d0.tur === "csv" ? "csv" : null) : "txt");
+    const sunucuH = sunucuKaynakTur ? sunucuHedefleri(sunucuKaynakTur) : [];
+    const yerelListe = hedefListesi;
+    let yontem = "tarayici";
     duzenleyici = { tur: edTur, nesne, dosyaAdi, kaynak: d0 };
     bellekKaydet(nesne, (n) => n.yokEt?.());
     kirliBekciKur();
 
-    const secici = el("select", { class: "dn-select", "aria-label": "Kayıt biçimi" }, ...hedefListesi.map(([d, e]) => el("option", { value: d, text: e })));
+    const secici = el("select", { class: "dn-select", "aria-label": "Kayıt biçimi" });
+    const seciciDoldur = () => {
+      const eski = secici.value;
+      const liste = yontem === "sunucu" ? sunucuH.map((h) => [h, sunucuAd(h)]) : yerelListe;
+      secici.replaceChildren(...liste.map(([d, e]) => el("option", { value: d, text: e })));
+      if (liste.some(([d]) => d === eski)) secici.value = eski;
+    };
+    seciciDoldur();
+    const yontemBtnleri = {};
+    const yontemKutusu = sunucuH.length ? el("div", { class: "dn-yontem-seg", role: "group", "aria-label": "Kaydetme yöntemi" }) : null;
+    const yontemCiz = () => {
+      for (const [k, b] of Object.entries(yontemBtnleri)) { b.setAttribute("aria-pressed", String(k === yontem)); b.classList.toggle("dn-yontem-secili", k === yontem); }
+      yontemNot.textContent = yontem === "sunucu"
+        ? "🖥️ Sunucuda: düzenlediğin dosya yalnızca bu işlem için LibreOffice sunucusuna gönderilir, saklanmaz; günlük kotan düşer. Daha çok biçim (ODT, RTF, ODP…) ve daha sadık düzen sunar."
+        : "💻 Tarayıcıda: dosya cihazından hiç çıkmaz. Hızlıdır; düzen birebir olmayabilir.";
+    };
+    const yontemNot = el("p", { class: "dn-yontem-not dn-muted", role: "note" });
+    if (yontemKutusu) {
+      for (const [k, ad, alt] of [["tarayici", "💻 Tarayıcıda", "Cihazdan çıkmaz"], ["sunucu", "🖥️ Sunucuda", "Daha çok biçim, sadık düzen"]]) {
+        const b = el("button", { type: "button", class: "dn-yontem-btn", "aria-pressed": String(k === yontem) }, el("strong", { text: ad }), el("small", { text: alt }));
+        b.addEventListener("click", () => { yontem = k; seciciDoldur(); yontemCiz(); });
+        yontemBtnleri[k] = b; yontemKutusu.append(b);
+      }
+      yontemCiz();
+    }
     const adGirdi = el("input", { type: "text", class: "dn-ad-girdi", value: `${dosyaAdi}-duzenlendi`, maxlength: "120", "aria-label": "Kaydedilecek dosya adı (uzantısız)", autocomplete: "off" });
     adGirdi.addEventListener("input", () => { if (duzenleyici) duzenleyici.dosyaAdi = dosyaAdiTemizle(adGirdi.value, dosyaAdi); });
     if (duzenleyici) duzenleyici.dosyaAdi = dosyaAdiTemizle(adGirdi.value, dosyaAdi);
@@ -377,15 +409,18 @@ async function duzenleyiciAc() {
     kaydetBtn.addEventListener("click", async () => {
       kaydetBtn.disabled = true;
       durum.goster("Hazırlanıyor…"); durum.ayarla(null, "Hazırlanıyor…");
-      try { await duzenleyiciKaydet(secici.value, durum); } catch (h) { bildir(`Kaydedilemedi: ${hataMetni(h)}`, "error"); } finally { kaydetBtn.disabled = false; setTimeout(() => durum.gizle(), 1200); }
+      try { await duzenleyiciKaydet(secici.value, durum, yontem); } catch (h) { bildir(`Kaydedilemedi: ${hataMetni(h)}`, "error"); } finally { kaydetBtn.disabled = false; setTimeout(() => durum.gizle(), 1200); }
     });
     kapat.addEventListener("click", () => duzenleyiciKapat(true));
 
     bos(calismaAlani);
     calismaAlani.append(
-      el("div", { class: "dn-editor-ust" }, el("h2", { text: `✏️ ${d0.file.name}${dosyalar.length > 1 ? ` (+${dosyalar.length - 1})` : ""}` }),
+      el("div", { class: "dn-editor-ust-kart" },
+        el("div", { class: "dn-editor-ust" }, el("h2", { text: `✏️ ${d0.file.name}${dosyalar.length > 1 ? ` (+${dosyalar.length - 1})` : ""}` })),
+        sunucuUyandirKutusu({ hedef: "belge" }),
+        yontemKutusu, yontemKutusu ? yontemNot : null,
         el("div", { class: "dn-ust-eylem" },
-          el("label", { class: "dn-alan-etiket" }, "Dosya adı", adGirdi),
+          el("label", { class: "dn-alan-etiket dn-alan-ad" }, "Dosya adı", adGirdi),
           el("label", { class: "dn-alan-etiket" }, "Kayıt biçimi", secici),
           el("div", { class: "dn-eylemler dn-eylemler--editor" }, kaydetBtn, kapat, sifirlaDugmesi(), tamEkranDugmesi()))),
       durum.el, kap);
@@ -401,12 +436,20 @@ async function duzenleyiciAc() {
   }
 }
 
-async function duzenleyiciKaydet(hedefTur, durum) {
+async function duzenleyiciKaydet(hedefTur, durum, yontem = "tarayici") {
   const ed = duzenleyici;
   const ad = ed.dosyaAdi;
   const ctx = { ilerle: (o, m) => durum.ayarla(o, m), uyarilar: [], parola: null };
   let ciktilar;
-  if (ed.tur === "pdf") {
+  if (yontem === "sunucu") {
+    // Düzenlenmiş içerik tarayıcıda dosyaya çevrilir, ardından LibreOffice sunucusunda hedef biçime dönüştürülür.
+    let kaynakDosya;
+    if (ed.tur === "pdf") kaynakDosya = new File([await ed.nesne.pdfAl((o, m) => durum.ayarla(o * 0.5, m))], `${ad}.pdf`, { type: "application/pdf" });
+    else if (ed.tur === "zengin") { const h = await htmldenCikti(await ed.nesne.htmlAl(), "html", { baslik: ad, ctx }); kaynakDosya = new File([h[0].blob], `${ad}.html`, { type: "text/html" }); }
+    else { const k = ed.kaynak; const veri = FORMATLAR[k.tur].aile === "veri"; kaynakDosya = new File([ed.nesne.metinAl()], `${ad}.${veri ? "csv" : "txt"}`, { type: veri ? "text/csv" : "text/plain" }); }
+    const sonuc = await sunucudaDonustur(kaynakDosya, hedefTur, { ilerle: (o, m) => durum.ayarla(0.5 + o * 0.5, m) });
+    ciktilar = [{ blob: sonuc, ad: `${ad}.${hedefTur}` }];
+  } else if (ed.tur === "pdf") {
     const blob = await ed.nesne.pdfAl((o, m) => durum.ayarla(o * 0.8, m));
     const duzenlenmis = new File([blob], `${ad}.pdf`, { type: "application/pdf" });
     if (hedefTur === "pdf") ciktilar = [{ blob, ad: `${ad}.pdf` }];

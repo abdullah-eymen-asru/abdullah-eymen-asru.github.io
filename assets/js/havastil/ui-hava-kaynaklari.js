@@ -13,6 +13,7 @@
 import { supabase } from "../core/supabase-client.js";
 import { el, kart, bolumBasligi, ipucu, olay } from "./ui-temel.js";
 import { surgu } from "./ui-surgu.js";
+import { sureGirdi } from "../core/sure-girdi.js";
 import { workerSaglik } from "./openmeteo.js";
 import { hkAyar, hkAyarKaydet, hkTercihOku, hkTercihYaz, kendiOpenaqDurumu, kendiOpenaqKaydet, kendiOpenaqSil, kaynakTesti, siteAnahtarDurumu, siteAnahtarKaydet, siteAnahtarSil, SAGLAYICI_ADI, hkOnbellekSifirla } from "./hava-kaynak.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -47,7 +48,7 @@ export function havaKaynaklariKarti(d, kb) {
   const anahtarKutu = el("div", { class: "hv-hvk-alt" });
   async function anahtarCiz() {
     const [k, a] = await Promise.all([kendiOpenaqDurumu(true), hkAyar()]);
-    const alan = el("input", { type: "password", class: "hv-girdi", placeholder: "Anahtarını buraya yapıştır", autocomplete: "off", spellcheck: "false", "aria-label": "Kişisel hava kalitesi anahtarı" });
+    const alan = el("input", { type: "password", "data-surgu-goster": "1", class: "hv-girdi", placeholder: "Anahtarını buraya yapıştır", autocomplete: "off", spellcheck: "false", "aria-label": "Kişisel hava kalitesi anahtarı" });
     const kaydet = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil hv-btn-ince", text: k.var ? "Anahtarı değiştir" : "Anahtarı kaydet" }), "click", async () => {
       kaydet.disabled = true;
       try { await kendiOpenaqKaydet(alan.value); alan.value = ""; mesaj("Anahtarın şifreli olarak kaydedildi; yalnızca senin hesabında kullanılacak."); await anahtarCiz(); }
@@ -118,9 +119,9 @@ export function havaKaynaklariKarti(d, kb) {
     const duzeltmeSurgu = surgu({ ad: "Ölçüme göre sıcaklığı düzelt", simge: "🛠️", acik: ayar.duzeltme_acik !== false,
       aciklama: "Ölçüm taze ve yakınsa, önümüzdeki birkaç saatin sıcaklığı ölçüme doğru en çok ±4° kaydırılır; kombin ve yağış kararı gerçeğe daha yakın olur. Ölçüm şu an yağış gösteriyorsa şemsiye önerisi de buna uyar. Kapalıyken ölçüm yalnızca gösterilir." ,
       onDegis: (v) => degistir((y) => { y.duzeltme_acik = v; }, `Ölçüme göre düzeltme ${v ? "açıldı" : "kapatıldı"}.`) });
-    const saatGirdi = el("input", { type: "number", min: "1", max: "6", step: "1", class: "hv-girdi", value: String(ayar.duzeltme_saat || 3), "aria-label": "Düzeltmenin sönümlendiği süre (saat)" });
-    olay(saatGirdi, "change", () => degistir((y) => { y.duzeltme_saat = Math.min(6, Math.max(1, Math.round(Number(saatGirdi.value) || 3))); }, "Düzeltme süresi kaydedildi.").catch(() => { saatGirdi.value = String(ayar.duzeltme_saat || 3); }));
-
+    const duzeltmeSure = sureGirdi({ etiket: "Düzeltmenin sönümlenme süresi", girdiSinif: "hv-girdi", deger: ayar.duzeltme_dk || (ayar.duzeltme_saat || 3) * 60, min: 10, max: 1440,
+      aciklama: "Ölçüm, tahminden farklıysa yakın saatlerin sıcaklığı ölçüme doğru kaydırılır. Bu süre, kaydırmanın İLK saatten sonra ne kadar sürede sıfırlanıp tahmin modeline geri döneceğini belirler: kısa süre = yalnızca “şimdi”yi düzeltir; uzun süre = günün daha büyük kısmını etkiler. Süre ölçüm anından itibaren geçen zamandır; saat dilimi ya da UTC farkından etkilenmez. Önerilen: 2–4 saat.",
+      onDegis: (dk) => degistir((y) => { y.duzeltme_dk = dk; y.duzeltme_saat = Math.min(6, Math.max(1, Math.ceil(dk / 60))); }, "Düzeltme süresi kaydedildi.") });
     /* --- 3) hava kalitesi istasyonları --- */
     const kaliteSurgu = surgu({ ad: "Hava kalitesi için resmî istasyonlar", simge: "🌬️", acik: !!ayar.kalite_istasyon_acik,
       aciklama: "Hava kalitesini (toz, ozon, azot gazı…) konuma en yakın ölçüm istasyonundan alır (OpenAQ). Dikkat: OpenAQ'da Türkiye için istasyon sayısı sınırlıdır; yakınında istasyon yoksa ya da kapalıysa Copernicus tahmin modeli kullanılır. Bu normaldir, hata değildir.",
@@ -129,16 +130,17 @@ export function havaKaynaklariKarti(d, kb) {
       aciklama: "Açıkken her kullanıcı kendi ücretsiz OpenAQ anahtarını girebilir; girdiği anahtar yalnızca onun için kullanılır. Girmeyenler sitenin ortak anahtarını kullanır.",
       onDegis: (v) => degistir((y) => { y.kendi_anahtar_izni = v; }, `Kişisel anahtar girişi ${v ? "açıldı" : "kapatıldı"}.`) });
     const yar = el("input", { type: "number", min: "1", max: "25", step: "1", class: "hv-girdi", value: String(ayar.yaricap_km), "aria-label": "İstasyon arama yarıçapı (km)" });
-    const taze = el("input", { type: "number", min: "30", max: "1440", step: "10", class: "hv-girdi", value: String(ayar.tazelik_dk), "aria-label": "Ölçümün en çok kaç dakika eski olabileceği" });
     olay(yar, "change", () => degistir((y) => { y.yaricap_km = Math.min(25, Math.max(1, Math.round(Number(yar.value) || 25))); }, "Arama yarıçapı kaydedildi.").catch(() => { yar.value = String(ayar.yaricap_km); }));
-    olay(taze, "change", () => degistir((y) => { y.tazelik_dk = Math.min(1440, Math.max(30, Math.round(Number(taze.value) || 180))); }, "Ölçüm yaşı sınırı kaydedildi.").catch(() => { taze.value = String(ayar.tazelik_dk); }));
+    const taze = sureGirdi({ etiket: "Ölçüm en çok ne kadar eski olabilir", girdiSinif: "hv-girdi", deger: ayar.tazelik_dk, min: 30, max: 1440,
+      aciklama: "İstasyonun son ölçümü bundan eskiyse güvenilmez sayılır ve kullanılmaz (tahmin modeli devrede kalır). Süre ölçüm saatinden bugüne geçen zamandır; UTC/saat dilimi farkından etkilenmez.",
+      onDegis: (dk) => degistir((y) => { y.tazelik_dk = dk; }, "Ölçüm yaşı sınırı kaydedildi.") });
 
     /* --- 4) site anahtarı --- */
     const anahtarAlani = el("div", { class: "hv-hvk-anahtar" });
     const sifreVar = saglik?.anahtar_sifresi_var === true, envVar = saglik?.openaq_anahtari_var === true;
     async function siteAnahtarCiz() {
       const d2 = await siteAnahtarDurumu();
-      const girdi = el("input", { type: "password", class: "hv-girdi", placeholder: "Site OpenAQ anahtarı", autocomplete: "new-password", spellcheck: "false", "aria-label": "Site OpenAQ anahtarı", disabled: !sifreVar });
+      const girdi = el("input", { type: "password", "data-surgu-goster": "1", class: "hv-girdi", placeholder: "Site OpenAQ anahtarı", autocomplete: "new-password", spellcheck: "false", "aria-label": "Site OpenAQ anahtarı", disabled: !sifreVar });
       const kaydet = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil hv-btn-ince", text: d2.var ? "Doğrula ve değiştir" : "Doğrula ve kaydet", disabled: !sifreVar }), "click", async () => {
         kaydet.disabled = true; kaydet.textContent = "Doğrulanıyor…";
         try { const j = await siteAnahtarKaydet(girdi.value); girdi.value = ""; mesaj(`Site anahtarı OpenAQ'da doğrulandı ve şifreli kaydedildi (…${j.son4 || ""}). Bu sayfa anahtarı bir daha göstermez.`); ayar = await hkAyar(true); await siteAnahtarCiz(); }
@@ -177,11 +179,11 @@ export function havaKaynaklariKarti(d, kb) {
       ...(migrasyonUyari ? [migrasyonUyari] : []),
       el("div", { class: "hv-hvk-blok" }, el("h4", { class: "hv-hvk-alt-baslik", text: "Resmî ölçüm kaynakları" }), el("p", { class: "hv-ipucu", text: "Sıra yukarıdan aşağıya denenir; ilk çalışan kaynak kullanılır. Hiçbiri çalışmazsa tahmin modeli gösterilir." }), liste),
       el("div", { class: "hv-hvk-blok" }, el("h4", { class: "hv-hvk-alt-baslik", text: "Doğrulama ve düzeltme" }), dogrulamaSurgu.kok, duzeltmeSurgu.kok,
-        el("label", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Düzeltmenin sönümlendiği süre (saat, 1–6)" }), saatGirdi)),
+        el("div", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Düzeltme ne kadar sürede sönümlensin?" }), duzeltmeSure.kok)),
       el("div", { class: "hv-hvk-blok" }, el("h4", { class: "hv-hvk-alt-baslik", text: "Hava kalitesi istasyonları" }), kaliteSurgu.kok, kendiSurgu.kok,
         el("div", { class: "hv-hvk-iki" },
           el("label", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Arama yarıçapı (km, en çok 25)" }), yar),
-          el("label", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Ölçüm en çok kaç dakika eski olabilir" }), taze))),
+          el("div", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Ölçüm en fazla ne kadar eski olabilir?" }), taze.kok))),
       el("div", { class: "hv-hvk-blok" }, anahtarAlani));
     yonetimKutu.replaceChildren(kutu);
   }

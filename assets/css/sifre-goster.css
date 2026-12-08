@@ -35,3 +35,7 @@
 .sifre-goster-btn:hover { color: var(--text, #111); background: var(--bg, rgba(127,127,127,.12)); }
 .sifre-goster-btn:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
 .sifre-goster-btn svg { width: 18px; height: 18px; display: block; }
+
+/* Sürgülü "göster" anahtarı (data-surgu-goster="1" olan API anahtarı alanları): göz simgesi yerine alanın altında açılır/kapanır anahtar. */
+.sifre-surgu-satir { display: flex; align-items: center; gap: .55rem; margin: .35rem 0 .1rem; font-size: .85rem; color: var(--muted, #6b7280); cursor: pointer; width: fit-content; max-width: 100%; }
+.sifre-surgu-satir span { overflow-wrap: anywhere; }

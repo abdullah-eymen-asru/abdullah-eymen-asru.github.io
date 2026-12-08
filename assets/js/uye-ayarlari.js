@@ -18,6 +18,7 @@
  * (admin-change-email, delete-account) — sadece görünüm/gezinme farklı.
  */
 import { supabase, showMessage, escapeHtml, kucukHarfeCevirTr, kullaniciAramayaUyuyorMu } from "./core/supabase-client.js";
+import { sayiKisa, sayiTam } from "./core/sayi-bicim.js";
 import { tekKanal } from "./core/realtime.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { hata as trHata } from "./core/hata-metni.js";
@@ -167,7 +168,7 @@ function renderStats(kullanicilar) {
 
   const kartlar = [
     `<div class="uya-stat-kart uya-stat-kart--toplam">
-       <span class="uya-stat-sayi">${kullanicilar.length}</span>
+       <span class="uya-stat-sayi" title="${sayiTam(kullanicilar.length)}">${sayiKisa(kullanicilar.length)}</span>
        <span class="uya-stat-etiket">Toplam Üye</span>
      </div>`,
     ...Object.entries(sayilar)
@@ -175,7 +176,7 @@ function renderStats(kullanicilar) {
       .map(
         ([rol, sayi]) => `
        <div class="uya-stat-kart">
-         <span class="uya-stat-sayi">${sayi}</span>
+         <span class="uya-stat-sayi" title="${sayiTam(sayi)}">${sayiKisa(sayi)}</span>
          <span class="uya-stat-etiket">${ROL_ETIKETLERI[rol] || rol}</span>
        </div>`
       ),

@@ -89,3 +89,20 @@
   .kp-kart-bas { flex-wrap: wrap; } .kp-rozet { margin-left: 0; }
   .kp-ilkel { grid-template-columns: 1fr; }
 }
+
+/* Sayaç blokları: büyük sayılar taşmaz (kısaltılmış metin + wrap), tam değer title'da */
+.kp-sayac { display: grid; gap: .55rem; min-width: 0; }
+.kp-sayac-baslik { margin: 0; font-size: .85rem; color: var(--muted, #888); overflow-wrap: anywhere; }
+.kp-sayac-baslik b { color: var(--text, inherit); }
+.kp-sayi { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
+.kp-sayi-ikili { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .5rem; }
+.kp-sayi-chip { border: 1px solid var(--kp-cizgi); border-left-width: 4px; border-radius: 12px; padding: .55rem .7rem; background: var(--kp-yuzey); display: grid; gap: .1rem; min-width: 0; }
+.kp-sayi-chip.yeni { border-left-color: var(--kp-ok); } .kp-sayi-chip.eski { border-left-color: var(--kp-uyari); } .kp-sayi-chip.bilgi { border-left-color: var(--kp-bilgi); }
+.kp-sayi-ad { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted, #888); }
+.kp-sayi-chip b { font-size: 1.25rem; line-height: 1.2; }
+.kp-sayi-chip small { font-size: .74rem; color: var(--muted, #888); overflow-wrap: anywhere; }
+.kp-bagil { max-width: 360px; }
+.kp-ipucu { margin: 0; font-size: .78rem; color: var(--muted, #888); overflow-wrap: anywhere; }
+.kp-aciklama { display: grid; gap: .4rem; padding: .7rem .9rem; border-radius: 14px; background: var(--kp-yuzey); border: 1px solid var(--kp-cizgi); }
+.kp-aciklama p { font-size: .84rem; }
+.kp-kutu b { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

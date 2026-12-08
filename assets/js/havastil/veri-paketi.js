@@ -164,7 +164,7 @@ function anlikMetni(p) {
   if (a.olcum_dogrulama) {
     const dg = a.olcum_dogrulama;
     s.push(`- Ölçüm ↔ tahmin doğrulaması (güven: ${dg.guven}, genel: ${dg.genel}): ${dg.farklar.map((f) => `${f.alan} ölçüm ${f.olcum} / model ${f.model} ${f.birim} (fark ${f.fark > 0 ? "+" : ""}${f.fark}, ${f.durum})`).join("; ")}`);
-    s.push(`  - Yağış kontrolü: ${dg.yagis}. ${dg.duzeltme ? `Sıcaklık tahmini ölçüme göre ${dg.duzeltme.sicaklik > 0 ? "+" : ""}${dg.duzeltme.sicaklik}° (hissedilen ${dg.duzeltme.hissedilen > 0 ? "+" : ""}${dg.duzeltme.hissedilen}°) düzeltildi; ${dg.duzeltme.saat} saatte sönümlenir.` : "Tahmin ölçüme göre düzeltilmedi."}`);
+    s.push(`  - Yağış kontrolü: ${dg.yagis}. ${dg.duzeltme ? `Sıcaklık tahmini ölçüme göre ${dg.duzeltme.sicaklik > 0 ? "+" : ""}${dg.duzeltme.sicaklik}° (hissedilen ${dg.duzeltme.hissedilen > 0 ? "+" : ""}${dg.duzeltme.hissedilen}°) düzeltildi; ${dg.duzeltme.dk ? (dg.duzeltme.dk % 60 ? `${dg.duzeltme.dk} dakikada` : `${dg.duzeltme.dk / 60} saatte`) : `${dg.duzeltme.saat} saatte`} sönümlenir.` : "Tahmin ölçüme göre düzeltilmedi."}`);
   }
   if (a.onumuzdeki_15_dakikalik_yagis_mm?.length) s.push(`- Önümüzdeki 15 dakikalık yağış (mm): ${a.onumuzdeki_15_dakikalik_yagis_mm.map((x) => `${String(x.zaman).slice(11, 16)}=${x.mm}`).join(" · ")}`);
   return s.filter((x) => x !== null);

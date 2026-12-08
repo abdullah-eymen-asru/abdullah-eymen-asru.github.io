@@ -161,3 +161,26 @@ export function metinUret(T, tur, o = {}) {
   const ust = md ? `# ${T.baslik}\n\n_${kunye}_\n\n` : `${T.baslik}\n${"=".repeat(Math.min(60, T.baslik.length))}\n${kunye}\n\n`;
   return ust + parcalar.join(ayr) + "\n";
 }
+
+
+/**
+ * Konuşmacı atamalarını SONRADAN düzeltir (yalnızca "hassas konuşmacı ayrımı" açıkken; geri alınabilir, çünkü çağıran önce kaydetGeri yapar).
+ *   1) Atanmamış satır: iki yanındaki satırlar aynı kişiyse o kişiye; değilse ve önceki satırla ≤ 2 sn aralık varsa önceki kişiye verilir.
+ *   2) Tek satırlık titreme: A, B, A dizisinde ortadaki B ≤ 2 kelime ve iki yanıyla aralık < 0,6 sn ise (yapay zekâ kayması olasılığı yüksek) A yapılır.
+ *      Gerçek kısa tepkiler ("evet", "hı hı") genellikle ARADA boşluk bırakır; bu yüzden yalnızca kesintisiz bitişik satırlara dokunulur.
+ * Dönüş: değiştirilen satır sayısı.
+ */
+export function konusmaciDuzelt(T) {
+  const s = T.segmentler; let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i].k != null) continue;
+    const o = s[i - 1], x = s[i + 1];
+    if (o && x && o.k != null && o.k === x.k) { s[i].k = o.k; n++; }
+    else if (o && o.k != null && s[i].b - o.s <= 2) { s[i].k = o.k; n++; }
+  }
+  for (let i = 1; i < s.length - 1; i++) {
+    const o = s[i - 1], m = s[i], x = s[i + 1];
+    if (m.k != null && o.k != null && o.k === x.k && m.k !== o.k && kelimeSay(m.m) <= 2 && m.b - o.s < 0.6 && x.b - m.s < 0.6) { m.k = o.k; n++; }
+  }
+  return n;
+}

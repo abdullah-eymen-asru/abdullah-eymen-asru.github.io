@@ -40,10 +40,29 @@
     acikAlanlar.delete(girdi);
   }
 
+  /** Opt-in (data-surgu-goster="1"): alanın altına sürgülü "Göster" anahtarı koyar. Göz düğmesiyle aynı güvenlik davranışı (20 sn sonra, sekme gizlenince, form gönderilince tekrar gizlenir). */
+  function surguIleSar(girdi) {
+    const kutu = document.createElement("input");
+    kutu.type = "checkbox"; kutu.className = "ui-surgu"; kutu.setAttribute("role", "switch"); kutu.setAttribute("aria-checked", "false");
+    const yazi = document.createElement("span"); yazi.textContent = girdi.dataset.surguEtiket || "Anahtarı göster";
+    const satir = document.createElement("label"); satir.className = "sifre-surgu-satir"; satir.append(kutu, yazi);
+    girdi.insertAdjacentElement("afterend", satir);
+    let z = null;
+    const kapat = () => { clearTimeout(z); girdi.type = "password"; kutu.checked = false; kutu.setAttribute("aria-checked", "false"); acikAlanlar.delete(girdi); };
+    kutu.addEventListener("change", () => {
+      clearTimeout(z);
+      if (kutu.checked) { girdi.type = "text"; kutu.setAttribute("aria-checked", "true"); acikAlanlar.add(girdi); z = setTimeout(kapat, OTOMATIK_GIZLE_MS); }
+      else kapat();
+    });
+    girdi.form?.addEventListener("submit", kapat, true);
+    girdi.__sifreGizle = kapat;
+  }
+
   function sifreAlaniniSar(girdi) {
     if (girdi.dataset.sifreGosterHazir) return; // aynı alan iki kez sarılmasın
     if (!girdi.parentNode) return; // henüz DOM'a eklenmemiş: eklenince MutationObserver yeniden dener
     girdi.dataset.sifreGosterHazir = "1";
+    if (girdi.dataset.surguGoster === "1") { surguIleSar(girdi); return; }   // API anahtarı alanları: göz yerine SÜRGÜLÜ "göster" anahtarı
 
     const sarmalayici = document.createElement("div");
     sarmalayici.className = "sifre-goster-sarmalayici";

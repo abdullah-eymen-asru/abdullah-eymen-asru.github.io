@@ -1076,3 +1076,10 @@ details.hv-uye-kart[open] > summary { margin-bottom: .5rem; }
 .hv-hk-saat-degerler li { flex: none; min-width: 3.6rem; display: grid; justify-items: center; gap: .05rem; padding: .35rem .4rem; border-radius: var(--radius-md, 12px); border: 1px solid var(--border, #ddd); text-align: center; }
 .hv-hk-saat-degerler li.simdi { border-color: var(--accent, #1d5fd1); box-shadow: inset 0 0 0 1px var(--accent, #1d5fd1); }
 .hv-hk-saat-degerler small { font-size: .7rem; } .hv-hk-saat-degerler strong { font-size: .95rem; }
+
+/* Yapay zekâ anahtar kasası: sade bilgi listesi + model açılır listesi */
+.hv-kasa-liste { margin: .35rem 0 0; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
+.hv-model-bilgi { overflow-wrap: anywhere; }
+.hv-ai-saglayici { display: grid; gap: .65rem; }
+.hv-ai-saglayici select.hv-girdi { width: 100%; min-width: 0; }
+.hv-ai-secim-satir select { max-width: 100%; min-width: 0; }

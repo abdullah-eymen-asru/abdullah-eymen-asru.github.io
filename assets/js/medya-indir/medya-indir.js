@@ -11,6 +11,7 @@ import { ilerlemeKur, lameYukle, sesCoz, monoOrnekle, mp3Kodla, sleep } from "..
 import { sekmeSifirlamaKaydet } from "../core/gezinme-kilidi.js";
 import { sunucuyuTemizle } from "../donusturucu/sunucu-donustur.js";
 import { kotaPaneli, kaynakSecici } from "../medya-kota/medya-kota.js";
+import { sunucuUyandirKutusu } from "../core/sunucu-uyandir.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const kok = document.getElementById("mi-kok");
@@ -133,6 +134,7 @@ async function kur() {
   kok.replaceChildren(el("div", { class: "md-kart" },
     el("h2", { text: "🌐 Evrensel Medya İndirici" }),
     el("p", { class: "md-soluk", text: `Bilinen kaynaklar: ${SITELER}. Başka bir sitedeki video/ses bağlantısı ya da medya içeren sayfa da denenir (kurulum gerekmez).` }),
+    sunucuUyandirKutusu({ hedef: "medya" }),
     adres,
     el("div", { class: "mi-satir" }, el("label", { class: "mi-etiket" }, "Tür", mod)), videoAlani, sesAlani,
     el("div", { class: "md-eylem" }, dugme, temizleBtn), cubuk, sureYazi, mesaj, sonuc,

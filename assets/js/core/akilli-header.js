@@ -36,6 +36,8 @@
 
     function guncelle() {
       bekliyor = false;
+      // Yönetim paneli: üst menü HİÇ gizlenmez. Gizlenip açıldıkça yapışkan yan menünün konumu değişiyor, sayfa "duraksıyor" ve menü kayıyordu.
+      if (document.body && document.body.classList.contains("dash-sayfa")) { sonY = window.scrollY || 0; birikim = 0; ayarla(false); return; }
       var maks = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       var y = window.scrollY || 0;
       if (y < 0 || y > maks + 1) { sonY = Math.min(Math.max(y, 0), maks); return; }          // lastik bandı taşması

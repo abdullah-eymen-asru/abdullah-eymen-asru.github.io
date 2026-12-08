@@ -6,6 +6,7 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { sayiKisa, sayiTam } from "../core/sayi-bicim.js";
 
 const KOK_ID = "ts-yonetim-kok";
 const MODULLER = [
@@ -358,7 +359,7 @@ async function kur() {
     silSecili.hidden = silHepsi.hidden = !sahipMi; secimGuncelle();
   }
 
-  const kutucuk = (etiket, deger, ton) => el("div", { class: `ts-istatistik ts-istatistik-${ton}` }, el("span", { class: "ts-istatistik-sayi", text: deger }), el("span", { class: "ts-istatistik-etiket", text: etiket }));
+  const kutucuk = (etiket, deger, ton) => el("div", { class: `ts-istatistik ts-istatistik-${ton}` }, el("span", { class: "ts-istatistik-sayi", title: /^\d+$/.test(String(deger)) ? sayiTam(deger) : null, text: /^\d+$/.test(String(deger)) ? sayiKisa(deger) : deger }), el("span", { class: "ts-istatistik-etiket", text: etiket }));
   async function ozetYukle() {
     try {
       const [oz, gc] = await Promise.all([supabase.rpc("turnstile_ozet"), supabase.rpc("turnstile_gecmis_listele", { p_limit: 500 })]);

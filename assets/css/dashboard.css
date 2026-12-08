@@ -899,8 +899,8 @@ body.dash-sayfa .site-header nav { min-width: 0; }
 
 /* AKILLI ÜST MENÜ gizliyken yapışkan yan menü / üst şerit, boşalan yeri kullanır (assets/js/core/akilli-header.js). */
 html.header-gizli .dash-shell { --dash-header-h: 0px !important; }   /* .dash-shell değişkeni JS ile satır içi yazar: !important şart */
-.dash-sidebar, .dash-topbar { transition: top 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { .dash-sidebar, .dash-topbar { transition: none; } }
+/* Panelde üst menü sabit kaldığı için yan menü/üst şerit konumu değişmez; 'top' geçişi kaldırıldı (kaydırmada titreme/kayma yapıyordu). */
+.dash-sidebar, .dash-topbar { transition: none; }
 
 /* Bağlantı kategorileri yönetimi (github-yonetim.js › kategoriPaneliniCiz) */
 .bg-kat-kutu { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); }
@@ -964,3 +964,29 @@ html.header-gizli .dash-shell { --dash-header-h: 0px !important; }   /* .dash-sh
     scrollbar-gutter: auto;
   }
 }
+
+
+/* SAYI KUTULARI DAYANIKLILIĞI (panel geneli): büyük sayılar (yüz binlerce/milyonlarca) kutudan taşmasın, rakamlar sabit genişlikte hizalansın.
+   Sayılar ayrıca assets/js/core/sayi-bicim.js ile "125 bin / 2,3 milyon" biçiminde kısaltılır; tam değer title'dadır. */
+.uya-stat-sayi, .ts-istatistik-sayi, .hv-hk-k-buyuk, .sd-deger, .kp-sayi {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+}
+.ts-istatistik-sayi { text-align: left; }
+.uya-stat-kart { max-width: 100%; min-width: min(108px, 100%); flex: 1 1 108px; }
+
+/* KAYDIRMA AKIŞI (panel): sayfa kaydırılırken gereksiz yeniden boyama/yerleşim işi yapılmasın. */
+html { scroll-behavior: auto; overflow-anchor: auto; }
+.dash-main, .dash-view { overflow-anchor: none; }
+
+/* ORTAK SÜRE GİRİŞİ (assets/js/core/sure-girdi.js): sayı + birim (dakika/saat/gün), okunaklı özet, izin verilen aralık. */
+.sg-kok { display: grid; gap: .3rem; min-width: 0; }
+.sg-satir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 11rem); gap: .5rem; align-items: center; }
+.sg-satir > * { min-width: 0; width: 100%; box-sizing: border-box; }
+.sg-ozet { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.sg-ozet.hata { color: var(--danger, #c0392b); }
+.sg-aralik, .sg-aciklama { color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 420px) { .sg-satir { grid-template-columns: minmax(0, 1fr); } }

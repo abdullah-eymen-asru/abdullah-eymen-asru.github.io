@@ -8,6 +8,7 @@
 import { supabase } from "../core/supabase-client.js";
 import { OZELLIKLER, KRIPTOSUZ } from "./kripto-kayit.js";
 import { REHBER } from "./kripto-rehber.js";
+import { sayiKisa, sayiTam } from "../core/sayi-bicim.js";
 
 const KOK_ID = "kripto-pqc-kok";
 const el = (t, oz = {}, ...c) => {
@@ -60,7 +61,7 @@ function ozellikDurumu(o) {
   }
   if (o.ilkeller.some((i) => i.kuantum === "uyari")) return "uyari";
   const s = sayacOrani(o);
-  if (s && s.eski > 0) return "gecis";
+  if (s && s.eski > 0 && !o.sayac.degismez) return "gecis";
   if (o.ilkeller.every((i) => i.kuantum === "bilgi")) return "bilgi";
   return "ok";
 }
@@ -70,6 +71,26 @@ function sondaCanli(anahtar) {
   if (d === undefined) return el("span", { class: "kp-canli bekle", text: "sınanıyor…" });
   if (d) return el("span", { class: "kp-canli var", text: "bu tarayıcıda ✓" });
   return s?.pqc ? el("span", { class: "kp-canli henuz", text: "henüz yok" }) : el("span", { class: "kp-canli yok", text: "yok ✕" });
+}
+
+/** Geçiş sayacı bloğu: ne sayılıyor (birim) + yeni/eski sayıları (kısaltılmış, tam değer title'da) + oran çubuğu. kompakt: kartlarda açıklamayı gizler. */
+function sayacBlok(o, kompakt) {
+  const t = o.sayac; const s = sayacOrani(o);
+  const kutu = el("div", { class: "kp-sayac" });
+  if (!s) { kutu.append(el("p", { class: "kp-korur", text: "Sayaç okunamadı (migration yok ya da yetki yok)." })); return kutu; }
+  if (!s.toplam) { kutu.append(el("p", { class: "kp-korur", text: `${t.kapsam}: henüz kayıt yok.` })); return kutu; }
+  const yuzde = Math.round((s.yeni / s.toplam) * 100);
+  kutu.append(el("p", { class: "kp-sayac-baslik" }, el("strong", { text: t.kapsam }), ` — toplam `, el("b", { class: "kp-sayi", title: sayiTam(s.toplam), text: `${sayiKisa(s.toplam)} ${t.birim}` })));
+  const chip = (sinif, ad, say, alg) => el("div", { class: `kp-sayi-chip ${sinif}` },
+    el("span", { class: "kp-sayi-ad", text: ad }),
+    el("b", { class: "kp-sayi", title: sayiTam(say), text: `${sayiKisa(say)} ${t.birim}` }),
+    el("small", { text: `${alg} · %${s.toplam ? Math.round((say / s.toplam) * 100) : 0}` }));
+  kutu.append(el("div", { class: "kp-sayi-ikili" }, chip("yeni", "Yeni algoritma", s.yeni, t.yeni.join(", ")), chip("eski", t.degismez ? "Eski (değişmez kayıt)" : "Eski algoritma", s.eski, t.eski.join(", "))));
+  const cubuk = el("div", { class: "kp-cubuk", role: "img", "aria-label": `%${yuzde} yeni algoritmada` }, el("i", { class: "yeni" }), el("i", { class: "eski" }));
+  cubuk.children[0].style.width = `${yuzde}%`; cubuk.children[1].style.width = `${100 - yuzde}%`;
+  kutu.append(cubuk);
+  if (t.tasima && !(kompakt && s.eski === 0)) kutu.append(el("p", { class: "kp-ipucu", text: t.tasima }));
+  return kutu;
 }
 
 function ozellikKarti(o) {
@@ -90,21 +111,7 @@ function ozellikKarti(o) {
     ));
   }
   kart.append(liste);
-  const s = sayacOrani(o);
-  if (o.sayac) {
-    const kutu = el("div", { class: "kp-ilerleme" });
-    if (!s || !s.toplam) {
-      kutu.append(el("div", { class: "kp-ilerleme-bas" }, el("span", { text: "Veri geçişi" }), el("span", { text: durum.sayac ? "kayıt yok" : "sayaç okunamadı" })));
-    } else {
-      const yuzde = Math.round((s.yeni / s.toplam) * 100);
-      const cubuk = el("div", { class: "kp-cubuk", role: "img", "aria-label": `%${yuzde} yeni algoritmada` });
-      cubuk.append(el("i", { class: "yeni", "data-w": String(yuzde) }), el("i", { class: "eski", "data-w": String(100 - yuzde) }));
-      kutu.append(el("div", { class: "kp-ilerleme-bas" }, el("span", { text: `Yeni algoritma: ${s.yeni} / ${s.toplam}` }), el("span", { text: `%${yuzde}` })), cubuk);
-      // Genişlik: CSP uyumlu (satır içi stil yok) → CSSOM ile ayarlanır.
-      for (const i of cubuk.querySelectorAll("i")) i.style.width = `${i.dataset.w}%`;
-    }
-    kart.append(kutu);
-  }
+  if (o.sayac) kart.append(sayacBlok(o, true));
   const det = el("details", {}, el("summary", { text: "Ayrıntı" }));
   const dg = el("div", { class: "kp-detay" });
   if (o.eskiUyum) dg.append(el("p", {}, el("strong", { text: "Eski kayıtlar: " }), o.eskiUyum));
@@ -127,7 +134,7 @@ function ozetKutulari() {
     kutu("uyari", say("uyari"), "hibrit PQC gerekli"),
     kutu("gecis", say("gecis"), "geçişte"),
     kutu(say("hata") ? "hata" : "ok", say("hata"), "bu tarayıcıda çalışmaz"),
-    kutu("gecis", toplam ? `%${Math.round((yeni / toplam) * 100)}` : "—", "kayıtlar yeni algoritmada"),
+    kutu("gecis", toplam ? `%${Math.round((yeni / toplam) * 100)}` : "—", "kayıtların yeni algoritmadaki payı"),
   );
 }
 
@@ -163,21 +170,20 @@ function ozelliklerPaneli() {
 function gecisPaneli() {
   const kok = el("div", { class: "kp" });
   const kutu = el("section", { class: "kp-bolum" }, el("h3", { text: "Veri geçiş durumu" }),
-    el("p", { text: "Hangi kayıt hangi algoritmayla saklı? Yalnızca sayıdır; anahtar, özet veya kullanıcı kimliği gösterilmez. Eski kayıtlar kullanıcı doğrulandığında atomik olarak yeni algoritmaya taşınır." }));
+    el("div", { class: "kp-aciklama" },
+      el("p", {}, el("strong", { text: "Bu sayılar ne? " }), "Sitenin trafiği ya da toplam üye sayısı değil; kayıtlı verilerin HANGİ ALGORİTMAYLA saklandığının dökümüdür. Her kartta neyin sayıldığı (kullanıcı ya da makbuz) yazar."),
+      el("p", {}, el("strong", { text: "Yeni / Eski: " }), "Yeni = SHA-384 tabanlı güncel algoritma. Eski = önceki SHA-256 tabanlı kayıt; bozuk değildir, kullanıcı etkileşiminde otomatik yeni algoritmaya taşınır. Eskilerin sıfıra inmesi zorunlu değildir; pasif kullanıcıların kayıtları eski kalabilir.")));
   if (!durum.sayac) {
-    kutu.append(el("div", { class: "kp-uyari-kutu" }, el("strong", { text: "Sayaçlar okunamadı" }), el("span", { text: durum.sayacHata || "Migration 0171 uygulanmamış ya da bu rolün yetkisi yok." })));
+    kutu.append(el("div", { class: "kp-uyari-kutu" }, el("strong", { text: "Sayaçlar okunamadı" }), el("span", { text: durum.sayacHata || "Migration uygulanmamış ya da bu rolün yetkisi yok." })));
   } else {
+    const toplamUye = Number(durum.sayac.kullanici_toplam);
+    if (Number.isFinite(toplamUye)) kutu.append(el("div", { class: "kp-sayi-chip bilgi kp-bagil" }, el("span", { class: "kp-sayi-ad", text: "Bağlam: kayıtlı üye" }), el("b", { class: "kp-sayi", title: sayiTam(toplamUye), text: sayiKisa(toplamUye) }), el("small", { text: "Kullanıcı birimli sayaçların kıyas tabanı" })));
     const izgara = el("div", { class: "kp-izgara" });
     for (const o of OZELLIKLER.filter((x) => x.sayac)) {
+      const kart = el("article", { class: "kp-kart gecis" }, el("div", { class: "kp-kart-bas" }, el("div", { class: "kp-ikon", "aria-hidden": "true", text: o.ikon }), el("div", { class: "kp-baslik" }, el("h4", { text: o.ad }), el("small", { text: `Birim: ${o.sayac.birim}` }))));
+      kart.append(sayacBlok(o, false));
       const s = sayacOrani(o);
-      const kart = el("article", { class: "kp-kart gecis" }, el("div", { class: "kp-kart-bas" }, el("div", { class: "kp-ikon", "aria-hidden": "true", text: o.ikon }), el("div", { class: "kp-baslik" }, el("h4", { text: o.ad }), el("small", { text: o.sayac.anahtar }))));
-      if (!s || !s.toplam) kart.append(el("p", { class: "kp-korur", text: "Kayıt yok." }));
-      else {
-        const yuzde = Math.round((s.yeni / s.toplam) * 100);
-        const cubuk = el("div", { class: "kp-cubuk", role: "img", "aria-label": `%${yuzde} yeni` }, el("i", { class: "yeni" }), el("i", { class: "eski" }));
-        cubuk.children[0].style.width = `${yuzde}%`; cubuk.children[1].style.width = `${100 - yuzde}%`;
-        kart.append(el("div", { class: "kp-ilerleme" }, el("div", { class: "kp-ilerleme-bas" }, el("span", { text: `Yeni (${o.sayac.yeni.join(", ")}): ${s.yeni}` }), el("span", { text: `Eski (${o.sayac.eski.join(", ")}): ${s.eski}` })), cubuk));
-      }
+      if (s && Number.isFinite(toplamUye) && toplamUye > 0 && o.sayac.birim === "kullanıcı") kart.append(el("p", { class: "kp-ipucu", text: `Üyelerin %${Math.min(100, Math.round((s.toplam / toplamUye) * 100))}'i bu özelliği kullanıyor (${sayiKisa(s.toplam)} / ${sayiKisa(toplamUye)}).` }));
       izgara.append(kart);
     }
     kutu.append(izgara);

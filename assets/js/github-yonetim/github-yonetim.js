@@ -523,6 +523,14 @@ const OZELLIK_KATALOGU = [
     kaynak: "kapali",
   },
   {
+    // bkz. migration 0174 — "Sunucuyu uyandır" düğmesi (medya araçları + PDF/Belge düzenleme). Site Sahibi her zaman; roller buradan açılır.
+    anahtar: "arac_sunucu_uyandir",
+    baslik: "Sunucuyu Uyandır",
+    aciklama: "Ücretsiz sunucu (Render) boşta uyur; bu yetkisi olanlar medya araçlarında ve PDF/Belge düzenlemede 'Sunucuyu uyandır' düğmesiyle sunucuyu önceden ısıtır. Yetkisiz üyeler düğmeyi görmez, uç noktaya istek gönderse de reddedilir. Mevcut sunucu aracı yetkisi olan roller için açık başlar.",
+    rolSutunlari: ["admin", "manager", "editor", "special_user", "user"],
+    kaynak: "kapali",
+  },
+  {
     anahtar: "arac_medya_donustur",
     baslik: "Ses & Video Dönüştürücü (MP3)",
     aciklama: "Araçlar › Medya › Dönüştürücü: ses/videonun sesini tarayıcıda MP3'e küçültme. %100 istemci tarafı; veri sunucuya gitmez. Varsayılan KAPALI.",

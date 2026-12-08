@@ -5,6 +5,7 @@
  *                         (havastil_ai_kasasi; istemcide AES-GCM, sunucu/Worker/yedek asla düz anahtarı görmez) saklanır; isteğe bağlı yalnızca oturum belleğinde tutulur.
  * CSP: inline stil/olay yok. Güvenlik sınırı Worker + RPC'lerdedir (migration 0140); bu dosya yalnızca arayüzdür.
  */
+import { sureGirdi } from "../core/sure-girdi.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, hataMetni } from "../donusturucu/ortak.js";
 import * as Kasa from "../havastil/ai-kasa.js";
@@ -83,8 +84,20 @@ export function kotaPaneli(arac) {
 
 export function ownerAyar(arac, t = ARACLAR[arac], bitti = () => {}, acik = false) {
   const dak = t.birim === "saniye";
-  const kul = el("input", { class: "md-girdi", type: "number", min: "0", inputmode: "numeric", "aria-label": "Kullanıcı başına günlük limit" });
-  const gen = el("input", { class: "md-girdi", type: "number", min: "0", inputmode: "numeric", "aria-label": "Genel günlük limit" });
+  /* Dakika birimli kotalarda (Transkript): "Sınırsız" sürgüsü + sayı + birim (dakika/saat/gün). Adet birimli kotalarda düz sayı kutusu. */
+  const limitAlani = (ad) => {
+    const sinirsiz = el("input", { type: "checkbox", class: "ui-surgu", "data-ui-sessiz": "", role: "switch", "aria-label": `${ad}: sınırsız` });
+    const sg = sureGirdi({ etiket: ad, deger: 60, min: 1, max: 43200, girdiSinif: "md-girdi" });
+    let pasif = false;
+    const boya = () => { const kapali = pasif || sinirsiz.checked; sg.girdi.disabled = sg.birim.disabled = kapali; sg.kok.classList.toggle("pasif", kapali); };
+    sinirsiz.addEventListener("change", boya);
+    return { kok: el("div", { class: "mk-limit" }, el("label", { class: "mk-limit-sinirsiz" }, sinirsiz, el("span", { text: "Sınırsız" })), sg.kok),
+      get value() { return sinirsiz.checked ? "" : String(sg.deger()); },
+      set value(v) { if (v === "" || v == null) sinirsiz.checked = true; else { sinirsiz.checked = false; sg.ayarla(Number(v)); } boya(); },
+      set disabled(v) { pasif = !!v; boya(); } };
+  };
+  const kul = dak ? limitAlani("Kullanıcı başına günlük limit") : el("input", { class: "md-girdi", type: "number", min: "0", inputmode: "numeric", "aria-label": "Kullanıcı başına günlük limit" });
+  const gen = dak ? limitAlani("Genel günlük limit") : el("input", { class: "md-girdi", type: "number", min: "0", inputmode: "numeric", "aria-label": "Genel günlük limit" });
   const kendiIzin = el("input", { type: "checkbox", class: "ui-surgu", "data-ui-sessiz": "", role: "switch" }), sistemAcik = el("input", { type: "checkbox", class: "ui-surgu", "data-ui-sessiz": "", role: "switch" }), kotaAktif = el("input", { type: "checkbox", class: "ui-surgu", "data-ui-sessiz": "", role: "switch" });
   /* Yetki ayarlarındaki gibi KAYDIRMALI anahtar (kırmızı = kapalı, yeşil = açık). Stil: medya-transkript.css › .mk-anahtar */
   const anahtarSatiri = (girdi, baslik, ipucu) => el("label", { class: "mk-anahtar" }, girdi, el("span", { class: "mk-anahtar-iz", "aria-hidden": "true" }), el("span", { class: "mk-anahtar-metin" }, el("strong", { text: baslik }), el("small", { class: "md-soluk", text: ipucu })));
@@ -105,7 +118,7 @@ export function ownerAyar(arac, t = ARACLAR[arac], bitti = () => {}, acik = fals
   aramaKutu.addEventListener("input", ozetCiz);
   const kaydet = el("button", { type: "button", class: "md-btn md-birincil", text: "Kaydet" });
   const birimYazi = dak ? "dakika" : "adet";
-  const alan = (et, girdi, ipucu) => el("label", { class: "mi-etiket" }, et, girdi, el("small", { class: "md-soluk", text: ipucu }));
+  const alan = (et, girdi, ipucu) => el(dak ? "div" : "label", { class: "mi-etiket" }, et, girdi.kok || girdi, el("small", { class: "md-soluk", text: ipucu }));
   async function yukle() {
     const { data } = await supabase.rpc("medya_kota_ayarlari"); const a = (data || []).find((x) => x.arac === arac); if (!a) return;
     kul.value = a.kullanici_gunluk == null ? "" : String(dak ? Math.round(a.kullanici_gunluk / 60) : a.kullanici_gunluk);
@@ -137,28 +150,29 @@ export function kaynakSecici(arac) {
   let bellek = null, kasaAcik = false, kayitli = false, izin = true;
   const oku = () => { try { return localStorage.getItem(SEC) === "kendi" ? "kendi" : "site"; } catch { return "site"; } };
   const yaz = (v) => { try { localStorage.setItem(SEC, v); } catch { /* depo kapalı */ } };
-  const r1 = el("input", { type: "radio", name: `mk-${arac}`, value: "site" }), r2 = el("input", { type: "radio", name: `mk-${arac}`, value: "kendi" });
+  /* Sistem ↔ kendi anahtar seçimi tek SÜRGÜ: kapalı = site anahtarı (kotaya sayılır), açık = kendi anahtarım (kotadan düşmez). */
+  const r2 = el("input", { type: "checkbox", class: "ui-surgu", "data-ui-sessiz": "", role: "switch", "aria-label": `${t.kendiAd} kullan` });
+  const r1 = { get checked() { return !r2.checked; }, set checked(v) { r2.checked = !v; }, addEventListener() {}, disabled: false };
   const adres = el("input", { class: "md-girdi", type: "url", placeholder: "https://kullanici-space.hf.space/", autocomplete: "off", spellcheck: "false", "aria-label": "Çözümleyici adresi" });
   const tur = el("select", { class: "md-girdi", "aria-label": "Çözümleyici türü" }, el("option", { value: "ytdlp", text: "yt-dlp servisi (Hugging Face Space vb.)" }), el("option", { value: "cobalt", text: "Cobalt API" }));
-  const anahtar = el("input", { class: "md-girdi", type: "password", autocomplete: "off", spellcheck: "false", placeholder: cozumleyici ? "API anahtarı (varsa)" : "gsk_…", "aria-label": cozumleyici ? "Çözümleyici anahtarı" : "Groq API anahtarı" });
+  const anahtar = el("input", { class: "md-girdi", type: "password", "data-surgu-goster": "1", autocomplete: "off", spellcheck: "false", placeholder: cozumleyici ? "API anahtarı (varsa)" : "gsk_…", "aria-label": cozumleyici ? "Çözümleyici anahtarı" : "Groq API anahtarı" });
   const sakla = el("input", { type: "checkbox", class: "ui-surgu", "data-ui-sessiz": "", checked: true }), durum = el("p", { class: "md-soluk mk-durum" });
-  const kayitSatiri = el("p", { class: "mk-kayit", role: "status" }), goster = el("input", { type: "checkbox" });
-  goster.addEventListener("change", () => { anahtar.type = goster.checked ? "text" : "password"; });
+  const kayitSatiri = el("p", { class: "mk-kayit", role: "status" });
   const maske = (v) => (v && v.length > 8 ? `${v.slice(0, 4)}••••••••${v.slice(-4)}` : v ? "••••" : "");
-  const kaydetBtn = el("button", { type: "button", class: "md-btn", text: "🔐 Kullan / Kasaya kaydet" }), silBtn = el("button", { type: "button", class: "md-btn", text: "🗑 Kayıtlı anahtarı sil", hidden: true });
+  const kaydetBtn = el("button", { type: "button", class: "md-btn", text: "✔ Anahtarı kullan" }), silBtn = el("button", { type: "button", class: "md-btn", text: "🗑 Kayıtlı anahtarı sil", hidden: true });
   const kendiKutu = el("div", { class: "mk-kendi", hidden: true },
     cozumleyici ? el("p", { class: "md-soluk", text: "Kendi çözümleyicinin adresi (+ isteğe bağlı anahtar). Sistem kotasına sayılmaz." }) : el("p", { class: "md-soluk", text: "Ücretsiz Groq anahtarını console.groq.com/keys adresinden al. Sistem kotasına sayılmaz." }),
     cozumleyici ? el("div", { class: "mi-satir" }, el("label", { class: "mi-etiket" }, "Adres", adres), el("label", { class: "mi-etiket" }, "Tür", tur)) : null,
     kayitSatiri,
     el("label", { class: "mi-etiket" }, cozumleyici ? "Anahtar (isteğe bağlı)" : "Groq API anahtarı", anahtar),
-    el("label", { class: "mk-onay" }, goster, " Anahtarı göster"),
-    el("label", { class: "mk-onay" }, sakla, " Şifreli kasaya kaydet (tüm cihazlarımda hazır olsun). İşaretlenmezse yalnızca bu sekmenin belleğinde tutulur."),
+    el("label", { class: "mk-anahtar" }, sakla, el("span", { class: "mk-anahtar-iz", "aria-hidden": "true" }), el("span", { class: "mk-anahtar-metin" }, el("strong", { text: "Hesabımda şifreli sakla" }),
+      el("small", { class: "md-soluk", text: "Açıkken: anahtar hesabına ŞİFRELİ yazılır (HavaStil ile ortak anahtar kasası; hesap parolana bağlıdır, Site Sahibi dâhil kimse okuyamaz) ve tüm cihazlarında hazır olur. Kapalıyken: yalnızca bu sekmenin belleğinde durur, sekme kapanınca silinir." }))),
     el("div", { class: "md-eylem" }, kaydetBtn, silBtn), durum);
+  const secimNot = el("small", { class: "md-soluk" });
   const kok = el("fieldset", { class: "md-kart mk-kaynak" }, el("legend", { text: "🔑 Hangi anahtarla çalışsın?" }),
-    el("label", { class: "mk-secenek" }, r1, el("span", {}, el("strong", { text: `${t.sistemAd} (kotaya sayılır)` }), el("small", { class: "md-soluk", text: "Ek bir şey girmen gerekmez. Günlük kota geçerlidir." }))),
-    el("label", { class: "mk-secenek" }, r2, el("span", {}, el("strong", { text: `${t.kendiAd} (kotadan düşmez)` }), el("small", { class: "md-soluk", text: "Anahtarın şifreli saklanır; Site Sahibi dâhil kimse göremez." }))),
+    el("label", { class: "mk-anahtar mk-kaynak-surgu" }, r2, el("span", { class: "mk-anahtar-iz", "aria-hidden": "true" }), el("span", { class: "mk-anahtar-metin" }, el("strong", { text: `Kendi anahtarımı kullan` }), secimNot)),
     kendiKutu);
-  const uygula = () => { const kendi = r2.checked; kendiKutu.hidden = !kendi; yaz(kendi ? "kendi" : "site"); silBtn.hidden = !kayitli; };
+  const uygula = () => { const kendi = r2.checked; kendiKutu.hidden = !kendi; secimNot.textContent = kendi ? `Şu an: ${t.kendiAd} — kotadan düşmez. Anahtarın şifreli saklanır; Site Sahibi dâhil kimse göremez.` : `Şu an: ${t.sistemAd} — günlük kotaya sayılır. Ek bir şey girmen gerekmez.`; yaz(kendi ? "kendi" : "site"); silBtn.hidden = !kayitli; };
   r1.addEventListener("change", uygula); r2.addEventListener("change", uygula);
   (oku() === "kendi" ? r2 : r1).checked = true;
 

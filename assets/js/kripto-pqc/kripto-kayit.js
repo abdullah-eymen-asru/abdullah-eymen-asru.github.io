@@ -12,7 +12,8 @@
  *   panel[]   bu özelliği sunan panel sekme kimlikleri (dashboard.js NAV id'leri)
  *   korur     neyin gizliliği/bütünlüğü korunuyor (tek cümle)
  *   ilkeller[] { rol, alg, kuantum: ok|uyari|bilgi, sonda?: SONDALAR anahtarı (tarayıcıda canlı sınanır), not? }
- *   sayac     { anahtar: kripto_gecis_durumu() anahtarı, yeni: [etiketler], eski: [etiketler] } — kaç kayıt yeni algoritmaya geçti
+ *   sayac     { anahtar: kripto_gecis_durumu() anahtarı, yeni: [etiketler], eski: [etiketler], birim: "kullanıcı"|"makbuz"…, kapsam: "kimler/neler sayılıyor",
+ *               tasima: "eski kayıt nasıl yeni algoritmaya geçer", degismez?: true (eski kayıtlar sorun değil, taşınmaz) } — kaç kayıt yeni algoritmaya geçti
  *   eskiUyum  eski kayıtların nasıl okunmaya devam ettiği
  *   dosyalar[] ilgili kaynak dosyalar
  *   risk      varsa açık risk / yol haritası notu
@@ -27,7 +28,7 @@ export const OZELLIKLER = [
       { rol: "İçerik şifreleme", alg: "AES-256-GCM", kuantum: "ok", sonda: "aes-gcm" },
       { rol: "Parola → anahtar türetme", alg: "PBKDF2-SHA384 · 600.000 tur (yeni) / SHA-256 (eski)", kuantum: "ok", sonda: "pbkdf2-384" },
     ],
-    sayac: { anahtar: "not_kasasi", yeni: ["PBKDF2-SHA384"], eski: ["PBKDF2-SHA256"] },
+    sayac: { anahtar: "not_kasasi", yeni: ["PBKDF2-SHA384"], eski: ["PBKDF2-SHA256"], birim: "kullanıcı", kapsam: "Notlar Kasası kurmuş kullanıcılar", tasima: "Kullanıcı kasasını bir sonraki açışında otomatik olarak yeni algoritmaya taşınır." },
     eskiUyum: "Zarf kdf_alg etiketini taşır; etiketsiz = SHA-256. Kilit açıldığında rev-korumalı (atomik) olarak SHA-384'e taşınır.",
     dosyalar: ["assets/js/notlar/kasa.js", "supabase/migrations/0056_notlar_e2ee.sql", "supabase/migrations/0171_*.sql"],
   },
@@ -38,7 +39,7 @@ export const OZELLIKLER = [
       { rol: "Kod → anahtar türetme", alg: "PBKDF2-SHA384 · 600.000 tur (yeni) / SHA-256 (eski)", kuantum: "ok", sonda: "pbkdf2-384" },
       { rol: "Anahtar sarma", alg: "AES-256-GCM", kuantum: "ok", sonda: "aes-gcm" },
     ],
-    sayac: { anahtar: "kurtarma_kiti", yeni: ["PBKDF2-SHA384"], eski: ["PBKDF2-SHA256"] },
+    sayac: { anahtar: "kurtarma_kiti", yeni: ["PBKDF2-SHA384"], eski: ["PBKDF2-SHA256"], birim: "kullanıcı", kapsam: "Kurtarma kiti üretmiş kullanıcılar", tasima: "Kullanıcı kurtarma kodunu kullandığında otomatik olarak taşınır." },
     eskiUyum: "kit_kdf_alg etiketi; etiket yoksa SHA-256. Kod doğrulanınca e2ee_kit_kdf_yukselt (karşılaştır-ve-değiştir) ile taşınır.",
     dosyalar: ["assets/js/kurtarma-kiti/kit.js", "supabase/migrations/0171_*.sql"],
   },
@@ -81,7 +82,7 @@ export const OZELLIKLER = [
       { rol: "Kod gücü", alg: "80 bit rastgelelik · XXXX-XXXX-XXXX-XXXX-XXXX", kuantum: "ok" },
       { rol: "Saklama", alg: "Satır-tuzlu SHA-384 (yeni) / SHA-256 (eski)", kuantum: "ok", sonda: "sha384" },
     ],
-    sayac: { anahtar: "yedek_kodlari", yeni: ["sha384"], eski: ["sha256"] },
+    sayac: { anahtar: "yedek_kodlari", yeni: ["sha384"], eski: ["sha256"], birim: "kullanıcı", kapsam: "Kullanılmamış 2FA yedek kodu bulunan kullanıcılar", tasima: "Kullanıcı yeni yedek kod ürettiğinde (Hesabım › 2FA) yeni 80 bit biçime geçer." },
     eskiUyum: "Eski 10 haneli (40 bit) kodlar yenilenene kadar geçerli; doğrulama iki biçimi de dener. Yenilemen önerilir.",
     dosyalar: ["supabase/migrations/0171_*.sql"],
   },
@@ -89,7 +90,7 @@ export const OZELLIKLER = [
     id: "makbuz", ad: "Silme Makbuzları", ikon: "🧾", grup: "Bütünlük", panel: ["sys-silme-onayi"],
     korur: "Hesap/veri silme kayıtlarının değiştirilemez mühürlenmesi.",
     ilkeller: [{ rol: "Belge mührü", alg: "SHA-384 (yeni) / SHA-256 (eski)", kuantum: "ok", sonda: "sha384" }],
-    sayac: { anahtar: "silme_makbuzlari", yeni: ["sha384"], eski: ["sha256"] },
+    sayac: { anahtar: "silme_makbuzlari", yeni: ["sha384"], eski: ["sha256"], birim: "makbuz", kapsam: "Üretilmiş silme makbuzları", degismez: true, tasima: "Makbuzlar değiştirilemez kayıtlardır: eskiler SHA-256 olarak kalır ve doğrulanır, yalnızca yeni makbuzlar SHA-384 olur. Taşıma gerekmez." },
     eskiUyum: "belge_hash_alg etiketi; eski makbuzlar SHA-256 ile doğrulanmaya devam eder (değişmez kayıt).",
     dosyalar: ["assets/js/silme-makbuzu/makbuz-belge.js"],
   },

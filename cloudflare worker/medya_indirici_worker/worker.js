@@ -272,6 +272,8 @@ async function saglik(env, istek) {
   return { cobalt, ytdlp, secretlar, zaman: new Date().toISOString() };
 }
 
+const UYANDIR_SON = new Map();
+
 export default {
   async fetch(istek, env) {
     const origin = istek.headers.get("Origin") || "";
@@ -280,6 +282,26 @@ export default {
     try {
       const yol = new URL(istek.url).pathname.replace(/\/+$/, "");
       if (istek.method === "GET" && yol === "/saglik") return json(await saglik(env, istek), 200, origin);
+      const auth0 = istek.headers.get("Authorization") || "";
+      // POST /uyandir : "Sunucuyu uyandır" — YALNIZCA oturumlu + 'sunucu_uyandir' özelliği açık roller (Yetki Ayarları › Özellikler). Veri taşımaz; yalnızca sağlık ucunu yoklar.
+      if (istek.method === "POST" && yol === "/uyandir") {
+        if (!auth0.startsWith("Bearer ")) throw new HttpHata(401, "Oturum gerekli.");
+        if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) throw new HttpHata(503, "Worker yapılandırması eksik.");
+        const yr = await rpc(env, auth0, "arac_yetkisi_var_mi", { p_arac: "sunucu_uyandir" });
+        if (!yr.ok) throw new HttpHata(502, "Yetki doğrulanamadı.");
+        if ((await yr.json().catch(() => false)) !== true) throw new HttpHata(403, "Sunucuyu uyandırma yetkin yok (Yetki Ayarları › Özellikler).");
+        const SUNUCU = env.YTDLP_API_URL;
+        if (!SUNUCU) throw new HttpHata(503, "Sunucu yapılandırılmamış.");
+        // İstek sınırı: aynı oturum 15 sn içinde tekrar yoklarsa son sonuç döner (isolate belleği; kaba ama yeterli kötüye kullanım freni).
+        const anahtar = auth0.slice(-24), simdi = Date.now(), o = UYANDIR_SON.get(anahtar);
+        if (o && simdi - o.t < 15000) return json({ ...o.s, onbellek: true }, 200, origin);
+        const t0 = Date.now();
+        const c = await cokluSaglik(new URL(SUNUCU).origin, ["/saglik", "/health", "/healthz", "/"], 55000);
+        const s = { ok: true, hazir: c.ulasilabilir, ms: Date.now() - t0, neden_kodu: c.neden_kodu, yetenek: { ffmpeg: !!c.json?.ffmpeg, deno: !!c.json?.deno, soffice: !!c.json?.soffice } };
+        if (UYANDIR_SON.size > 200) UYANDIR_SON.clear();
+        UYANDIR_SON.set(anahtar, { t: simdi, s });
+        return json(s, 200, origin);
+      }
       if (istek.method === "POST" && yol === "/indir") return json(await indir(env, istek), 200, origin);
       return json({ hata: "Bulunamadı." }, 404, origin);
     } catch (e) {

@@ -1,3 +1,6 @@
-fastapi==0.115.6
-uvicorn==0.34.0
+# Güvenlik: Starlette/FastAPI için 2026 danışmanlıkları (Host başlığı doğrulaması CVE-2026-48710, StaticFiles CVE-2026-48818) kapatılmış sürümler.
+# Bu uygulama request.url/StaticFiles kullanmaz, yine de savunma derinliği için güncel sürüm aralığı kullanılır. Aralık = yeni yama sürümleri otomatik gelir.
+fastapi>=0.165,<0.166
+starlette>=1.10,<2
+uvicorn>=0.56,<0.57
 yt-dlp[default]

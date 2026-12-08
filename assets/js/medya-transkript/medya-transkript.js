@@ -18,8 +18,10 @@ import { SINIR } from "../medya-donustur/ses-ortak.js";
 import { ilerlemeKur } from "../medya-donustur/ses-ortak.js";
 import { kotaPaneli, kaynakSecici, kotaDurumuOku } from "../medya-kota/medya-kota.js";
 import { sureOku, sesAkisi, mp3Kodla, mp3Dilim, uyanikTut } from "./ses-akis.js";
-import { kendiAnahtarlar, konusmaciAyirKendi, anahtarEkle, SAGLAYICILAR, SAGLAYICI_SIRASI } from "./konusmaci-ai.js";
-import { RENKLER, saat, gunSaniyesi, gunSaati, kelimeSay, istatistik, tahminiAyir, dolguTemizle, anahtarKelimeler, baslikOner, metinUret, turlariUret, belgeBloklari, kunyeMetni, kisaSaat } from "./transkript-mantik.js";
+import { groqGozlemiKaydet } from "../core/groq-limitler.js";
+import { planOnayi, planOku, planSorulsunMu, planOzetYazi, sesIyilestir } from "./ses-plan.js";
+import { kendiAnahtarlar, konusmaciAyirKendi, anahtarEkle, SAGLAYICILAR, SAGLAYICI_SIRASI, modelOnbellekOku } from "./konusmaci-ai.js";
+import { RENKLER, saat, gunSaniyesi, gunSaati, kelimeSay, istatistik, tahminiAyir, dolguTemizle, anahtarKelimeler, baslikOner, metinUret, turlariUret, belgeBloklari, kunyeMetni, kisaSaat, konusmaciDuzelt } from "./transkript-mantik.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const kok = document.getElementById("ts-kok");
@@ -115,10 +117,21 @@ async function kur() {
   const kisiKaynakIpucu = el("small", { class: "md-soluk" });
   let kayitliAi = {};
   const aiSaglayici = el("select", { class: "md-girdi", "aria-label": "Sağlayıcı" }, ...SAGLAYICI_SIRASI.map((k) => el("option", { value: k, text: SAGLAYICILAR[k].ad })));
-  const aiAnahtar = el("input", { class: "md-girdi", type: "password", autocomplete: "off", spellcheck: "false", "aria-label": "API anahtarı" });
-  const aiModel = el("input", { class: "md-girdi", type: "text", autocomplete: "off", spellcheck: "false", "aria-label": "Model adı" });
+  const aiAnahtar = el("input", { class: "md-girdi", type: "password", "data-surgu-goster": "1", autocomplete: "off", spellcheck: "false", "aria-label": "API anahtarı" });
+  /* MODEL: açılır liste (HavaStil'de "Doğrula / modelleri getir" ile alınan tüm modeller hatırlanır) + listede yoksa elle yaz. Kayıtlı sağlayıcının modeli kendiliğinden seçilir; HavaStil ile ortaktır. */
+  const aiModel = el("select", { class: "md-girdi", "aria-label": "Model" });
+  const aiModelElle = el("input", { class: "md-girdi", type: "text", autocomplete: "off", spellcheck: "false", "aria-label": "Model adı (elle)", hidden: true });
+  const MODEL_ELLE = "__elle__";
+  const aiModelDoldur = () => {
+    const sag = aiSaglayici.value, S = SAGLAYICILAR[sag], secili = kayitliAi[sag]?.model || S.varsayilan;
+    const tum = [...new Set([secili, ...(modelOnbellekOku(sag)?.liste || []), ...S.oneri].filter(Boolean))];
+    aiModel.replaceChildren(...tum.map((m) => el("option", { value: m, text: m === secili ? `${m} — ${kayitliAi[sag] ? "kayıtlı" : "varsayılan"}` : m })), el("option", { value: MODEL_ELLE, text: "✏️ Listede yok — elle yaz…" }));
+    aiModel.value = secili; aiModelElle.hidden = true;
+  };
+  aiModel.addEventListener("change", () => { aiModelElle.hidden = aiModel.value !== MODEL_ELLE; if (!aiModelElle.hidden) aiModelElle.focus(); });
+  const aiModelDegeri = () => (aiModel.value === MODEL_ELLE ? aiModelElle.value.trim() : aiModel.value);
   const aiMesaj = el("p", { class: "md-soluk", role: "status" });
-  const aiIpucuGuncelle = () => { const S = SAGLAYICILAR[aiSaglayici.value]; aiAnahtar.placeholder = S.anahtarIpucu; aiModel.placeholder = S.varsayilan; };
+  const aiIpucuGuncelle = () => { const S = SAGLAYICILAR[aiSaglayici.value]; aiAnahtar.placeholder = kayitliAi[aiSaglayici.value] ? "Kayıtlı anahtar var — değiştirmek için yenisini yapıştır" : S.anahtarIpucu; aiModelElle.placeholder = S.varsayilan; aiModelDoldur(); };
   aiSaglayici.addEventListener("change", aiIpucuGuncelle); aiIpucuGuncelle();
   const kisiKaynakIpucuYaz = () => {
     const v = kisiKaynak.value;
@@ -128,20 +141,22 @@ async function kur() {
     const { kayitli } = await kendiAnahtarlar(); kayitliAi = kayitli;
     const secili = kisiKaynak.value || tercih.oku("kisiKaynak", "sistem");
     kisiKaynak.replaceChildren(el("option", { value: "sistem", text: "Site yapay zekâsı (Gemini) — kotaya sayılır" }), ...SAGLAYICI_SIRASI.filter((k) => kayitli[k]).map((k) => el("option", { value: k, text: `Kendi anahtarım — ${SAGLAYICILAR[k].kisa}${k === "gemini" ? " (sesi dinler)" : " (yalnızca metin)"}` })));
-    kisiKaynak.value = [...kisiKaynak.options].some((o) => o.value === secili) ? secili : "sistem"; kisiKaynakIpucuYaz();
+    kisiKaynak.value = [...kisiKaynak.options].some((o) => o.value === secili) ? secili : "sistem"; kisiKaynakIpucuYaz(); aiIpucuGuncelle();
   }
   kisiKaynak.addEventListener("change", () => { tercih.yaz("kisiKaynak", kisiKaynak.value); kisiKaynakIpucuYaz(); });
-  const aiKaydet = el("button", { type: "button", class: "md-btn", text: "🔐 Şifreli kasaya kaydet" });
+  const aiKaydet = el("button", { type: "button", class: "md-btn", text: "✔ Kaydet ve kullan" });
   aiKaydet.addEventListener("click", async () => {
     if (!aiAnahtar.value.trim()) { aiMesaj.textContent = "Önce API anahtarını yapıştır."; return; }
     aiKaydet.disabled = true; aiMesaj.textContent = "Kaydediliyor…";
-    try { await anahtarEkle(aiSaglayici.value, aiAnahtar.value, aiModel.value); aiAnahtar.value = ""; await aiKaynaklariYukle(); kisiKaynak.value = aiSaglayici.value; tercih.yaz("kisiKaynak", kisiKaynak.value); kisiKaynakIpucuYaz(); aiMesaj.textContent = "✔ Kaydedildi; konuşmacı ayrımı artık bu anahtarla yapılacak. Aynı anahtar HavaStil'de de geçerlidir."; }
+    try { await anahtarEkle(aiSaglayici.value, aiAnahtar.value, aiModelDegeri()); aiAnahtar.value = ""; await aiKaynaklariYukle(); kisiKaynak.value = aiSaglayici.value; tercih.yaz("kisiKaynak", kisiKaynak.value); kisiKaynakIpucuYaz(); aiMesaj.textContent = "✔ Kaydedildi; konuşmacı ayrımı artık bu anahtarla yapılacak. Aynı anahtar HavaStil'de de geçerlidir."; }
     catch (h) { aiMesaj.textContent = trHata(h); }
     finally { aiKaydet.disabled = false; }
   });
   const aiKutu = el("details", { class: "ts-gelismis" }, el("summary", { text: "🔑 Kendi API anahtarımı kullan (Gemini · ChatGPT · Claude · OpenRouter)" }),
-    el("p", { class: "md-soluk", text: "HavaStil'deki anahtar kasasıyla ortaktır. Anahtarın tarayıcında şifrelenir; sunucuya düz metin gitmez. Kota düşmez." }),
-    el("div", { class: "ts-izgara" }, alan("Sağlayıcı", aiSaglayici), alan("Model (boşsa varsayılan)", aiModel)), alan("API anahtarı", aiAnahtar), el("div", { class: "md-eylem" }, aiKaydet), aiMesaj);
+    el("div", { class: "ts-kasa-not" },
+      el("strong", { text: "Anahtar nereye kaydedilir?" }),
+      el("p", { class: "md-soluk", text: "Hesabına, yalnızca ŞİFRELİ hâliyle (HavaStil ile ortak anahtar kasası; hesabının ana parolasına bağlıdır, ayrıca parola sorulmaz). Site Sahibi dâhil kimse okuyamaz; sunucuya düz metin gitmez. Burada girdiğin HavaStil › Ayarlar › Yapay zekâ'da da, oradakiler burada da hazırdır. Seçtiğin model de aynı şekilde ortaktır. Kota düşmez." })),
+    el("div", { class: "ts-izgara" }, alan("Sağlayıcı", aiSaglayici), alan("Model", el("div", { class: "ts-model-kutu" }, aiModel, aiModelElle), "Listeyi güncellemek için HavaStil › Ayarlar › Yapay zekâ › “Doğrula / modelleri getir”.")), alan("API anahtarı", aiAnahtar), el("div", { class: "md-eylem" }, aiKaydet), aiMesaj);
   const baslangic = el("input", { class: "md-girdi", type: "text", inputmode: "numeric", placeholder: "boş bırak (isteğe bağlı) — örn. 14:30", maxlength: "8", autocomplete: "off", "aria-label": "Kaydın gerçek başlangıç saati (isteğe bağlı)" });
   mod.value = tercih.oku("mod", "orijinal"); dil.value = tercih.oku("dil", ""); kisiSayisi.value = tercih.oku("kisiSayisi", "0");
   for (const [a, g] of [["mod", mod], ["dil", dil], ["kisiSayisi", kisiSayisi]]) g.addEventListener("change", () => tercih.yaz(a, g.value));
@@ -149,6 +164,9 @@ async function kur() {
   kisiOto.addEventListener("change", () => { tercih.yaz("kisiOto", kisiOto.checked ? "1" : "0"); aiDurumGuncelle(); }); aiDurumGuncelle();
   const basla = el("button", { type: "button", class: "md-btn md-birincil ts-basla", text: "▶ Yazıya dökmeye başla" }), durdur = el("button", { type: "button", class: "md-btn", text: "⏸ Durdur", title: "Durdurursan o ana kadar bitmiş kısım korunur; aynı dosyayla “Devam ettir”e basınca baştan başlamaz.", hidden: true });
   basla.disabled = true;
+  const planOzet = el("small", { class: "md-soluk" }), planYaziGuncelle = () => { planOzet.textContent = `${planOzetYazi(planOku(tercih))} · ${planSorulsunMu(tercih) ? "başlarken onay istenir" : "onay istenmez (hatırlanıyor)"}`; };
+  const planBtn = dugme("⚙️ Ses hazırlama", async () => { if (!dosya) return bildir("Önce bir kayıt dosyası seç.", true); await planOnayi({ dosya, sure: Math.max(1, kayitSure || 1), kisiOto: kisiOto.checked, kaynakAd: kisiKaynak.value === "sistem" ? "Gemini" : SAGLAYICILAR[kisiKaynak.value]?.kisa, tercih, ayarModu: true }); planYaziGuncelle(); }, "Sıkıştırma kalitesi, konuşma netleştirme ve hassas konuşmacı ayrımı seçenekleri");
+  planYaziGuncelle();
   const devamBilgi = el("div", { class: "ts-devam-bilgi", hidden: true }), devamYazi = el("span"), bastanBtn = el("button", { type: "button", class: "md-btn ts-kucuk", text: "↺ Baştan başla" });
   devamBilgi.append(devamYazi, bastanBtn);
   const yardimYazi = el("p", { class: "md-soluk ts-yardim", text: "ℹ️ Durursa biten kısım bu cihazda saklanır; aynı dosyayla “Devam ettir” baştan başlamaz. İş arkada sürer; sayfayı kapatırsan dosyayı yeniden seç." });
@@ -170,7 +188,8 @@ async function kur() {
       el("div", { class: "ts-izgara" }, alan("Konuşmacı sayısı", kisiSayisi, "Biliyorsan seç; daha doğru olur. (Konuşmacı ayrımı yukarıdaki “Yapay zekâ” kutusundan açılır/kapatılır.)")),
       el("details", { class: "ts-gelismis" }, el("summary", { text: "Gelişmiş: kaydın gerçek başlangıç saati" }),
         el("p", { class: "md-soluk", text: "Zamanlar kayıt başından sayılır. Kayıt belirli bir saatte başladıysa (örn. 14:30) yaz; çıktıda gün saati de görünür. Boşsa değişmez." }), baslangic),
-      devamBilgi, el("div", { class: "ts-basla-satiri" }, basla, durdur), cubuk, sureYazi, yardimYazi), mesaj);
+      devamBilgi, el("div", { class: "ts-plan-satir" }, planBtn, planOzet),
+      el("div", { class: "ts-basla-satiri" }, basla, durdur), cubuk, sureYazi, yardimYazi), mesaj);
   const sirket = kurulum.querySelector(".ts-ayarlar");
 
   /* ---------------- ③ Sonuç alanı ---------------- */
@@ -456,7 +475,13 @@ async function kur() {
       let r, j;
       try { r = await fetch(`${WORKER}/transkript`, { method: "POST", headers: { Authorization: `Bearer ${oturum.access_token}`, ...sunucu.basliklar }, body: fd, signal: iptal.signal }); j = await r.json().catch(() => ({})); }
       catch (h) { if (h.name === "AbortError") throw h; if (deneme < 1) { await bekle(1500); continue; } throw new Error("Transkript hizmetine ulaşılamadı (ağ ya da Worker kapalı olabilir)."); }
-      if (r.ok) return j;
+      if (r.ok) { if (j.groq_gozlenen) groqGozlemiKaydet(j.groq_gozlenen); if (j.groq_limit_uyari) bildir(j.groq_limit_uyari, "info"); return j; }
+      // Groq dakikalık/saatlik limiti: açılana kadar bekleyip aynı parçayı yeniden dene (en çok 15 dk bekleme × 4 kez); günlük limitte durur.
+      const gl = j.groq_limit;
+      if (r.status === 429 && gl && ["RPM", "TPM", "ASH"].includes(gl.tur) && gl.bekle_sn && gl.bekle_sn <= 900 && deneme < 4) {
+        for (let k = gl.bekle_sn; k > 0; k--) { bildir(`${j.hata}\nOtomatik bekleniyor: ${k} sn sonra bu parça yeniden denenecek (durdur'a basarak vazgeçebilirsin).`, "info"); await bekle(1000); if (iptal.signal.aborted) throw Object.assign(new Error("İptal edildi."), { name: "AbortError" }); }
+        continue;
+      }
       if (r.status >= 500 && deneme < 1) { await bekle(2000); continue; }
       throw new Error(j.kapali ? "Transkript servisi Site Sahibi tarafından geçici olarak kapatılmış." : (j.hata || j.error || `Transkript hatası (${r.status})`));
     }
@@ -484,11 +509,12 @@ async function kur() {
    * Bir ses parçasını (≈20 dk) ≤10 dk'lık pencerelere bölüp her biri için konuşmacı ayrımı ister (daha kısa ses = daha doğru ve zaman aşımına dayanıklı).
    * Ses, mevcut MP3'ten bayt dilimiyle alınır (yeniden kodlama yok). Hatalı pencere diğerlerini durdurmaz (kalıcı hata hariç). Dönüş: { n: atanan satır, hatalar:[mesaj] }
    */
-  const AYIR_SN = 600;
+  let aktifPlan = planOku(tercih);
+  const ayirSn = () => (aktifPlan.hassas ? 300 : 600);      // hassas ayrım: 5 dk'lık pencereler
   async function ayirPencereli(blob, blobBas, blobSure, segs, oturum, sinyal) {
     const son = blobBas + blobSure; let n = 0; const hatalar = [];
     for (let w = blobBas; w < son - 0.001;) {
-      let w2 = Math.min(son, w + AYIR_SN); if (son - w2 < 90) w2 = son;          // çok kısa artık pencere bırakma
+      let w2 = Math.min(son, w + ayirSn()); if (son - w2 < 90) w2 = son;          // çok kısa artık pencere bırakma
       const sonPencere = w2 >= son - 0.001, dilim = segs.filter((x) => x.b >= w - 0.001 && (sonPencere || x.b < w2));
       if (dilim.length && !ayirKapali) {
         try { n += atamalariUygula(await ayirIstegi(mp3Dilim(blob, blobBas, blobSure, w, w2), dilim, w, oturum, sinyal), dilim); }
@@ -523,6 +549,14 @@ async function kur() {
     const kd = await kotaDurumuOku("transkript");
     if (kd?.sistem_anahtari_acik === false && !sunucu.kendi) { uyanikBirak(); return bildir("Sistem anahtarı Site Sahibi tarafından kapatılmış: aşağıdaki “Hangi anahtarla çalışsın?” bölümünden KENDİ Groq anahtarını seç.", true); }
     if (kd?.sistem_anahtari_acik === false && kisiOto.checked && kisiKaynak.value === "sistem") { uyanikBirak(); return bildir("Sistem anahtarı kapalı olduğu için konuşmacı ayrımında “Site yapay zekâsı” kullanılamaz: yukarıdaki Yapay zekâ kutusundan KENDİ Gemini anahtarını seç ya da “Konuşmacıları otomatik bul”u kapat.", true); }
+    /* SES HAZIRLAMA PLANI: işten önce tek onay (ne yapılacak + avantaj/dezavantaj). "Bir daha sorma" seçildiyse pencere açılmaz. */
+    if (planSorulsunMu(tercih)) {
+      basla.disabled = true;
+      const onay = await planOnayi({ dosya, sure: Math.max(1, (Number.isFinite(s0) ? Math.min(s0, kayitSure || s0) : kayitSure) - b0), kisiOto: kisiOto.checked, kaynakAd: kisiKaynak.value === "sistem" ? "Gemini" : SAGLAYICILAR[kisiKaynak.value]?.kisa, tercih });
+      basla.disabled = !dosya;
+      if (!onay) { uyanikBirak(); return bildir("Vazgeçildi. Hazır olduğunda “Yazıya dökmeye başla”ya bas."); }
+    }
+    aktifPlan = planOku(tercih);
     const anahtar = `${dosya.name}|${dosya.size}|${b0}|${s0}|${mod.value}|${dil.value}`;
     basla.disabled = true; durdur.hidden = false; durduruldu = false; devamBilgi.hidden = true; iptal = new AbortController(); kisiMesaji("");
     let ayirZinciri = Promise.resolve(); const ayirHatalari = []; let ayirBekleyen = 0;
@@ -538,7 +572,8 @@ async function kur() {
         parca: async ({ bas, sure, f32 }) => {
           const adim = (m, o) => ilr.guncelle(Math.min(0.99, (bas - b0 + sure * o) / toplamSn), m);
           adim("Ses sıkıştırılıyor", 0.1);
-          const blob = await mp3Kodla(f32, { signal: iptal.signal, ilerle: (o) => adim("Ses sıkıştırılıyor", 0.1 + o * 0.2) });
+          if (aktifPlan.iyilestir) { adim("Konuşma netleştiriliyor", 0.05); sesIyilestir(f32); }
+          const blob = await mp3Kodla(f32, { kbps: aktifPlan.kbps, signal: iptal.signal, ilerle: (o) => adim("Ses sıkıştırılıyor", 0.1 + o * 0.2) });
           adim(`${sureGoster(bas)} – ${sureGoster(bas + sure)} yazıya dökülüyor`, 0.4);
           const j = await parcaGonder(blob, bas, sure, sunucu, session);
           const yeni = (j.segmentler || []).map((s) => yeniSeg({ b: s.b, s: s.s, m: s.m, k: null }));
@@ -559,6 +594,7 @@ async function kur() {
       });
       if (ayirBekleyen > 0) ilr.etiket = "Konuşmacılar ayrılıyor";
       await ayirZinciri; if (iptal?.signal.aborted) throw Object.assign(new Error("İptal edildi."), { name: "AbortError" });
+      if (kisiOto.checked && aktifPlan.hassas && T.segmentler.some((x) => x.k != null)) { const d = konusmaciDuzelt(T); if (d) ayirHatalari.length || kisiMesaji(`Hassas ayrım: ${d} satırın konuşmacısı komşu satırlara göre düzeltildi.`); }
       if (!T.segmentler.length) throw new Error("Bu aralıkta konuşma bulunamadı. Başka bir bölüm ya da dil seçmeyi dene.");
       if (sonuc?.sure && !kayitSure) kayitSure = sonuc.sure; T.sure = ozelAralik.checked ? topSure() : (kayitSure || topSure());
       const atanan = T.segmentler.filter((x) => x.k != null).length;
@@ -590,9 +626,11 @@ async function kur() {
       ilr.baslat("Konuşmacılar ayrılıyor", 60);
       await sesAkisi(dosya, { bas, son, signal: iptal.signal, ilerle: (o) => ilr.guncelle(o * 0.9), parca: async (p) => {
         const dilim = T.segmentler.filter((s) => s.b >= p.bas - 0.01 && s.b < p.bas + p.sure); if (!dilim.length) return;
-        const blob = await mp3Kodla(p.f32, { signal: iptal.signal });
+        aktifPlan = planOku(tercih); if (aktifPlan.iyilestir) sesIyilestir(p.f32);
+        const blob = await mp3Kodla(p.f32, { kbps: aktifPlan.kbps, signal: iptal.signal });
         const { n: k, hatalar } = await ayirPencereli(blob, p.bas, p.sure, dilim, session, iptal.signal); n += k; hatalarTum.push(...hatalar); hepsiniCiz();
       } });
+      if (aktifPlan.hassas) konusmaciDuzelt(T);
       ilr.bitir(); hepsiniCiz();
       if (hatalarTum.length) kisiMesaji(`${n ? `Kısmen tamamlandı (${n}/${T.segmentler.length} satır atandı). ` : ""}${[...new Set(hatalarTum.map((m) => m.replace(/^[\d:–-]+:\s*/, "")))].slice(0, 2).join(" · ")}`, true);
       else kisiMesaji(`✔ ${T.konusmacilar.length} konuşmacı bulundu (${n} satır atandı).`);

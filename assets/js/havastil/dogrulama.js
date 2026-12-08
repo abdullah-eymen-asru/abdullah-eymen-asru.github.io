@@ -60,7 +60,7 @@ export function karsilastir(veri, g) {
 
 /**
  * Ana giriş. veri'yi YERİNDE günceller (düzeltme açıksa) ve veri.dogrulama'yı yazar. gozlem yoksa hiçbir şey yapmaz.
- * ayar: { dogrulama_acik, duzeltme_acik, duzeltme_saat }.
+ * ayar: { dogrulama_acik, duzeltme_acik, duzeltme_dk (dakika; yoksa duzeltme_saat×60) }.
  */
 export function olcumleDogrula(veri, gozlem, ayar = {}, simdiMs = Date.now()) {
   if (!veri || !gozlem || ayar.dogrulama_acik === false) return null;
@@ -85,7 +85,7 @@ export function olcumleDogrula(veri, gozlem, ayar = {}, simdiMs = Date.now()) {
 
   // --- düzeltme ---
   const duzeltme = { uygulandi: false, saat: 0, sicaklik: 0, hissedilen: 0, oran: 0, neden: "" };
-  const saatPenceresi = kisit(Math.round(Number(ayar.duzeltme_saat) || 3), 1, 6);
+  const dkPenceresi = kisit(Math.round(Number(ayar.duzeltme_dk) || (Number(ayar.duzeltme_saat) || 3) * 60), 10, 1440), saatPenceresi = dkPenceresi / 60;   // dakika hassasiyeti
   if (ayar.duzeltme_acik === false) duzeltme.neden = "Ölçüme göre düzeltme yönetici tarafından kapatılmış.";
   else if (guven.duzey === "dusuk" || guven.duzey === "yok") duzeltme.neden = `Düzeltme yapılmadı: ${guven.neden}`;
   else {
@@ -93,10 +93,10 @@ export function olcumleDogrula(veri, gozlem, ayar = {}, simdiMs = Date.now()) {
     const dT = t && Math.abs(t.fark) >= 1 ? kisit(t.fark * guven.puan, -4, 4) : 0;
     const dA = a && Math.abs(a.fark) >= 1.5 ? kisit(a.fark * guven.puan, -4, 4) : dT;     // MGM hissedileni yoksa sıcaklık farkı kullanılır
     if (dT || dA) {
-      duzeltme.uygulandi = true; duzeltme.saat = saatPenceresi; duzeltme.sicaklik = Math.round(dT * 10) / 10; duzeltme.hissedilen = Math.round(dA * 10) / 10; duzeltme.oran = guven.puan;
+      duzeltme.uygulandi = true; duzeltme.saat = saatPenceresi; duzeltme.dk = dkPenceresi; duzeltme.sicaklik = Math.round(dT * 10) / 10; duzeltme.hissedilen = Math.round(dA * 10) / 10; duzeltme.oran = guven.puan;
       duzeltme.once = { raw: veri.raw, apparent: veri.apparent };
       duzeltmeUygula(veri, dT, dA, saatPenceresi);
-      duzeltme.neden = `Yakın saatlerin sıcaklığı ölçüme doğru ${duzeltme.sicaklik > 0 ? "+" : ""}${String(duzeltme.sicaklik).replace(".", ",")}° kaydırıldı; etki ${saatPenceresi} saatte sönümlenir.`;
+      duzeltme.neden = `Yakın saatlerin sıcaklığı ölçüme doğru ${duzeltme.sicaklik > 0 ? "+" : ""}${String(duzeltme.sicaklik).replace(".", ",")}° kaydırıldı; etki ${sureMetni(dkPenceresi)} içinde sönümlenir.`;
     } else duzeltme.neden = "Ölçüm ve tahmin zaten uyumlu; düzeltme gerekmedi.";
   }
   if (yagis.durum === "olcumGoruyor" && ayar.duzeltme_acik !== false && guven.duzey !== "dusuk") {
@@ -106,6 +106,8 @@ export function olcumleDogrula(veri, gozlem, ayar = {}, simdiMs = Date.now()) {
   void ozel;
   return (veri.dogrulama = { kaynak: gozlem.saglayici, ad: gozlem.ad, kod: gozlem.kod || null, mesafeKm: gozlem.mesafeKm ?? null, zaman: gozlem.zaman, guven, satirlar, genel, yagis, duzeltme });
 }
+
+const sureMetni = (dk) => { const s = Math.floor(dk / 60), m = Math.round(dk % 60); return [s && `${s} saat`, m && `${m} dakika`].filter(Boolean).join(" ") || "0 dakika"; };
 
 /** Düzeltmeyi motorun kullandığı alanlara uygular (ham model verisi — veri.ham — dokunulmaz). */
 function duzeltmeUygula(veri, dT, dA, N) {

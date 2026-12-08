@@ -65,7 +65,7 @@ export function openMeteoAyarKarti(d, kb) {
     const sec = el("select", { class: "hv-girdi", "aria-label": "API kaynağı" },
       el("option", { value: "otomatik", text: "Otomatik (site/ücretsiz kaynağı)" }), el("option", { value: "kendi", text: "Kendi API anahtarımı kullan" }));
     sec.value = t; olay(sec, "change", () => { omTercihYaz(sec.value); durum.textContent = "Kaynak tercihi kaydedildi (bu cihazda)."; kb?.ciz?.(); });
-    const girdi = el("input", { type: "password", class: "hv-girdi", placeholder: k.var ? "Kayıtlı anahtarı değiştirmek için yeni anahtar yaz" : "Open-Meteo API anahtarın", autocomplete: "off", spellcheck: "false", "aria-label": "Open-Meteo API anahtarı" });
+    const girdi = el("input", { type: "password", "data-surgu-goster": "1", class: "hv-girdi", placeholder: k.var ? "Kayıtlı anahtarı değiştirmek için yeni anahtar yaz" : "Open-Meteo API anahtarın", autocomplete: "off", spellcheck: "false", "aria-label": "Open-Meteo API anahtarı" });
     const mesaj = el("p", { class: "hv-ipucu", role: "status" });
     const kaydet = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil hv-btn-ince", text: "Anahtarı şifreli kaydet" }), "click", async () => {
       try { await kendiAnahtariKaydet(girdi.value); girdi.value = ""; mesaj.textContent = "Kaydedildi (şifreli; kimse okuyamaz). Kaynağı “Kendi API anahtarımı kullan” yap."; await tercihCiz(); } catch (h) { mesaj.textContent = trHata(h); mesaj.classList.add("hv-uyari"); }

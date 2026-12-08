@@ -149,4 +149,13 @@ export async function modelleriListele({ saglayici, anahtar, sinyal }) {
   } catch (h) { return { liste: oneri, canli: false, hata: trHata(h) }; }
 }
 
+/* Model listesi önbelleği (yalnızca model ADLARI; anahtar değil): "Doğrula / modelleri getir" ile alınan liste bu tarayıcıda hatırlanır, her açılışta yeniden istenmez. */
+const MODEL_ONBELLEK = "hv_ai_modeller:";
+export function modelOnbellekOku(saglayici) {
+  try { const o = JSON.parse(localStorage.getItem(MODEL_ONBELLEK + saglayici) || "null"); return o && Array.isArray(o.liste) && o.liste.length ? { liste: o.liste.filter((m) => typeof m === "string").slice(0, 500), zaman: Number(o.zaman) || 0 } : null; } catch { return null; }
+}
+export function modelOnbellekYaz(saglayici, liste) {
+  try { localStorage.setItem(MODEL_ONBELLEK + saglayici, JSON.stringify({ liste: liste.slice(0, 500), zaman: Date.now() })); } catch { /* yok say */ }
+}
+
 export { AiHatasi };

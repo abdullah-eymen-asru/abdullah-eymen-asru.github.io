@@ -8,7 +8,7 @@
  * Vitrin/demo/misafir: tamamen kilitli (anahtar kasası ve sağlayıcı isteği yok).
  */
 import { el, rozet, ipucu, kart, bolumBasligi, olay, doldur, ekle, lsOku, lsYaz } from "./ui-temel.js";
-import { SAGLAYICILAR, SAGLAYICI_SIRASI, yorumIste, modelleriListele } from "./ai-saglayici.js";
+import { SAGLAYICILAR, SAGLAYICI_SIRASI, yorumIste, modelleriListele, modelOnbellekOku, modelOnbellekYaz } from "./ai-saglayici.js";
 import * as Kasa from "./ai-kasa.js";
 import { analizSistem, sohbetSistem, analizKullanici, sohbetKullanici, ozet } from "./ai-istem.js";
 import { gunVeriPaketi, paketMetni, paketJson, dosyaAdi, indir, panoyaKopyala } from "./veri-paketi.js";
@@ -82,19 +82,21 @@ export function aiAyarDialogu(d, { onKapat } = {}) {
   }
   function kasaBolumu() {
     const { kayitSayisi, eskiVar, hesapKasasi } = kasaBilgi;
-    if (Kasa.kasaAcikMi()) return el("div", { class: "hv-kasa-durum acik" }, el("strong", { text: "🔓 Kasa açık" }),
-      el("small", { class: "hv-ipucu", text: "Anahtarların hesabının ana parolasına bağlı kasayla şifrelenir; ayrı parola gerekmez. Çözülmüş anahtarlar yalnızca bu sekmenin belleğinde durur; sekme kapanınca ya da 20 dk kullanılmazsa kilitlenir." }),
-      olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "Kasayı kilitle" }), "click", () => { Kasa.kilitle(); ciz(); }));
+    if (Kasa.kasaAcikMi()) return el("div", { class: "hv-kasa-durum acik" }, el("strong", { text: "🔐 Anahtarların güvende" }),
+      el("ul", { class: "hv-kasa-liste" },
+        el("li", { text: "Nerede saklanır? Hesabında, yalnızca ŞİFRELİ hâliyle (Supabase › havastil_ai_kasasi). Site Sahibi dâhil kimse okuyamaz, yedeklere girmez." }),
+        el("li", { text: "Neyle şifrelenir? Hesabının ana parolasına bağlı kasayla. Ayrı parola yok; kasa giriş yapınca kendiliğinden açılır, ana parolayı değiştirsen bile anahtarların kaybolmaz." }),
+        el("li", { text: "Nerede geçerli? Aynı anahtarlar HavaStil'de ve Medya Araçları › Transkript'te ortak kullanılır; birinde girdiğin diğerinde de hazırdır." })));
     // 1) Hesap kasası hazır ve eski parolalı kayıt yok → tek tıkla, parolasız aç
     if (hesapKasasi && !eskiVar) {
-      const ac = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil", text: "🔓 Kasayı aç" }), "click", async () => {
+      const ac = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil", text: "Tekrar dene" }), "click", async () => {
         ac.disabled = true; hata("");
         try { if (!(await Kasa.otomatikAc())) throw new Error("Kasa açılamadı: kayıtlar başka bir kasa anahtarıyla şifrelenmiş olabilir. Aşağıdan kasayı sıfırlayıp anahtarları yeniden gir."); ciz(); }
         catch (h) { hata(trHata(h)); ac.disabled = false; }
       });
-      return el("div", { class: "hv-kasa-durum" }, el("strong", { text: "🔒 Kasa kilitli" }),
-        el("small", { class: "hv-ipucu", text: "Parola gerekmez: kasa hesabının ana parolasına bağlıdır. Giriş yaptığında kendiliğinden açılır; elle kilitlediysen buradan tek tıkla açarsın." }), ac,
-        kayitSayisi ? olay(el("button", { type: "button", class: "hv-baglanti", text: "Kasa açılmıyor mu? → kasayı sıfırla" }), "click", sifirlaTikla) : null);
+      return el("div", { class: "hv-kasa-durum" }, el("strong", { text: "Anahtar kasası açılamadı" }),
+        el("small", { class: "hv-ipucu", text: "Kasa normalde giriş yapınca kendiliğinden açılır; parola sorulmaz. Bu sefer açılamadı (oturum yenilenmiş ya da ağ kesilmiş olabilir)." }), ac,
+        kayitSayisi ? olay(el("button", { type: "button", class: "hv-baglanti", text: "Hâlâ açılmıyor mu? → kasayı sıfırla (anahtarlar silinir)" }), "click", sifirlaTikla) : null);
     }
     // 2) Eski (kasa parolalı) kayıtlar → bir kereye mahsus eski parola; hesap kasası hazırsa sonra otomatik taşınır
     // 3) Hesap kasası yok (Not Kasası kurulu değil) → yedek yol: bağımsız kasa parolası
@@ -122,18 +124,33 @@ export function aiAyarDialogu(d, { onKapat } = {}) {
   }
   function saglayiciKarti(id) {
     const S = SAGLAYICILAR[id], kayit = kayitli[id], acik = Kasa.kasaAcikMi();
-    const anahtar = el("input", { type: "password", class: "hv-girdi", autocomplete: "off", spellcheck: "false", "aria-label": `${S.kisa} API anahtarı`, placeholder: kayit ? "Yeni anahtar yapıştır (değiştirmek için)" : S.anahtarIpucu, disabled: !acik });
-    const model = el("input", { type: "text", class: "hv-girdi", list: `hv-modeller-${id}`, autocomplete: "off", spellcheck: "false", "aria-label": `${S.kisa} model adı`, value: kayit?.model || (Kasa.secimOku()?.saglayici === id ? Kasa.secimOku().model : "") || S.varsayilan, disabled: !acik });
-    const dl = el("datalist", { id: `hv-modeller-${id}` }, ...(modelListesi[id] || S.oneri).map((m) => el("option", { value: m })));
+    const anahtar = el("input", { type: "password", "data-surgu-goster": "1", class: "hv-girdi", autocomplete: "off", spellcheck: "false", "aria-label": `${S.kisa} API anahtarı`, placeholder: kayit ? "Yeni anahtar yapıştır (değiştirmek için)" : S.anahtarIpucu, disabled: !acik });
+    /* MODEL: açılır liste (silmeye gerek yok; tüm modeller görünür) + listede yoksa elle yaz. Seçim kasada (hesapta) kayıtlıdır; HavaStil ve Transkript aynı modeli kullanır. */
+    const gecerliModel = kayit?.model || (Kasa.secimOku()?.saglayici === id ? Kasa.secimOku().model : "") || S.varsayilan;
+    const onb = modelOnbellekOku(id);
+    const model = el("select", { class: "hv-girdi", "aria-label": `${S.kisa} model`, disabled: !acik });
+    const modelElle = el("input", { type: "text", class: "hv-girdi", autocomplete: "off", spellcheck: "false", "aria-label": `${S.kisa} model adı (elle)`, placeholder: S.varsayilan, hidden: true, disabled: !acik });
+    const ELLE = "__elle__";
+    const listeDoldur = (liste, secili) => {
+      const tum = [...new Set([secili, ...liste, ...S.oneri].filter(Boolean))];
+      model.replaceChildren(...tum.map((m) => el("option", { value: m, text: m === secili ? `${m} — geçerli` : m })), el("option", { value: ELLE, text: "✏️ Listede yok — model adını elle yaz…" }));
+      model.value = secili;
+    };
+    listeDoldur(modelListesi[id] || onb?.liste || [], gecerliModel);
+    olay(model, "change", () => { modelElle.hidden = model.value !== ELLE; if (!modelElle.hidden) modelElle.focus(); });
+    const secilenModel = () => (model.value === ELLE ? modelElle.value.trim() : model.value) || S.varsayilan;
+    const modelBilgi = el("small", { class: "hv-ipucu hv-model-bilgi" });
+    const modelBilgiYaz = () => { modelBilgi.textContent = `Geçerli model: ${gecerliModel} · HavaStil ve Transkript'te ortak. Liste ${modelListesi[id] || onb ? `${(modelListesi[id] || onb.liste).length} model (${onb && !modelListesi[id] ? `${new Date(onb.zaman).toLocaleDateString("tr-TR")} tarihinde alındı` : "az önce alındı"})` : "önerilen modellerden oluşuyor"}; tamamını görmek için “Doğrula / modelleri getir”e bas.`; };
+    modelBilgiYaz();
     const durum = el("small", { class: "hv-ipucu" });
     const kaydet = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil hv-btn-ince", text: kayit ? "Güncelle" : "Kaydet", disabled: !acik }), "click", async () => {
       kaydet.disabled = true; durum.textContent = "";
       try {
-        if (anahtar.value.trim()) await Kasa.anahtarKaydet(id, anahtar.value, model.value.trim() || S.varsayilan);
-        else if (kayit) await Kasa.modelKaydet(id, model.value.trim() || S.varsayilan);
+        if (anahtar.value.trim()) await Kasa.anahtarKaydet(id, anahtar.value, secilenModel());
+        else if (kayit) await Kasa.modelKaydet(id, secilenModel());
         else throw new Error("Önce API anahtarını yapıştır.");
-        anahtar.value = ""; Kasa.secimYaz(id, model.value.trim() || S.varsayilan);
-        hata(`${S.kisa} kaydedildi (şifreli).`, true); await yenile();
+        anahtar.value = ""; Kasa.secimYaz(id, secilenModel());
+        hata(`${S.kisa} kaydedildi: anahtar şifreli olarak hesabına, model “${secilenModel()}” olarak seçimine yazıldı.`, true); await yenile();
       } catch (h) { durum.textContent = trHata(h); kaydet.disabled = false; }
     });
     const dogrula = olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "🔎 Doğrula / modelleri getir", disabled: !acik || !kayit && !anahtar.value }), "click", async () => {
@@ -141,7 +158,7 @@ export function aiAyarDialogu(d, { onKapat } = {}) {
       if (!a) { durum.textContent = "Önce anahtarı yapıştır ya da kaydet."; return; }
       dogrula.disabled = true; durum.textContent = "Kontrol ediliyor…";
       const r = await modelleriListele({ saglayici: id, anahtar: a });
-      modelListesi[id] = r.liste; dl.replaceChildren(...r.liste.map((m) => el("option", { value: m })));
+      modelListesi[id] = r.liste; if (r.canli) modelOnbellekYaz(id, r.liste); listeDoldur(r.liste, model.value === ELLE ? (modelElle.value.trim() || gecerliModel) : model.value); modelBilgiYaz();
       durum.textContent = r.canli ? `✅ Anahtar çalışıyor · ${r.liste.length} model listelendi (alana tıklayıp seç).` : `⚠️ Liste alınamadı (${r.hata || "boş"}); önerilen adlar kullanılıyor. Model adını elle yazabilirsin.`;
       dogrula.disabled = false;
     });
@@ -153,7 +170,7 @@ export function aiAyarDialogu(d, { onKapat } = {}) {
     return el("div", { class: `hv-ai-saglayici${kayit ? " kayitli" : ""}` },
       el("div", { class: "hv-bolum-ust" }, el("strong", { text: S.ad }), kayit ? rozet("Kayıtlı (şifreli)", "hv-rozet-ok") : rozet("Anahtar yok")),
       el("a", { class: "hv-baglanti", href: S.yardim, target: "_blank", rel: "noopener noreferrer", text: "Anahtarı nereden alırım? ↗" }),
-      anahtar, model, dl, el("div", { class: "hv-btn-satir" }, kaydet, dogrula, sil), durum);
+      anahtar, model, modelElle, modelBilgi, el("div", { class: "hv-btn-satir" }, kaydet, dogrula, sil), durum);
   }
   function ciz() {
     doldur(govde,
@@ -163,7 +180,7 @@ export function aiAyarDialogu(d, { onKapat } = {}) {
   }
   dlg.append(el("div", { class: "hv-dlg-ust" }, el("h2", { id: "hv-dlg-baslik", text: "🤖 Yapay zekâ sağlayıcıları" }), kapat), govde);
   kokBul().append(dlg);
-  const abone = Kasa.kasaDegisti(() => { if (dlg.isConnected) ciz(); else abone(); });
+  const abone = Kasa.kasaDegisti(() => { if (!dlg.isConnected) abone(); else if (!Kasa.kasaAcikMi() && kasaBilgi.hesapKasasi && !kasaBilgi.eskiVar) yenile(); else ciz(); });   // boşta kilitlenince hesap kasası parolasız yeniden açılır
   ciz(); yenile();
   dlg.showModal();
   return dlg;
@@ -176,7 +193,7 @@ export function aiAyarKarti(d, kb) {
     if (d.vitrin || d.misafir) { durum.textContent = KILITLI_MESAJ; return; }
     try {
       const k = await Kasa.kayitliSaglayicilar(); const ad = Object.keys(k).map((x) => SAGLAYICILAR[x].kisa);
-      durum.textContent = ad.length ? `Kayıtlı sağlayıcılar: ${ad.join(", ")} · kasa ${Kasa.kasaAcikMi() ? "açık" : "kilitli"}.` : "Henüz sağlayıcı eklenmedi.";
+      durum.textContent = ad.length ? `Kayıtlı sağlayıcılar: ${ad.join(", ")} · şifreli kasa hesabına bağlı.` : "Henüz sağlayıcı eklenmedi.";
     } catch (h) { durum.textContent = trHata(h); }
   };
   const yonet = olay(el("button", { type: "button", class: "hv-btn hv-btn-birincil hv-btn-ince", text: "🤖 Sağlayıcıları yönet", disabled: d.vitrin || d.misafir }), "click", () => aiAyarDialogu(d, { onKapat: () => { yaz(); kb.ciz(); } }));
@@ -237,12 +254,14 @@ export function aiPaneli(d, kb) {
       if (!adlar.length) { doldur(secimAlani, el("p", { class: "hv-ipucu", text: "Henüz sağlayıcı yok." }), olay(el("button", { type: "button", class: "hv-btn hv-btn-ince hv-btn-birincil", text: "＋ Sağlayıcı ekle" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } }))); return; }
       const sec = el("select", { class: "hv-girdi hv-girdi-kucuk", "aria-label": "Sağlayıcı" }, ...adlar.map((a) => el("option", { value: a, text: SAGLAYICILAR[a].ad })));
       sec.value = s && kayit[s.saglayici] ? s.saglayici : adlar[0];
-      const model = el("input", { type: "text", class: "hv-girdi hv-girdi-kucuk", list: "hv-ai-model-liste", autocomplete: "off", spellcheck: "false", "aria-label": "Model", value: (s?.saglayici === sec.value ? s.model : kayit[sec.value]?.model) || SAGLAYICILAR[sec.value].varsayilan });
-      const dl = el("datalist", { id: "hv-ai-model-liste" }, ...SAGLAYICILAR[sec.value].oneri.map((m) => el("option", { value: m })));
-      olay(sec, "change", () => { model.value = kayit[sec.value]?.model || SAGLAYICILAR[sec.value].varsayilan; dl.replaceChildren(...SAGLAYICILAR[sec.value].oneri.map((m) => el("option", { value: m }))); Kasa.secimYaz(sec.value, model.value); });
-      olay(model, "change", () => { Kasa.secimYaz(sec.value, model.value.trim() || SAGLAYICILAR[sec.value].varsayilan); });
+      const model = el("select", { class: "hv-girdi hv-girdi-kucuk", "aria-label": "Model (geçerli model seçili)" });
+      const modelDoldur = (secili) => { const tum = [...new Set([secili, ...(modelOnbellekOku(sec.value)?.liste || []), ...SAGLAYICILAR[sec.value].oneri].filter(Boolean))]; model.replaceChildren(...tum.map((m) => el("option", { value: m, text: m === secili ? `${m} — geçerli` : m }))); model.value = secili; };
+      modelDoldur((s?.saglayici === sec.value ? s.model : kayit[sec.value]?.model) || SAGLAYICILAR[sec.value].varsayilan);
+      const dl = el("span", { class: "hv-gizli-yer", hidden: true });
+      olay(sec, "change", () => { const m = kayit[sec.value]?.model || SAGLAYICILAR[sec.value].varsayilan; modelDoldur(m); Kasa.secimYaz(sec.value, m); });
+      olay(model, "change", () => { Kasa.secimYaz(sec.value, model.value || SAGLAYICILAR[sec.value].varsayilan); modelDoldur(model.value); });
       doldur(secimAlani, el("div", { class: "hv-ai-secim-satir" }, sec, model, dl, olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "⚙️ Yönet" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } }))),
-        Kasa.kasaAcikMi() ? el("small", { class: "hv-ipucu", text: "🔓 Kasa açık" }) : olay(el("button", { type: "button", class: "hv-baglanti", text: "🔒 Kasa kilitli — aç" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } })));
+        Kasa.kasaAcikMi() ? el("small", { class: "hv-ipucu", text: "Model listesini değiştirmek için ⚙️ Yönet › “Doğrula / modelleri getir”." }) : olay(el("button", { type: "button", class: "hv-baglanti", text: "Anahtar kasası açılamadı — ayrıntı" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } })));
     }).catch((h) => doldur(secimAlani, el("p", { class: "hv-uyari", text: trHata(h) })));
   }
 
