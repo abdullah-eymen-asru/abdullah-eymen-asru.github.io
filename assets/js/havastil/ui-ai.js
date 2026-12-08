@@ -257,10 +257,9 @@ export function aiPaneli(d, kb) {
       const model = el("select", { class: "hv-girdi hv-girdi-kucuk", "aria-label": "Model (geçerli model seçili)" });
       const modelDoldur = (secili) => { const tum = [...new Set([secili, ...(modelOnbellekOku(sec.value)?.liste || []), ...SAGLAYICILAR[sec.value].oneri].filter(Boolean))]; model.replaceChildren(...tum.map((m) => el("option", { value: m, text: m === secili ? `${m} — geçerli` : m }))); model.value = secili; };
       modelDoldur((s?.saglayici === sec.value ? s.model : kayit[sec.value]?.model) || SAGLAYICILAR[sec.value].varsayilan);
-      const dl = el("span", { class: "hv-gizli-yer", hidden: true });
       olay(sec, "change", () => { const m = kayit[sec.value]?.model || SAGLAYICILAR[sec.value].varsayilan; modelDoldur(m); Kasa.secimYaz(sec.value, m); });
       olay(model, "change", () => { Kasa.secimYaz(sec.value, model.value || SAGLAYICILAR[sec.value].varsayilan); modelDoldur(model.value); });
-      doldur(secimAlani, el("div", { class: "hv-ai-secim-satir" }, sec, model, dl, olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "⚙️ Yönet" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } }))),
+      doldur(secimAlani, el("div", { class: "hv-ai-secim-satir" }, sec, model, olay(el("button", { type: "button", class: "hv-btn hv-btn-ince", text: "⚙️ Yönet" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } }))),
         Kasa.kasaAcikMi() ? el("small", { class: "hv-ipucu", text: "Model listesini değiştirmek için ⚙️ Yönet › “Doğrula / modelleri getir”." }) : olay(el("button", { type: "button", class: "hv-baglanti", text: "Anahtar kasası açılamadı — ayrıntı" }), "click", () => aiAyarDialogu(d, { onKapat: () => { secimCiz(); } })));
     }).catch((h) => doldur(secimAlani, el("p", { class: "hv-uyari", text: trHata(h) })));
   }

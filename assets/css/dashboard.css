@@ -1002,3 +1002,14 @@ html { scroll-behavior: auto; overflow-anchor: auto; }
   .dash-sidebar a, .dash-sidebar button, .dash-nav-group { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   #dash-overlay { touch-action: none; }
 }
+
+/* Açılır örnekler (alanBilgi → ornek) */
+.sg-bilgi-kap { display: grid; gap: .35rem; min-width: 0; }
+.sg-ornek { margin: 0; border: 1px dashed var(--border, rgba(127,127,127,.4)); border-radius: 10px; padding: .1rem .8rem; font-size: .84rem; line-height: 1.5; color: var(--muted); }
+.sg-ornek > summary { cursor: pointer; min-height: 2.25rem; display: flex; align-items: center; gap: .4rem; color: var(--accent, #2563eb); font-weight: 600; list-style: none; }
+.sg-ornek > summary::-webkit-details-marker { display: none; }
+.sg-ornek > summary::before { content: "▸"; display: inline-block; transition: transform .15s; }
+.sg-ornek[open] > summary::before { transform: rotate(90deg); }
+.sg-ornek ul { margin: 0 0 .6rem; padding-left: 1.1rem; display: grid; gap: .4rem; }
+.sg-ornek strong { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .sg-ornek > summary::before { transition: none; } }
