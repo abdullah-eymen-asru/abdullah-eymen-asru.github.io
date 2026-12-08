@@ -1015,7 +1015,8 @@ function openMobileSidebar() {
   const ilk =
     sidebar.querySelector("#dash-nav a.active") ||
     sidebar.querySelector("#dash-nav a, .dash-nav-group");
-  ilk?.focus?.();
+  // preventScroll: odak kaydırması çekmeceyi/sayfayı oynatmasın; mobilde ilk bağlantıya odak halkası da çizilmez (klavye kullanıcısı için masaüstünde korunur).
+  if (window.matchMedia("(pointer: coarse)").matches) sidebar.focus?.({ preventScroll: true }); else ilk?.focus?.({ preventScroll: true });
 }
 
 function closeMobileSidebar() {
@@ -1025,7 +1026,7 @@ function closeMobileSidebar() {
   document.getElementById("dash-overlay")?.setAttribute("hidden", "");
   document.getElementById("dash-nav-toggle")?.setAttribute("aria-expanded", "false");
   govdeKilidiKapat();
-  if (acikti) document.getElementById("dash-nav-toggle")?.focus?.();
+  if (acikti) document.getElementById("dash-nav-toggle")?.focus?.({ preventScroll: true });
 }
 
 /*
@@ -1081,11 +1082,39 @@ function yanMenuIzle() {
   window.addEventListener("load", yanMenuKonumla, { once: true });
 }
 
+/**
+ * MOBİL ÇEKMECE DOKUNMA GÜVENCESİ. Telefonda çekmece açıkken:
+ *  1) Parmakla KAYDIRIRKEN bırakma anında tarayıcı bir "tık" üretebilir → menü kendi kendine bir gruba/bağlantıya girerdi.
+ *     Parmak 10 px'ten fazla hareket ettiyse, ardından gelen tık (350 ms) yutulur.
+ *  2) Menü içeriği ekrandan kısaysa (kaydırılacak yer yoksa) ya da listenin başında/sonunda daha fazla çekilirse iOS/Android tüm sayfayı
+ *     "lastik gibi" oynatır ve arkadaki sayfa/menü titrer. Kaydırılamayan ya da sınırı aşan hareket burada iptal edilir (zincirleme kaydırma yok).
+ *  3) Karartma katmanında parmak kaydırması arkadaki sayfaya geçmez; yalnızca kısa dokunuş çekmeceyi kapatır.
+ */
+function mobilCekmeceDokunmaGuvencesi(sidebar, overlay) {
+  let y0 = 0, x0 = 0, surukledi = false, sonSurukleme = 0;
+  const ESIK = 10;
+  sidebar.addEventListener("touchstart", (e) => { const t = e.touches[0]; y0 = t.clientY; x0 = t.clientX; surukledi = false; }, { passive: true });
+  sidebar.addEventListener("touchmove", (e) => {
+    if (!sidebar.classList.contains("open")) return;   // yalnızca mobil çekmece; masaüstünde/tablette sayfa kaydırması serbest
+    const t = e.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
+    if (Math.abs(dy) > ESIK || Math.abs(dx) > ESIK) { surukledi = true; sonSurukleme = Date.now(); }
+    if (e.touches.length > 1 || !e.cancelable) return;
+    const kaydirilabilir = sidebar.scrollHeight > sidebar.clientHeight + 1;
+    const basta = sidebar.scrollTop <= 0, sonda = sidebar.scrollTop + sidebar.clientHeight >= sidebar.scrollHeight - 1;
+    if (!kaydirilabilir || (dy > 0 && basta) || (dy < 0 && sonda)) e.preventDefault();
+  }, { passive: false });
+  sidebar.addEventListener("touchend", () => { if (surukledi) sonSurukleme = Date.now(); }, { passive: true });
+  // Sürükleme sonrası gelen sahte tık yutulur (yakalama aşaması: menü öğelerinin kendi dinleyicilerinden ÖNCE).
+  sidebar.addEventListener("click", (e) => { if (sidebar.classList.contains("open") && Date.now() - sonSurukleme < 350) { e.stopPropagation(); e.preventDefault(); } }, true);
+  overlay.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+}
+
 function wireMobileNav() {
   const toggle = document.getElementById("dash-nav-toggle");
   const sidebar = document.getElementById("dash-sidebar");
   const overlay = document.getElementById("dash-overlay");
   if (!toggle || !sidebar || !overlay) return;
+  mobilCekmeceDokunmaGuvencesi(sidebar, overlay);
 
   toggle.addEventListener("click", () => {
     if (sidebar.classList.contains("open")) closeMobileSidebar();
@@ -1228,7 +1257,7 @@ function wireYetkiAltSekmeler() {
   sec(sekmeler.find((s) => s.dataset.yaPane === kayitli) || sekmeler[0]);
 }
 
-const ROL_ADLARI_TR = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
+const ROL_ADLARI_TR = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
 
 async function init() {
   // Tek, paylaşılan temel oturum/rol kontrolü — role:null, yani sadece

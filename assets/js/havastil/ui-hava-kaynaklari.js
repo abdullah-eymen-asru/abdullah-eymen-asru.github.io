@@ -13,7 +13,7 @@
 import { supabase } from "../core/supabase-client.js";
 import { el, kart, bolumBasligi, ipucu, olay } from "./ui-temel.js";
 import { surgu } from "./ui-surgu.js";
-import { sureGirdi } from "../core/sure-girdi.js";
+import { sureGirdi, alanBilgi } from "../core/sure-girdi.js";
 import { workerSaglik } from "./openmeteo.js";
 import { hkAyar, hkAyarKaydet, hkTercihOku, hkTercihYaz, kendiOpenaqDurumu, kendiOpenaqKaydet, kendiOpenaqSil, kaynakTesti, siteAnahtarDurumu, siteAnahtarKaydet, siteAnahtarSil, SAGLAYICI_ADI, hkOnbellekSifirla } from "./hava-kaynak.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -120,7 +120,7 @@ export function havaKaynaklariKarti(d, kb) {
       aciklama: "Ölçüm taze ve yakınsa, önümüzdeki birkaç saatin sıcaklığı ölçüme doğru en çok ±4° kaydırılır; kombin ve yağış kararı gerçeğe daha yakın olur. Ölçüm şu an yağış gösteriyorsa şemsiye önerisi de buna uyar. Kapalıyken ölçüm yalnızca gösterilir." ,
       onDegis: (v) => degistir((y) => { y.duzeltme_acik = v; }, `Ölçüme göre düzeltme ${v ? "açıldı" : "kapatıldı"}.`) });
     const duzeltmeSure = sureGirdi({ etiket: "Düzeltmenin sönümlenme süresi", girdiSinif: "hv-girdi", deger: ayar.duzeltme_dk || (ayar.duzeltme_saat || 3) * 60, min: 10, max: 1440,
-      aciklama: "Ölçüm, tahminden farklıysa yakın saatlerin sıcaklığı ölçüme doğru kaydırılır. Bu süre, kaydırmanın İLK saatten sonra ne kadar sürede sıfırlanıp tahmin modeline geri döneceğini belirler: kısa süre = yalnızca “şimdi”yi düzeltir; uzun süre = günün daha büyük kısmını etkiler. Süre ölçüm anından itibaren geçen zamandır; saat dilimi ya da UTC farkından etkilenmez. Önerilen: 2–4 saat.",
+      aciklama: "Ölçüm, tahminden farklıysa yakın saatlerin sıcaklığı ölçüme doğru kaydırılır. Bu süre, kaydırmanın İLK saatten sonra ne kadar sürede sıfırlanıp tahmin modeline geri döneceğini belirler: kısa süre = yalnızca “şimdi”yi düzeltir; uzun süre = günün daha büyük kısmını etkiler. Süre ölçüm anından itibaren geçen zamandır; saat dilimi ya da UTC farkından etkilenmez.", oneri: "2–4 saat (çoğu durumda en dengeli sonuç).",
       onDegis: (dk) => degistir((y) => { y.duzeltme_dk = dk; y.duzeltme_saat = Math.min(6, Math.max(1, Math.ceil(dk / 60))); }, "Düzeltme süresi kaydedildi.") });
     /* --- 3) hava kalitesi istasyonları --- */
     const kaliteSurgu = surgu({ ad: "Hava kalitesi için resmî istasyonlar", simge: "🌬️", acik: !!ayar.kalite_istasyon_acik,
@@ -131,8 +131,9 @@ export function havaKaynaklariKarti(d, kb) {
       onDegis: (v) => degistir((y) => { y.kendi_anahtar_izni = v; }, `Kişisel anahtar girişi ${v ? "açıldı" : "kapatıldı"}.`) });
     const yar = el("input", { type: "number", min: "1", max: "25", step: "1", class: "hv-girdi", value: String(ayar.yaricap_km), "aria-label": "İstasyon arama yarıçapı (km)" });
     olay(yar, "change", () => degistir((y) => { y.yaricap_km = Math.min(25, Math.max(1, Math.round(Number(yar.value) || 25))); }, "Arama yarıçapı kaydedildi.").catch(() => { yar.value = String(ayar.yaricap_km); }));
+    const yarBilgi = alanBilgi({ ne: "Konumunun çevresinde, hava kalitesi istasyonu aranacak en uzak mesafe. İstasyon bu mesafeden uzaksa kullanılmaz ve tahmin modeli devreye girer.", girilebilir: "1 ile 25 kilometre arası tam sayı.", oneri: "10–25 km. Türkiye'de istasyon az olduğu için küçük değer çoğu zaman 'istasyon yok' sonucu verir." });
     const taze = sureGirdi({ etiket: "Ölçüm en çok ne kadar eski olabilir", girdiSinif: "hv-girdi", deger: ayar.tazelik_dk, min: 30, max: 1440,
-      aciklama: "İstasyonun son ölçümü bundan eskiyse güvenilmez sayılır ve kullanılmaz (tahmin modeli devrede kalır). Süre ölçüm saatinden bugüne geçen zamandır; UTC/saat dilimi farkından etkilenmez.",
+      aciklama: "İstasyonun son ölçümü bundan eskiyse güvenilmez sayılır ve hiç kullanılmaz; o zaman hava kalitesi tahmin modelinden gelir. Süre, ölçümün alındığı andan şimdiye geçen zamandır; saat dilimi ya da UTC farkından etkilenmez.", oneri: "1–3 saat. Çok kısa tutarsan istasyonlar sık \"eski\" sayılıp tahmine düşülür; çok uzun tutarsan eski veri gösterilebilir.",
       onDegis: (dk) => degistir((y) => { y.tazelik_dk = dk; }, "Ölçüm yaşı sınırı kaydedildi.") });
 
     /* --- 4) site anahtarı --- */
@@ -182,7 +183,7 @@ export function havaKaynaklariKarti(d, kb) {
         el("div", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Düzeltme ne kadar sürede sönümlensin?" }), duzeltmeSure.kok)),
       el("div", { class: "hv-hvk-blok" }, el("h4", { class: "hv-hvk-alt-baslik", text: "Hava kalitesi istasyonları" }), kaliteSurgu.kok, kendiSurgu.kok,
         el("div", { class: "hv-hvk-iki" },
-          el("label", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Arama yarıçapı (km, en çok 25)" }), yar),
+          el("label", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Arama yarıçapı (km)" }), yar, yarBilgi),
           el("div", { class: "hv-hvk-alan" }, el("span", { class: "muted", text: "Ölçüm en fazla ne kadar eski olabilir?" }), taze.kok))),
       el("div", { class: "hv-hvk-blok" }, anahtarAlani));
     yonetimKutu.replaceChildren(kutu);

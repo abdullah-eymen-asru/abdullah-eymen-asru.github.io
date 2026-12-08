@@ -31,14 +31,14 @@ function enUygunBirim(dk, birimler) {
  * sureGirdi({ deger (dk), min (dk), max (dk), birimler, etiket, aciklama, girdiSinif, onDegis })
  * → { kok, girdi, birim, deger(), ayarla(dk) }
  */
-export function sureGirdi({ deger, min = 1, max = 10080, birimler = ["dk", "sa", "gun"], etiket = "Süre", aciklama = "", girdiSinif = "", onDegis = null } = {}) {
+export function sureGirdi({ deger, min = 1, max = 10080, birimler = ["dk", "sa", "gun"], etiket = "Süre", aciklama = "", oneri = "", girdiSinif = "", onDegis = null } = {}) {
   const gecerli = birimler.filter((b) => BIRIM[b] && BIRIM[b].dk <= max);
   const kullanilan = gecerli.length ? gecerli : ["dk"];
   let son = Math.min(max, Math.max(min, Math.round(Number(deger)) || min));
   const sayi = el("input", { type: "number", class: `sg-sayi ${girdiSinif}`.trim(), inputmode: "decimal", step: "any", "aria-label": `${etiket}: değer` });
   const birim = el("select", { class: `sg-birim ${girdiSinif}`.trim(), "aria-label": `${etiket}: birim` }, ...kullanilan.map((b) => el("option", { value: b, text: BIRIM[b].ad })));
   const ozet = el("small", { class: "sg-ozet", "aria-live": "polite" });
-  const aralik = el("small", { class: "sg-aralik", text: `İzin verilen: ${sureYaz(min)} – ${sureYaz(max)}` });
+  const aralik = alanBilgi({ ne: aciklama, girilebilir: `en az ${sureYaz(min)}, en çok ${sureYaz(max)} (dakika, saat ya da gün seçebilirsin)`, oneri });
   const boya = () => {
     const b = enUygunBirim(son, kullanilan);
     birim.value = b; sayi.value = String(Number((son / BIRIM[b].dk).toFixed(2)));
@@ -66,6 +66,15 @@ export function sureGirdi({ deger, min = 1, max = 10080, birimler = ["dk", "sa",
   });
   const kok = el("div", { class: "sg-kok" },
     el("div", { class: "sg-satir" }, sayi, birim),
-    ozet, aralik, aciklama ? el("small", { class: "sg-aciklama", text: aciklama }) : null);
+    ozet, aralik);
   return { kok, girdi: sayi, birim, deger: () => son, ayarla: (dk) => { son = Math.min(max, Math.max(min, Math.round(Number(dk)) || min)); boya(); } };
+}
+
+/**
+ * alanBilgi({ ne, girilebilir, oneri }) — her ayar alanının altında AYNI üç net cümle:
+ *   Ne işe yarar · Girebileceğin değer · Önerilen. (boş olan satır yazılmaz)
+ */
+export function alanBilgi({ ne = "", girilebilir = "", oneri = "" } = {}) {
+  const satir = (b, m) => m ? el("li", {}, el("strong", { text: `${b}: ` }), el("span", { text: m })) : null;
+  return el("ul", { class: "sg-bilgi" }, satir("Ne işe yarar", ne), satir("Girebileceğin değer", girilebilir), satir("Önerilen", oneri));
 }

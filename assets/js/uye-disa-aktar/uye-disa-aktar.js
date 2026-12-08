@@ -31,7 +31,7 @@ const BICIMLER = [
   { id: "txt", ad: "TXT", ipucu: "Düz metin; \"yalnızca e-posta\" ile satır satır liste", uzanti: "txt" },
   { id: "pdf", ad: "PDF", ipucu: "Yazdırmaya hazır, kart düzeninde", uzanti: "pdf" },
 ];
-const ROLLER = [["", "Tüm roller (yetki kapsamımdaki)"], ["user", "Üye"], ["special_user", "Özel Üye"], ["editor", "Editör"], ["manager", "İçerik Sorumlusu"], ["admin", "Yönetici"]];
+const ROLLER = [["", "Tüm roller (yetki kapsamımdaki)"], ["user", "Üye"], ["special_user", "Özel Üye"], ["editor", "Yazar"], ["manager", "İçerik Sorumlusu"], ["admin", "Yönetici"]];
 
 function indir(blob, ad) {
   const url = URL.createObjectURL(blob);

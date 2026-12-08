@@ -15,7 +15,7 @@ import { mesajYedegiOlustur, mesajKodunuDogrula, MESAJ_YEDEK_YOLU } from "./mesa
 import { kodBicimle } from "../kurtarma-kiti/kit.js";
 
 const kart = (id, baslik, aciklama, secili = true) => {
-  const girdi = el("input", { type: "checkbox", id, checked: secili });
+  const girdi = el("input", { type: "checkbox", id, checked: secili, class: "ui-surgu", role: "switch", "data-ui-sessiz": "" });
   return { girdi, etiket: el("label", { class: "sy-secenek sy-secenek--kucuk", for: id }, girdi, el("span", { class: "sy-secenek-metin" }, el("strong", { text: baslik }), el("small", { text: aciklama }))) };
 };
 const parolaAlani = (id, etiket) => { const g = el("input", { type: "password", id, class: "sy-girdi", autocomplete: "new-password", "aria-label": etiket, placeholder: etiket }); return g; };

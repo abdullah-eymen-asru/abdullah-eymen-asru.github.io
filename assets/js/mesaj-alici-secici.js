@@ -13,7 +13,7 @@ export const GRUPLAR = [
   { k: "uye", ad: "Üyeler", ikon: "👥", not: "Standart üyeler" },
   { k: "demo", ad: "Demo hesaplar", ikon: "🎭", not: "Vitrin / deneme hesapları" },
 ];
-const ROL_AD = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
+const ROL_AD = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
 const SAYFA = 20;
 
 const e = (t, o = {}, ...c) => {

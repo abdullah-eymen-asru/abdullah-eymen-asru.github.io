@@ -417,7 +417,7 @@ export function rolEtiketi(rol) {
     owner: "Site Sahibi",
     admin: "Yönetici",
     manager: "İçerik Sorumlusu",
-    editor: "Editör",
+    editor: "Yazar",
     special_user: "Özel Üye",
     user: "Üye",
   };

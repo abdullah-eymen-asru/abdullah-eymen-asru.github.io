@@ -33,7 +33,7 @@ const ADMIN_CHANGE_EMAIL_FUNCTION_URL =
 const ROL_ETIKETLERI = {
   user: "Üye",
   special_user: "Özel Üye",
-  editor: "Editör",
+  editor: "Yazar",
   manager: "İçerik Sorumlusu",
   admin: "Yönetici",
   // BUG FİX: 'owner' (Site Sahibi, migration 0021) bu haritada yoktu —
@@ -413,7 +413,7 @@ function rolSecimHtml(u) {
   const secenekler = [
     { rol: "user", etiket: "Üye" },
     { rol: "special_user", etiket: "Özel Üye" },
-    { rol: "editor", etiket: "Editör" },
+    { rol: "editor", etiket: "Yazar" },
     { rol: "manager", etiket: "İçerik Sorumlusu" },
     // "Yönetici" seçeneği sadece owner'a (ya da hedef zaten admin ise —
     // değeri korumak için) gösterilir.

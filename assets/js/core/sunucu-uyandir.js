@@ -42,15 +42,20 @@ export function sunucuUyandirKutusu({ hedef = "belge", otomatik = false } = {}) 
   const dugme = el("button", { type: "button", class: "su-dugme" }, el("span", { class: "su-ikon", "aria-hidden": "true", text: "⚡" }), el("span", { text: "Sunucuyu uyandır" }));
   const kok = el("div", { class: "su-kutu", hidden: true }, dugme, durum);
   let calisiyor = false;
+  let sonUyanma = 0;
   const calistir = async (sessiz) => {
-    if (calisiyor) return; calisiyor = true; dugme.disabled = true; kok.classList.add("su-bekle");
+    if (calisiyor) return;
+    if (sessiz && Date.now() - sonUyanma < 600000) return;   // sessiz tetikleme: 10 dk içinde tekrar yoklama calisiyor = true; dugme.disabled = true; kok.classList.add("su-bekle");
     durum.textContent = "Sunucu uyandırılıyor… (30-60 sn sürebilir; sayfada çalışmaya devam edebilirsin)";
     const s = await sunucuyuUyandir(hedef);
+    if (s.ok && s.hazir) sonUyanma = Date.now();
     calisiyor = false; dugme.disabled = false; kok.classList.remove("su-bekle");
     kok.classList.toggle("su-hazir", !!s.hazir); kok.classList.toggle("su-hata", !s.ok || !s.hazir);
     if (!(sessiz && s.ok && s.hazir)) durum.textContent = s.mesaj; else durum.textContent = "Sunucu hazır.";
   };
   dugme.addEventListener("click", () => calistir(false));
+  // Dışarıdan sessiz tetikleme (ör. dosya seçilirken): yetki yoksa hiçbir şey yapmaz.
+  kok.uyandir = () => { if (!kok.hidden) return calistir(true); };
   uyandirmaYetkisi().then((v) => { if (!v) return; kok.hidden = false; if (otomatik) calistir(true); });
   return kok;
 }

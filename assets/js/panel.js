@@ -98,7 +98,7 @@ function rolEtiketi(role) {
       owner: "Site Sahibi",
       special_user: "Özel Üye",
       user: "Üye",
-      editor: "Editör",
+      editor: "Yazar",
       manager: "İçerik Sorumlusu",
     }[role] ?? role
   );

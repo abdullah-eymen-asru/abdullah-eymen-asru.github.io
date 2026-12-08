@@ -28,11 +28,11 @@ import { kisiselVeriCiz } from "./kisisel-veri.js";
 import { r2CopCiz, kilitliKasalariCiz } from "./r2-cop.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
-const ROLLER = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye" };
+const ROLLER = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye" };
 
 /** Onay kutusu kartı (kapsam ve bileşenler AYNI görünüm). */
 function secenekKarti({ id, baslik, aciklama, kucuk = false, secili = false, radyo = null }) {
-  const girdi = el("input", radyo ? { type: "radio", id, name: radyo, checked: secili } : { type: "checkbox", id, checked: secili });
+  const girdi = el("input", radyo ? { type: "radio", id, name: radyo, checked: secili } : { type: "checkbox", id, checked: secili, class: "ui-surgu", role: "switch", "data-ui-sessiz": "" });
   const etiket = el("label", { class: `sy-secenek${kucuk ? " sy-secenek--kucuk" : ""}`, for: id }, girdi,
     el("span", { class: "sy-secenek-metin" }, el("strong", { text: baslik }), aciklama ? el("small", { text: aciklama }) : null));
   return { girdi, etiket };

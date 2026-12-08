@@ -8,7 +8,7 @@ import * as S from "./sifre.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 export const E2EE_AKTIF = !isDemoMode; // demo hesapta mock/paylaşımlı veri: eski (düz) yol
-const ROL = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
+const ROL = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye", demo: "Demo Üye" };
 export const rolEtiketi = (r) => ROL[r] || "Üye";
 
 // ---- kişi bilgileri (5 dk önbellek) -------------------------------------------------------------

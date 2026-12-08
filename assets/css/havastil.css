@@ -914,13 +914,13 @@ details.hv-uye-kart[open] > summary { margin-bottom: .5rem; }
 @media (prefers-reduced-motion: reduce) { .hv-surgu, .hv-surgu-iz, .hv-surgu-top { transition: none; } }
 
 /* Ayarlar sayfasındaki eski onay kutuları da aynı sürgüye dönüşür (yalnızca .hv-ayar-govde içinde) */
-.hv-ayar-govde .hv-onay input[type="checkbox"] { -webkit-appearance: none; appearance: none; position: relative; flex: 0 0 auto; width: 36px; height: 21px; margin: .1rem 0 0; border-radius: 999px; background: var(--danger, #c0392b); cursor: pointer; transition: background-color .2s ease; }
-.hv-ayar-govde .hv-onay input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .2s ease; }
-.hv-ayar-govde .hv-onay input[type="checkbox"]:checked { background: var(--ok, #1e6b3a); }
-.hv-ayar-govde .hv-onay input[type="checkbox"]:checked::after { transform: translateX(15px); }
-.hv-ayar-govde .hv-onay input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
-.hv-ayar-govde .hv-onay input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .hv-ayar-govde .hv-onay input[type="checkbox"] { width: 46px; height: 27px; } .hv-ayar-govde .hv-onay input[type="checkbox"]::after { top: 3px; left: 3px; width: 21px; height: 21px; } .hv-ayar-govde .hv-onay input[type="checkbox"]:checked::after { transform: translateX(19px); } }
+.hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu) { -webkit-appearance: none; appearance: none; position: relative; flex: 0 0 auto; width: 36px; height: 21px; margin: .1rem 0 0; border-radius: 999px; background: var(--danger, #c0392b); cursor: pointer; transition: background-color .2s ease; }
+.hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu)::after { content: ""; position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .2s ease; }
+.hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu):checked { background: var(--ok, #1e6b3a); }
+.hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu):checked::after { transform: translateX(15px); }
+.hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu):disabled { opacity: .45; cursor: default; }
+.hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu) { width: 46px; height: 27px; } .hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu)::after { top: 3px; left: 3px; width: 21px; height: 21px; } .hv-ayar-govde .hv-onay input[type="checkbox"]:not(.ui-surgu):checked::after { transform: translateX(19px); } }
 
 /* ---- Veri kaynakları kartı (ayarlar) ---- */
 .hv-hvk-kart { gap: 1rem; }
@@ -1083,3 +1083,12 @@ details.hv-uye-kart[open] > summary { margin-bottom: .5rem; }
 .hv-ai-saglayici { display: grid; gap: .65rem; }
 .hv-ai-saglayici select.hv-girdi { width: 100%; min-width: 0; }
 .hv-ai-secim-satir select { max-width: 100%; min-width: 0; }
+
+
+/* ---- Sürgü düzeltmeleri: ui-surgu + eski .hv-onay kuralı çakışıp çift top / küçük iz üretiyordu; satırlar birbirine yapışıyordu ---- */
+.hv-ayar-govde .hv-onay, .hv-ayar-govde label.ui-surgu-satir, .hv-onay:has(> input.ui-surgu) { align-items: center; gap: .85rem; min-height: 2.75rem; padding: .5rem .15rem; margin: 0; }
+.hv-ayar-govde .hv-onay + .hv-onay, .hv-ayar-govde label.ui-surgu-satir + label.ui-surgu-satir, .hv-ayar-govde .hv-onay + label.ui-surgu-satir, .hv-ayar-govde label.ui-surgu-satir + .hv-onay { margin-top: .35rem; }
+.hv-ayar-govde .hv-onay > input.ui-surgu, .hv-ayar-govde label.ui-surgu-satir > input.ui-surgu { margin: 0; flex: 0 0 auto; }
+.hv-ayar-govde .hv-onay > span, .hv-ayar-govde label.ui-surgu-satir > span { line-height: 1.45; }
+.hv-ayar-govde .hv-onay > input.ui-surgu::after, .hv-ayar-govde label.ui-surgu-satir > input.ui-surgu::after { content: none; }
+.hv-ayar-govde .hv-yardim, .hv-ayar-govde .hv-not { margin: .35rem 0 .75rem; line-height: 1.5; }

@@ -15,7 +15,7 @@ import { el, dugme, ikon, onayIste, tarihMetni } from "../sistem-yedek/ortak.js"
 import { hata as trHata } from "../core/hata-metni.js";
 
 const BICIM = /^v[0-9]{1,3}\.[0-9]{1,3}$/;
-const ROLLER = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye" };
+const ROLLER = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye" };
 const TUR_AD = { aydinlatma: "KVKK Aydınlatma", acik_riza: "Açık Rıza" };
 
 const sonrakiOneri = (s) => { const m = /^v(\d+)\.(\d+)$/.exec(s || ""); return m ? `v${m[1]}.${Number(m[2]) + 1}` : "v1.0"; };

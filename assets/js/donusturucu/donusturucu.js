@@ -38,6 +38,7 @@ let calisiyor = null; // isBaglami
 let duzenleyici = null; // {tur, nesne, dosyaAdi, ...}
 let kirliBekci = null;
 
+const ustUyandir = sunucuUyandirKutusu({ hedef: "belge" });
 const girdi = el("input", { type: "file", multiple: true, accept: KABUL, hidden: true, "aria-label": "Dosya seç" });
 const liste = el("ul", { class: "dn-dosyalar", "aria-label": "Seçilen dosyalar" });
 const ilerleme = ilerlemeCubugu();
@@ -91,14 +92,14 @@ function dropzone() {
     el("span", { class: "dn-dropzone-ikon", "aria-hidden": "true", text: "📂" }),
     el("strong", { text: "Dosyanı buraya bırak ya da seçmek için dokun" }),
     el("span", { class: "dn-muted", text: "PDF, Word, Markdown, metin/kod, EPUB, HTML, görsel (JPG, PNG, WebP, AVIF, SVG, BMP, ICO, GIF, HEIC), CSV, JSON, XML" }));
-  dz.addEventListener("click", () => girdi.click());
+  dz.addEventListener("click", () => { ustUyandir.uyandir?.(); girdi.click(); });   // dosya seçici açılırken sunucu arka planda uyanır
   dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); girdi.click(); } });
   for (const o of ["dragenter", "dragover"]) dz.addEventListener(o, (e) => { e.preventDefault(); dz.classList.add("dn-surukle"); });
   for (const o of ["dragleave", "drop"]) dz.addEventListener(o, (e) => { e.preventDefault(); dz.classList.remove("dn-surukle"); });
   dz.addEventListener("drop", (e) => { if (e.dataTransfer?.files?.length) dosyalariAl([...e.dataTransfer.files]); });
   return dz;
 }
-girdi.addEventListener("change", () => { dosyalariAl([...girdi.files]); girdi.value = ""; });
+girdi.addEventListener("change", () => { ustUyandir.uyandir?.(); dosyalariAl([...girdi.files]); girdi.value = ""; });
 
 function dosyaListesiCiz() {
   bos(liste);
@@ -180,7 +181,7 @@ async function kontrolCiz() {
     sat.append(
       yb("tarayici", "💻 Tarayıcıda", "Dosya cihazından HİÇ çıkmaz. Hızlı; ama düzen birebir olmayabilir (özellikle eski .ppt, PDF→Word)."),
       yb("sunucu", "🖥️ Sunucuda (LibreOffice)", "Word, Excel, PowerPoint, PDF, ODF, RTF… arasında en sadık dönüşüm. Dosya yalnızca bu işlem için gönderilir, saklanmaz; günlük kotan düşer."));
-    yk.append(sat, sunucuUyandirKutusu({ hedef: "belge" }));
+    yk.append(sat);
     kontrolAlani.append(yk);
   } else if (!yerelVar) {
     kontrolAlani.append(el("div", { class: "dn-uyari", role: "note", text: "🖥️ Bu tür sunucuda dönüştürülür; dosya saklanmaz, günlük kotan düşer." }));
@@ -487,7 +488,7 @@ async function ciz() {
   temizle.addEventListener("click", dosyalariTemizle);
   bos(ana);
   // DÜZELTME ("null" yazısı): yerel Node.append(null) ekrana "null" METNİ basar; boş değerler dışarıda bırakılır.
-  const parcalar = [dropzone()];
+  const parcalar = [ustUyandir, dropzone()];
   if (dosyalar.length) parcalar.push(el("div", { class: "dn-kart" }, el("div", { class: "dn-editor-ust" }, el("h2", { text: `Seçilen dosyalar (${dosyalar.length})` }), temizle), liste));
   parcalar.push(kontrolAlani);
   ana.append(...parcalar);

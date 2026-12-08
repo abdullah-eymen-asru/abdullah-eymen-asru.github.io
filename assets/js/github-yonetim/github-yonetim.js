@@ -1132,7 +1132,7 @@ function submitButonMetniGuncelle() {
 /* editor'da olduğu gibi) "Admin/Site Sahibi adına yayınla (onay gerekir)" */
 /* kutusunu kullanmalı (bkz. wireAdminAdinaTalep).                         */
 /* ---------------------------------------------------------------------- */
-const YAZAR_ROL_ETIKETI = { admin: "Yönetici", owner: "Site Sahibi", editor: "Editör", manager: "İçerik Sorumlusu" };
+const YAZAR_ROL_ETIKETI = { admin: "Yönetici", owner: "Site Sahibi", editor: "Yazar", manager: "İçerik Sorumlusu" };
 
 // admin/owner için yazar adayları (bir kez çekilir, her tuş vuruşunda
 // client-side filtrelenir — bkz. mesajlar.js/chat.js'teki AYNI desen).
@@ -6125,6 +6125,7 @@ const YA_ROL_ETIKETLERI = {
   editor: "Yazar (Editor)",
   admin: "Yönetici (Admin)",
   manager: "İçerik Sorumlusu (Manager)",
+  owner: "Site Sahibi (Owner)",
 };
 
 function wireYetkiAyarlari() {
@@ -6209,7 +6210,10 @@ async function yetkiAyarlariTablosunuYukle() {
         if (!tumRoller.includes(r)) tumRoller.push(r);
       });
     });
-    tumRoller.sort((a, b) => (YA_ROL_ETIKETLERI[a] || a).localeCompare(YA_ROL_ETIKETLERI[b] || b, "tr"));
+    // Rol hiyerarşisi: soldan sağa Üye → Özel Üye → Yazar → İçerik Sorumlusu → Yönetici (artan yetki); bilinmeyen roller sona.
+    const ROL_HIYERARSI = ["user", "special_user", "editor", "manager", "admin", "owner"];
+    const rolSira = (r) => { const i = ROL_HIYERARSI.indexOf(r); return i < 0 ? 99 : i; };
+    tumRoller.sort((a, b) => rolSira(a) - rolSira(b));
 
     // "Tüm roller" sütunu: bir satırdaki (birden çok rolü olan) özelliği o satırın BÜTÜN
     // rolleri için tek tıkla kapatır/açar (altta yetkiAyariniTopluKaydet).

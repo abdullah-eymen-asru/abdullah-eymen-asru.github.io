@@ -5,6 +5,7 @@
  *   herkesin bireysel kullanımı (arama) ve kişiye özel limit. Ticari anahtarın kendisi ASLA burada tutulmaz: Worker secret'ı (OPEN_METEO_API_KEY).
  * CSP: inline stil/işleyici yok.
  */
+import { rolAdi } from "../core/rol-adlari.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, kart, bolumBasligi, ipucu, olay } from "./ui-temel.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -121,7 +122,7 @@ export function openMeteoAyarKarti(d, kb) {
       });
       // Kapalı satır: ad · rol · bugün/ay özeti. Açılınca dakika/saat/gün/ay hücreleri + limit düzenleme.
       return el("details", { class: "hv-kota-kart hv-uye-kart" },
-        el("summary", { class: "hv-uye-ust" }, el("span", { class: "hv-uye-ad" }, el("strong", { text: r.ad }), el("small", { class: "muted", text: `bugün ${sayi(r.gun)} · ay ${sayi(r.ay)}${r.kisiye_ozel_limit ? " · özel limit *" : ""}` })), el("span", { class: "hv-uye-rol", text: r.rol || "" })),
+        el("summary", { class: "hv-uye-ust" }, el("span", { class: "hv-uye-ad" }, el("strong", { text: r.ad }), el("small", { class: "muted", text: `bugün ${sayi(r.gun)} · ay ${sayi(r.ay)}${r.kisiye_ozel_limit ? " · özel limit *" : ""}` })), el("span", { class: "hv-uye-rol", text: rolAdi(r.rol) })),
         kotaHucreleri({ dakika: r.dakika, saat: r.saat, gun: r.gun, ay: r.ay }, r.etkin_limit),
         el("div", { class: "hv-uye-alt" }, el("small", { class: "muted", text: `Kendi anahtarı (ay): ${sayi(r.kendi_ay)} · Farklı IP (bugün): ${sayi(r.ip_sayisi)}` }), duzenle));
     };

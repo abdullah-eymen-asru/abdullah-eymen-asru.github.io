@@ -8,7 +8,7 @@
 import { ZipYazici } from "../notlar/disa-aktar/zip.js";
 import { PdfBelge } from "../notlar/disa-aktar/pdf.js";
 
-export const ROL_ETIKETLERI = { user: "Üye", special_user: "Özel Üye", editor: "Editör", manager: "İçerik Sorumlusu", admin: "Yönetici", owner: "Site Sahibi" };
+export const ROL_ETIKETLERI = { user: "Üye", special_user: "Özel Üye", editor: "Yazar", manager: "İçerik Sorumlusu", admin: "Yönetici", owner: "Site Sahibi" };
 
 const p2 = (n) => String(n).padStart(2, "0");
 export function tarihMetni(v, saatli = false) {

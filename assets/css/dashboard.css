@@ -990,3 +990,15 @@ html { scroll-behavior: auto; overflow-anchor: auto; }
 .sg-ozet.hata { color: var(--danger, #c0392b); }
 .sg-aralik, .sg-aciklama { color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 420px) { .sg-satir { grid-template-columns: minmax(0, 1fr); } }
+
+/* Alan bilgisi (core/sure-girdi.js alanBilgi): Ne işe yarar / Girebileceğin değer / Önerilen */
+.sg-bilgi { list-style: none; margin: .35rem 0 0; padding: .6rem .8rem; display: grid; gap: .35rem; border-left: 3px solid var(--accent, #2563eb); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--accent, #2563eb) 6%, transparent); font-size: .84rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.sg-bilgi strong { color: var(--text); font-weight: 600; }
+.sg-bilgi:empty { display: none; }
+
+/* MOBİL ÇEKMECE: dikey kaydırma dışındaki hareketler (yatay sürükleme, çift dokunuş yakınlaştırma) menüyü oynatmasın; odak çerçevesi çekmecede çizilmesin */
+@media (max-width: 980px) {
+  .dash-sidebar { touch-action: pan-y; overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; outline: none; }
+  .dash-sidebar a, .dash-sidebar button, .dash-nav-group { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  #dash-overlay { touch-action: none; }
+}

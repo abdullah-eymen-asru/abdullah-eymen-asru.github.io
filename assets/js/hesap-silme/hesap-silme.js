@@ -166,7 +166,7 @@ const GRUPLAR = [
   ["r2_dosyalari", "Yüklediğim dosyalar ve akademik PDF'lerim (R2)"],
 ];
 
-const ROL_ADLARI = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Editör", special_user: "Özel Üye", user: "Üye", demo: "Demo" };
+const ROL_ADLARI = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye", demo: "Demo" };
 
 /** Üye bazlı kapsam taraması (migration 0168). Başarısızsa (migration yok / ağ) null döner; form sayısız, sabit liste ile çalışır. */
 async function kapsamTara() {
