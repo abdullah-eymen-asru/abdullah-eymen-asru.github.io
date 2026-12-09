@@ -1,129 +1,123 @@
 /**
- * assets/js/gundem/depo.js — Gündem 360: TARAYICI DEPOSU (Katman 1 önbellek + kişisel veriler). Sunucuya HİÇBİR şey yazılmaz.
- * • IndexedDB (kullanıcıya özel veritabanı): akis (kaynak başına çekilmiş öğeler + TTL), okundu, yerimi (okuma listesi).
- * • localStorage: tercihler (seçili kaynaklar, özel kaynaklar, sekme/aralık) ve CORS keşif notları.
- * • IndexedDB yoksa/engellenmişse (gizli sekme vb.) aynı arayüz bellek + localStorage ile çalışır; hata ASLA arayüzü bozmaz.
- * Anahtarlar kullanıcı kimliğine (uid) bağlıdır: ortak bilgisayarda bir kullanıcının listesi diğerine görünmez.
+ * assets/js/gundem/depo.js — Gündem 360 · KULLANICI VERİSİ (Supabase: public.gundem_kullanici, kullanıcı başına TEK satır)
+ * ---------------------------------------------------------------------------------------------------------------------
+ * Tarayıcıda HİÇBİR ŞEY saklanmaz (IndexedDB/localStorage/sessionStorage/çerez yok): tercihler, özel kaynaklar, okundu işaretleri ve
+ * okuma listesi veritabanındadır. Haber içeriği DEĞİL, yalnızca küçük künyeler tutulur (satır boyutu veritabanı kısıtıyla sınırlı):
+ *   tercih          { secili:[kaynakId], sekme, aralik, gorunum, bolge, gizle }
+ *   ozel_kaynaklar  [{ id, ad, rss, site, dil }]                         (en çok 40)
+ *   okunanlar       [{ h, b, k, z }]  h=bağlantı özeti · b=başlık · k=kaynak · z=okunma zamanı (dk)   (en çok 500, 90 gün)
+ *   yer_imleri      [{ h, b, u, k, s, z }]  u=adres · s=kaynak adı                                    (en çok 200)
+ * Yazma: değişen sütun ~1,2 sn sonra tek upsert ile gönderilir; sekme gizlenince/kapanınca hemen gönderilir.
+ * Silme: tek tek ya da toplu (arayüzde "Verilerim"); hesap silinince satır zincirleme silinir. Yedeğe dahildir (0176).
  */
+export const OKUNAN_AZAMI = 500;
+export const OKUNAN_GUN = 90;
+export const YERIMI_AZAMI = 200;
+export const OZEL_AZAMI = 40;
 
-const SURUM = 1;
-const AKIS_OMRU_MS = 3 * 24 * 3600 * 1000;       // akış kayıtları en çok 3 gün tutulur (TTL ayrıca okuma anında denetlenir)
-const OKUNDU_AZAMI = 5000;
-const YERIMI_AZAMI = 400;
+const dk = () => Math.floor(Date.now() / 60000);
+const kes = (m, n) => String(m ?? "").slice(0, n);
 
-const guvenli = (fn, yedek) => { try { return fn(); } catch { return yedek; } };
-const lsOku = (k, yedek) => guvenli(() => { const v = localStorage.getItem(k); return v == null ? yedek : JSON.parse(v); }, yedek);
-const lsYaz = (k, v) => guvenli(() => localStorage.setItem(k, JSON.stringify(v)));
+export async function depoAc(supabase, uid) {
+  const durum = { tercih: {}, ozel: [], okunan: [], yerimi: [], hata: null, kayitli: true };
+  const bekleyen = new Set();
+  let zaman = null, yazanVar = false;
 
-function idbAc(ad) {
-  return new Promise((coz, red) => {
-    if (typeof indexedDB === "undefined") return red(new Error("indexedDB yok"));
-    let ist;
-    try { ist = indexedDB.open(ad, SURUM); } catch (h) { return red(h); }
-    ist.onupgradeneeded = () => {
-      const db = ist.result;
-      if (!db.objectStoreNames.contains("akis")) db.createObjectStore("akis", { keyPath: "k" });
-      if (!db.objectStoreNames.contains("okundu")) db.createObjectStore("okundu", { keyPath: "id" });
-      if (!db.objectStoreNames.contains("yerimi")) db.createObjectStore("yerimi", { keyPath: "id" });
-    };
-    ist.onsuccess = () => coz(ist.result);
-    ist.onerror = () => red(ist.error || new Error("indexedDB açılamadı"));
-    ist.onblocked = () => red(new Error("indexedDB engellendi"));
-  });
-}
-const istek = (r) => new Promise((coz, red) => { r.onsuccess = () => coz(r.result); r.onerror = () => red(r.error); });
-
-/** localStorage/bellek yedeği (IndexedDB yokken). */
-function yedekMagaza(oneki, depoAdi) {
-  const anahtar = `${oneki}:${depoAdi}`;
-  const bellek = new Map(Object.entries(lsOku(anahtar, {})));
-  const kaydet = () => lsYaz(anahtar, Object.fromEntries(bellek));
-  const kp = depoAdi === "akis" ? "k" : "id";
-  return {
-    async al(k) { return bellek.get(k) || null; },
-    async koy(kayit) { bellek.set(kayit[kp], kayit); if (depoAdi !== "akis") kaydet(); },       // akış kayıtları yalnızca bellekte (kota)
-    async sil(k) { bellek.delete(k); if (depoAdi !== "akis") kaydet(); },
-    async hepsi() { return [...bellek.values()]; },
-    async temizle() { bellek.clear(); kaydet(); },
-  };
-}
-
-function idbMagaza(db, depoAdi) {
-  const tx = (mod) => db.transaction(depoAdi, mod).objectStore(depoAdi);
-  return {
-    al: (k) => istek(tx("readonly").get(k)).then((v) => v || null),
-    koy: (kayit) => istek(tx("readwrite").put(kayit)),
-    sil: (k) => istek(tx("readwrite").delete(k)),
-    hepsi: () => istek(tx("readonly").getAll()),
-    temizle: () => istek(tx("readwrite").clear()),
-  };
-}
-
-/**
- * @param {string} uid Supabase kullanıcı kimliği
- */
-export async function depoAc(uid) {
-  const oneki = `g360:${String(uid || "anon").slice(0, 40)}`;
-  let magazalar, kalici = true;
+  /* ---- yükleme ---- */
   try {
-    const db = await idbAc(`gundem360-${String(uid || "anon").slice(0, 40)}`);
-    magazalar = { akis: idbMagaza(db, "akis"), okundu: idbMagaza(db, "okundu"), yerimi: idbMagaza(db, "yerimi") };
-  } catch {
-    kalici = false;
-    magazalar = { akis: yedekMagaza(oneki, "akis"), okundu: yedekMagaza(oneki, "okundu"), yerimi: yedekMagaza(oneki, "yerimi") };
+    const { data, error } = await supabase.from("gundem_kullanici").select("tercih, ozel_kaynaklar, okunanlar, yer_imleri").eq("user_id", uid).maybeSingle();
+    if (error) throw error;
+    if (data) {
+      durum.tercih = data.tercih && typeof data.tercih === "object" ? data.tercih : {};
+      durum.ozel = Array.isArray(data.ozel_kaynaklar) ? data.ozel_kaynaklar : [];
+      durum.okunan = Array.isArray(data.okunanlar) ? data.okunanlar : [];
+      durum.yerimi = Array.isArray(data.yer_imleri) ? data.yer_imleri : [];
+    }
+  } catch (h) {
+    durum.kayitli = false;
+    durum.hata = /relation .*gundem_kullanici|does not exist|42P01|PGRST205/i.test(String(h?.message || h) + String(h?.code || ""))
+      ? "Veritabanı tablosu yok: Supabase'de 0176_gundem_kullanici_verisi_ve_yedek.sql migration'ını çalıştır. Şimdilik değişiklikler kaydedilmez."
+      : `Kayıtlı veriler okunamadı: ${String(h?.message || h).slice(0, 140)}`;
   }
-  const sar = (fn, yedek) => fn().catch(() => yedek);   // hiçbir depo hatası dışarı sızmaz
 
-  const okunduKume = new Set((await sar(() => magazalar.okundu.hepsi(), [])).map((x) => x.id));
-  const yerimiHaritasi = new Map((await sar(() => magazalar.yerimi.hepsi(), [])).map((x) => [x.id, x]));
+  const okunanSet = new Set(durum.okunan.map((o) => o.h));
+  const yerimiSet = new Set(durum.yerimi.map((o) => o.h));
 
-  // Eski akış kayıtlarını temizle (arka planda; hata yok sayılır)
-  sar(async () => {
-    const simdi = Date.now();
-    for (const k of await magazalar.akis.hepsi()) if (simdi - (k.t || 0) > AKIS_OMRU_MS) await magazalar.akis.sil(k.k);
-  }, null);
+  /* ---- yazma ---- */
+  const SUTUN = { tercih: () => durum.tercih, ozel_kaynaklar: () => durum.ozel, okunanlar: () => durum.okunan, yer_imleri: () => durum.yerimi };
+  async function bosalt() {
+    clearTimeout(zaman); zaman = null;
+    if (!durum.kayitli || !bekleyen.size || yazanVar) return;
+    yazanVar = true;
+    const sutunlar = [...bekleyen]; bekleyen.clear();
+    const govde = { user_id: uid, guncelleme: new Date().toISOString() };
+    for (const s of sutunlar) govde[s] = SUTUN[s]();
+    try {
+      const { error } = await supabase.from("gundem_kullanici").upsert(govde, { onConflict: "user_id" });
+      if (error) throw error;
+      durum.hata = null;
+    } catch (h) {
+      for (const s of sutunlar) bekleyen.add(s);     // bir sonraki denemede yeniden gönderilir
+      durum.hata = `Kaydedilemedi: ${String(h?.message || h).slice(0, 140)}`;
+    } finally { yazanVar = false; if (bekleyen.size && !zaman) zaman = setTimeout(bosalt, 5000); }
+  }
+  function planla(sutun) { bekleyen.add(sutun); clearTimeout(zaman); zaman = setTimeout(bosalt, 1200); }
+  const gorunurluk = () => { if (document.visibilityState === "hidden") bosalt(); };
+  document.addEventListener("visibilitychange", gorunurluk);
+  window.addEventListener("pagehide", bosalt);
+
+  /* ---- erişim ---- */
+  function okunanBudaya() {
+    const sinir = dk() - OKUNAN_GUN * 1440;
+    durum.okunan = durum.okunan.filter((o) => o.z >= sinir).sort((a, b) => b.z - a.z).slice(0, OKUNAN_AZAMI);
+    okunanSet.clear(); for (const o of durum.okunan) okunanSet.add(o.h);
+  }
+  okunanBudaya();
 
   return {
-    kalici,
-    /* ---- Katman 1: akış önbelleği ---- */
-    akisOku: (kaynakId) => sar(() => magazalar.akis.al(kaynakId), null),
-    akisYaz: (kayit) => sar(() => magazalar.akis.koy(kayit), null),
-    akisTemizle: () => sar(() => magazalar.akis.temizle(), null),
-    /* ---- okundu ---- */
-    okunduMu: (id) => okunduKume.has(id),
-    okunduAyarla(id, deger) {
-      if (deger) { okunduKume.add(id); sar(() => magazalar.okundu.koy({ id, t: Date.now() }), null); }
-      else { okunduKume.delete(id); sar(() => magazalar.okundu.sil(id), null); }
-      if (okunduKume.size > OKUNDU_AZAMI + 1000) this._okunduBudamaYap();
+    durum,
+    get tercih() { return durum.tercih; },
+    tercihYaz(parca) { durum.tercih = { ...durum.tercih, ...parca }; planla("tercih"); },
+
+    get ozel() { return durum.ozel; },
+    ozelYaz(liste) { durum.ozel = liste.slice(0, OZEL_AZAMI).map((k) => ({ id: kes(k.id, 64), ad: kes(k.ad, 60), rss: k.rss ? kes(k.rss, 400) : null, site: kes(k.site, 120), dil: kes(k.dil || "en", 5) })); planla("ozel_kaynaklar"); },
+
+    get okunanlar() { return durum.okunan; },
+    okunduMu: (h) => okunanSet.has(h),
+    okunduAyarla(h, baslik, kaynakId, okundu) {
+      if (okundu) {
+        if (okunanSet.has(h)) return;
+        durum.okunan.unshift({ h, b: kes(baslik, 100), k: kes(kaynakId, 24), z: dk() });
+        okunanBudaya();
+      } else { durum.okunan = durum.okunan.filter((o) => o.h !== h); okunanSet.delete(h); }
+      planla("okunanlar");
     },
-    async _okunduBudamaYap() {
-      const tum = await sar(() => magazalar.okundu.hepsi(), []);
-      tum.sort((a, b) => (a.t || 0) - (b.t || 0));
-      for (const x of tum.slice(0, Math.max(0, tum.length - OKUNDU_AZAMI))) { okunduKume.delete(x.id); await sar(() => magazalar.okundu.sil(x.id), null); }
-    },
-    okunduSayisi: () => okunduKume.size,
-    /* ---- okuma listesi (yer imi): öğenin kendisi saklanır (kaynak akıştan düşse de listede kalır) ---- */
-    yerimiMi: (id) => yerimiHaritasi.has(id),
-    yerimleri: () => [...yerimiHaritasi.values()].sort((a, b) => (b.eklendi || 0) - (a.eklendi || 0)),
-    yerimiAyarla(oge, deger) {
-      if (deger) {
-        if (yerimiHaritasi.size >= YERIMI_AZAMI) return false;
-        const kayit = { id: oge.id, baslik: oge.baslik, link: oge.link, ozet: oge.ozet, tarih: oge.tarih, kaynakId: oge.kaynakId, kaynakAd: oge.kaynakAd, bolge: oge.bolge, kat: oge.kat, dk: oge.dk, kesin: oge.kesin, eklendi: Date.now() };
-        yerimiHaritasi.set(oge.id, kayit); sar(() => magazalar.yerimi.koy(kayit), null);
-      } else { yerimiHaritasi.delete(oge.id); sar(() => magazalar.yerimi.sil(oge.id), null); }
+    okunanlariSil(h = null) { if (h) { durum.okunan = durum.okunan.filter((o) => o.h !== h); okunanSet.delete(h); } else { durum.okunan = []; okunanSet.clear(); } planla("okunanlar"); },
+
+    get yerimleri() { return durum.yerimi; },
+    yerimiMi: (h) => yerimiSet.has(h),
+    /** @returns {boolean} false = sınır dolu, eklenmedi */
+    yerimiAyarla(h, oge, ekle) {
+      if (ekle) {
+        if (yerimiSet.has(h)) return true;
+        if (durum.yerimi.length >= YERIMI_AZAMI) return false;
+        durum.yerimi.unshift({ h, b: kes(oge.baslik, 140), u: kes(oge.link, 400), k: kes(oge.kaynakId, 24), s: kes(oge.kaynakAd, 50), z: dk() });
+        yerimiSet.add(h);
+      } else { durum.yerimi = durum.yerimi.filter((o) => o.h !== h); yerimiSet.delete(h); }
+      planla("yer_imleri");
       return true;
     },
-    yerimiAzami: YERIMI_AZAMI,
-    /* ---- tercihler (localStorage) ---- */
-    tercihOku: (varsayilan) => ({ ...varsayilan, ...lsOku(`${oneki}:tercih`, {}) }),
-    tercihYaz: (t) => lsYaz(`${oneki}:tercih`, t),
-    corsOku: () => lsOku(`${oneki}:cors`, {}),
-    corsYaz: (h) => lsYaz(`${oneki}:cors`, h),
-    /* ---- tam temizlik (kullanıcı isterse) ---- */
+    yerimleriniSil(h = null) { if (h) { durum.yerimi = durum.yerimi.filter((o) => o.h !== h); yerimiSet.delete(h); } else { durum.yerimi = []; yerimiSet.clear(); } planla("yer_imleri"); },
+
+    /** Tüm Gündem 360 verisini (satırı) siler. */
     async hepsiniSil() {
-      okunduKume.clear(); yerimiHaritasi.clear();
-      await Promise.all([sar(() => magazalar.akis.temizle(), null), sar(() => magazalar.okundu.temizle(), null), sar(() => magazalar.yerimi.temizle(), null)]);
-      guvenli(() => { localStorage.removeItem(`${oneki}:tercih`); localStorage.removeItem(`${oneki}:cors`); });
+      clearTimeout(zaman); bekleyen.clear();
+      durum.tercih = {}; durum.ozel = []; durum.okunan = []; durum.yerimi = []; okunanSet.clear(); yerimiSet.clear();
+      if (!durum.kayitli) return;
+      const { error } = await supabase.from("gundem_kullanici").delete().eq("user_id", uid);
+      if (error) throw error;
     },
+    bosalt,
+    kapat() { document.removeEventListener("visibilitychange", gorunurluk); window.removeEventListener("pagehide", bosalt); return bosalt(); },
   };
 }

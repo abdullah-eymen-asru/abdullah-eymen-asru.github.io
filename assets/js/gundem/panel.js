@@ -2,7 +2,7 @@
  * assets/js/gundem/panel.js — Yönetim panelindeki "Gündem 360" sekmesinin girişi (Araçlar › 🧭 Gündem 360).
  * GUARD: arayüzü kurmadan ÖNCE gundem_yetkisi_var_mi() RPC'si sorulur (menü gizleme + hash yönlendirme dashboard.js'te; bu ikinci,
  * derinlemesine savunma katmanıdır). Gerçek sınır: gundem-360-worker her isteği aynı RPC ile (kullanıcının kendi JWT'siyle) doğrular.
- * SIFIR DEPOLAMA: bu modül sunucuya/veritabanına içerik yazmaz; yalnızca tarayıcı deposunu kullanır.
+ * HABER İÇERİĞİ hiçbir yerde saklanmaz; kullanıcı tercihleri/okundu/okuma listesi Supabase (gundem_kullanici) üzerindedir, tarayıcıda hiçbir şey tutulmaz.
  */
 import { supabase } from "../core/supabase-client.js";
 import { demoModuAktifMi } from "../demo/demo-durum.js";

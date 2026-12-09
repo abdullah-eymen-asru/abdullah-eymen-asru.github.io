@@ -42,6 +42,8 @@ const TABLO_BILGI = {
   taslak_icerikler: ["icerik", "Gizli yayınlanan / taslak yazı ve proje içerikleri."],
   special_content: ["icerik", "Özel / gizli makaleler."],
   content_access: ["icerik", "Özel içeriklere kimin erişebildiği ve okuduğu."],
+  gundem_kullanici: ["icerik", "Gündem 360: kaynak seçimleri, özel kaynaklar, okundu işaretleri, okuma listesi (kullanıcı başına tek satır; haber içeriği değil)."],
+  gundem_ayarlari: ["icerik", "Gündem 360 Worker ayarları (önbellek süresi, hız sınırı, Google yedeği)."],
   yorumlar: ["icerik", "Blog/proje yorumları (yazar imzası, takma ad, gizleme durumu). Kişisel yedekte yalnızca üyenin kendi yorumları."],
   r2_arsiv: ["icerik", "Dosya Yöneticisi dizini: klasörler, dosya adları, boyutlar (dosyaların kendisi R2'de)."],
   r2_arsiv_izinleri: ["icerik", "Dosya Yöneticisi paylaşım ve erişim izinleri."],
@@ -261,8 +263,10 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
         el("p", { class: "sy-kota-deger" }, el("strong", { text: sayiMetni(g.istek) }), ` / ${sayiMetni(g.limit)}`, el("span", { class: "muted", text: `  (%${(oran * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })})` }), el("span", { class: `sy-rozet sy-rozet--${sev.sinif}`, text: sev.etiket })),
         el("progress", { class: `sy-cubuk sy-cubuk--${sev.sinif}`, max: "100", value: String(Math.round(oran * 1000) / 10), "aria-label": "Günlük Worker isteği doluluk" }),
         el("p", { class: "muted sy-not", text: `Workers: ${sayiMetni(g.workers ?? g.istek)} · Pages Functions: ${g.pages == null ? "okunamadı (dahil değil)" : sayiMetni(g.pages)} — Cloudflare'in günlük kotası ikisini birlikte sayar.` }),
-        el("p", { class: "muted sy-not", text: `Gün: ${g.gun} (UTC · Türkiye saatiyle 03:00'te sıfırlanır) · hata: ${sayiMetni(g.hata)} · alt-istek: ${sayiMetni(g.subistek)}${g.veri_zamani ? ` · veri zamanı: ${utcSaatMetni(g.veri_zamani)}` : ""}. Üstteki toplam, “Worker Kota Analitiği”ndeki bugünün (UTC) toplamıyla aynı kaynaktan gelir; betik dağılımı ayrı sorgudur ve örnekleme nedeniyle yaklaşık olabilir. Cloudflare panelindeki Worker kartları son 24 saati gösterir; burası UTC gününü.` }),
-        g.scriptler?.length ? el("ul", { class: "sy-kota-liste" }, g.scriptler.map((x) => el("li", {}, el("span", { text: x.ad }), el("span", { class: "muted", text: sayiMetni(x.istek) })))) : null);
+        el("p", { class: "muted sy-not", text: `Gün: ${g.gun} (UTC) · hata: ${sayiMetni(g.hata)} · alt-istek: ${sayiMetni(g.subistek)}${g.veri_zamani ? ` · veri: ${utcSaatMetni(g.veri_zamani)}` : ""}` }),
+        el("details", { class: "sy-kota-detay" }, el("summary", { class: "muted sy-not", text: "Bu sayılar nasıl hesaplanır?" }),
+          el("p", { class: "muted sy-not", text: "UTC günü Türkiye saatiyle 03:00'te sıfırlanır. Üstteki toplam “Worker Kota Analitiği”ndeki bugünün (UTC) toplamıyla aynı kaynaktan gelir; betik dağılımı ayrı sorgudur ve örnekleme nedeniyle yaklaşık olabilir. Cloudflare panelindeki Worker kartları son 24 saati gösterir; burası UTC gününü." })),
+        g.scriptler?.length ? el("ul", { class: "sy-kota-liste sy-kota-liste--kaydir" }, g.scriptler.map((x) => el("li", {}, el("span", { text: x.ad }), el("span", { class: "muted", text: sayiMetni(x.istek) })))) : null);
     } catch (h) {
       govde.replaceChildren(el("p", { class: "auth-message error", text: `Kota okunamadı: ${trHata(h)}` }));
     } finally { yenile.disabled = false; }

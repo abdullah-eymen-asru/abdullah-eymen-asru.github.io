@@ -467,3 +467,8 @@
 .sy-wk-alan { display: grid; gap: .25rem; margin: 0 0 .8rem; }
 .sy-wk-alan--yatay { grid-template-columns: auto 1fr; align-items: start; gap: .2rem .7rem; }
 .sy-wk-alan .sy-girdi { max-width: 12rem; }
+
+/* Worker istekleri kartı: betik listesi kendi içinde kayar, kart aşağı taşmaz */
+.sy-kota-liste--kaydir { max-height: 11rem; overflow-y: auto; margin: .4rem 0 0; padding-right: .3rem; overscroll-behavior: contain; }
+.sy-kota-liste--kaydir li { display: flex; justify-content: space-between; gap: .6rem; min-width: 0; overflow-wrap: anywhere; }
+.sy-kota-detay summary { cursor: pointer; }

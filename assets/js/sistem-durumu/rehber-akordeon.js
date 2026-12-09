@@ -134,7 +134,7 @@ export function rehberVerisi(anahtar, baglam = {}) {
 }
 
 /** <details> akordeonu. Başlık sabit; içerik rehberVerisi'nden. */
-export function rehberAkordeon(anahtar, baglam = {}, { baslik = "▸ Detaylı Çözüm Rehberi" } = {}) {
+export function rehberAkordeon(anahtar, baglam = {}, { baslik = "Detaylı Çözüm Rehberi" } = {}) {
   const v = rehberVerisi(anahtar, baglam);
   const liste = (cinsi, dizi, ek = "") => el(cinsi, { class: `sd-rehber-liste ${ek}`.trim() }, ...dizi.map((x) => el("li", { text: x })));
   return el("details", { class: "sd-rehber sd-rehber-ac" },

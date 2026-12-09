@@ -321,7 +321,7 @@ export async function yedekAl({ bilesenler, kapsam, hedefler = [], hedefAdlari =
   };
 
   try {
-    if (!sadeceEk && (secili.has("veritabani") || secili.has("notlar") || secili.has("akademik") || secili.has("yorumlar"))) {
+    if (!sadeceEk && (secili.has("veritabani") || secili.has("notlar") || secili.has("akademik") || secili.has("yorumlar") || secili.has("gundem"))) {
       ilerleme({ asama: "Tablo listesi alınıyor…" });
       const { data: tablolar, error: te } = await supabase.rpc("sistem_export_tablo_listesi", { p_id: oturum });
       if (te) throw new Error(hataMetni(te));

@@ -237,11 +237,13 @@
     bekleSay += e.detail && e.detail.acik ? 1 : -1;
     if (bekleSay < 0) bekleSay = 0;
     var b = bandAl();
+    if (bekleSay === 0) clearTimeout(bandZ);
     if (bekleSay > 0) {
       clearTimeout(bandZ);
       b.className = "ui-bekle";
       b.textContent = "Veriler hazırlanıyor, lütfen bekleyin…";
       b.hidden = false;
+      bandZ = setTimeout(function () { bekleSay = 0; b.hidden = true; }, 25000);   // güvenlik: olay eşleşmese bile takılı kalmaz
     } else if (!b.classList.contains("hata")) {
       b.hidden = true;
     }

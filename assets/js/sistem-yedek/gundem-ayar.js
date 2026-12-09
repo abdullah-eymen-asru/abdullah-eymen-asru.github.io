@@ -1,21 +1,37 @@
 /**
- * assets/js/sistem-yedek/gundem-ayar.js — "Gündem 360 Worker ayarları" kartı (Sistem Yedeği › Depolama Durumu, Worker anahtarlarının yanında)
+ * assets/js/sistem-yedek/gundem-ayar.js — "Gündem 360 Worker ayarları" kartı (Sistem Yedeği › Depolama Durumu)
  * -----------------------------------------------------------------------------------------------------------------------
- * Gündem 360'ın Cloudflare Worker'ı (gundem-360-worker) için KOTA KORUMA kontrolleri (migration 0175):
- *   • Worker'ı tek tuşla AÇ/KAPA (worker_anahtari_ayarla — genel "Worker anahtarları" kartındaki aynı anahtar; burada kısayol).
- *   • Önbellek süresi (TTL, dk) · batch boyutu (istek başına kaynak) · hız sınırı (IP başına dakikada istek) · Google News yedeği aç/kapa.
- * Ayarlar public.gundem_ayarlari tablosunda (yalnızca sayılar); Worker bunları gundem_calisma_durumu() ile okur, 60 sn bellekte tutar.
- * Yazma yetkisi RPC'dedir (gundem_ayar_kaydet → sistem_export_yetkisi_var_mi). Sert kapatma ve günlük sınır için genel Worker anahtarları kartı.
- * innerHTML YOK, inline stil YOK (CSP).
+ * Gündem 360 tüm seçili kaynakları TEK Worker isteğiyle çeker; bu yüzden "istek başına kaynak" ayarı yoktur.
+ * Burada yalnızca gerçekten etkili 3 ayar + açma/kapama vardır (migration 0176):
+ *   • Önbellek süresi — dakika / saat / gün seçilebilir. 0 = önbellek yok (her seferinde kaynağa gider). En çok 30 gün.
+ *   • Hız sınırı — IP başına dakikada istek. 0 = sınırsız. (Worker kotası zaten genel Worker anahtarları kartındaki günlük sınırla korunur.)
+ *   • Google News yedeği — orijinal RSS alınamazsa site:alanadi aramasına düş.
+ * Ayarlar public.gundem_ayarlari (yalnızca sayılar). Yazma yetkisi RPC'dedir (gundem_ayar_kaydet). innerHTML YOK, inline stil YOK.
  */
 import { supabase } from "../core/supabase-client.js";
 import { el, dugme, hataMetni } from "./ortak.js";
 
-const ALANLAR = [
-  { k: "ttl_dk", ad: "Önbellek süresi (dakika)", min: 5, max: 240, ipucu: "Worker aynı kaynağı bu süre boyunca Cloudflare Edge Cache'ten verir (kaynağa gitmez). Önerilen 30–60. Uzatmak kotayı korur, haberi geciktirir." },
-  { k: "batch_max", ad: "Batch boyutu (istek başına kaynak)", min: 1, max: 20, ipucu: "Tarayıcı tek istekte en çok bu kadar kaynak ister. Küçük değer = daha çok istek; büyük değer = ücretsiz planın 50 alt-istek sınırına yaklaşır (Worker kendi bütçesini ayrıca korur). Önerilen 6–10." },
-  { k: "hiz_dk", ad: "Hız sınırı (IP başına dakikada istek)", min: 1, max: 120, ipucu: "Aynı IP'den dakikada bu sayıyı aşan istekler 429 alır. Önerilen 10–30." },
+const BIRIMLER = [
+  { k: "dk", ad: "dakika", kat: 1 },
+  { k: "saat", ad: "saat", kat: 60 },
+  { k: "gun", ad: "gün", kat: 1440 },
 ];
+const TTL_MAX_DK = 43200; // 30 gün
+const HIZ_MAX = 100000;
+
+/** dakika → okunaklı metin ("0" = önbelleksiz). */
+function sureMetni(dk) {
+  if (!dk) return "önbelleksiz";
+  if (dk % 1440 === 0) return `${dk / 1440} gün`;
+  if (dk % 60 === 0) return `${dk / 60} saat`;
+  return `${dk} dk`;
+}
+/** dakika → en uygun (değer, birim) çifti. */
+function enUygunBirim(dk) {
+  if (dk > 0 && dk % 1440 === 0) return { deger: dk / 1440, birim: "gun" };
+  if (dk > 0 && dk % 60 === 0) return { deger: dk / 60, birim: "saat" };
+  return { deger: dk, birim: "dk" };
+}
 
 export function gundemAyarKarti() {
   const govde = el("div", {}, el("p", { class: "muted", text: "Ayarlar okunuyor…" }));
@@ -32,16 +48,16 @@ export function gundemAyarKarti() {
       const { data, error } = await supabase.rpc("gundem_calisma_durumu");
       if (error) throw error;
       durum = data;
-      if (!durum) throw new Error("Ayar satırı bulunamadı (migration 0175 çalıştırıldı mı?)");
+      if (!durum) throw new Error("Ayar satırı bulunamadı (migration 0175/0176 çalıştırıldı mı?)");
       ciz(mesaj);
     } catch (h) {
-      govde.replaceChildren(el("p", { class: "auth-message error", text: `Gündem 360 ayarları okunamadı: ${hataMetni(h)}. Migration 0175'in çalıştırıldığından emin ol.` }));
+      govde.replaceChildren(el("p", { class: "auth-message error", text: `Gündem 360 ayarları okunamadı: ${hataMetni(h)}. Migration 0175 ve 0176'nın çalıştırıldığından emin ol.` }));
       ozetRozet.textContent = "okunamadı";
     }
   }
 
   function ciz(mesaj) {
-    ozetRozet.textContent = `${durum.acik ? "açık" : "KAPALI"} · TTL ${durum.ttl_dk} dk · parti ${durum.batch_max}`;
+    ozetRozet.textContent = `${durum.acik ? "açık" : "KAPALI"} · önbellek ${sureMetni(durum.ttl_dk)} · hız ${durum.hiz_dk ? `${durum.hiz_dk}/dk` : "sınırsız"}`;
 
     const acKapa = el("input", { type: "checkbox", class: "ui-surgu", "aria-label": "Gündem 360 Worker'ını aç/kapat" });
     acKapa.checked = durum.acik === true;
@@ -52,43 +68,52 @@ export function gundemAyarKarti() {
         const { error } = await supabase.rpc("worker_anahtari_ayarla", { p_ad: "gundem-360-worker", p_acik: yeni });
         if (error) throw error;
         try { localStorage.removeItem("wk-anahtar-onbellek"); } catch { /* yok say */ }
-        await yukle(yeni ? "Worker açıldı. (Worker ayarı en geç ~60 sn içinde uygular.)" : "Worker kapatıldı: istekler 503 ile reddedilir; CORS izinli kaynaklar tarayıcıdan yüklenmeye devam eder. (en geç ~60 sn)");
+        await yukle(yeni ? "Worker açıldı. (En geç ~60 sn içinde uygulanır.)" : "Worker kapatıldı: Gündem 360 istekleri 503 alır, kota harcanmaz. (En geç ~60 sn)");
       } catch (h) { acKapa.checked = !yeni; acKapa.disabled = false; govde.prepend(el("p", { class: "auth-message error", text: `Değiştirilemedi: ${hataMetni(h)}` })); }
     });
 
-    const girdiler = new Map();
-    const alanSatirlari = ALANLAR.map((a) => {
-      const g = el("input", { type: "number", class: "sy-girdi", min: String(a.min), max: String(a.max), step: "1", inputmode: "numeric", "aria-label": a.ad });
-      g.value = String(durum[a.k]);
-      girdiler.set(a.k, g);
-      return el("label", { class: "sy-wk-alan" }, el("strong", { text: a.ad }), g, el("small", { class: "muted", text: `${a.min}–${a.max} · ${a.ipucu}` }));
-    });
+    // Önbellek süresi: değer + birim
+    const u = enUygunBirim(Number(durum.ttl_dk) || 0);
+    const ttlDeger = el("input", { type: "number", class: "sy-girdi", min: "0", step: "1", inputmode: "numeric", "aria-label": "Önbellek süresi değeri" });
+    ttlDeger.value = String(u.deger);
+    const ttlBirim = el("select", { class: "sy-girdi", "aria-label": "Önbellek süresi birimi" },
+      ...BIRIMLER.map((b) => el("option", { value: b.k, text: b.ad })));
+    ttlBirim.value = u.birim;
+
+    const hiz = el("input", { type: "number", class: "sy-girdi", min: "0", max: String(HIZ_MAX), step: "1", inputmode: "numeric", "aria-label": "Hız sınırı" });
+    hiz.value = String(durum.hiz_dk ?? 0);
+
     const yedek = el("input", { type: "checkbox", class: "ui-surgu", "aria-label": "Google News yedeğini aç/kapat" });
     yedek.checked = durum.google_yedek !== false;
 
-    const sonuc = el("p", { class: mesaj ? "muted" : "muted", role: "status", "aria-live": "polite", text: mesaj || "" });
+    const sonuc = el("p", { class: "muted", role: "status", "aria-live": "polite", text: mesaj || "" });
     const kaydet = dugme({ metin: "Ayarları kaydet", ikonAdi: "kaydet", tur: "birincil", kucuk: true });
     kaydet.addEventListener("click", async () => {
-      const deger = (k) => Math.trunc(Number(girdiler.get(k).value));
-      for (const a of ALANLAR) {
-        const v = deger(a.k);
-        if (!Number.isFinite(v) || v < a.min || v > a.max) { sonuc.className = "auth-message error"; sonuc.textContent = `${a.ad} ${a.min}–${a.max} arasında olmalı.`; return; }
-      }
+      const hata = (t) => { sonuc.className = "auth-message error"; sonuc.textContent = t; };
+      const kat = BIRIMLER.find((b) => b.k === ttlBirim.value)?.kat || 1;
+      const ttlDk = Math.trunc(Number(ttlDeger.value)) * kat;
+      const hizDeger = Math.trunc(Number(hiz.value));
+      if (!Number.isFinite(ttlDk) || ttlDk < 0 || ttlDk > TTL_MAX_DK) return hata("Önbellek süresi 0 (önbelleksiz) ile 30 gün arasında olmalı.");
+      if (!Number.isFinite(hizDeger) || hizDeger < 0 || hizDeger > HIZ_MAX) return hata(`Hız sınırı 0 (sınırsız) ile ${HIZ_MAX} arasında olmalı.`);
       kaydet.disabled = true;
       try {
-        const { error } = await supabase.rpc("gundem_ayar_kaydet", { p_ttl_dk: deger("ttl_dk"), p_batch_max: deger("batch_max"), p_hiz_dk: deger("hiz_dk"), p_google_yedek: yedek.checked });
+        const { error } = await supabase.rpc("gundem_ayar_kaydet", { p_ttl_dk: ttlDk, p_hiz_dk: hizDeger, p_google_yedek: yedek.checked });
         if (error) throw error;
         await yukle("Kaydedildi ✓ — Worker yeni ayarları en geç ~60 sn içinde alır.");
-      } catch (h) { sonuc.className = "auth-message error"; sonuc.textContent = `Kaydedilemedi: ${hataMetni(h)}`; kaydet.disabled = false; }
+      } catch (h) { hata(`Kaydedilemedi: ${hataMetni(h)}`); kaydet.disabled = false; }
     });
     const yenile = dugme({ metin: "Yenile", ikonAdi: "yenile", tur: "ikincil", kucuk: true });
     yenile.addEventListener("click", () => yukle());
 
     govde.replaceChildren(
-      el("p", { class: "muted sy-not", text: "Gündem 360, CORS izni vermeyen RSS kaynakları için TEK bir Worker'dan toplu (batch) geçiş kullanır; CORS izinli kaynaklar Worker'a hiç uğramaz, çekilen akışlar kullanıcının tarayıcısında (IndexedDB) saklanır ve Worker yanıtları Cloudflare Edge Cache'te tutulur. İçerik sunucuda/veritabanında SAKLANMAZ." }),
-      el("label", { class: "sy-wk-alan sy-wk-alan--yatay" }, acKapa, el("span", {}, el("strong", { text: "Worker açık" }), el("small", { class: "muted", text: " Kapalıyken tüm istekler 503 alır (kota harcanmaz). Sert kapatma ve günlük istek sınırı için yukarıdaki “Worker anahtarları” kartını kullan." }))),
-      ...alanSatirlari,
-      el("label", { class: "sy-wk-alan sy-wk-alan--yatay" }, yedek, el("span", {}, el("strong", { text: "Google News yedeği" }), el("small", { class: "muted", text: " Orijinal RSS yoksa/yanıt vermiyorsa Google News (site:alanadi) üzerinden çekmeyi dener. Kapatırsan yalnızca orijinal RSS'i olan kaynaklar çalışır." }))),
+      el("p", { class: "muted sy-not", text: "Gündem 360, seçili tüm kaynakları TEK bir Worker isteğiyle çeker (ücretsiz plan sınırı nedeniyle çok nadiren bir ek istek). Hiçbir şey tarayıcıda saklanmaz; kişisel tercihler/okuma listesi Supabase'dedir ve sistem yedeğine dahildir. Haber içeriği saklanmaz." }),
+      el("label", { class: "sy-wk-alan sy-wk-alan--yatay" }, acKapa, el("span", {}, el("strong", { text: "Worker açık" }), el("small", { class: "muted", text: " Kapalıyken tüm istekler 503 alır (kota harcanmaz). Sert kapatma ve günlük sınır için yukarıdaki “Worker anahtarları” kartını kullan." }))),
+      el("div", { class: "sy-wk-alan" }, el("strong", { text: "Önbellek süresi" }),
+        el("div", { class: "sy-eylemler" }, ttlDeger, ttlBirim),
+        el("small", { class: "muted", text: "0 = önbellek yok (her yenilemede kaynağa gider, kota/gecikme artar). Worker aynı kaynağı bu süre boyunca Cloudflare Edge Cache'ten verir. Önerilen 15–60 dk." })),
+      el("label", { class: "sy-wk-alan" }, el("strong", { text: "Hız sınırı (IP başına dakikada istek)" }), hiz,
+        el("small", { class: "muted", text: "0 = sınırsız. Aşılırsa 429 döner. Gündem 360 bir yenilemede yalnızca 1 istek attığı için 10–30 çoğu zaman yeterlidir." })),
+      el("label", { class: "sy-wk-alan sy-wk-alan--yatay" }, yedek, el("span", {}, el("strong", { text: "Google News yedeği" }), el("small", { class: "muted", text: " Orijinal RSS alınamazsa Google News (site:alanadi) üzerinden çekmeyi dener. Kapatırsan yalnızca orijinal RSS çalışır." }))),
       el("div", { class: "sy-eylemler" }, kaydet, yenile),
       sonuc);
   }

@@ -120,6 +120,27 @@ function hataYaniti(baslik, err, ekBilgi) {
   return { message: `${baslik}: ${ipucu || ham.slice(0, 240)}`, ipucu: ipucu || undefined, durum, detay: ham.slice(0, 800), ...(ekBilgi || {}) };
 }
 
+/**
+ * Yazma işlemi 404/403 ile reddedilince NEDENİ ayırt eder (GitHub, erişimi olmayan token'a "Not Found" der; yani 404 çoğunlukla "yetki yok"tur).
+ * Token DEĞERİ hiçbir yere yazılmaz. Ek 2 istek yalnızca hata anında harcanır.
+ */
+async function hataYanitiTeshisli(token, baslik, err, ekBilgi) {
+  const y = hataYaniti(baslik, err, ekBilgi);
+  if (err?.durum !== 404 && err?.durum !== 403) return y;
+  let ipucu = "";
+  try {
+    const rp = await githubRest(token, `/repos/${REPO_OWNER}/${REPO_NAME}`);
+    if (rp.has_issues === false) ipucu = `${REPO_OWNER}/${REPO_NAME} reposunda Issues kapalı: GitHub › repo Settings › General › Features › Issues'u işaretle.`;
+    else if (rp.permissions && rp.permissions.push === false) ipucu = `GITHUB_TOKEN ${REPO_OWNER}/${REPO_NAME} reposunu OKUYABİLİYOR ama YAZAMIYOR. Fine-grained token'da bu repo için Issues = Read and write (ve Metadata = Read) ver; classic token'da 'repo' işaretli olsun.`;
+    else ipucu = `Repo okunabiliyor ve yazma izni görünüyor; yine de issue açılamadı (${String(err.message).slice(0, 120)}). Token'ın bu repoya 'Issues: Read and write' verdiğini ve organizasyon/SSO onayı gerekmediğini kontrol et.`;
+  } catch (e2) {
+    ipucu = e2?.durum === 404
+      ? `GITHUB_TOKEN ${REPO_OWNER}/${REPO_NAME} reposunu GÖREMİYOR (GitHub bunu 404 Not Found diye bildirir). Yeni token oluştururken "Repository access" bölümünde bu reposu seçmelisin (fine-grained) ya da classic token'da 'repo' işaretlemelisin; ardından BU Worker'ın (izleme-okuma-yonetim-worker) GITHUB_TOKEN secret'ını güncelle — izleme-okuma-api'deki secret ayrıdır. Repo adı değiştiyse worker.js başındaki REPO_NAME'i düzelt.`
+      : `GitHub'a ulaşılamadı: ${String(e2?.message || e2).slice(0, 140)}`;
+  }
+  return { ...y, message: `${baslik}: ${ipucu}`, ipucu };
+}
+
 // ── Issue tabanlı listeleme (Projects V2'den BAĞIMSIZ) ──
 // Panodaki kayıtlar GitHub Issues'tur. Projects V2 (token izni, node ID, pano numarası) bozuk olsa bile kayıtlar listelenebilsin diye
 // ana kaynak repo issue'larıdır (açık + kapalı, PR'lar hariç); Projects V2 yalnızca alan değerlerini (puan, tarih vb.) ekler.
@@ -764,7 +785,7 @@ const ASIL_ISLEYICI = {
         );
       } catch (err) {
         console.error("Worker hatası (/kayit-ekle):", err);
-        return jsonYanit(hataYaniti(olusanIssue ? `Issue #${olusanIssue.number} açıldı ama işlem tamamlanamadı` : "Issue oluşturulamadı", err, olusanIssue ? { issue: olusanIssue } : {}), 502, corsHeaders);
+        return jsonYanit(await hataYanitiTeshisli(env.GITHUB_TOKEN, olusanIssue ? `Issue #${olusanIssue.number} açıldı ama işlem tamamlanamadı` : "Issue oluşturulamadı", err, olusanIssue ? { issue: olusanIssue } : {}), 502, corsHeaders);
       }
     }
 
@@ -915,7 +936,7 @@ const ASIL_ISLEYICI = {
         );
       } catch (err) {
         console.error("Worker hatası (/kayit-guncelle):", err);
-        return jsonYanit(hataYaniti("Kayıt güncellenemedi", err), 502, corsHeaders);
+        return jsonYanit(await hataYanitiTeshisli(env.GITHUB_TOKEN, "Kayıt güncellenemedi", err), 502, corsHeaders);
       }
     }
 

@@ -208,6 +208,8 @@ Hepsi **Variable (Text)**, değer sadece rakam (nokta/virgül/birim yok). `GK_*`
 
 ## 4. Worker bazlı ayrıntılı kurulum
 
+> 📍 **Genel kural:** Her Worker'ın adı ve adresi `assets/js/core/worker-envanteri.js` dosyasında (`WORKERLAR`) tutulur. Aşağıdaki her Worker bölümünün başında bu kayıt ve (varsa) adresin ayrıca sabit yazıldığı dosyalar belirtilir.
+
 **Her Worker için ortak başlangıç (bir kez):**
 
 1. **Workers & Pages → Create application → Create Worker** (ya da "Start with Hello World").
@@ -227,6 +229,8 @@ listeleri) değiştirmeyi unutursan, tarayıcı Worker'a erişirken **CORS /
 ---
 
 ### 4.1 `izleme-okuma-api` — İzlediklerim / Okuduklarım (OKUMA)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "izleme-okuma-api"` satırı (adres `https://izleme-okuma-api.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
 **Ne yapar?** GitHub Projects panolarını okuyup `izlediklerim`/`okuduklarim` sayfasını besler. Herkese açık, sadece okur.
 
@@ -263,6 +267,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 
 ### 4.2 `izleme-okuma-yonetim-worker` — İzleme/Okuma panosuna YAZMA
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "izleme-okuma-yonetim-worker"` satırı (adres `https://izleme-okuma-yonetim-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
+
 **Ne yapar?** `/panel/izleme-okuma-yonetim.html` sayfasından yeni kayıt ekler/günceller. **Sadece `owner` rolü** kullanabilir.
 
 | Tip | Ad | Değer | Nereden? |
@@ -280,6 +286,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 ---
 
 ### 4.3 `github-icerik-yonetim` — GitHub İçerik Yönetimi (mini CMS)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "github-icerik-yonetim"` satırı (adres `https://github-icerik-yonetim.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
 **Ne yapar?** Panelden blog yazısı/proje ekleyip repoya commit'ler. GitHub anahtarı tarayıcıya hiç girmez; sadece bu Worker'da durur.
 
@@ -300,6 +308,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 
 ### 4.4 `r2-imza-worker` — Özel dosya paylaşımı (imzalı indirme linki)
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "r2-imza-worker"` satırı (adres `https://r2-imza-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
+
 **Ne yapar?** Özel içeriklerdeki dosyalar için süreli, imzalı indirme bağlantısı üretir; kullanıcının o dosyaya erişim izni olup olmadığını da kontrol eder.
 
 | Tip | Ad | Değer | Nereden? |
@@ -318,6 +328,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 ---
 
 ### 4.5 `r2-arsiv-worker` — Dosya Arşivi / Kasa (uçtan uca şifreli)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "r2-arsiv-worker"` satırı (adres `https://r2-arsiv-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/r2-arsiv/e2ee.js (ARSIV_WORKER_URL)`; `assets/js/paylasim-yonlendir.js (WORKER)`.
 
 **Ne yapar?** R2 dosya yöneticisinin "kontrol düzlemi": yükleme/indirme izni, kota, silme. Dosya baytları bu Worker'dan geçmez; tarayıcı doğrudan R2'ye imzalı adresle yükler.
 
@@ -370,6 +382,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 
 ### 4.6 `r2-not-ek-worker` — Not Defteri ekleri ("Fikir & Araştırma Tezgâhı")
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "r2-not-ek-worker"` satırı (adres `https://r2-not-ek-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/notlar/notlar.js (EK_WORKER_URL)`.
+
 **Ne yapar?** Notlara eklenen görsel/PDF'lerin **şifreli** halini saklar. Her kullanıcı sadece kendi klasörüne erişir.
 
 | Tip | Ad | Değer | Nereden? |
@@ -386,6 +400,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 ---
 
 ### 4.7 `admin-guvenlik-bildirim-worker` — Admin denetim bildirimleri (Telegram/SMS)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "admin-guvenlik-bildirim-worker"` satırı (adres `https://admin-guvenlik-bildirim-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
 **Ne yapar?** Bir admin askıya alındığında/oylama olduğunda Supabase bu Worker'a istek atar; Worker de sana Telegram (ve istersen SMS) gönderir.
 
@@ -416,6 +432,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 
 ### 4.8 `substack-feed-proxy-worker` — Substack yazıları
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "substack-feed-proxy-worker"` satırı (adres `https://substack-feed-proxy-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
+
 **Ne yapar?** Substack RSS'ini CORS izniyle sayfaya iletir. Herkese açık bilgi olduğundan **hiçbir değişken/secret/binding gerekmez.**
 
 - **Kod içinde değiştirilecekler:** `FEED_URL` (kendi Substack feed adresin: `https://<adın>.substack.com/feed`) ve `ALLOWED_ORIGINS`.
@@ -425,6 +443,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 ---
 
 ### 4.9 `akademik-kutuphane-worker` — Akademik Kütüphane (PDF okuma / açıklamalı PDF'i R2'ye geri yazma)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "akademik-kutuphane-worker"` satırı (adres `https://akademik-kutuphane-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/akademik/ortak.js (AKADEMIK_WORKER_URL)`.
 
 **Ne yapar?** Akademik Kütüphane'deki PDF'lerin R2'deki güvenli kapısıdır (Supabase **migration 0072** ile birlikte kurulur):
 
@@ -488,6 +508,8 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
 ---
 
 ### 4.10 `sistem-yedek-worker` — Sistem Yedekleme & Depolama Yönetimi (R2 dosyaları + GitHub zip akışı)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "sistem-yedek-worker"` satırı (adres `https://sistem-yedek-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
 **Ne yapar?** Panelde **Sistem & Güvenlik → 📦 Sistem Yedekleme** sekmesinden alınan tek ZIP paketinin (`site-yedek-YYYY-MM-DD.zip`) **büyük parçalarını** yetkiyi doğrulayarak tarayıcıya akıtır (Supabase **migration 0074** ile birlikte kurulur):
 
@@ -598,6 +620,8 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 
 ### 4.11 `havastil-worker` — HavaStil haber havuzu + isteğe bağlı yapay zekâ yorumu
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "havastil-worker"` satırı (adres `https://havastil-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/havastil/haber.js (HAVASTIL_WORKER_URL)`.
+
 **Ne yapar?** (1) HavaStil'in **resmî uyarılar** sekmesi için doğrudan RSS kaynaklarından yalnızca **hava olayıyla ilgili** başlıkları toplayıp iki **havuz** olarak sunar (`tr` ve `dunya`); (2) kullanıcı **yapay zekâ yorumunu** (Mod B) açarsa Groq'tan kısa bir yorum alır. Groq anahtarı yalnızca bu Worker'da durur. Supabase **migration 0099 + 0100** ile birlikte kurulur.
 
 | Endpoint | Ne yapar | Notlar |
@@ -643,6 +667,8 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 
 ### 4.12 `transkript-worker` — Transkript Stüdyosu (Araçlar › Medya Araçları › Transkript)
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "transkript-worker"` satırı (adres `https://transkript-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
+
 **Ne yapar?** Tarayıcıda küçültülen ses parçasını (≤ 20 dk, 32 kbps / 16 kHz mono MP3) **Groq Whisper** ile **zaman damgalı segmentlere** çevirir (konuşmacı atama, dakika/saat aralıkları, arama, SRT/VTT/DOCX/PDF dışa aktarma tarayıcıdadır). Modlar: orijinal dil · İngilizce (Whisper çevirisi) · Türkçe (döküm + Groq sohbet modeliyle satır satır çeviri; zaman damgaları korunur). **Konuşmacı ayrımı (`/konusmaci`):** Whisper kimin konuştuğunu bilmez; bu yüzden aynı parça **Google Gemini**'ye dinletilip her satır bir konuşmacıya atanır (isim söylenmişse adı da çıkarılır). Bunun için Worker'a `GEMINI_API_KEY` gerekir. **Kayıt tutmaz**: ses ve metin Worker'da saklanmaz, loglanmaz.
 
 **Yetki ve kota (migration 0140):** Çağıranın Supabase oturumu ve **`arac_transkript`** yetkisi (Yetki Ayarları › Özellikler; varsayılan kapalı) kontrol edilir. Günlük kota **kullanıcı başına + tüm site** için ayrı tutulur (varsayılan: kişi başı 60 dk, site 333 dk ses/gün — aracın içindeki “Kota ayarları”ndan Site Sahibi değiştirir). **Kendi anahtarın (BYOK):** Üye, Transkript sayfasındaki “🔑 Kendi API anahtarımı kullan” bölümünden (HavaStil ile **ortak** şifreli kasa) Gemini · ChatGPT · Claude · OpenRouter anahtarı girebilir; konuşmacı ayrımı tarayıcıdan doğrudan sağlayıcıya yapılır, Worker'a ve kotaya hiç dokunmaz. **Yalnızca Gemini sesi dinler (en doğru)**; diğerleri ses göndermez, döküm metninden çıkarım yapar (daha az kesin). Üye **kendi Groq anahtarını** (HavaStil'deki şifreli kasaya, istemcide şifrelenerek) girerse sistem kotasından düşmez; anahtar Worker'a yalnızca istek başlığında gelir, **hiçbir yere yazılmaz/loglanmaz**. Site Sahibi “sistem anahtarı”nı kapatıp herkesi kendi anahtarına yönlendirebilir.
@@ -665,6 +691,8 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 **Test hataları:** `403` = alan adın `TRANSKRIPT_ORIGINLERI`'nde yok · `403 "erişim yetkin yok"` = `arac_transkript` kapalı · `403 "Sistem anahtarı kapalı"` = Site Sahibi sistem anahtarını kapatmış · `429` = günlük kota ya da Groq sınırı · `503` = `GROQ_API_KEY` (döküm) ya da `GEMINI_API_KEY` (konuşmacı ayrımı) yok — kendi anahtarınla dene ya da secret'ı ekle.
 
 ### 4.13 `medya-indirici-worker` — Evrensel Medya İndirici (Araçlar › Medya Araçları › Medya İndirici)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "medya-indirici-worker"` satırı (adres `https://medya-indirici-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
 **Ne yapar?** Bağlantıdan indirme adresi üretir; **bilgisayarına Docker/kurulum gerekmez**. Medya baytları Worker'dan geçmez. **Kayıt tutmaz** (bağlantı/IP/kullanıcı saklanmaz). Çözümleme sırası: ① üyenin **kendi çözümleyicisi** (varsa) → ② LinkedIn/NSosyal → `YTDLP_API_URL` → ③ Cobalt (desteklenen siteler) → ④ `YTDLP_API_URL` → ⑤ **kurulumsuz genel sayfa çözümleyici**: bağlantı doğrudan video/ses dosyasıysa onu verir; HTML sayfaysa `og:video`, `<video>/<source>`, JSON-LD ve sayfadaki `.mp4/.webm/.mp3/.m3u8` bağlantılarını bulup seçenek sunar. HLS (`.m3u8`) akışlar için VLC/ffmpeg yönergesi gösterilir. DRM'li, oturum gerektiren ya da gizlilik/anonimlik korumalı içerikler **aşılmaz**.
 
@@ -732,6 +760,8 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 ### 4.14 `belge-donusturucu-worker` — Sunucuda (LibreOffice) birebir dönüştürme: Word · Excel · PowerPoint · PDF · ODF · RTF · HTML · TXT · CSV (Araçlar › PDF & Belge › Dönüştürücü › “Sunucuda (LibreOffice)” yöntemi)
 
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "belge-donusturucu-worker"` satırı (adres `https://belge-donusturucu-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/donusturucu/sunucu-donustur.js (BELGE_WORKER)`.
+
 **Ne yapar?** Eski `.ppt` (ve istenirse `.pptx`) sunumları **LibreOffice** (açık kaynak) ile gerçekten açıp `.pptx` / `.pdf` olarak yeniden yazar; slayt sayfaları, şekiller, resimler, yazı tipleri ve tablolar korunur. Tarayıcı `.ppt` ikili biçiminden yalnızca düz metin okuyabildiği için bu mod olmadan eski `.ppt` dosyaları “sadece yazı” olarak döner. Bu mod **yalnızca kullanıcı kutuyu işaretlerse** çalışır; dosya Worker'da saklanmaz, Space'te işlem süresince geçici klasördedir ve hemen silinir. **Kayıt tutmaz.**
 
 **Yetki ve kota (0141):** Dönüştürücü yetkisi + günlük kota (kişi başı 20, site 300 adet/gün). Site Sahibi: **Yetki Ayarları › 🎧 Medya Kotaları**. Açma/kapama: **Sistem Yedek › Worker anahtarları › `belge-donusturucu-worker`**.
@@ -749,6 +779,8 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 **Kurulum:** (1) Servisin `Dockerfile` ve `app.py` dosyalarını bu sürümle **güncelle** (LibreOffice eklendi; ilk derleme ~10 dk). (2) Cloudflare → Workers → Create → adı **`belge-donusturucu-worker`** → `cloudflare worker/belge_donusturucu_worker/worker.js` içeriğini yapıştır → yukarıdaki değişkenleri ekle → Deploy. (3) Worker adresi farklıysa `assets/js/donusturucu/sunucu-donustur.js` içindeki `BELGE_WORKER` sabitini düzelt.
 
 ### 4.15 `turnstile-dogrulama-worker` — Bot Kalkanı ön doğrulaması (Sistem ve Güvenlik › Turnstile Güvenliği)
+
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "turnstile-dogrulama-worker"` satırı (adres `https://turnstile-dogrulama-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
 **Ne yapar?** Yalnızca **Bot Kalkanı AÇIKKEN** çağrılır (varsayılan KAPALI → normal ziyaretlerde bu Worker'a hiç istek gitmez). Ziyaretçinin tarayıcısındaki Turnstile kutusunun verdiği belirteci (token) Cloudflare'in `siteverify` uç noktasında doğrular ve `{ "ok": true }` ya da `{ "ok": false }` döner. Ayrıca `GET /saglik` ile **Sistem Durumu › Turnstile sınaması** için sağlık yanıtı verir (`secret_tanimli`, `yonetim_hazir`; secret'ların değeri ASLA dönmez).
 
@@ -815,7 +847,9 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 ### 4.16 `gundem-360-worker` — Gündem 360 RSS toplu geçidi (Araçlar › Gündem 360) + Cloudflare Secret tanımlama kılavuzu
 
-**Ne yapar?** CORS izni vermeyen RSS kaynaklarını tek toplu istekle çeker, Edge Cache'te tutar; içerik saklamaz. Ayrıntı: [Gündem 360 rehberi](./11-gundem-360.md).
+> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "gundem-360-worker"` satırı (adres `https://gundem-360-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Gündem 360 istemcisi adresi yalnızca `workerUrl()` ile bu envanterden alır; **başka hiçbir dosyada sabit adres yoktur**.
+
+**Ne yapar?** Seçili TÜM RSS kaynaklarını tek `POST /batch` isteğiyle çeker (1 Worker isteği), Cloudflare Edge Cache'te tutar; içerik saklamaz. Kullanıcı tercihleri/okuma listesi Supabase'dedir (migration `0176_gundem_kullanici_verisi_ve_yedek.sql`; 0175'ten SONRA çalıştırılır). Ayrıntı: [Gündem 360 rehberi](./11-gundem-360.md).
 
 | Tip | Ad | Zorunlu? | Değer / nereden? |
 |---|---|---|---|

@@ -318,7 +318,7 @@ async function ciz() {
 
 let aktifSekme = null, hashDinleyici = false, sekmeGecKur = null;
 let zaman = null;
-function planla() { clearTimeout(zaman); zaman = setTimeout(async () => { if (!document.hidden && kok && kok.offsetParent !== null) await ciz().catch(() => {}); planla(); }, 60000); }
+function planla() { clearTimeout(zaman); zaman = setTimeout(async () => { if (!document.hidden && kok && kok.offsetParent !== null) { window.__aeaArkaplan = true; try { await ciz(); } catch { /* yok say */ } finally { window.__aeaArkaplan = false; } } planla(); }, 60000); }
 if (isDemoMode) {
   // Vitrin: ağ isteği YOK; tamamen örnek, salt okunur görünüm (gerçek servis/kota/anahtar bilgisi sızmaz).
   import("../demo/demo-sistem-durumu.js").then((m) => m.demoSistemDurumuCiz(kok)).catch(() => {});

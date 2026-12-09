@@ -24,7 +24,7 @@ function tekSatir(oge) {
 /** Ayrıntılı metin + rehber: tek kapalı akordeonda. Sağlıklı kartta rehber olduğu gibi kalır. */
 function rehberKutusu(oge) {
   const ayrinti = (oge.seviye === "hata" || oge.seviye === "uyari") && oge.metin && tekSatir(oge) !== String(oge.metin).trim() ? oge.metin : "";
-  if (!ayrinti || !oge.rehber) return oge.rehber || (ayrinti ? el("details", { class: "sd-rehber sd-rehber-ac" }, el("summary", { text: "▸ Detaylı Çözüm Rehberi" }), el("div", { class: "sd-rehber-govde" }, el("p", { text: ayrinti }))) : null);
+  if (!ayrinti || !oge.rehber) return oge.rehber || (ayrinti ? el("details", { class: "sd-rehber sd-rehber-ac" }, el("summary", { text: "Detaylı Çözüm Rehberi" }), el("div", { class: "sd-rehber-govde" }, el("p", { text: ayrinti }))) : null);
   const govde = oge.rehber.querySelector?.(".sd-rehber-govde");
   if (govde && !govde.querySelector(".sd-tam-metin")) govde.prepend(el("p", { class: "sd-tam-metin", text: `Tam sonuç: ${ayrinti}` }));
   return oge.rehber;

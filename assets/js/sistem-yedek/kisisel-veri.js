@@ -28,6 +28,7 @@ export function kisiselVeriCiz(kok, mesaj) {
   const akademikK = kart("kv-akademik", "📚 Akademik Kütüphanem", "Kaynak künyeleri, vurgu ve notların + PDF dosyaların (klasör yapısıyla).");
   const belgeK = kart("kv-belge", "📄 Yüklediğim belgeler", "Dosya yöneticisi ve kütüphanedeki kendi dosyaların.");
   const yorumK = kart("kv-yorum", "💬 Yorumlarım", "Blog/proje yazılarına yazdığın yorumlar (JSON). Geri yüklemede yalnızca kendi imzanı taşıyan, zaten var olmayan yorumlar eklenir; gizleme kararları geri gelmez.");
+  const gundemK = kart("kv-gundem", "🧭 Gündem 360 verilerim", "Seçili ve özel kaynakların, okundu işaretlerin, okuma listen ve tercihlerin (haber içeriği DEĞİL). Başka hesapta/veritabanında geri yükleyince kaldığın yerden devam edersin.");
   const mesajK = kart("kv-mesaj", "💬 Mesajlarım (Yedek Kurtarma Koduyla şifreli)", "Sohbetlerin tarayıcıda çözülür ve 16 haneli Yedek Kurtarma Kodunla yeniden şifrelenir; başka hesaba taşınabilir.");
   const kodGirdi = el("input", { type: "text", id: "kv-kod", class: "sy-girdi", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "19", inputmode: "text", "aria-label": "Yedek Kurtarma Kodu", placeholder: "XXXX-XXXX-XXXX-XXXX" });
   kodGirdi.addEventListener("input", () => { kodGirdi.value = kodBicimle(kodGirdi.value); });
@@ -37,7 +38,7 @@ export function kisiselVeriCiz(kok, mesaj) {
   const ilerleme = el("p", { class: "muted sy-not", role: "status", "aria-live": "polite" });
   const indir = dugme({ metin: "Kişisel yedeği oluştur ve indir", ikonAdi: "indir", tur: "birincil" });
   indir.addEventListener("click", async () => {
-    const bilesenler = []; if (notlarK.girdi.checked) bilesenler.push("notlar"); if (belgeK.girdi.checked) bilesenler.push("r2"); if (akademikK.girdi.checked) bilesenler.push("akademik"); if (yorumK.girdi.checked) bilesenler.push("yorumlar");
+    const bilesenler = []; if (notlarK.girdi.checked) bilesenler.push("notlar"); if (belgeK.girdi.checked) bilesenler.push("r2"); if (akademikK.girdi.checked) bilesenler.push("akademik"); if (yorumK.girdi.checked) bilesenler.push("yorumlar"); if (gundemK.girdi.checked) bilesenler.push("gundem");
     const mesajlar = mesajK.girdi.checked;
     if (!bilesenler.length && !mesajlar) return mesaj("En az bir öğe seç.");
     const kodGerekli = mesajlar || notlarK.girdi.checked;          // Notlar da Mesajlar da AYNI kodla açılır → tek doğrulama kutusu
@@ -71,7 +72,7 @@ export function kisiselVeriCiz(kok, mesaj) {
     } catch (h) { try { await alici?.iptal?.(); } catch { /* yok say */ } mesaj(`Yedek alınamadı: ${hataMetni(h)}`); }
     finally { indir.disabled = false; ilerleme.textContent = ""; }
   });
-  const disaPanel = el("div", { class: "sy-sekme-panel" }, el("h2", { text: "Kişisel verilerimi dışa aktar" }), notlarK.etiket, akademikK.etiket, belgeK.etiket, yorumK.etiket, mesajK.etiket, parolaKutu, el("div", { class: "sy-eylemler" }, indir), ilerleme);
+  const disaPanel = el("div", { class: "sy-sekme-panel" }, el("h2", { text: "Kişisel verilerimi dışa aktar" }), notlarK.etiket, akademikK.etiket, belgeK.etiket, yorumK.etiket, gundemK.etiket, mesajK.etiket, parolaKutu, el("div", { class: "sy-eylemler" }, indir), ilerleme);
 
   /* ---------------- içe aktar ---------------- */
   const icKok = el("div", { class: "sy-alt" });

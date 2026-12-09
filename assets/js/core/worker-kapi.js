@@ -22,7 +22,7 @@ const OMUR_MS = 60 * 1000;
 const UZUN_ISLEM = /(medya|transkript|donustur|yedek|arsiv|imza)/i;
 const ZAMAN_ASIMI_MS = 30 * 1000;
 const ZAMAN_ASIMI_UZUN_MS = 120 * 1000;
-const YAVAS_BAND_MS = 5 * 1000;
+const YAVAS_BAND_MS = 8 * 1000;   // yalnızca kullanıcının beklediği gerçekten yavaş istekler için
 const WORKER_ADRESI = /^https:\/\/([a-z0-9-]+)\.[a-z0-9-]+\.workers\.dev(?:[/?#]|$)/i;
 
 export function workerKapisiKur(supabaseUrl, anonAnahtar) {
@@ -80,9 +80,12 @@ export function workerKapisiKur(supabaseUrl, anonAnahtar) {
       const k = new AbortController();
       const dis = init && init.signal;
       if (dis) { if (dis.aborted) k.abort(dis.reason); else dis.addEventListener("abort", () => k.abort(dis.reason), { once: true }); }
-      const yavas = setTimeout(() => olayYolla("aea:yavas", { acik: true }), YAVAS_BAND_MS);
+      /* Bant yalnızca kullanıcının başlattığı (ön plandaki) istekler için: sayfanın kendi arka plan yenilemeleri (ör. Sistem Durumu 60 sn'lik tazeleme)
+       * ve gizli sekmedeki istekler bandı hiç göstermez. Tek zamanlayıcı: "göster" ile "gösterildi" işareti ayrı olunca (yarış) bant takılı kalabiliyordu. */
+      const sessiz = (init && init.aeaSessiz === true) || window.__aeaArkaplan === true || document.hidden;
       let yavasGosterildi = false;
-      const yavasIsaretle = setTimeout(() => { yavasGosterildi = true; }, YAVAS_BAND_MS);
+      const yavas = sessiz ? 0 : setTimeout(() => { yavasGosterildi = true; olayYolla("aea:yavas", { acik: true }); }, YAVAS_BAND_MS);
+      const yavasIsaretle = 0;
       const sinir = setTimeout(() => k.abort(new DOMException("Sunucu geç yanıt verdi. Lütfen tekrar dene.", "TimeoutError")), ms);
       return asilFetch(girdi, Object.assign({}, init || {}, { signal: k.signal })).finally(() => {
         clearTimeout(sinir); clearTimeout(yavas); clearTimeout(yavasIsaretle);

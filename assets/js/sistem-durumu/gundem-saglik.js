@@ -14,12 +14,12 @@ const el = (t, oz = {}, ...c) => {
 };
 
 const MANTIK = [
-  ["1 · Önce tarayıcı", "Çekilen akışlar kullanıcının tarayıcısında (IndexedDB, 30 dk) tutulur; süresi dolmadıkça hiçbir ağ isteği atılmaz."],
-  ["2 · CORS izinli kaynaklar doğrudan", "CORS izni veren RSS'ler tarayıcıdan doğrudan çekilir; Worker'a hiç uğramaz (kota harcamaz)."],
-  ["3 · CORS engelli kaynaklar tek Worker batch'iyle", "Kalanlar tek bir toplu istekle Worker'a gider; Worker kaynakları paralel çeker, ham baytları geri geçirir (CPU harcamaz), yanıtı Cloudflare Edge Cache'te TTL boyunca tutar."],
+  ["1 · Tarayıcıda saklama yok", "Gündem 360 tarayıcıda (IndexedDB/localStorage) hiçbir şey tutmaz; tercihler, okunanlar ve okuma listesi Supabase'dedir (gundem_kullanici)."],
+  ["2 · Tek Worker isteği", "Seçili TÜM kaynaklar tek POST /batch isteğiyle Worker'a gider (1 istek kotası). Ücretsiz planın 50 alt-istek sınırı yüzünden çok kaynakta nadiren bir ek istek gerekebilir."],
+  ["3 · Worker kaynakları çeker", "Worker 5 paralel bağlantıyla kaynakları çeker (orijinal RSS → olmazsa Google News yedeği), ham baytları geri geçirir ve Cloudflare Edge Cache'te TTL boyunca tutar (TTL 0 = önbelleksiz)."],
   ["4 · Orijinal RSS → Google News yedeği", "Kaynağın RSS'i yoksa/engelliyse Google News (site:alanadi) aranır; arayüzde her kaynakta “Orijinal RSS” / “Google News yedeği” rozeti görünür. Yedek, ayar kartından kapatılabilir."],
   ["5 · Eski kopya", "Kaynak yanıt vermezse 24 saate kadar eski kopya sunulur. Hiçbir haber/arşiv Supabase'e veya R2'ye YAZILMAZ."],
-  ["Koruma", "JWT + yetki RPC'si, SSRF koruması, IP başına hız sınırı, istek başına en çok 20 kaynak (alt-istek bütçesi 44/50), kaynak başına 8 sn ve 1,5 MB sınırı, Sistem Yedeği'nden tek tuşla kapatma."],
+  ["Koruma", "JWT + yetki RPC'si, SSRF koruması, IP başına hız sınırı (0 = sınırsız), kaynak başına 6 sn, toplam 22 sn ve 1,5 MB sınırı, Sistem Yedeği'nden tek tuşla kapatma."],
 ];
 
 export function gundemSaglikBolumu({ supabase }) {
@@ -41,7 +41,7 @@ export function gundemSaglikBolumu({ supabase }) {
     catch (h) { satirlar.push(satir("Ayarlar (Supabase)", `okunamadı — migration 0175 çalıştırıldı mı? (${String(h?.message || h).slice(0, 100)})`, "hata")); kotarma("hata"); }
     if (ayar) {
       satirlar.push(satir("Worker anahtarı", ayar.acik ? "AÇIK" : "KAPALI (Sistem Yedeği › Gündem 360 Worker ayarları'ndan aç)", ayar.acik ? "ok" : "uyari")); kotarma(ayar.acik ? "ok" : "uyari");
-      satirlar.push(satir("Ayarlar", `TTL ${ayar.ttl_dk} dk · batch ${ayar.batch_max} · hız ${ayar.hiz_dk}/dk/IP · Google yedeği ${ayar.google_yedek ? "açık" : "kapalı"}`));
+      satirlar.push(satir("Ayarlar", `önbellek ${ayar.ttl_dk ? ayar.ttl_dk + " dk" : "yok"} · hız ${ayar.hiz_dk ? ayar.hiz_dk + "/dk/IP" : "sınırsız"} · Google yedeği ${ayar.google_yedek ? "açık" : "kapalı"}`));
     }
     const t0 = performance.now(), k = new AbortController(), z = setTimeout(() => k.abort(), 8000);
     try {

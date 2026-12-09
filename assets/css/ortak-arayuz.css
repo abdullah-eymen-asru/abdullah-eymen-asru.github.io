@@ -347,3 +347,9 @@ button.ts-kaydet:disabled { opacity: 0.7; cursor: default; }
 .oturum-risk-liste { margin: 0; padding-left: 1.1rem; font-size: .84rem; }
 @media (prefers-color-scheme: dark) { .oturum-arama, .oturum-filtre { background: var(--bg, #1b1b1b); color: var(--text, #eee); } }
 @media (max-width: 480px) { .oturum-sayac { margin-left: 0; width: 100%; } }
+
+/* Sürgü (44 px) dar sütunlu ızgara satırlarında (22/20/18 px'lik onay kutusu için yazılmış) taşıp metnin/ikonun üstüne biniyordu:
+ * sürgü içeren satırlarda ilk sütun sürgü kadar genişler. */
+html :is(.sy-secenek, .kvkk-modal-riza-satir, .uya-dlg-bicim, .nt-ia-oge):has(> input.ui-surgu) { grid-template-columns: max-content minmax(0, 1fr); }
+html :is(.sy-uye, .nt-da-secenek):has(> input.ui-surgu) { grid-template-columns: max-content minmax(0, 1fr) auto; }
+@media (max-width: 640px) { html .sy-uye:has(> input.ui-surgu) { grid-template-columns: max-content minmax(0, 1fr); } }

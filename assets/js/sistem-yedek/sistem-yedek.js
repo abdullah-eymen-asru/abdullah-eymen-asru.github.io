@@ -176,7 +176,7 @@ async function kur() {
   const modOzet = el("p", { class: "sy-bilgi", "aria-live": "polite" });
   const modUygula = () => {
     const tam = tumK.girdi.checked, secili = seciliK.girdi.checked;
-    const set = tam ? null : secili ? ["veritabani", "r2", "akademik", "yorumlar"] : ["veritabani", "r2", "notlar", "mesajlar", "akademik", "yorumlar"];
+    const set = tam ? null : secili ? ["veritabani", "r2", "akademik", "yorumlar", "gundem"] : ["veritabani", "r2", "notlar", "mesajlar", "akademik", "yorumlar", "gundem"];
     for (const [id, k] of kutular) { if (k.girdi.disabled) continue; k.girdi.checked = tam ? (id !== "github" || tamMi) : set.includes(id); }
     durumGuncelle();
   };
