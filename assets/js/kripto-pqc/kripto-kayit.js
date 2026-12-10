@@ -104,6 +104,18 @@ export const OZELLIKLER = [
     dosyalar: ["cloudflare worker/havastil_worker/worker.js", "assets/js/havastil/ai-kasa.js"],
   },
   {
+    id: "gundem360", ad: "Gündem 360", ikon: "🧭", grup: "Araçlar", panel: ["tool-gundem360"],
+    korur: "Gündem 360 kullanıcı verisi (okunanlar, okuma listesi, tercihler, son çekim kopyası) yalnızca kendi hesabına açık; Worker yalnızca oturumlu ve yetkili kullanıcıya hizmet verir.",
+    ilkeller: [
+      { rol: "Oturum belirteci (Supabase JWT → Worker yetkisi)", alg: "HMAC-SHA-256 (HS256) · simetrik", kuantum: "ok", sonda: "hmac-384", not: "Simetrik imza: Shor'a açık değil, Grover payı yeterli. Sonda HMAC-SHA-384 ilkelinin tarayıcıda çalıştığını doğrular." },
+      { rol: "Aktarım (tarayıcı ⇄ Cloudflare ⇄ Worker ⇄ Supabase)", alg: "TLS 1.3 (+ X25519MLKEM768 hibrit PQC, edge'de)", kuantum: "bilgi", not: "Cloudflare/Supabase yönetir; tarayıcı JS'i el sıkışmayı göremez — dışarıdan doğrula." },
+      { rol: "Depoda saklama (Supabase)", alg: "Sağlayıcı tarafı disk şifreleme (AES-256)", kuantum: "ok", not: "Gündem verisi uçtan uca şifreli DEĞİL (RLS ile korunur): okuma alışkanlıkları sağlayıcı/DB yöneticisince görülebilir. Haber içeriği değil yalnızca künyeler saklanır." },
+    ],
+    risk: "Yeni bir kripto ilkeli EKLENMEDİ (RSA/ECDH/ECDSA yok). Tek PQC-ilgili nokta TLS: “şimdi topla, sonra çöz” yalnızca TLS yakalamasıyla olur; edge'de hibrit ML-KEM ile hafifler. Uçtan uca gizlilik gerekirse Not Kasası modeli (AES-256-GCM + PBKDF2-SHA384) uygulanabilir.",
+    eskiUyum: "Geçiş gerektiren eski kayıt yok (simetrik/özet ilkeller).",
+    dosyalar: ["assets/js/gundem/depo.js", "cloudflare worker/gundem_360_worker/worker.js", "supabase/migrations/0176_*.sql", "supabase/migrations/0177_*.sql"],
+  },
+  {
     id: "gatekeeper", ad: "Gizli İçerik Çerezi (Gatekeeper)", ikon: "🚪", grup: "Erişim", panel: ["content-private"],
     korur: "Özel/gizli sayfalara erişim çerezinin sahteciliğe karşı imzalanması.",
     ilkeller: [{ rol: "Çerez imzası", alg: "HMAC-SHA-384 (v2); v1 HMAC-SHA-256 ≤120 dk", kuantum: "ok", sonda: "hmac-384" }],

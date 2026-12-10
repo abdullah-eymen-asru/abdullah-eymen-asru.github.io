@@ -14,10 +14,10 @@ gizli_sayfa: true
 Panelde **Araçlar › 🧭 Gündem 360**. Dünya ajansları, ekonomi, teknoloji, siyaset bilimi/Uİ dergileri ve bölgelere göre etiketli think-tank kaynaklarını (82 kaynaklık katalog) tek bir editoryal "10 dakikalık bülten" ekranında toplar. **Haber/makale içeriği hiçbir yerde saklanmaz** (ne Supabase ne R2).
 
 ## 1. Kurulum (sırayla)
-1. Supabase SQL Editor: **`0175_gundem_360.sql`**, ardından **`0176_gundem_kullanici_verisi_ve_yedek.sql`** ve **`0177_gundem_yonetim_kota_geri_al_akis.sql`** (hepsi idempotent). 0177: site sahibi kota/kapatma/silme-geri alma + cihazlar arası son çekim kopyası. 0176: kullanıcıya özel `gundem_kullanici` tablosu, TTL/hız sınırı aralıkları, yedek entegrasyonu.
+1. Supabase SQL Editor: **`0175_gundem_360.sql`**, ardından **`0176_gundem_kullanici_verisi_ve_yedek.sql`** **`0177_gundem_yonetim_kota_geri_al_akis.sql`** ve **`0178_gundem_kullanici_bazli_erisim.sql`** (hepsi idempotent). 0178: kullanıcı bazlı erişim (rol kapalı olsa da özel izinle aç / rol açık olsa da kullanıcı için kapat). 0177: site sahibi kota/kapatma/silme-geri alma + cihazlar arası son çekim kopyası. 0176: kullanıcıya özel `gundem_kullanici` tablosu, TTL/hız sınırı aralıkları, yedek entegrasyonu.
 2. Worker dağıtımı: `cloudflare worker/gundem_360_worker/` → `wrangler deploy` (ad **`gundem-360-worker`**). Worker'ın adı/adresi **`assets/js/core/worker-envanteri.js`** dosyasında tutulur (başka yerde sabit adres yok). `SUPABASE_URL` / `SUPABASE_ANON_KEY` isteğe bağlı: [04 › 4.16](./04-cloudflare-secretlar.md).
 3. **Sistem Yedeği › Depolama Durumu › Worker anahtarları**'ndan `gundem-360-worker`'ı **aç**.
-4. **Yetki Ayarları › Özellikler › Gündem 360** satırından rolleri aç.
+4. **Yetki Ayarları › Özellikler › Gündem 360** satırından rolleri aç. Tek bir kullanıcı için istisna: **Sistem Yedeği › Depolama Durumu › 👥 Gündem 360 kullanıcı verileri › Kullanıcı bul** → kullanıcıyı bul → *Erişim*: «Rol ayarını izle» / «Özel izinle AÇ» / «Bu kullanıcı için KAPAT» → *Erişimi uygula*. Menü, panel ve Worker aynı karar fonksiyonunu (`gundem_yetkisi_var_mi`) kullanır.
 
 ## 2. Nasıl çalışır?
 - **Tarayıcıda hiçbir şey saklanmaz** (IndexedDB/localStorage yok). Tercihler, okunanlar, okuma listesi, özel kaynaklar ve **son çekim kopyası** Supabase'dedir (`gundem_kullanici`, `gundem_akis`).
@@ -39,6 +39,10 @@ Kaynak aç-kapa, kendi RSS/site ekleme, bölge/arama/tarih aralığı, okundu i�
 - **Sistem Durumu › Gündem 360:** düğmeyle `/saglik` sınaması.
 
 ## 5. Güvenlik
+**Worker'daki Supabase bilgileri risk mi?** Hayır: `VARSAYILAN_SB_URL` ve `VARSAYILAN_SB_ANON` herkese açık proje adresi ve `anon` rolü anahtarıdır (siteyle aynı değerler; veriyi RLS korur). Asla `service_role` anahtarını repoya/Worker koduna yazma; istersen `SUPABASE_URL` / `SUPABASE_ANON_KEY` ortam değişkenleriyle geçersiz kıl.
+
+**Özel kaynak kaldırma:** Kaynaklar › Özel listem'de her özel kaynağın yanında 🗑 düğmesi vardır; kaldırınca listeden, seçimden ve Supabase'deki son çekim kopyasından silinir.
+
 Her `/batch` ve `/kesif` isteği Supabase JWT ister ve `gundem_yetkisi_var_mi()` ile doğrulanır; hedef URL'lerde SSRF koruması (özel/yerel adresler, kimlik bilgisi, olağandışı portlar reddedilir); CORS yalnızca site alan adlarına; harici RSS içeriği asla `innerHTML` ile basılmaz (`textContent` + güvenli DOM), bağlantılar yalnız http(s) ve `rel="noopener noreferrer"`.
 
 ## 6. Sorun giderme

@@ -40,7 +40,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
   const secili = new Set((Array.isArray(T.secili) ? T.secili : varsayilanKaynaklar()).filter((id) => gecerli.has(id)));
   const aktif = () => tumKaynaklar().filter((k) => secili.has(k.id));
   const veri = new Map();
-  let yukleniyor = false, sonYukleme = 0, sonIstek = 0, sonIstekZamani = 0, ilerlemeZ = null, kontrol = null, yenilemeGerekli = false;
+  let kopyaZ = null, yukleniyor = false, sonYukleme = 0, sonIstek = 0, sonIstekZamani = 0, ilerlemeZ = null, kontrol = null, yenilemeGerekli = false;
 
   /* ---------- iskelet ---------- */
   const sonCekimSatiri = el("p", { class: "g360-son-cekim", role: "status" }), adSatiri = el("p", { class: "g360-tarih" }), durumPili = el("span", { class: "g360-pil", role: "status", "aria-live": "polite" });
@@ -59,7 +59,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
   const icerik = el("div", { class: "g360-icerik" });
   const panel = ayarPaneliKur({
     depo, secili, kaynaklar: tumKaynaklar, okunanAd: kaynakAd,
-    secimDegisti: () => { kaydet(); yenilemeGerekli = true; yenileBtn.textContent = "⟳ Seçimi uygula"; ciz(); },
+    secimDegisti: () => { kaydet(); for (const id of [...veri.keys()]) if (!secili.has(id)) veri.delete(id); if (sonYukleme) { clearTimeout(kopyaZ); kopyaZ = setTimeout(() => akisKopyasiniYaz(), 2500); } yenilemeGerekli = true; yenileBtn.textContent = "⟳ Seçimi uygula"; ciz(); },
     tumunuSilindi: () => { secili.clear(); for (const id of varsayilanKaynaklar()) secili.add(id); veri.clear(); sonYukleme = 0; yenilemeGerekli = true; yukle("zorla"); },
     jetonAl: async () => (await supabase.auth.getSession()).data?.session?.access_token || null,
     bildir: (m) => bildir(m),

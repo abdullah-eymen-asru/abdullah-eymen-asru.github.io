@@ -34,8 +34,18 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
   }
   function kaynakSatiri(k) {
     const not = k.rss ? "" : " · RSS yok → Google News";
-    return el("label", { class: "g360-kaynak-satir" }, anahtar(k),
-      el("span", { class: "g360-kaynak-ad" }, el("strong", { text: k.ad }), el("small", { class: "muted", text: `${BOLGELER[k.bolge] || ""}${not}` })));
+    const satir = el("label", { class: "g360-kaynak-satir" }, anahtar(k),
+      el("span", { class: "g360-kaynak-ad" }, el("strong", { text: k.ad }), el("small", { class: "muted", text: `${k.kat === "ozel" ? (k.rss ? "özel · orijinal RSS" : "özel · Google News yedeği") : BOLGELER[k.bolge] || ""}${k.kat === "ozel" ? "" : not}` })));
+    if (k.kat === "ozel") {                              // özel kaynak tamamen KALDIRILABİLİR (listede ve veritabanında yer kaplamaz)
+      const kaldir = el("button", { type: "button", class: "g360-ikon-btn", "aria-label": `${k.ad} kaynağını kaldır`, title: "Özel kaynağı kaldır", text: "🗑" });
+      kaldir.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (!window.confirm(`“${k.ad}” özel kaynağı listenden tamamen kaldırılsın mı?`)) return;
+        secili.delete(k.id); depo.ozelYaz(depo.ozel.filter((x) => x.id !== k.id)); secimDegisti(); ciz();
+      });
+      satir.append(kaldir);
+    }
+    return satir;
   }
   function gorunenler() {
     const q = normalizeEt(ara);

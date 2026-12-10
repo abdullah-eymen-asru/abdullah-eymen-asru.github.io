@@ -51,7 +51,10 @@ Bu yüzden uzun süre gizli kalması gereken **anahtar anlaşması/zarflama** ka
 | R2 imzaları (AWS SigV4) | HMAC-SHA-256 | Protokol gereği; sorun değil | `cloudflare worker/r2_imza_worker/worker.js` |
 | CSP betik özetleri | SHA-256 | Protokol gereği | `_plugins/csp_hash_enjekte.rb` |
 | E2EE sohbet/dosya anahtar zarflama | **RSA-OAEP-2048 (SHA-256)** | **Shor'a açık** | `assets/js/r2-arsiv/e2ee.js` |
+| Gündem 360 (oturum → Worker yetkisi, kullanıcı verisi) | Supabase JWT **HS256** (simetrik) + TLS; yeni ilkel **eklenmedi** (RSA/ECDH/ECDSA yok) | Yeterli (simetrik) / TLS hibrit | `assets/js/gundem/depo.js`, `cloudflare worker/gundem_360_worker/worker.js` |
 | Tarayıcı ⇄ Cloudflare | TLS 1.3, **X25519MLKEM768** (tarayıcı sunuyorsa) | Hibrit PQC (Cloudflare yönetir) | Cloudflare edge |
+
+> **Gündem 360 notu:** verisi (okunanlar, okuma listesi, son çekim kopyası) uçtan uca şifreli değildir; RLS ile korunur ve sağlayıcı tarafında diskte şifrelidir. Gizlilik ihtiyacı artarsa Notlar Kasası modeli uygulanabilir. Worker'daki Supabase **anon** anahtarı herkese açık bir değerdir (siteyle aynı); gizli `service_role` anahtarı hiçbir dosyada bulunmaz.
 
 TLS el sıkışmasını tarayıcı JavaScript'i **göremez**; bu yüzden panel bu satırı "dışarıdan doğrula" olarak işaretler ve
 [Cloudflare PQ sınaması](https://pq.cloudflareresearch.com/) bağlantısını verir. Cloudflare Dashboard › SSL/TLS › Edge Certificates:
