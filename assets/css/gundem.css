@@ -156,3 +156,13 @@ a.g360-satir-baslik:hover { text-decoration: underline; }
   .g360-girdi, .g360-secim { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) { .g360-btn, .g360-ikon-btn, .g360-sekme { transition: border-color .15s, color .15s, background-color .15s; } }
+
+/* ---------- son çekim saati / geri alma çubuğu / aranabilir kayıt kutuları ---------- */
+.g360-son-cekim { margin: 0; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.g360-geri-al { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem .8rem; border: 1px solid var(--g360-yesil); border-radius: var(--radius-md, 12px); background: var(--card-bg); font-size: .88rem; }
+.g360-geri-al strong { font-variant-numeric: tabular-nums; }
+.g360-girdi--kucuk { flex: 0 0 auto; width: 100%; padding: .4rem .7rem; font-size: .85rem; }
+.g360-veri-alt { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; }
+.g360-kayit--bos { justify-content: center; }
+.g360-kayit-liste { max-height: min(18rem, 50vh); scrollbar-width: thin; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 10px; padding: 0 .6rem; }
+.g360-kayit:first-child { border-top: 0; }

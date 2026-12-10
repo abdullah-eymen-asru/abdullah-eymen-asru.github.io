@@ -3,10 +3,10 @@
  * ---------------------------------------------------------------------------------------------------------------------
  * NE YAPAR: Seçili TÜM RSS/Atom kaynakları için TEK bir toplu (batch) geçittir. Tarayıcı tüm kaynakları tek POST /batch isteğiyle ister;
  * Worker kaynakları (en çok 5 paralel) çeker, Cloudflare edge önbelleği (TTL ayarlı) arkasında tutar ve ham baytları geri geçirir.
- * Tarayıcıda hiçbir şey SAKLANMAZ (IndexedDB/localStorage yok); kullanıcı tercihleri/okundu/yer imleri Supabase'dedir.
+ * Tarayıcıda hiçbir şey SAKLANMAZ (IndexedDB/localStorage yok); tercihler, okundu/yer imleri ve son çekim kopyası Supabase'dedir (istemci yazar).
  *
- * SIFIR DEPOLAMA: Haber içeriği hiçbir yerde KALICI saklanmaz (Supabase/R2/KV/D1 yok). Tek "depo", Cloudflare'in kendi geçici edge
- * önbelleğidir (TTL dolunca kendiliğinden silinir). Worker XML'i AYRIŞTIRMAZ — baytları olduğu gibi iletir; ayrıştırma tarayıcıdadır
+ * DEPOLAMA: Worker'ın kendisi hiçbir şey saklamaz (KV/D1/R2 yok); yalnızca Cloudflare'in geçici edge önbelleğini kullanır. Son çekimin
+ * küçük künye kopyasını (cihazlar arası paylaşım için) İSTEMCİ kullanıcının Supabase satırına yazar. Worker XML'i AYRIŞTIRMAZ — baytları olduğu gibi iletir; ayrıştırma tarayıcıdadır
  * (Worker CPU süresi ücretsiz planda ~10 ms/istek: XML işlemek bu bütçeyi yer, bayt iletmek yemez).
  *
  * UÇLAR
@@ -20,17 +20,17 @@
  *   Yanıt başlığında X-G360-Toplam / X-G360-Atlanan gibi sayaçlar bulunur. Gövde ham XML baytlarıdır (charset başlıkta).
  *
  * KOTA KORUMASI
- *   • TEK İSTEK: tarayıcı seçili TÜM kaynakları tek POST /batch ile ister (Worker kotasından 1 istek). Ücretsiz planın istek başına 50
- *     alt-istek sınırı yüzünden tek istekte en çok ~42 kaynak çekilebilir; fazlası "butce" diye bildirilir ve istemci YALNIZCA kalanlar
- *     için bir ek istek yapar (varsayılan ~28 kaynakta ek istek gerekmez). Kaynak başına TEK alt-istek harcanır.
+ *   • Ücretsiz planda bir Worker çağrısı en çok 50 alt-istek yapabilir (burada 44 kullanılır). Bu yüzden 82 kaynak tek çağrıya SIĞMAZ.
+ *     Çözüm: ÇOK AŞAMALI + KALDIĞI YERDEN DEVAM. İstemci yalnızca bayat/eksik kaynakları ister (taze olanlar Supabase'deki kopyadan gelir);
+ *     Worker önce tüm ORİJİNAL RSS'leri dener, kalan bütçeyle çözülemeyenler için sırayla Google News → Bing News → okuma vekili dener.
+ *     Yetmeyenler "butce"/"sure"/"yedek_bekliyor" (+ hangi adayların denendiği) olarak döner; istemci aynı işi TEKRARLAMADAN kaldığı yerden
+ *     devam eder (en çok 4 geçiş, ilerleme yoksa durur).
  *   • Kapı: worker_anahtarlari('gundem-360-worker') KAPALIYSA her istek 503 (Sistem Yedeği › Worker anahtarları; 60 sn bellek; okunamazsa AÇIK).
  *   • Ayarlar (Sistem Yedeği › Gündem 360 Worker ayarları): ttl_dk (0 = önbellek yok), hiz_dk (IP başına dakikada istek; 0 = sınırsız),
- *     google_yedek. public.gundem_calisma_durumu() anon RPC'sinden okunur; 60 sn bellekte tutulur; okunamazsa güvenli varsayılanlar.
- *   • Edge Cache: kaynağa yapılan fetch'e cf.cacheTtlByStatus verilir (Cloudflare kendi edge önbelleğini kullanır: kaynak başına ek
- *     cache.match/put alt-isteği YOK). TTL dolana dek Worker kaynağa gitmez. Haber içeriği KALICI saklanmaz.
- *   • Eşzamanlılık: Workers aynı anda en çok 6 giden bağlantı açar; fazlası kuyruğa girip zaman aşımına uğruyordu. Bu yüzden en çok 5 kaynak
- *     paralel çekilir. Google News de aynı IP'den yoğun istekte 503/429 verdiği için bu da yedeğin güvenilirliğini artırır.
- *   • Süre: kaynak başına 6 sn; toplam 22 sn'den sonra yeni kaynak başlatılmaz ("sure"); istemci zaman aşımı 30 sn.
+ *     google_yedek (Google/Bing/vekil yedek zincirini açar-kapar). public.gundem_calisma_durumu() anon RPC'sinden okunur; 60 sn bellek.
+ *   • Edge Cache: kaynağa yapılan fetch'e cf.cacheTtlByStatus verilir (kaynak başına ek cache.match/put alt-isteği YOK).
+ *   • Eşzamanlılık: en çok 5 kaynak paralel (Workers: 6 eşzamanlı giden bağlantı). Orijinal için 5 sn, yedekler için 6,5 sn zaman aşımı;
+ *     1. faz 16 sn'den sonra yeni kaynak başlatmaz, toplam 38 sn.
  *   • Yetki: her /batch ve /kesif, çağıranın Supabase JWT'siyle gundem_yetkisi_var_mi() RPC'sini çağırır. Açık proxy DEĞİLDİR.
  *   • SSRF savunması: yalnızca https + 443; IP literali, localhost, .local/.internal/.workers.dev ve kimlik bilgili adresler reddedilir.
  *
@@ -49,8 +49,10 @@ const IZINLI_ORIGIN = /^(https:\/\/(abdullah-eymen-asru\.(github\.io|pages\.dev)
 const ALT_ISTEK_BUTCESI = 44;          // ücretsiz plan: istek başına 50 alt-istek; 6 pay bırakılır (yetki + ayar + kesif payı)
 const BATCH_MUTLAK_UST = 150;          // tek istekte kabul edilen kaynak sayısı (gerçek sınır alt-istek bütçesidir)
 const PARALEL = 5;                     // aynı anda en çok bu kadar kaynak (Workers: 6 eşzamanlı giden bağlantı)
-const TOPLAM_SURE_MS = 22000;
-const KAYNAK_ZAMAN_ASIMI_MS = 6000;
+const ORIJINAL_FAZ_MS = 16000;         // 1. faz (tüm orijinal RSS'ler) bu süreden sonra yeni kaynak başlatmaz
+const TOPLAM_SURE_MS = 38000;          // yedek fazı dahil toplam süre
+const ORIJINAL_ZAMAN_ASIMI_MS = 5000;  // yanıt vermeyen siteler havuzu tıkamasın
+const YEDEK_ZAMAN_ASIMI_MS = 6500;
 const KAYNAK_BAYT_UST = 1.5 * 1024 * 1024;
 const PENCERELER = new Set(["1d", "3d", "7d", "30d"]);
 const GOOGLE_DIL = {
@@ -90,6 +92,19 @@ const googleAdresi = (site, dil, pencere) => {
   if (!alan || !alan.includes(".")) return null;
   return `https://news.google.com/rss/search?q=${encodeURIComponent(`site:${alan} when:${pencere}`)}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
 };
+const siteAlani = (site) => {
+  const alan = String(site || "").replace(/^https?:\/\//, "").replace(/[^a-z0-9.\-/_]/gi, "").slice(0, 120);
+  return alan && alan.includes(".") ? alan : null;
+};
+/** 3. yol: Bing News RSS (site: araması). Google engellerse/kısıtlarsa bağımsız ikinci arama kaynağı. */
+const bingAdresi = (site, dil) => {
+  const alan = siteAlani(site);
+  if (!alan) return null;
+  const mkt = { tr: "tr-TR", de: "de-DE", fr: "fr-FR", es: "es-ES", ar: "ar-SA", ru: "ru-RU" }[dil] || "en-US";
+  return `https://www.bing.com/news/search?q=${encodeURIComponent(`site:${alan}`)}&format=rss&setmkt=${mkt}`;
+};
+/** 4. yol: orijinal RSS'i açık bir okuma vekili üzerinden dene (siteler Cloudflare IP'lerini engelliyorsa farklı çıkış IP'si). */
+const vekilAdresi = (rss) => (rss ? `https://api.allorigins.win/raw?url=${encodeURIComponent(rss)}` : null);
 const onbellekAnahtari = (url) => `https://gundem360.internal/k/${encodeURIComponent(url)}`;
 
 /** Ucuz akış denetimi: yalnızca ilk 6 KB'a bakar (XML ayrıştırma YOK). */
@@ -174,9 +189,9 @@ function butceOlustur() {
 /* ---------------------------------------------------------------- tek kaynak çekimi */
 const TARAYICI_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 Gundem360";
 /** ttlSn > 0 ise Cloudflare edge önbelleği (cf) kullanılır: TTL boyunca kaynağa gidilmez; 0 ise önbellek yok. */
-async function disaridanGetir(url, butce, ttlSn = 0) {
+async function disaridanGetir(url, butce, ttlSn = 0, zamanAsimi = YEDEK_ZAMAN_ASIMI_MS) {
   butce.harca();
-  const k = new AbortController(), z = setTimeout(() => k.abort(), KAYNAK_ZAMAN_ASIMI_MS);
+  const k = new AbortController(), z = setTimeout(() => k.abort(), zamanAsimi);
   try {
     const secenek = { signal: k.signal, redirect: "follow", headers: { Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5", "Accept-Language": "en-US,en;q=0.8,tr;q=0.6", "User-Agent": TARAYICI_UA } };
     if (ttlSn > 0) secenek.cf = { cacheEverything: true, cacheTtlByStatus: { "200-299": ttlSn, "300-599": -1 } };
@@ -193,24 +208,70 @@ async function disaridanGetir(url, butce, ttlSn = 0) {
   finally { clearTimeout(z); }
 }
 
-/** Bir kaynağı çöz: orijinal RSS → (açıksa) Google News yedeği. Her aday 1 alt-istek; bütçe/süre biterse "butce"/"sure" (istemci yeniden ister). */
-async function kaynakCoz(k, pencere, ayar, butce, bitis) {
+/** Aday sırası (hepsi 1 alt-istek): orijinal → Google News → Bing News → vekil. Yedekler "google_yedek" ayarıyla birlikte açılır/kapanır. */
+const ADAY_SIRASI = ["orijinal", "google_yedek", "bing_yedek", "vekil"];
+function adayAdresi(ad, k, pencere, ayar) {
   const rss = k.rss ? guvenliHedefMi(k.rss) : null;
-  const google = ayar.google_yedek ? googleAdresi(k.site, k.dil, pencere) : null;
-  if (!rss && !google) return { id: k.id, ok: false, neden: k.rss ? "adres_gecersiz" : ayar.google_yedek ? "site_yok" : "yedek_kapali" };
-  const adaylar = [];
-  if (rss) adaylar.push({ url: rss, kaynak: "orijinal" });
-  if (google) adaylar.push({ url: google, kaynak: "google_yedek" });
-  const ttl = ayar.ttl_dk * 60;
-  let sonNeden = "bilinmiyor";
-  for (const a of adaylar) {
-    if (Date.now() > bitis) return { id: k.id, ok: false, neden: "sure" };
-    if (!butce.var(1)) return { id: k.id, ok: false, neden: "butce" };
-    const s = await disaridanGetir(a.url, butce, ttl);
-    if (s.ok) return { id: k.id, ok: true, kaynak: a.kaynak, edge: s.edge, bayt: s.bayt, charset: s.charset };
-    sonNeden = s.neden;
+  if (ad === "orijinal") return rss;
+  if (!ayar.google_yedek) return null;
+  if (ad === "google_yedek") return googleAdresi(k.site, k.dil, pencere);
+  if (ad === "bing_yedek") return bingAdresi(k.site, k.dil);
+  if (ad === "vekil") return vekilAdresi(rss);
+  return null;
+}
+/**
+ * Bir kaynak için TEK aday denenir (bütçe/süre yönetimi çağırandadır). Dönüş: { ok:true, ... } | { ok:false, neden }.
+ * "uygun_degil" = bu aday bu kaynak için yok (adres yok/yedek kapalı) — alt-istek HARCANMAZ.
+ */
+async function adayDene(ad, k, pencere, ayar, butce, zamanAsimi) {
+  const url = adayAdresi(ad, k, pencere, ayar);
+  if (!url) return { ok: false, neden: "uygun_degil" };
+  const s = await disaridanGetir(url, butce, ayar.ttl_dk * 60, zamanAsimi);
+  return s.ok ? { ok: true, kaynak: ad, edge: s.edge, bayt: s.bayt, charset: s.charset } : { ok: false, neden: s.neden };
+}
+
+/**
+ * ÇOK AŞAMALI ÇÖZÜM (bütçeyi asıl tüketen yedek zincirinin tüm kaynaklara yetmemesi sorununu bitirir):
+ *   Faz 1: tüm kaynakların ORİJİNAL RSS'i (kaynak başına en çok 1 alt-istek). Daha önce istemcinin denediği adaylar (k.denendi) atlanır.
+ *   Faz 2…: hâlâ çözülemeyenler için sırayla Google → Bing → vekil; her tur kalan bütçeyle yapılır.
+ * Bütçe/süre yetmediği için HİÇ denenmeyen kaynaklar "butce"/"sure" (istemci yalnızca bunları ister), bir kısmı denenip kalanı denenemeyenler
+ * "yedek_bekliyor" + denendi listesi döner (istemci bir sonraki istekte kaldığı yerden devam eder → aynı iş TEKRAR yapılmaz).
+ */
+async function kaynaklariCoz(liste, pencere, ayar, butce) {
+  const basla = Date.now();
+  const durum = new Map(liste.map((k) => [k.id, { k, denendi: [...k.denendi], son: null, sonuc: null }]));
+  const faz = async (ad, hedefler, bitis, zamanAsimi) => {
+    await havuz(hedefler, PARALEL, async (d) => {
+      if (d.sonuc) return;
+      if (Date.now() > bitis) { d.son = d.son || "sure"; return; }
+      if (!adayAdresi(ad, d.k, pencere, ayar)) { d.denendi.push(ad); return; }       // uygun değil: alt-istek yok
+      if (!butce.var(1)) { d.son = "butce"; return; }
+      const s = await adayDene(ad, d.k, pencere, ayar, butce, zamanAsimi);
+      d.denendi.push(ad);
+      if (s.ok) d.sonuc = { id: d.k.id, ...s }; else d.son = s.neden;
+    });
+  };
+  const tum = [...durum.values()];
+  // Faz 1
+  const f1 = tum.filter((d) => !d.denendi.includes("orijinal"));
+  for (const d of f1) d.son = null;
+  await faz("orijinal", f1, basla + ORIJINAL_FAZ_MS, ORIJINAL_ZAMAN_ASIMI_MS);
+  // Faz 2…: yedek adayları, her seferinde çözülmemişler üzerinde
+  for (const ad of ADAY_SIRASI.slice(1)) {
+    const bekleyen = tum.filter((d) => !d.sonuc && !d.denendi.includes(ad) && d.denendi.includes("orijinal"));
+    if (!bekleyen.length) continue;
+    await faz(ad, bekleyen, basla + TOPLAM_SURE_MS, YEDEK_ZAMAN_ASIMI_MS);
   }
-  return { id: k.id, ok: false, neden: sonNeden };
+  return tum.map((d) => {
+    if (d.sonuc) return d.sonuc;
+    const orijinalDenendi = d.denendi.includes("orijinal");
+    const kalan = ADAY_SIRASI.filter((a) => !d.denendi.includes(a) && adayAdresi(a, d.k, pencere, ayar));
+    if (!orijinalDenendi) return { id: d.k.id, ok: false, neden: d.son === "sure" ? "sure" : "butce", denendi: d.denendi };
+    if (kalan.length && (d.son === "butce" || d.son === "sure")) return { id: d.k.id, ok: false, neden: "yedek_bekliyor", denendi: d.denendi };
+    const adaylarVar = ADAY_SIRASI.some((a) => adayAdresi(a, d.k, pencere, ayar));
+    const neden = !adaylarVar ? (d.k.rss ? "adres_gecersiz" : ayar.google_yedek ? "site_yok" : "yedek_kapali") : (d.son && d.son !== "uygun_degil" ? d.son : "bilinmiyor");
+    return { id: d.k.id, ok: false, neden, denendi: d.denendi };
+  });
 }
 
 /** En çok n iş aynı anda; sıra korunur. */
@@ -230,7 +291,7 @@ function cerceveleriBirlestir(sonuclar) {
   let toplam = 0;
   for (const s of sonuclar) {
     const govde = s.ok ? s.bayt : new Uint8Array(0);
-    const baslik = kodlayici.encode(`${JSON.stringify(s.ok ? { id: s.id, ok: true, kaynak: s.kaynak, edge: s.edge, len: govde.length, charset: s.charset } : { id: s.id, ok: false, neden: s.neden, len: 0 })}\n`);
+    const baslik = kodlayici.encode(`${JSON.stringify(s.ok ? { id: s.id, ok: true, kaynak: s.kaynak, edge: s.edge, len: govde.length, charset: s.charset } : { id: s.id, ok: false, neden: s.neden, denendi: s.denendi, len: 0 })}\n`);
     parcalar.push(baslik, govde, kodlayici.encode("\n"));
     toplam += baslik.length + govde.length + 1;
   }
@@ -252,11 +313,11 @@ async function batchIsle(istek, env, ctx, cors, ayar, butce) {
     const id = typeof k?.id === "string" && /^[\w.:-]{1,64}$/.test(k.id) ? k.id : null;
     if (!id || gorulen.has(id)) continue;
     gorulen.add(id);
-    temiz.push({ id, rss: typeof k.rss === "string" ? k.rss : null, site: typeof k.site === "string" ? k.site : "", dil: typeof k.dil === "string" ? k.dil : "en" });
+    temiz.push({ id, rss: typeof k.rss === "string" ? k.rss : null, site: typeof k.site === "string" ? k.site : "", dil: typeof k.dil === "string" ? k.dil : "en",
+      denendi: Array.isArray(k.denendi) ? k.denendi.filter((x) => ADAY_SIRASI.includes(x)).slice(0, 4) : [] });
   }
-  const bitis = Date.now() + TOPLAM_SURE_MS;
-  const hepsi = await havuz(temiz, PARALEL, (k) => kaynakCoz(k, pencere, ayar, butce, bitis));
-  const ertelenen = hepsi.filter((s) => !s.ok && (s.neden === "butce" || s.neden === "sure")).length;
+  const hepsi = await kaynaklariCoz(temiz, pencere, ayar, butce);
+  const ertelenen = hepsi.filter((s) => !s.ok && (s.neden === "butce" || s.neden === "sure" || s.neden === "yedek_bekliyor")).length;
   return new Response(cerceveleriBirlestir(hepsi), { status: 200, headers: {
     "Content-Type": "application/x-gundem360", "Cache-Control": "no-store", ...GUVENLIK, ...cors,
     "X-G360-Toplam": String(hepsi.length), "X-G360-Atlanan": String(ertelenen), "X-G360-Butce": String(butce.kullanilan()),
@@ -279,7 +340,7 @@ async function kesifIsle(istek, ctx, cors, butce) {
   const adaylar = [];
   try {
     butce.harca();
-    const k = new AbortController(), z = setTimeout(() => k.abort(), KAYNAK_ZAMAN_ASIMI_MS);
+    const k = new AbortController(), z = setTimeout(() => k.abort(), YEDEK_ZAMAN_ASIMI_MS);
     const r = await fetch(hedef, { signal: k.signal, redirect: "follow", headers: { Accept: "text/html,*/*;q=0.5", "User-Agent": "Mozilla/5.0 (compatible; Gundem360/1.0)" } });
     clearTimeout(z);
     if (r.ok) {
@@ -317,7 +378,7 @@ const ASIL = {
       const ayar = await calismaDurumu(env, butce);
       return json({
         ok: true, worker: WK_AD, acik: ayar.acik, ayar: { ttl_dk: ayar.ttl_dk, hiz_dk: ayar.hiz_dk, google_yedek: ayar.google_yedek },
-        sinirlar: { alt_istek_butcesi: ALT_ISTEK_BUTCESI, kaynak_bayt: KAYNAK_BAYT_UST, kaynak_zaman_asimi_ms: KAYNAK_ZAMAN_ASIMI_MS, paralel: PARALEL, toplam_sure_ms: TOPLAM_SURE_MS },
+        sinirlar: { alt_istek_butcesi: ALT_ISTEK_BUTCESI, kaynak_bayt: KAYNAK_BAYT_UST, orijinal_zaman_asimi_ms: ORIJINAL_ZAMAN_ASIMI_MS, yedek_zaman_asimi_ms: YEDEK_ZAMAN_ASIMI_MS, paralel: PARALEL, toplam_sure_ms: TOPLAM_SURE_MS },
         supabase_url_var: !!env.SUPABASE_URL, supabase_anon_var: !!env.SUPABASE_ANON_KEY,
         varsayilanlar_kullaniliyor: !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY,
         bellek: { yetki_kaydi: yetkiOnbellek.size, hiz_kaydi: hizKayit.size },

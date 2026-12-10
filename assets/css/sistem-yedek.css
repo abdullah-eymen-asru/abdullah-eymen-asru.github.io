@@ -472,3 +472,18 @@
 .sy-kota-liste--kaydir { max-height: 11rem; overflow-y: auto; margin: .4rem 0 0; padding-right: .3rem; overscroll-behavior: contain; }
 .sy-kota-liste--kaydir li { display: flex; justify-content: space-between; gap: .6rem; min-width: 0; overflow-wrap: anywhere; }
 .sy-kota-detay summary { cursor: pointer; }
+
+/* Gündem 360 kullanıcı yönetimi kartı: uzun listeler kendi içinde kayar */
+.sy-gy-bolum { margin: 0 0 1rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.sy-gy-bolum h4 { margin: 0 0 .4rem; }
+.sy-gy-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem .9rem; margin-bottom: .6rem; }
+.sy-gy-sayi { max-width: 9rem; }
+.sy-gy-liste { list-style: none; margin: .5rem 0 0; padding: 0; max-height: min(26rem, 60vh); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 10px; }
+.sy-gy-liste--kisa { max-height: 12rem; }
+.sy-gy-satir { padding: .6rem .8rem; border-top: 1px solid var(--border); display: grid; gap: .5rem; min-width: 0; }
+.sy-gy-satir:first-child { border-top: 0; }
+.sy-gy-ust { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; justify-content: space-between; min-width: 0; }
+.sy-gy-kimlik { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.sy-gy-sayilar { font-size: .8rem; }
+.sy-gy-form { display: grid; gap: .5rem; padding: .6rem; border: 1px dashed var(--border); border-radius: 10px; }
+.sy-gy-kart .sy-eylemler { flex-wrap: wrap; }

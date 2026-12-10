@@ -14,24 +14,28 @@ gizli_sayfa: true
 Panelde **Araçlar › 🧭 Gündem 360**. Dünya ajansları, ekonomi, teknoloji, siyaset bilimi/Uİ dergileri ve bölgelere göre etiketli think-tank kaynaklarını (82 kaynaklık katalog) tek bir editoryal "10 dakikalık bülten" ekranında toplar. **Haber/makale içeriği hiçbir yerde saklanmaz** (ne Supabase ne R2).
 
 ## 1. Kurulum (sırayla)
-1. Supabase SQL Editor: **`0175_gundem_360.sql`**, ardından **`0176_gundem_kullanici_verisi_ve_yedek.sql`** (ikisi de idempotent). 0176: kullanıcıya özel `gundem_kullanici` tablosu, TTL/hız sınırı aralıkları, yedek entegrasyonu.
+1. Supabase SQL Editor: **`0175_gundem_360.sql`**, ardından **`0176_gundem_kullanici_verisi_ve_yedek.sql`** ve **`0177_gundem_yonetim_kota_geri_al_akis.sql`** (hepsi idempotent). 0177: site sahibi kota/kapatma/silme-geri alma + cihazlar arası son çekim kopyası. 0176: kullanıcıya özel `gundem_kullanici` tablosu, TTL/hız sınırı aralıkları, yedek entegrasyonu.
 2. Worker dağıtımı: `cloudflare worker/gundem_360_worker/` → `wrangler deploy` (ad **`gundem-360-worker`**). Worker'ın adı/adresi **`assets/js/core/worker-envanteri.js`** dosyasında tutulur (başka yerde sabit adres yok). `SUPABASE_URL` / `SUPABASE_ANON_KEY` isteğe bağlı: [04 › 4.16](./04-cloudflare-secretlar.md).
 3. **Sistem Yedeği › Depolama Durumu › Worker anahtarları**'ndan `gundem-360-worker`'ı **aç**.
 4. **Yetki Ayarları › Özellikler › Gündem 360** satırından rolleri aç.
 
 ## 2. Nasıl çalışır?
-- **Tarayıcıda hiçbir şey saklanmaz** (IndexedDB/localStorage yok). Tercihler, okunanlar, okuma listesi ve özel kaynaklar Supabase `gundem_kullanici` tablosundadır (kullanıcı başına tek satır, boyut sınırlı).
-- **Tek Worker isteği:** seçili tüm kaynaklar tek `POST /batch` ile gider. Worker kaynakları 5 paralel bağlantıyla çeker (ücretsiz planın 6 eşzamanlı bağlantı sınırı), kaynak başına 6 sn, toplam 22 sn. Orijinal RSS olmazsa **Google News** yedeği (rozetle gösterilir).
-- **Dürüst sınır:** ücretsiz planda bir Worker çağrısı en çok 50 alt-istek yapabilir (≈42 kaynak). Varsayılan seçim bunun altındadır → 1 istek. Daha fazla kaynak seçersen artan kısım için **en çok 1 ek istek** atılır.
-- Önbellek Cloudflare Edge Cache'tedir (TTL ayarı). TTL 0 = önbelleksiz.
+- **Tarayıcıda hiçbir şey saklanmaz** (IndexedDB/localStorage yok). Tercihler, okunanlar, okuma listesi, özel kaynaklar ve **son çekim kopyası** Supabase'dedir (`gundem_kullanici`, `gundem_akis`).
+- **Cihazlar arası kopya:** Bir cihazda çekilen haberlerin künyeleri hesabına kaydedilir. Başka cihazdan girince önce bu kopya gösterilir (Worker isteği yok); en üstte **"Son çekim: 10 Aralık 2026 02:41:07 · 3 dakika 12 saniye önce"** canlı sayılır. Yalnızca bayat (30 dk+; elle Yenile'de 5 dk+) ya da eksik/başarısız kaynaklar yeniden çekilir. "Tümünü yeniden çek" hepsini zorlar. Yenileme başarısız olursa eski kopya "Eski kopya" rozetiyle korunur.
+- **Çekim zinciri (kaynak başına):** orijinal RSS → Google News → Bing News → okuma vekili. Biri çalışınca durur; rozet hangisinin kullanıldığını gösterir. Worker önce TÜM orijinalleri dener, kalan bütçeyle yedekleri dener; yetmeyenleri "butçe/süre/yedek bekliyor" diye döner ve istemci **kaldığı yerden** devam eder (aynı iş tekrarlanmaz; en çok 4 geçiş; ilerleme yoksa durur).
+- **Dürüst sınır:** ücretsiz planda bir Worker çağrısı en çok 50 alt-istek yapabilir (≈44 kullanılır). 82 kaynağın hepsi bayatsa 2–3 çağrı gerekir; sonraki yenilemelerde yalnızca bayat olanlar gider (genelde 0–1 çağrı). Worker 5 paralel bağlantı kullanır (6 eşzamanlı sınır); orijinal 5 sn, yedek 6,5 sn, toplam 38 sn.
+- Bazı siteler (AP, Brookings, Carnegie…) bulut IP'lerini engeller; bunlar için Google/Bing/vekil denenir. Hepsi başarısız olursa kaynak "alınamadı" listesinde nedeniyle görünür.
+- Önbellek Cloudflare Edge Cache'tedir (TTL ayarı; 0 = önbelleksiz).
 
 ## 3. Kişiselleştirme (Supabase'de, yedeğe dahil)
 Kaynak aç-kapa, kendi RSS/site ekleme, bölge/arama/tarih aralığı, okundu işareti, okuma listesi. Görünümler: **Manşet** (gazete düzeni), **Akış** (kaynaklar dengeli karışık; tek site 30 haber atsa da diğerleri görünür), **Kaynaklar** (Feedly tarzı sütun panosu).
 **Veri silme:** *Kaynaklar & Verilerim › Verilerim* sekmesinde okunanlar, okuma listesi ve özel kaynaklar tek tek ✕ ile ya da "Tümünü sil" ile silinir; "Tüm Gündem 360 verilerimi sil" hepsini temizler. Okunanlar en çok 500 kayıt / 90 gün, okuma listesi 200, özel kaynak 40 ile sınırlıdır (depolama şişmez).
 
 ## 4. Yönetim ve yedek
-- **Sistem Yedeği › Depolama Durumu › 🧭 Gündem 360 Worker ayarları:** Worker aç/kapa; **önbellek süresi** (dakika/saat/gün, 0 = önbelleksiz, en çok 30 gün); **hız sınırı** (0 = sınırsız); Google News yedeği. "İstek başına kaynak" ayarı kaldırıldı (zaten tek istek).
-- **Yedek:** *Yedeklerim ve Verilerim › Kişisel verilerim* içinde "🧭 Gündem 360 verilerim" kartı. Veri `veritabani/json/gundem_kullanici.json` olarak yedeğe girer; geri yüklemede içe aktarmak yeterlidir (kullanıcı kimliği otomatik uyarlanır, Supabase projesi değişse de çalışır). Yönetici tablosu `gundem_ayarlari` yalnızca owner yedeğindedir.
+- **Sistem Yedeği › Depolama Durumu › 🧭 Gündem 360 Worker ayarları:** Worker aç/kapa; önbellek süresi (dakika/saat/gün, 0 = önbelleksiz); hız sınırı (0 = sınırsız); yedek zinciri (Google/Bing/vekil) aç/kapa.
+- **👥 Gündem 360 kullanıcı verileri (yalnızca Site Sahibi):** *Genel kural* — kaydetme açık/kapalı, okundu/okuma listesi/özel kaynak kotası (varsayılan **sınırsız**, 0 = sınırsız), okundu saklama günü, silmeyi geri alma süresi (varsayılan 5 dk). *Kullanıcı bazlı* — kaydı kapat ya da kota koy, kullanıcının verisini (okundu / liste / özel kaynak / tercih / tümü) sil. Listeler kendi içinde kayar, aranabilir. **Hatalı silme → "Geri alınabilir silmeler" listesinden süre içinde "↩ Geri al".** Site sahibi hesabı hiçbir kurala takılmaz. Kurallar veritabanında uygulanır.
+- **Kullanıcı tarafı (Kaynaklar & Verilerim › Verilerim):** her kutu kendi içinde kayar, aranabilir, sayfalıdır; tek tek ✕ ya da toplu silme. Toplu silmeden sonra yeşil çubuktan süre dolmadan "Geri al".
+- **Yedek:** *Kişisel verilerim* içinde "🧭 Gündem 360 verilerim". Veri `veritabani/json/gundem_kullanici.json` olarak girer; içe aktarmak yeterlidir. Site sahibi tam yedeği ayrıca `gundem_ayarlari`, `gundem_kota`, `gundem_kullanici_kural` tablolarını içerir. `gundem_akis` (son çekim kopyası) türetilmiş veri olduğu için yedeğe girmez.
 - **Sistem Durumu › Gündem 360:** düğmeyle `/saglik` sınaması.
 
 ## 5. Güvenlik
@@ -42,7 +46,7 @@ Her `/batch` ve `/kesif` isteği Supabase JWT ister ve `gundem_yetkisi_var_mi()`
 |---|---|---|
 | Menüde Gündem 360 yok | Rol için özellik kapalı | Yetki Ayarları › Özellikler |
 | "Worker kapalı" | `gundem-360-worker` anahtarı kapalı | Sistem Yedeği › Worker anahtarları |
-| Ayar kartı "okunamadı" / "tablo yok" | 0175 / 0176 uygulanmamış | Migration'ları sırayla çalıştır |
+| Ayar kartı "okunamadı" / "tablo yok" | 0175 / 0176 / 0177 uygulanmamış | Migration'ları sırayla çalıştır |
 | Bazı kaynaklar "alınamadı" | Kaynak bot engeli/yanıtsız ya da kaynak sayısı >42 | Durum bölümündeki listeye bak; Google yedeği açık olsun; seçimi azalt |
 | Bazı kaynaklarda "Google News yedeği" | Orijinal RSS yok/engelli | Beklenen davranış; katalogda `rss` adresini düzelt |
 | 429 | Hız sınırı | Hız sınırını artır ya da 0 (sınırsız) yap |

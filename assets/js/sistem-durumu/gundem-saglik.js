@@ -15,11 +15,11 @@ const el = (t, oz = {}, ...c) => {
 
 const MANTIK = [
   ["1 · Tarayıcıda saklama yok", "Gündem 360 tarayıcıda (IndexedDB/localStorage) hiçbir şey tutmaz; tercihler, okunanlar ve okuma listesi Supabase'dedir (gundem_kullanici)."],
-  ["2 · Tek Worker isteği", "Seçili TÜM kaynaklar tek POST /batch isteğiyle Worker'a gider (1 istek kotası). Ücretsiz planın 50 alt-istek sınırı yüzünden çok kaynakta nadiren bir ek istek gerekebilir."],
-  ["3 · Worker kaynakları çeker", "Worker 5 paralel bağlantıyla kaynakları çeker (orijinal RSS → olmazsa Google News yedeği), ham baytları geri geçirir ve Cloudflare Edge Cache'te TTL boyunca tutar (TTL 0 = önbelleksiz)."],
-  ["4 · Orijinal RSS → Google News yedeği", "Kaynağın RSS'i yoksa/engelliyse Google News (site:alanadi) aranır; arayüzde her kaynakta “Orijinal RSS” / “Google News yedeği” rozeti görünür. Yedek, ayar kartından kapatılabilir."],
-  ["5 · Eski kopya", "Kaynak yanıt vermezse 24 saate kadar eski kopya sunulur. Hiçbir haber/arşiv Supabase'e veya R2'ye YAZILMAZ."],
-  ["Koruma", "JWT + yetki RPC'si, SSRF koruması, IP başına hız sınırı (0 = sınırsız), kaynak başına 6 sn, toplam 22 sn ve 1,5 MB sınırı, Sistem Yedeği'nden tek tuşla kapatma."],
+  ["2 · Yalnızca bayat kaynaklar", "Taze kopyası olan kaynaklar Supabase'den gelir (Worker'a gitmez). Bayat/eksik olanlar POST /batch ile gider; ücretsiz planın 50 alt-istek sınırı yüzünden çoksa kaldığı yerden devam eden en çok 4 çağrı yapılır."],
+  ["3 · Worker çeker", "5 paralel bağlantıyla önce tüm orijinal RSS'ler, sonra kalan bütçeyle çözülemeyenler için Google News → Bing News → okuma vekili denenir; Cloudflare Edge Cache TTL boyunca tutar (0 = önbelleksiz)."],
+  ["4 · Yedek zinciri", "Orijinal RSS yoksa/engelliyse sırayla Google News, Bing News, vekil denenir; arayüzde rozet hangisinin kullanıldığını gösterir. Zincir ayar kartından kapatılabilir."],
+  ["5 · Eski kopya & cihazlar arası", "Yenileme başarısızsa önceki başarılı çekim \"Eski kopya\" rozetiyle korunur. Son çekim künyeleri kullanıcının Supabase satırında (gundem_akis) saklanır ve başka cihazda Worker kotası harcamadan görünür."],
+  ["Koruma", "JWT + yetki RPC'si, SSRF koruması, IP başına hız sınırı (0 = sınırsız), orijinal 5 sn, yedek 6,5 sn, toplam 38 sn ve 1,5 MB sınırı, Sistem Yedeği'nden tek tuşla kapatma."],
 ];
 
 export function gundemSaglikBolumu({ supabase }) {

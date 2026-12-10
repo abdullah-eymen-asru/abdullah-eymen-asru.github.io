@@ -47,3 +47,9 @@
   X-Permitted-Cross-Domain-Policies: none
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Content-Security-Policy: default-src 'self' https:; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cloud.umami.is https://www.googletagmanager.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' https: 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; connect-src 'self' https: https://*.onrender.com https://*.hf.space https://*.workers.dev https://*.pages.dev https://*.supabase.co wss:; img-src 'self' data: https: blob:; media-src 'self' data: https: blob:; font-src 'self' data: https:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none';
+
+# JS/CSS/HTML her açılışta SUNUCUYLA DOĞRULANIR (ETag → değişmediyse 304, bedava): "yeni sürüm yayınlandı ama eski kod çalışıyor" sorununu önler.
+/assets/*
+  Cache-Control: public, max-age=0, must-revalidate
+/surum.json
+  Cache-Control: no-store

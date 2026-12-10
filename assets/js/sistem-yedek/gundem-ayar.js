@@ -87,7 +87,7 @@ export function gundemAyarKarti() {
     yedek.checked = durum.google_yedek !== false;
 
     const sonuc = el("p", { class: "muted", role: "status", "aria-live": "polite", text: mesaj || "" });
-    const kaydet = dugme({ metin: "Ayarları kaydet", ikonAdi: "kaydet", tur: "birincil", kucuk: true });
+    const kaydet = dugme({ metin: "Ayarları kaydet", ikonAdi: "tik", tur: "birincil", kucuk: true });
     kaydet.addEventListener("click", async () => {
       const hata = (t) => { sonuc.className = "auth-message error"; sonuc.textContent = t; };
       const kat = BIRIMLER.find((b) => b.k === ttlBirim.value)?.kat || 1;

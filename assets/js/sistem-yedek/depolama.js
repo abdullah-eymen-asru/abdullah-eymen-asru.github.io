@@ -7,6 +7,7 @@
  */
 import { workerAnahtarKarti } from "./worker-anahtarlari.js";
 import { gundemAyarKarti } from "./gundem-ayar.js";
+import { gundemYonetimKarti } from "./gundem-yonetim.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, bayt, hataMetni, workerFetch, workerJson, dugme, ikon, VARSAYILAN_DB_KOTA, VARSAYILAN_R2_KOTA } from "./ortak.js";
 import { kotaAnaliziKarti } from "./kota-analitigi.js";
@@ -334,7 +335,8 @@ export async function depolamaCiz(kok) {
       workerKotaKarti(),
       kotaAnaliziKarti(),
       workerAnahtarKarti(),
-      gundemAyarKarti()
+      gundemAyarKarti(),
+      d.owner ? gundemYonetimKarti() : null
     )
   );
 }

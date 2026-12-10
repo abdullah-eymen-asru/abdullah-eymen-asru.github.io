@@ -10,7 +10,7 @@ import { WORKERLAR, workerUrl } from "../core/worker-envanteri.js";
 import { akisAyristir } from "./ayristir.js";
 
 const WORKER_ADRESI = workerUrl(WORKERLAR.find((w) => w.ad === "gundem-360-worker"));
-const ZAMAN_ASIMI_MS = 28000;                     // Worker toplam süresi 22 sn + pay; worker-kapi.js 30 sn'de keser
+const ZAMAN_ASIMI_MS = 50000;                     // Worker toplam süresi en çok 38 sn + pay (worker-kapi.js bu Worker için 120 sn)
 const PENCERE_GUN = { "1d": 1, "3d": 3, "7d": 7, "30d": 30 };
 export const pencereGunu = (p) => PENCERE_GUN[p] || 7;
 
@@ -79,9 +79,13 @@ export async function kesifEt(girdi, { jeton, sinyal } = {}) {
   throw new Error("Bu adres için akış bulunamadı.");
 }
 
-const ERTELENEN = new Set(["butce", "sure", "batch_siniri"]);
+const ERTELENEN = new Set(["butce", "sure", "batch_siniri", "yedek_bekliyor"]);
+const GECIS_AZAMI = 4;
 
 /**
+ * Çok geçişli, KALDIĞI YERDEN DEVAM EDEN çekim. Ücretsiz planda bir Worker çağrısı ~42 kaynağa yeter; kalanlar için yeni bir çağrı
+ * yapılır, ama yalnızca denenmemiş kaynaklar ve (yedek aşamasına geçmiş olanlar için) denenmemiş adaylarla — aynı iş tekrarlanmaz.
+ * Bir geçişte hiç ilerleme yoksa döngü durur (boşa kota harcanmaz).
  * @param {Array} kaynaklar  {id,rss,site,dil,...}
  * @param {object} secenek   { pencere, jeton, sinyal, ilerleme(kaynakId, kayit) }
  * @returns {Promise<{sonuc: Map<string, object>, istek: number}>}  kayıt: { ok, kaynak, edge, ogeler, t, pencereGun, neden }
@@ -95,12 +99,13 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
     for (const k of liste) bitir(k, { ok: false, neden, t: Date.now() });
   };
 
+  const denendi = new Map();                         // kaynakId → Worker'da denenmiş adaylar
   let kuyruk = kaynaklar.slice();
-  for (let tur = 0; tur < 2 && kuyruk.length && !sinyal?.aborted; tur += 1) {      // 1. tur: hepsi; 2. tur: yalnızca ertelenenler
+  for (let tur = 0; tur < GECIS_AZAMI && kuyruk.length && !sinyal?.aborted; tur += 1) {
     let yanit;
     try {
       istek += 1;
-      const r = await workerYolu("/batch", { pencere, kaynaklar: kuyruk.map((k) => ({ id: k.id, rss: k.rss || null, site: k.site || "", dil: k.dil || "en" })) }, jeton, sinyal);
+      const r = await workerYolu("/batch", { pencere, kaynaklar: kuyruk.map((k) => ({ id: k.id, rss: k.rss || null, site: k.site || "", dil: k.dil || "en", denendi: denendi.get(k.id) || [] })) }, jeton, sinyal);
       yanit = cerceveleriOku(await r.arrayBuffer());
     } catch (h) {
       if (sinyal?.aborted) return { sonuc, istek };
@@ -109,6 +114,7 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
     }
     const harita = new Map(kuyruk.map((k) => [k.id, k]));
     const ertele = [], gelen = new Set();
+    let ilerleme_ = 0;
     for (const c of yanit) {
       const k = harita.get(c.id);
       if (!k) continue;
@@ -116,15 +122,20 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
       if (c.ok) {
         try {
           const { ogeler } = akisAyristir(metneCevir(c.bayt, c.charset));
-          bitir(k, { ok: true, t: Date.now(), kaynak: c.kaynak, edge: c.edge, pencereGun: gun, ogeler });
-        } catch { bitir(k, { ok: false, neden: "ayristirilamadi", t: Date.now() }); }
-      } else if (ERTELENEN.has(c.neden)) ertele.push(k);
-      else bitir(k, { ok: false, neden: c.neden || "bilinmiyor", t: Date.now() });
+          bitir(k, { ok: true, t: Date.now(), kaynak: c.kaynak, edge: c.edge, pencereGun: gun, ogeler }); ilerleme_ += 1;
+        } catch { bitir(k, { ok: false, neden: "ayristirilamadi", t: Date.now() }); ilerleme_ += 1; }
+      } else if (ERTELENEN.has(c.neden)) {
+        const onceki = (denendi.get(k.id) || []).length, yeni = Array.isArray(c.denendi) ? c.denendi : [];
+        if (yeni.length > onceki) ilerleme_ += 1;
+        denendi.set(k.id, yeni);
+        ertele.push(k);
+      } else { bitir(k, { ok: false, neden: c.neden || "bilinmiyor", t: Date.now() }); ilerleme_ += 1; }
     }
     for (const k of kuyruk) if (!gelen.has(k.id)) ertele.push(k);                    // çerçeve kesilmişse bu kaynaklar da ertelenir
     kuyruk = ertele;
+    if (!ilerleme_) break;                                                           // ilerleme yok: boşa istek atma
   }
-  for (const k of kuyruk) if (!sonuc.has(k.id) && !sinyal?.aborted) bitir(k, { ok: false, neden: "butce", t: Date.now() });
+  for (const k of kuyruk) if (!sonuc.has(k.id) && !sinyal?.aborted) bitir(k, { ok: false, neden: "tamamlanamadi", t: Date.now() });
   return { sonuc, istek };
 }
 
@@ -134,7 +145,7 @@ export function nedenMetni(neden) {
     worker_kapali: "Worker kapalı (yönetici kapattı)", yetki: "Bu hesapta Gündem 360 kapalı", hiz: "Hız sınırı: biraz bekleyin",
     worker_hata: "Worker'a ulaşılamadı", ayristirilamadi: "Akış ayrıştırılamadı", akis_degil: "Geçerli bir akış değil", zaman_asimi: "Zaman aşımı",
     ag: "Ağ hatası", buyuk: "Akış çok büyük", yedek_kapali: "RSS yok ve Google yedeği kapalı", site_yok: "Kaynak adresi yok", adres_gecersiz: "Adres geçersiz",
-    butce: "Worker bütçesi doldu (Yenile ile tekrar dene)", sure: "Süre doldu (Yenile ile tekrar dene)", batch_siniri: "Parti sınırı", tamamlanamadi: "Tamamlanamadı",
+    butce: "Bu turda sıra gelmedi", sure: "Süre doldu", batch_siniri: "Parti sınırı", tamamlanamadi: "Worker bütçesi bu turda yetmedi; birazdan Yenile ile yalnızca bunlar yeniden denenir", yedek_bekliyor: "Yedek kaynaklar denenemedi", uygun_degil: "Yedek yok",
   };
   if (/^http_\d+$/.test(neden || "")) return `Kaynak HTTP ${neden.slice(5)} döndürdü`;
   return t[neden] || "Çekilemedi";

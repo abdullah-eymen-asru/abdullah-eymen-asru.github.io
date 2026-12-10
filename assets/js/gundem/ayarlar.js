@@ -8,10 +8,9 @@
 import { KATALOG, KATEGORILER, BOLGELER, kaynakBul, varsayilanKaynaklar } from "./katalog.js";
 import { normalizeEt, kisaHash } from "./ayristir.js";
 import { kesifEt } from "./getir.js";
-import { OKUNAN_AZAMI, OKUNAN_GUN, YERIMI_AZAMI, OZEL_AZAMI } from "./depo.js";
 import { el, goreceZaman } from "./yardim.js";
 
-const GOSTER_AZAMI = 60;
+const SAYFA = 40;                                  // her kutuda bir seferde gösterilen kayıt (gerisi "Daha fazla" ile)
 
 export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSilindi, jetonAl, bildir, okunanAd }) {
   const kok = el("section", { class: "g360-panel", "aria-label": "Kaynaklar ve verilerim" });
@@ -73,7 +72,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
     const sonuc = el("p", { class: "g360-not", role: "status", "aria-live": "polite" });
     const ekle = el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: "Kaynağı ekle" });
     const yap = async () => {
-      if (depo.ozel.length >= OZEL_AZAMI) { sonuc.textContent = `En çok ${OZEL_AZAMI} özel kaynak eklenebilir; birini silip tekrar dene.`; return; }
+      if (!depo.ozelEklenebilir()) { sonuc.textContent = `Özel kaynak kotan doldu (en çok ${depo.kota.ozel_azami}). Birini silip tekrar dene ya da site sahibinden kota iste.`; return; }
       ekle.disabled = true; sonuc.textContent = "Adres inceleniyor…";
       try {
         const g = await kesifEt(girdi.value, { jeton: await jetonAl() });
@@ -96,37 +95,123 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
   }
 
   /* ---------- Verilerim ---------- */
+  const sinirMetni = (n) => (n > 0 ? String(n) : "sınırsız");
+  const sureMetni = (sn) => `${Math.floor(sn / 60)}:${String(sn % 60).padStart(2, "0")}`;
+  let geriAlSayac = null;
+  const geriAlKutu = el("div", { class: "g360-geri-al", role: "status", "aria-live": "polite", hidden: true });
+  const silinenKutu = el("section", { class: "g360-veri-bolum", hidden: true });
+  const bolumDurum = new Map();                     // bölüm başlığı → { ara, sayfa }
+
   function silDugmesi(metin, fn, tehlike = false) {
     return el("button", { type: "button", class: `g360-btn${tehlike ? " g360-btn--tehlike" : ""}`, text: metin, on: { click: fn } });
   }
-  function kayitBolumu(baslik, aciklama, liste, satir, tumunuSil) {
-    const govdeLi = el("ul", { class: "g360-kayit-liste" });
-    for (const o of liste.slice(0, GOSTER_AZAMI)) govdeLi.append(satir(o));
-    return el("section", { class: "g360-veri-bolum" },
-      el("div", { class: "g360-veri-baslik" }, el("h4", { text: `${baslik} (${liste.length})` }), liste.length ? silDugmesi("Tümünü sil", () => { if (window.confirm(`${baslik} listesindeki ${liste.length} kayıt silinsin mi?`)) { tumunuSil(); ciz(); } }, true) : null),
-      el("p", { class: "g360-not", text: aciklama }),
-      liste.length ? govdeLi : el("p", { class: "muted", text: "Kayıt yok." }),
-      liste.length > GOSTER_AZAMI ? el("p", { class: "g360-not", text: `İlk ${GOSTER_AZAMI} kayıt gösteriliyor; kalanları “Tümünü sil” ile temizleyebilirsin.` }) : null);
+  /** Toplu silme + geri alma çubuğu. geriAl(): silmeyi yapan modülün kendi ek geri yüklemesi (ör. kaynak seçimi). */
+  async function topluSil(kapsam, ad, adet, sonra) {
+    if (!window.confirm(`${ad}: ${adet} kayıt silinsin mi? (${depo.kota.geri_al_dk || 5} dakika içinde geri alabilirsin.)`)) return;
+    try {
+      const id = await depo.sil(kapsam);
+      sonra?.();
+      geriAlGoster(id, `${ad}: ${adet} kayıt silindi.`, kapsam);
+      ciz();
+    } catch (h) { bildir(`Silinemedi: ${String(h?.message || h).slice(0, 140)}`); }
   }
+  function geriAlGoster(id, mesaj, kapsam) {
+    clearInterval(geriAlSayac);
+    if (id == null) { geriAlKutu.hidden = true; return; }
+    let kalan = (depo.kota.geri_al_dk || 5) * 60;
+    const metin = el("span", { text: mesaj });
+    const sayac = el("strong", { text: ` ${sureMetni(kalan)}` });
+    const geri = el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: "↩ Geri al", on: { click: async () => {
+      geri.disabled = true;
+      try {
+        await depo.geriAl(id);
+        if (kapsam === "ozel_kaynaklar" || kapsam === "tumu" || kapsam === "tercih") {
+          if (Array.isArray(depo.tercih.secili)) { secili.clear(); for (const x of depo.tercih.secili) secili.add(x); }
+          for (const o of depo.ozel) secili.add(o.id);
+          secimDegisti();
+        }
+        clearInterval(geriAlSayac); geriAlKutu.hidden = true; bildir("Silme geri alındı ✓"); ciz();
+      } catch (h) { geri.disabled = false; bildir(`Geri alınamadı: ${String(h?.message || h).slice(0, 140)}`); }
+    } } });
+    geriAlKutu.replaceChildren(metin, sayac, geri);
+    geriAlKutu.hidden = false;
+    geriAlSayac = setInterval(() => { kalan -= 1; if (kalan <= 0) { clearInterval(geriAlSayac); geriAlKutu.hidden = true; } else sayac.textContent = ` ${sureMetni(kalan)}`; }, 1000);
+  }
+
+  /** Aranabilir, sayfalı, kendi içinde kayan kayıt kutusu. */
+  function kayitBolumu({ baslik, aciklama, liste, metni, satir, kapsam, tumunuSil }) {
+    const d = bolumDurum.get(baslik) || { ara: "", sayfa: 1 };
+    bolumDurum.set(baslik, d);
+    const kutu = el("section", { class: "g360-veri-bolum" });
+    const ul = el("ul", { class: "g360-kayit-liste" });
+    const alt = el("div", { class: "g360-veri-alt" });
+    const aramaGirdi = el("input", { type: "search", class: "g360-girdi g360-girdi--kucuk", placeholder: "Bu listede ara…", "aria-label": `${baslik} içinde ara` });
+    aramaGirdi.value = d.ara;
+    function icerikCiz() {
+      const q = normalizeEt(d.ara);
+      const suzulen = q ? liste.filter((o) => normalizeEt(metni(o)).includes(q)) : liste;
+      const gorunen = suzulen.slice(0, d.sayfa * SAYFA);
+      ul.replaceChildren(...(gorunen.length ? gorunen.map((o) => satir(o)) : [el("li", { class: "g360-kayit g360-kayit--bos" }, el("span", { class: "muted", text: liste.length ? "Eşleşen kayıt yok." : "Kayıt yok." }))]));
+      alt.replaceChildren(el("span", { class: "g360-not", text: `${gorunen.length}/${suzulen.length} gösteriliyor` }),
+        suzulen.length > gorunen.length ? el("button", { type: "button", class: "g360-btn", text: `Daha fazla (${Math.min(SAYFA, suzulen.length - gorunen.length)})`, on: { click: () => { d.sayfa += 1; icerikCiz(); } } }) : null,
+        q && suzulen.length ? silDugmesi(`Eşleşen ${suzulen.length} kaydı sil`, () => { for (const o of suzulen) tumunuSil.tek(o); ciz(); }, true) : null);
+    }
+    aramaGirdi.addEventListener("input", () => { d.ara = aramaGirdi.value; d.sayfa = 1; icerikCiz(); });
+    kutu.append(
+      el("div", { class: "g360-veri-baslik" }, el("h4", { text: `${baslik} (${liste.length})` }),
+        liste.length ? silDugmesi("Tümünü sil", () => topluSil(kapsam, baslik, liste.length, tumunuSil.sonra), true) : null),
+      el("p", { class: "g360-not", text: aciklama }),
+      liste.length > 8 ? aramaGirdi : null, ul, alt);
+    icerikCiz();
+    return kutu;
+  }
+
+  async function silinenleriYukle() {
+    try {
+      const liste = await depo.silinenler();
+      if (!liste.length) { silinenKutu.hidden = true; return; }
+      const ad = { okunanlar: "Okundu işaretleri", yer_imleri: "Okuma listesi", ozel_kaynaklar: "Özel kaynaklar", tercih: "Tercihler", tumu: "Tüm veriler" };
+      silinenKutu.replaceChildren(el("h4", { text: `Geri alınabilir silmeler (${liste.length})` }),
+        el("p", { class: "g360-not", text: `Silme sonrası ${depo.kota.geri_al_dk || 5} dakika içinde geri alınabilir.` }),
+        el("ul", { class: "g360-kayit-liste" }, liste.map((x) => el("li", { class: "g360-kayit" },
+          el("span", { class: "g360-kayit-metin" }, el("span", { text: `${ad[x.kapsam] || x.kapsam}${x.kendi ? "" : ` — ${x.eposta || x.ad || "kullanıcı"}`}` }),
+            el("small", { class: "muted", text: `${x.okunan} okundu · ${x.yerimi} liste · ${x.ozel} özel kaynak · kalan ${sureMetni(x.kalan_sn)}` })),
+          silDugmesi("↩ Geri al", async () => {
+            try { await depo.geriAl(x.id); if (x.kendi) { if (Array.isArray(depo.tercih.secili)) { secili.clear(); for (const i of depo.tercih.secili) secili.add(i); } for (const o of depo.ozel) secili.add(o.id); secimDegisti(); } bildir("Silme geri alındı ✓"); ciz(); }
+            catch (h) { bildir(`Geri alınamadı: ${String(h?.message || h).slice(0, 140)}`); }
+          })))));
+      silinenKutu.hidden = false;
+    } catch { silinenKutu.hidden = true; }
+  }
+
   function veriCiz() {
-    const okunan = depo.okunanlar, yerimi = depo.yerimleri, ozel = depo.ozel;
+    const okunan = depo.okunanlar, yerimi = depo.yerimleri, ozel = depo.ozel, k = depo.kota;
     const satir = (metin, alt, sil) => el("li", { class: "g360-kayit" }, el("span", { class: "g360-kayit-metin" }, el("span", { text: metin }), el("small", { class: "muted", text: alt })),
       el("button", { type: "button", class: "g360-ikon-btn", "aria-label": "Sil", title: "Sil", text: "✕", on: { click: () => { sil(); ciz(); } } }));
     const dkTarih = (z) => goreceZaman(z * 60000);
+    const uyarilar = [];
+    if (k.kayit_acik === false) uyarilar.push("Bu hesap için kaydetme site sahibi tarafından kapatıldı: yeni kayıt eklenemez, ama silebilirsin.");
+    if (depo.durum.hata) uyarilar.push(depo.durum.hata);
+    const ozelSil = (o) => { secili.delete(o.id); depo.ozelYaz(depo.ozel.filter((x) => x.id !== o.id)); secimDegisti(); };
     govde.replaceChildren(
-      el("p", { class: "g360-not", text: "Bu veriler hesabında (Supabase) tutulur; haber içeriği değil yalnızca küçük künyeler saklanır. Tarayıcında hiçbir şey kalmaz. Aşağıdan tek tek ya da toplu silebilirsin; yedeğe ve geri yüklemeye dahildir." }),
-      kayitBolumu("Okundu işaretleri", `En çok ${OKUNAN_AZAMI} kayıt ve ${OKUNAN_GUN} gün tutulur; eskileri kendiliğinden silinir.`, okunan,
-        (o) => satir(o.b || "(başlıksız)", `${okunanAd(o.k)} · ${dkTarih(o.z)}`, () => depo.okunanlariSil(o.h)), () => depo.okunanlariSil()),
-      kayitBolumu("Okuma listesi", `En çok ${YERIMI_AZAMI} yazı; kendiliğinden silinmez.`, yerimi,
-        (o) => satir(o.b || "(başlıksız)", `${o.s || okunanAd(o.k)} · ${dkTarih(o.z)}`, () => depo.yerimleriniSil(o.h)), () => depo.yerimleriniSil()),
-      kayitBolumu("Özel kaynaklarım", `En çok ${OZEL_AZAMI} kaynak.`, ozel,
-        (o) => satir(o.ad, o.rss ? "orijinal RSS" : "Google News yedeği", () => { secili.delete(o.id); depo.ozelYaz(depo.ozel.filter((x) => x.id !== o.id)); secimDegisti(); }),
-        () => { for (const o of depo.ozel) secili.delete(o.id); depo.ozelYaz([]); secimDegisti(); }),
-      el("div", { class: "g360-veri-bolum" }, el("h4", { text: "Her şeyi sil" }), el("p", { class: "g360-not", text: "Kaynak seçimlerin, özel kaynakların, okundu işaretlerin, okuma listen ve tercihlerin silinir; Gündem 360 ilk günkü haline döner." }),
-        silDugmesi("Tüm Gündem 360 verilerimi sil", async () => {
-          if (!window.confirm("Tüm Gündem 360 verilerin (kaynak seçimleri, okuma listesi, okundu işaretleri) kalıcı olarak silinsin mi?")) return;
-          try { await depo.hepsiniSil(); tumunuSilindi(); bildir("Tüm Gündem 360 verilerin silindi."); } catch (h) { bildir(`Silinemedi: ${String(h?.message || h).slice(0, 120)}`); }
-        }, true)));
+      ...uyarilar.map((u) => el("p", { class: "g360-uyari", text: u })),
+      el("p", { class: "g360-not", text: "Bu veriler hesabında (Supabase) tutulur; haber içeriği değil yalnızca küçük künyeler saklanır. Tarayıcında hiçbir şey kalmaz. Tek tek (✕) ya da toplu silebilirsin; toplu silmeler kısa süre geri alınabilir; yedeğe ve geri yüklemeye dahildir." }),
+      geriAlKutu,
+      kayitBolumu({ baslik: "Okundu işaretleri", kapsam: "okunanlar",
+        aciklama: `Kota: ${sinirMetni(k.okunan_azami)} kayıt${k.okunan_gun > 0 ? ` · ${k.okunan_gun} gün` : " · süresiz"}. Dolunca en eskiler düşer.`,
+        liste: okunan, metni: (o) => `${o.b || ""} ${okunanAd(o.k)}`,
+        satir: (o) => satir(o.b || "(başlıksız)", `${okunanAd(o.k)} · ${dkTarih(o.z)}`, () => depo.okunanlariSil(o.h)), tumunuSil: { tek: (o) => depo.okunanlariSil(o.h) } }),
+      kayitBolumu({ baslik: "Okuma listesi", kapsam: "yer_imleri", aciklama: `Kota: ${sinirMetni(k.yerimi_azami)} yazı · kendiliğinden silinmez.`,
+        liste: yerimi, metni: (o) => `${o.b || ""} ${o.s || okunanAd(o.k)}`,
+        satir: (o) => satir(o.b || "(başlıksız)", `${o.s || okunanAd(o.k)} · ${dkTarih(o.z)}`, () => depo.yerimleriniSil(o.h)), tumunuSil: { tek: (o) => depo.yerimleriniSil(o.h) } }),
+      kayitBolumu({ baslik: "Özel kaynaklarım", kapsam: "ozel_kaynaklar", aciklama: `Kota: ${sinirMetni(k.ozel_azami)} kaynak.`,
+        liste: ozel, metni: (o) => `${o.ad} ${o.site || ""}`,
+        satir: (o) => satir(o.ad, o.rss ? "orijinal RSS" : "Google News yedeği", () => ozelSil(o)),
+        tumunuSil: { tek: ozelSil, sonra: () => { for (const o of ozel) secili.delete(o.id); secimDegisti(); } } }),
+      silinenKutu,
+      el("div", { class: "g360-veri-bolum" }, el("h4", { text: "Her şeyi sil" }), el("p", { class: "g360-not", text: "Kaynak seçimlerin, özel kaynakların, okundu işaretlerin, okuma listen, tercihlerin ve son çekim kopyan silinir; Gündem 360 ilk günkü haline döner. Süre içinde geri alınabilir." }),
+        silDugmesi("Tüm Gündem 360 verilerimi sil", () => topluSil("tumu", "Tüm Gündem 360 verileri", okunan.length + yerimi.length + ozel.length, () => { tumunuSilindi(); }), true)));
+    silinenleriYukle();
   }
 
   function ciz() { sekmeleriCiz(); if (sekme === "kaynaklar") kaynaklarCiz(); else if (sekme === "ekle") ekleCiz(); else veriCiz(); }

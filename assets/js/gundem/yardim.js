@@ -26,3 +26,14 @@ export function goreceZaman(t) {
 }
 export const tamTarih = (t) => (t ? new Date(t).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" }) : "");
 export const gunBasi = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+/** "3 gün 4 saat 5 dakika 6 saniye" — en çok 4 anlamlı birim (yıl/ay/gün/saat/dakika/saniye). */
+export function gecenSure(ms) {
+  let s = Math.max(0, Math.floor(ms / 1000));
+  const birimler = [["yıl", 31536000], ["ay", 2592000], ["gün", 86400], ["saat", 3600], ["dakika", 60], ["saniye", 1]];
+  const parca = [];
+  for (const [ad, sn] of birimler) { const n = Math.floor(s / sn); s -= n * sn; if (n > 0 && parca.length < 4) parca.push(`${n} ${ad}`); }
+  return parca.length ? parca.join(" ") : "0 saniye";
+}
+/** "10 Aralık 2026 02:41:07" */
+export const tamTarihSaniye = (t) => (t ? new Date(t).toLocaleString("tr-TR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "");

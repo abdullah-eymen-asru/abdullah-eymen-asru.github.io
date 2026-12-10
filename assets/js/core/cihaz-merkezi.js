@@ -34,6 +34,25 @@ async function sayfaOnbellegi() {
   return { dosya, adlar, sw, okuma };
 }
 
+
+/**
+ * Cache Storage + Service Worker silinse bile tarayıcının KENDİ HTTP önbelleği (GitHub Pages: 10 dk) JS/CSS dosyalarının eski kopyasını
+ * tutar; düz location.reload() yalnızca ana belgeyi doğrular → "önbellek sıfırlandı ama eski sürüm geliyor". Çözüm: sayfanın yüklediği
+ * TÜM aynı-kaynaklı dosyaları (modüller dahil: Performance API) cache:"reload" ile yeniden çekip HTTP önbelleğini taze kopyayla DEĞİŞTİRMEK.
+ */
+async function tarayiciKopyalariniYenile() {
+  const adresler = new Set([location.href.split("#")[0]]);
+  try { for (const e of performance.getEntriesByType("resource")) { const u = new URL(e.name, location.href); if (u.origin === location.origin) adresler.add(u.href); } } catch { /* Performance API yok */ }
+  for (const sel of ['script[src]', 'link[rel="stylesheet"][href]', 'link[rel="modulepreload"][href]', 'link[rel="manifest"][href]']) {
+    for (const n of document.querySelectorAll(sel)) { try { const u = new URL(n.getAttribute("src") || n.getAttribute("href"), location.href); if (u.origin === location.origin) adresler.add(u.href); } catch { /* geçersiz adres */ } }
+  }
+  adresler.add(new URL("/surum.json", location.origin).href);
+  const liste = [...adresler].slice(0, 400);
+  let i = 0;
+  const isci = async () => { while (i < liste.length) { const u = liste[i++]; try { const r = await fetch(u, { cache: "reload", credentials: "same-origin" }); await r.arrayBuffer(); } catch { /* tek dosya alınamadı: devam */ } } };
+  await Promise.all(Array.from({ length: 6 }, isci));
+}
+
 /** Satır tanımları. durum(): canlı özet + detay satırları; temizle(): işlemi yapar (oturumu kapatıyorsa oturumKapatir: true). */
 function satirlar(oturum) {
   const eposta = oturum?.user?.email || "", uid = oturum?.user?.id || "";
@@ -45,6 +64,7 @@ function satirlar(oturum) {
         try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* Cache API yok */ }
         try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* SW yok */ }
         try { await onbellekTemizle(); } catch { /* IndexedDB yok */ }
+        await tarayiciKopyalariniYenile();
       } },
     { kimlik: "panel", baslik: "Panel ve Arayüz Tercihleri", oturumKapatir: false,
       aciklama: "Panelde yerel saklanan görünüm tercihleri ve medya/transkript önbellekleri silinir; sunucudaki verileriniz silinmez. Oturumunuz KAPANMAZ.",

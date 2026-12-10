@@ -19,7 +19,7 @@
 const MUAF = new Set(["sistem-yedek-worker", "admin-guvenlik-bildirim-worker"]);
 const ONBELLEK_ANAHTARI = "aea_wk_v1";
 const OMUR_MS = 60 * 1000;
-const UZUN_ISLEM = /(medya|transkript|donustur|yedek|arsiv|imza)/i;
+const UZUN_ISLEM = /(medya|transkript|donustur|yedek|arsiv|imza|gundem)/i;
 const ZAMAN_ASIMI_MS = 30 * 1000;
 const ZAMAN_ASIMI_UZUN_MS = 120 * 1000;
 const YAVAS_BAND_MS = 8 * 1000;   // yalnızca kullanıcının beklediği gerçekten yavaş istekler için
