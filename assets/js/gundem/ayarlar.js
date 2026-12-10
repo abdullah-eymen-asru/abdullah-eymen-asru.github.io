@@ -73,7 +73,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
       liste.replaceChildren(...(parcalar.length ? parcalar : [el("p", { class: "muted", text: "Eşleşen kaynak yok." })]));
     }
     listeCiz();
-    govde.replaceChildren(el("p", { class: "g360-not", text: "Seçimin hesabında (Supabase) saklanır; tarayıcıda hiçbir şey tutulmaz. Değişiklikler hemen kaydedilir; haberleri yeni seçime göre getirmek için “Yenile”ye bas." }), uste, liste);
+    govde.replaceChildren(el("p", { class: "g360-not", text: "Seçimin hesabında (Supabase) saklanır; tarayıcıda hiçbir şey tutulmaz. Değişiklikler hemen kaydedilir; haberleri yeni seçime göre getirmek için “Yeni haberleri getir”e bas." }), uste, liste);
   }
 
   /* ---------- Kaynak ekle ---------- */

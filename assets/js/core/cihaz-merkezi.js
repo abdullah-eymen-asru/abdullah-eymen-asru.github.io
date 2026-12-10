@@ -11,6 +11,7 @@
  * CSP uyumlu: innerHTML yok, inline betik/stil/olay yok (tüm olaylar addEventListener).
  */
 import { supabase } from "./supabase-client.js";
+import { kodOnbelleginiSifirla, tarayiciKopyalariniYenile, siteyiTamYenile } from "./taze-kod.js";
 import { depoOzeti, onbellekTemizle, kuyrukTemizle, kasaVarMi, kasaSil, kasaOlustur } from "./kesinti.js";
 
 const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
@@ -35,24 +36,6 @@ async function sayfaOnbellegi() {
 }
 
 
-/**
- * Cache Storage + Service Worker silinse bile tarayıcının KENDİ HTTP önbelleği (GitHub Pages: 10 dk) JS/CSS dosyalarının eski kopyasını
- * tutar; düz location.reload() yalnızca ana belgeyi doğrular → "önbellek sıfırlandı ama eski sürüm geliyor". Çözüm: sayfanın yüklediği
- * TÜM aynı-kaynaklı dosyaları (modüller dahil: Performance API) cache:"reload" ile yeniden çekip HTTP önbelleğini taze kopyayla DEĞİŞTİRMEK.
- */
-async function tarayiciKopyalariniYenile() {
-  const adresler = new Set([location.href.split("#")[0]]);
-  try { for (const e of performance.getEntriesByType("resource")) { const u = new URL(e.name, location.href); if (u.origin === location.origin) adresler.add(u.href); } } catch { /* Performance API yok */ }
-  for (const sel of ['script[src]', 'link[rel="stylesheet"][href]', 'link[rel="modulepreload"][href]', 'link[rel="manifest"][href]']) {
-    for (const n of document.querySelectorAll(sel)) { try { const u = new URL(n.getAttribute("src") || n.getAttribute("href"), location.href); if (u.origin === location.origin) adresler.add(u.href); } catch { /* geçersiz adres */ } }
-  }
-  adresler.add(new URL("/surum.json", location.origin).href);
-  const liste = [...adresler].slice(0, 400);
-  let i = 0;
-  const isci = async () => { while (i < liste.length) { const u = liste[i++]; try { const r = await fetch(u, { cache: "reload", credentials: "same-origin" }); await r.arrayBuffer(); } catch { /* tek dosya alınamadı: devam */ } } };
-  await Promise.all(Array.from({ length: 6 }, isci));
-}
-
 /** Satır tanımları. durum(): canlı özet + detay satırları; temizle(): işlemi yapar (oturumu kapatıyorsa oturumKapatir: true). */
 function satirlar(oturum) {
   const eposta = oturum?.user?.email || "", uid = oturum?.user?.id || "";
@@ -60,11 +43,9 @@ function satirlar(oturum) {
     { kimlik: "sayfa", baslik: "Sayfa ve Görsel Önbelleği (SW)", oturumKapatir: false,
       aciklama: "Tarayıcının kayıtlı sayfa/görsel kopyalarını ve okuma önbelleğini siler; sayfa sunucudan taze çekilir. Oturumunuz KAPANMAZ.",
       async durum() { const o = await sayfaOnbellegi(); return { metin: o.dosya || o.okuma ? `${o.dosya} dosya önbellekte${o.okuma ? ` · ${o.okuma} okuma kaydı` : ""}` : "Önbellek boş", detay: [`Cache Storage: ${o.adlar.length ? o.adlar.join(", ") : "boş"}`, `Service Worker kaydı: ${o.sw}`, `IndexedDB "aea-kesinti" › okuma önbelleği: ${o.okuma} kayıt`] }; },
-      async temizle() {
-        try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* Cache API yok */ }
-        try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* SW yok */ }
+      async temizle(yazdir) {
         try { await onbellekTemizle(); } catch { /* IndexedDB yok */ }
-        await tarayiciKopyalariniYenile();
+        await kodOnbelleginiSifirla((b, t) => yazdir?.(`Site dosyaları sunucudan yeniden indiriliyor… ${b}/${t}`));
       } },
     { kimlik: "panel", baslik: "Panel ve Arayüz Tercihleri", oturumKapatir: false,
       aciklama: "Panelde yerel saklanan görünüm tercihleri ve medya/transkript önbellekleri silinir; sunucudaki verileriniz silinmez. Oturumunuz KAPANMAZ.",
@@ -112,9 +93,13 @@ export async function cihazMerkeziGovdesi({ sonra } = {}) {
     if (onay && !window.confirm(onay)) return;
     hepsiniDurdur(true); durum.textContent = "Temizleniyor…";
     let yenileSayfa = false;
-    for (const t of liste) { try { await t.temizle(); if (t.oturumKapatir || t.kimlik === "sayfa") yenileSayfa = true; } catch (h) { console.warn(`Cihaz merkezi (${t.kimlik}):`, h); } }
+    for (const t of liste) { try { await t.temizle((m) => { durum.textContent = m; }); if (t.oturumKapatir || t.kimlik === "sayfa") yenileSayfa = true; } catch (h) { console.warn(`Cihaz merkezi (${t.kimlik}):`, h); } }
     hepsiniDurdur(false);
-    if (yenileSayfa) { sonra?.(); location.reload(); return; }
+    if (yenileSayfa) {
+      // Hangi satır temizlenirse temizlensin sayfa yenilenecekse kod da taze olsun (sert yenileme / gizli sekme etkisi).
+      if (!liste.some((t) => t.kimlik === "sayfa")) { durum.textContent = "Site dosyaları sunucudan yeniden indiriliyor…"; try { await tarayiciKopyalariniYenile(); } catch { /* yok say */ } }
+      sonra?.(); location.reload(); return;
+    }
     durum.textContent = "Temizlendi ✓"; yeniden();
   }
 
@@ -208,6 +193,26 @@ export function cihazMerkeziPenceresiKur() {
   });
 }
 
+/**
+ * Uygulama gibi açılmış (PWA / ana ekrana eklenmiş) pencerede tarayıcı yenile düğmesi yoktur. Yalnızca o durumda, üst çubuğun
+ * köşesine küçük, sönük bir ⟳ düğmesi eklenir; tarayıcı sekmesinde hiç görünmez. Basınca site bağlantı yeniden girilmiş gibi tamamen yenilenir.
+ */
+export function pwaYenileDugmesiKur() {
+  const uygulamaPenceresi = !!(window.matchMedia?.("(display-mode: standalone)")?.matches || window.matchMedia?.("(display-mode: fullscreen)")?.matches
+    || window.matchMedia?.("(display-mode: minimal-ui)")?.matches || window.navigator.standalone);
+  const kap = document.querySelector(".site-header .wrap");
+  if (!uygulamaPenceresi || !kap || kap.querySelector(".pwa-yenile")) return;
+  const d = el("button", { type: "button", class: "pwa-yenile", "aria-label": "Siteyi yenile", title: "Siteyi yenile (sayfayı baştan açar; oturumun açık kalır)", text: "⟳" });
+  d.addEventListener("click", async () => {
+    if (d.disabled) return;
+    d.disabled = true; d.classList.add("pwa-yenile--donuyor"); d.setAttribute("aria-label", "Yenileniyor…");
+    await siteyiTamYenile();
+  });
+  kap.append(d);
+}
+
 if (typeof document !== "undefined") {
+  const pwaKur = () => { try { pwaYenileDugmesiKur(); } catch { /* düğme eklenemese de site çalışır */ } };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", pwaKur); else pwaKur();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", cihazMerkeziPenceresiKur); else cihazMerkeziPenceresiKur();
 }

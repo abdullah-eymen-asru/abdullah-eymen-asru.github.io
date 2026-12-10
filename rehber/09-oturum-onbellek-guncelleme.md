@@ -24,3 +24,8 @@ Her cihaz kendi son etkinliğini tutar (varsayılan 14 gün; Panelim › Açık 
 Ek: `0161_alan_bazli_kalkan_kvkk_gecmis_hareketsizlik.sql` (hareketsizlik ayarı, risk olayları günlüğü, KVKK geçmişi, alan bazlı kalkan).
 
 Ek: `0162_turnstile_sekme_yetkisi_r2_kova_limitleri_owner_rol.sql` (Turnstile sekme yetkisi, R2 kova limitleri, owner rol yönetimi). Önbellek sıfırlama artık tek bileşen: Cihaz Depolaması ve Önbellek Merkezi (`assets/js/core/cihaz-merkezi.js`).
+
+## Önbellek sıfırlama = sert yenileme + PWA yenile düğmesi (tur 5)
+- `assets/js/core/taze-kod.js`: önbellek temizlenince Cache Storage + Service Worker kaydı silinir ve **tüm site kodu** (sayfanın yüklediği dosyalar + `/onbellek-listesi.json`'daki bütün `assets/js` ve `assets/css` dosyaları, tembel modüller dahil) `cache:"reload"` ile sunucudan yeniden indirilir; sonra sayfa yenilenir. Ctrl+Shift+R / gizli sekme etkisi, tüm tarayıcı ve cihazlarda (Chrome, Edge, Firefox, Safari, mobil). Hareketsizlik temizliği de aynı işlevi kullanır. Oturum/veri bu işlemle silinmez (ayrı satırlar).
+- `onbellek-listesi.json` Jekyll tarafından her derlemede üretilir (yeni dosya eklemek için ek iş gerekmez).
+- **PWA / uygulama penceresi:** tarayıcı çubuğu olmayan pencerede (display-mode standalone, iOS ana ekran) üst çubuğun köşesinde küçük sönük bir ⟳ düğmesi görünür; basınca site bağlantı yeniden girilmiş gibi yenilenir (SW güncellenir, dosyalar taze çekilir). Tarayıcı sekmesinde görünmez.

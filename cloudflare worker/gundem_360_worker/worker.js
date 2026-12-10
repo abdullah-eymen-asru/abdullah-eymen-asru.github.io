@@ -31,6 +31,7 @@
  *   • Edge Cache: kaynağa yapılan fetch'e cf.cacheTtlByStatus verilir (kaynak başına ek cache.match/put alt-isteği YOK).
  *   • Eşzamanlılık: en çok 5 kaynak paralel (Workers: 6 eşzamanlı giden bağlantı). Orijinal için 5 sn, yedekler için 6,5 sn zaman aşımı;
  *     1. faz 16 sn'den sonra yeni kaynak başlatmaz, toplam 38 sn.
+ *   • Günlük sınır (0179): kullanıcı başına UTC günü başına istek sayısı; 00:00 UTC'de sıfırlanır (TR değil). Sayaç Supabase'de.
  *   • Yetki: her /batch ve /kesif, çağıranın Supabase JWT'siyle gundem_yetkisi_var_mi() RPC'sini çağırır. Açık proxy DEĞİLDİR.
  *   • SSRF savunması: yalnızca https + 443; IP literali, localhost, .local/.internal/.workers.dev ve kimlik bilgili adresler reddedilir.
  *
@@ -144,27 +145,38 @@ async function calismaDurumu(env, butce) {
   return durumOnbellek.v;
 }
 
-/* ---------------------------------------------------------------- oturum + yetki (jeton başına 60 sn bellek) */
+/* ---------------------------------------------------------------- oturum + yetki + GÜNLÜK SINIR (UTC günü)
+ * Her /batch ve /kesif isteği kullanıcının JWT'siyle gundem_istek_kullan() RPC'sini çağırır (0179): yetki kararı + günlük sayaç tek çağrıda,
+ * atomik. "Gün" UTC gününe göredir (Worker saatiyle aynı; TR saatiyle değil) → 00:00 UTC'de sıfırlanır. Sayaç sunucuda (Supabase) tutulduğu için
+ * Worker örnekleri/bölgeleri arasında tutarlıdır. 0179 henüz uygulanmamışsa (RPC yok) eski gundem_yetkisi_var_mi() yoluna düşer (sınırsız).
+ * Yalnızca "izin yok" kararı 60 sn bellekte tutulur; sayaç her istekte sunucudan geçer. */
 const yetkiOnbellek = new Map();
+async function rpcCagir(sbUrl, anon, jeton, ad, butce) {
+  const k = new AbortController(), z = setTimeout(() => k.abort(), 3500);
+  butce.harca();
+  try { return await fetch(`${sbUrl}/rest/v1/rpc/${ad}`, { method: "POST", headers: { apikey: anon, Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" }, body: "{}", signal: k.signal }); }
+  finally { clearTimeout(z); }
+}
 async function yetkiliMi(istek, env, butce) {
   const m = /^Bearer\s+([\w-]+\.[\w-]+\.[\w-]+)$/.exec(istek.headers.get("Authorization") || "");
   if (!m) return { ok: false, durum: 401, hata: "Oturum gerekli." };
   const jeton = m[1], simdi = Date.now();
   const var_ = yetkiOnbellek.get(jeton);
-  if (var_ && simdi - var_.t < 60000) return var_.ok ? { ok: true, kim: var_.kim } : { ok: false, durum: 403, hata: "Gündem 360 bu hesap için açık değil." };
+  if (var_ && !var_.ok && simdi - var_.t < 60000) return { ok: false, durum: 403, hata: "Gündem 360 bu hesap için açık değil." };
   const sbUrl = env.SUPABASE_URL || VARSAYILAN_SB_URL, anon = env.SUPABASE_ANON_KEY || VARSAYILAN_SB_ANON;
   try {
-    const k = new AbortController(), z = setTimeout(() => k.abort(), 3500);
-    butce.harca();
-    const r = await fetch(`${sbUrl}/rest/v1/rpc/gundem_yetkisi_var_mi`, { method: "POST", headers: { apikey: anon, Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" }, body: "{}", signal: k.signal });
-    clearTimeout(z);
+    let r = await rpcCagir(sbUrl, anon, jeton, "gundem_istek_kullan", butce), eski = false;
+    if (r.status === 404) { eski = true; r = await rpcCagir(sbUrl, anon, jeton, "gundem_yetkisi_var_mi", butce); }   // 0179 yok: eski yol
     if (r.status === 401 || r.status === 403) return { ok: false, durum: 401, hata: "Oturum geçersiz veya süresi dolmuş." };
     if (!r.ok) return { ok: false, durum: 502, hata: "Yetki doğrulanamadı." };
-    const ok = (await r.json()) === true;
+    const sonuc = await r.json();
+    const izin = eski ? sonuc === true : sonuc?.izin === true;
     if (yetkiOnbellek.size > 500) yetkiOnbellek.clear();
     const kim = jeton.slice(-24);
-    yetkiOnbellek.set(jeton, { t: simdi, ok, kim });
-    return ok ? { ok: true, kim } : { ok: false, durum: 403, hata: "Gündem 360 bu hesap için açık değil." };
+    yetkiOnbellek.set(jeton, { t: simdi, ok: izin, kim });
+    if (!izin) return { ok: false, durum: 403, hata: "Gündem 360 bu hesap için açık değil." };
+    if (!eski && sonuc.asildi) return { ok: false, durum: 429, gunluk: true, hata: `Günlük Worker istek sınırına ulaştın (${sonuc.kullanilan}/${sonuc.sinir}). Sayaç her gün 00:00 UTC'de (Türkiye 03:00) sıfırlanır.` };
+    return { ok: true, kim };
   } catch { return { ok: false, durum: 502, hata: "Yetki doğrulaması yanıt vermedi." }; }
 }
 
@@ -392,7 +404,7 @@ const ASIL = {
     if (!ayar.acik) return json({ error: "Bu servis geçici olarak kapatıldı.", kapali: true }, 503, cors, { "Retry-After": "300" });
     if (hizAsildi(istek, ayar.hiz_dk)) return json({ error: "Çok fazla istek: kısa süre bekleyip tekrar dene.", hiz: true }, 429, cors, { "Retry-After": "60" });
     const y = await yetkiliMi(istek, env, butce);
-    if (!y.ok) return json({ error: y.hata }, y.durum, cors);
+    if (!y.ok) return json({ error: y.hata, ...(y.gunluk ? { gunluk: true } : {}) }, y.durum, cors, y.gunluk ? { "Retry-After": "3600" } : undefined);
 
     if (yol === "/batch") return batchIsle(istek, env, ctx, cors, ayar, butce);
     return kesifIsle(istek, ctx, cors, butce);

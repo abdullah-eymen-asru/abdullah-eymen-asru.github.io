@@ -167,3 +167,4 @@ a.g360-satir-baslik:hover { text-decoration: underline; }
 .g360-kayit-liste { max-height: min(18rem, 50vh); scrollbar-width: thin; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 10px; padding: 0 .6rem; }
 .g360-kayit:first-child { border-top: 0; }
 .g360-kaynak-satir .g360-ikon-btn { margin-left: auto; }
+.g360-arac-not { margin-top: .4rem; }

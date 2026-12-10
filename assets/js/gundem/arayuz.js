@@ -11,7 +11,7 @@ import { okumaSuresiDk, normalizeEt, guvenliBaglanti, kisaHash } from "./ayristi
 import { depoAc } from "./depo.js";
 import { kaynaklariYukle, nedenMetni, pencereGunu } from "./getir.js";
 import { ayarPaneliKur } from "./ayarlar.js";
-import { el, goreceZaman, tamTarih, gunBasi, gecenSure, tamTarihSaniye } from "./yardim.js";
+import { el, goreceZaman, tamTarih, gunBasi, tamTarihSaniye } from "./yardim.js";
 
 const ARALIKLAR = [
   { ad: "Bugün", pencere: "1d", gun: 0 }, { ad: "Son 3 Gün", pencere: "3d", gun: 3 },
@@ -50,7 +50,10 @@ export async function gundemKur(kok, { supabase, oturum }) {
   const gorunumKutu = el("div", { class: "g360-aralik", role: "group", "aria-label": "Görünüm" });
   const araGirdi = el("input", { type: "search", class: "g360-girdi", placeholder: "Başlık, özet, kaynak ya da bölge ara…", "aria-label": "Haberlerde ara" });
   const bolgeSecim = el("select", { class: "g360-girdi g360-secim", "aria-label": "Bölge" }, el("option", { value: "", text: "Tüm bölgeler" }), ...Object.entries(BOLGELER).map(([k, a]) => el("option", { value: k, text: a })));
-  const yenileBtn = el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: "⟳ Yenile" });
+  const YENILE_ETIKET = "⟳ Yeni haberleri getir";
+  const yenileBtn = el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: YENILE_ETIKET, title: "Yalnızca eskiyen veya eksik kaynakları günceller. Hızlıdır, kota harcamaz." });
+  const zorlaBtn = el("button", { type: "button", class: "g360-btn", text: "Hepsini baştan çek", title: "Tüm kaynakları sıfırdan çeker. Daha uzun sürer ve daha çok kota harcar.", on: { click: () => yukle("zorla") } });
+  const yardimSatiri = el("p", { class: "g360-not g360-arac-not", text: "Yeni haberleri getir: yalnızca eskiyen kaynakları günceller. Hepsini baştan çek: her kaynağı sıfırdan çeker (daha yavaş)." });
   const listeBtn = el("button", { type: "button", class: "g360-btn" });
   const gizleBtn = el("button", { type: "button", class: "g360-btn", "aria-pressed": "false", text: "Okunanları gizle" });
   const panelBtn = el("button", { type: "button", class: "g360-btn", text: "⚙ Kaynaklar & Verilerim" });
@@ -59,7 +62,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
   const icerik = el("div", { class: "g360-icerik" });
   const panel = ayarPaneliKur({
     depo, secili, kaynaklar: tumKaynaklar, okunanAd: kaynakAd,
-    secimDegisti: () => { kaydet(); for (const id of [...veri.keys()]) if (!secili.has(id)) veri.delete(id); if (sonYukleme) { clearTimeout(kopyaZ); kopyaZ = setTimeout(() => akisKopyasiniYaz(), 2500); } yenilemeGerekli = true; yenileBtn.textContent = "⟳ Seçimi uygula"; ciz(); },
+    secimDegisti: () => { kaydet(); for (const id of [...veri.keys()]) if (!secili.has(id)) veri.delete(id); if (sonYukleme) { clearTimeout(kopyaZ); kopyaZ = setTimeout(() => akisKopyasiniYaz(), 2500); } yenilemeGerekli = true; yenileBtn.textContent = "⟳ Seçimi uygula ve getir"; ciz(); },
     tumunuSilindi: () => { secili.clear(); for (const id of varsayilanKaynaklar()) secili.add(id); veri.clear(); sonYukleme = 0; yenilemeGerekli = true; yukle("zorla"); },
     jetonAl: async () => (await supabase.auth.getSession()).data?.session?.access_token || null,
     bildir: (m) => bildir(m),
@@ -70,7 +73,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
       el("h2", { class: "g360-ad", text: "Gündem 360" }), adSatiri, sonCekimSatiri, durumPili),
     uyari, sekmeBar,
     el("div", { class: "g360-arac" }, el("div", { class: "g360-arac-ust" }, aralikKutu, gorunumKutu, araGirdi, bolgeSecim),
-      el("div", { class: "g360-arac-alt" }, yenileBtn, listeBtn, gizleBtn, panelBtn)),
+      el("div", { class: "g360-arac-alt" }, yenileBtn, zorlaBtn, listeBtn, gizleBtn, panelBtn), yardimSatiri),
     durumKutu, panelKutu, icerik));
 
   function bildir(metin) { uyari.textContent = metin; uyari.hidden = !metin; }
@@ -303,23 +306,21 @@ export async function gundemKur(kok, { supabase, oturum }) {
     const ozet = `${ak.length} kaynak · ${orijinal} orijinal RSS · ${google + bing + vekil} yedek yolla${bayat.length ? ` · ${bayat.length} eski kopya` : ""} · ${hata.length} alınamadı${bekleyen ? ` · ${bekleyen} bekliyor` : ""}`;
     durumPili.textContent = yukleniyor ? "Haberler getiriliyor…" : sonYukleme ? `${tamam.length}/${ak.length} kaynak hazır · son işlemde Worker isteği: ${sonIstek}` : "Henüz yüklenmedi";
     durumPili.className = `g360-pil${!yukleniyor && sonYukleme ? (hata.length ? " g360-pil--uyari" : " g360-pil--ok") : ""}`;
-    const zorlaBtn = el("button", { type: "button", class: "g360-btn", text: "Tümünü yeniden çek", on: { click: () => yukle("zorla") } });
     zorlaBtn.disabled = yukleniyor;
     durumKutu.replaceChildren(el("summary", { text: `Kaynak durumu · ${ozet}` }),
       el("p", { class: "g360-not", text: `Her kaynak için sırayla: orijinal RSS → Google News → Bing News → okuma vekili denenir (biri çalışınca durur; yedek yolu rozetle gösterilir). Sonuç Supabase'de hesabına kopyalanır: başka cihazdan girince Worker'a gitmeden aynı haberler görünür; yalnızca bayat (${BAYAT_OTOMATIK_MS / 60000} dk+) ya da eksik kaynaklar yeniden çekilir. Google: ${google} · Bing: ${bing} · vekil: ${vekil}.` }),
-      el("div", { class: "g360-arac-alt" }, zorlaBtn),
       hata.length ? el("ul", { class: "g360-hata-liste" }, hata.map(([k, r]) => el("li", {}, el("strong", { text: k.ad }), el("span", { class: "muted", text: ` — ${nedenMetni(r.neden)}` })))) : null,
       bayat.length ? el("p", { class: "g360-not", text: `Eski kopya gösterilenler (yenileme başarısız): ${bayat.map(([k]) => k.ad).join(", ")}` }) : null);
   }
   function ciz() {
-    sekmeleriCiz(); durumuCiz(); listeBtnGuncelle();
+    sekmeleriCiz(); durumuCiz(); listeBtnGuncelle(); sonCekimCiz();
     gizleBtn.setAttribute("aria-pressed", String(d.gizle)); gizleBtn.classList.toggle("aktif", d.gizle);
     adSatiri.textContent = new Date().toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     uyari.hidden = !uyari.textContent;
     if (depo.durum.hata && !uyari.textContent) bildir(depo.durum.hata);
     if (d.yerimler) { yerimleriCiz(); return; }
     if (!aktif().length) { icerik.replaceChildren(bos("Hiç kaynak seçili değil", "Kaynaklar & Verilerim panelinden kaynak aç.", el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: "Kaynakları aç", on: { click: () => { d.panel = true; panelGoster(); } } }))); return; }
-    if (!veri.size) { icerik.replaceChildren(bos(yukleniyor ? "Haberler getiriliyor…" : "Haber yok", yukleniyor ? "Tüm kaynaklar tek istekle getiriliyor, birkaç saniye sürebilir." : "Yenile'ye basarak getir.")); return; }
+    if (!veri.size) { icerik.replaceChildren(bos(yukleniyor ? "Haberler getiriliyor…" : "Haber yok", yukleniyor ? "Tüm kaynaklar tek istekle getiriliyor, birkaç saniye sürebilir." : ""Yeni haberleri getir" düğmesine bas.")); return; }
     if (d.gorunum === "kaynaklar") { kaynaklarCiz(); return; }
     const liste = havuz();
     if (!liste.length) { icerik.replaceChildren(bos("Bu filtrelerle haber bulunamadı", yukleniyor ? "Kaynaklar hâlâ getiriliyor…" : "Aralığı genişlet, aramayı temizle ya da başka kaynaklar aç.")); return; }
@@ -368,12 +369,12 @@ export async function gundemKur(kok, { supabase, oturum }) {
     const ak = aktif();
     if (!ak.length) { ciz(); return; }
     const hedef = bayatlar(mod);
-    yenilemeGerekli = false; yenileBtn.textContent = "⟳ Yenile"; bildir(depo.durum.hata || "");
+    yenilemeGerekli = false; yenileBtn.textContent = YENILE_ETIKET; bildir(depo.durum.hata || "");
     if (!hedef.length) {
-      bildir(mod === "elle" ? `Tüm kaynaklar güncel (en eski kopya ${gecenSure(Date.now() - Math.min(...ak.map((k) => veri.get(k.id)?.t || Date.now())))} önce) — Worker isteği harcanmadı. Zorla çekmek için “Tümünü yeniden çek”.` : "");
+      bildir(mod === "elle" ? `Tüm kaynaklar güncel (en eski kopya ${tamTarihSaniye(Math.min(...ak.map((k) => veri.get(k.id)?.t || Date.now())))}) — Worker isteği harcanmadı. Hepsini sıfırdan çekmek için “Hepsini baştan çek”.` : "");
       sonIstek = 0; ciz(); return;
     }
-    yukleniyor = true; yenileBtn.disabled = true; yenileBtn.textContent = "⟳ Yükleniyor…"; sonIstekZamani = Date.now();
+    yukleniyor = true; yenileBtn.disabled = true; yenileBtn.textContent = "⟳ Getiriliyor…"; sonIstekZamani = Date.now();
     kontrol?.abort(); kontrol = new AbortController();
     ciz();
     try {
@@ -387,7 +388,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
       const hep = [...sonuc.values()];
       if (hep.length && hep.every((r) => !r.ok)) bildir(nedenMetni(hep[0].neden));
     } catch (h) { bildir(`Haberler getirilemedi: ${String(h?.message || h).slice(0, 140)}`); }
-    finally { yukleniyor = false; yenileBtn.disabled = false; yenileBtn.textContent = "⟳ Yenile"; ciz(); }
+    finally { yukleniyor = false; yenileBtn.disabled = false; yenileBtn.textContent = YENILE_ETIKET; ciz(); }
   }
   /** Yeni çekim başarısızsa ve eski başarılı kopya varsa eskisini TUTAR (bayat işaretiyle): haber kaybolmaz. */
   function birlestir(eski, yeni) { return !yeni.ok && eski?.ok ? { ...eski, bayat: true, yenilemeNeden: yeni.neden } : yeni; }
@@ -402,11 +403,10 @@ export async function gundemKur(kok, { supabase, oturum }) {
   gizleBtn.addEventListener("click", () => { d.gizle = !d.gizle; d.sayfa = 1; kaydet(); ciz(); });
   panelBtn.addEventListener("click", () => { d.panel = !d.panel; panelGoster(); });
 
-  /* son çekim saati: her saniye güncellenir; arayüz sayfadan kalkınca durur */
+  /* son çekim: yalnızca tarih ve saat (geçen süre yazılmaz); her çizimde güncellenir */
   function sonCekimCiz() {
-    sonCekimSatiri.textContent = sonYukleme ? `Son çekim: ${tamTarihSaniye(sonYukleme)} · ${gecenSure(Date.now() - sonYukleme)} önce` : "Son çekim: henüz yok";
+    sonCekimSatiri.textContent = sonYukleme ? `Son çekim: ${tamTarihSaniye(sonYukleme)}` : "Son çekim: henüz yok";
   }
-  const saatZ = setInterval(() => { if (!kok.isConnected) { clearInterval(saatZ); return; } sonCekimCiz(); }, 1000);
 
   ciz();
   await akisKopyasiniOku();               // başka cihazda çekilmiş kopya varsa hemen göster (Worker isteği YOK)

@@ -17,6 +17,7 @@ export const pencereGunu = (p) => PENCERE_GUN[p] || 7;
 export class YetkiHatasi extends Error {}
 export class WorkerKapaliHatasi extends Error {}
 export class HizSiniriHatasi extends Error {}
+export class GunlukSinirHatasi extends Error {}
 
 function metneCevir(bayt, charset) {
   try { return new TextDecoder(charset || "utf-8").decode(bayt); } catch { return new TextDecoder("utf-8").decode(bayt); }
@@ -49,7 +50,7 @@ async function workerYolu(yol, govde, jeton, sinyal) {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${jeton}` }, body: JSON.stringify(govde) });
     if (r.status === 401 || r.status === 403) throw new YetkiHatasi((await r.json().catch(() => ({}))).error || "Yetki yok");
     if (r.status === 503) throw new WorkerKapaliHatasi("Gündem 360 Worker'ı kapalı");
-    if (r.status === 429) throw new HizSiniriHatasi("Çok fazla istek");
+    if (r.status === 429) { if ((await r.clone().json().catch(() => ({}))).gunluk) throw new GunlukSinirHatasi("Günlük sınır"); throw new HizSiniriHatasi("Çok fazla istek"); }
     if (!r.ok) throw new Error(`Worker HTTP ${r.status}`);
     return r;
   } finally { clearTimeout(z); sinyal?.removeEventListener("abort", iptal); }
@@ -95,7 +96,7 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
   let istek = 0;
   const bitir = (k, kayit) => { sonuc.set(k.id, kayit); try { ilerleme(k.id, kayit); } catch { /* arayüz hatası çekimi durdurmaz */ } };
   const hepsiHata = (liste, h) => {
-    const neden = h instanceof WorkerKapaliHatasi ? "worker_kapali" : h instanceof YetkiHatasi ? "yetki" : h instanceof HizSiniriHatasi ? "hiz" : "worker_hata";
+    const neden = h instanceof WorkerKapaliHatasi ? "worker_kapali" : h instanceof YetkiHatasi ? "yetki" : h instanceof GunlukSinirHatasi ? "gunluk_sinir" : h instanceof HizSiniriHatasi ? "hiz" : "worker_hata";
     for (const k of liste) bitir(k, { ok: false, neden, t: Date.now() });
   };
 
@@ -142,10 +143,10 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
 /** Hata kodunu kullanıcıya Türkçe açıklar. */
 export function nedenMetni(neden) {
   const t = {
-    worker_kapali: "Worker kapalı (yönetici kapattı)", yetki: "Bu hesapta Gündem 360 kapalı", hiz: "Hız sınırı: biraz bekleyin",
+    worker_kapali: "Worker kapalı (yönetici kapattı)", yetki: "Bu hesapta Gündem 360 kapalı", hiz: "Hız sınırı: biraz bekleyin", gunluk_sinir: "Günlük Worker istek sınırına ulaştın (00:00 UTC / TR 03:00'te sıfırlanır)",
     worker_hata: "Worker'a ulaşılamadı", ayristirilamadi: "Akış ayrıştırılamadı", akis_degil: "Geçerli bir akış değil", zaman_asimi: "Zaman aşımı",
     ag: "Ağ hatası", buyuk: "Akış çok büyük", yedek_kapali: "RSS yok ve Google yedeği kapalı", site_yok: "Kaynak adresi yok", adres_gecersiz: "Adres geçersiz",
-    butce: "Bu turda sıra gelmedi", sure: "Süre doldu", batch_siniri: "Parti sınırı", tamamlanamadi: "Worker bütçesi bu turda yetmedi; birazdan Yenile ile yalnızca bunlar yeniden denenir", yedek_bekliyor: "Yedek kaynaklar denenemedi", uygun_degil: "Yedek yok",
+    butce: "Bu turda sıra gelmedi", sure: "Süre doldu", batch_siniri: "Parti sınırı", tamamlanamadi: "Worker bütçesi bu turda yetmedi; birazdan “Yeni haberleri getir” ile yalnızca bunlar yeniden denenir", yedek_bekliyor: "Yedek kaynaklar denenemedi", uygun_degil: "Yedek yok",
   };
   if (/^http_\d+$/.test(neden || "")) return `Kaynak HTTP ${neden.slice(5)} döndürdü`;
   return t[neden] || "Çekilemedi";

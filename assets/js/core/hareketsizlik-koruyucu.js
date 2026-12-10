@@ -12,6 +12,7 @@
  *   VPN / IP değişimi bilinçli olarak HİÇBİR çıkışa yol açmaz (IP hiç kullanılmaz).
  * CSP uyumlu: inline betik/olay yok.
  */
+import { kodOnbelleginiSifirla } from "./taze-kod.js";
 const ETKINLIK = "aea_son_etkinlik", ESIK = "aea_hareketsizlik_gun", ESIK_ZAMAN = "aea_hareketsizlik_gun_t", IMZA = "aea_imza_v1", RISK_BEKLEYEN = "aea_risk_bekleyen", CIHAZ = "aea_cihaz_id";
 const GUN_MS = 24 * 3600 * 1000, YAZ_ARALIK_MS = 30 * 1000, DENETIM_MS = 60 * 1000;
 const GECERLI_GUNLER = [0, 7, 14, 30];
@@ -35,8 +36,7 @@ const idbSil = (ad) => new Promise((coz) => { try { const r = indexedDB.deleteDa
 
 /** Komple temizlik (ayrı bir modüle bağımlı değil: döngüsel içe aktarma olmasın). */
 async function tumOnbellekleriTemizle() {
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* Cache API yok */ }
-  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch { /* SW yok */ }
+  try { await kodOnbelleginiSifirla(); } catch { /* yok say: kod yenileme başarısız olsa da temizlik sürer */ }
   const tut = new Set(["cerez_tercihleri", "theme", RISK_BEKLEYEN]);   // çerez onayı ve tema korunur (kişisel veri değil, tercih)
   try { for (const k of Object.keys(localStorage)) if (!tut.has(k)) localStorage.removeItem(k); } catch { /* yok say */ }
   try { sessionStorage.clear(); } catch { /* yok say */ }
