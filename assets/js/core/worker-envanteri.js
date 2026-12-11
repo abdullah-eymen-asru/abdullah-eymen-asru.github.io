@@ -28,7 +28,7 @@ export const KATEGORILER = Object.freeze({
  * "nereden" yalnızca değerin kaynağını söyler; Secret'ı Worker'a girme yolu workerSecretYolu(workerAd) ile üretilir.
  */
 export const SECRETLAR = Object.freeze({
-  GITHUB_TOKEN: { kategori: "api", aciklama: "Listelerim için GitHub Projects verisini okur.", nereden: "GitHub › Settings › Developer settings › Personal access tokens (fine-grained: Projects → Read; classic: project + repo kapsamı)" },
+  GITHUB_TOKEN: { kategori: "api", aciklama: "Listelerim için GitHub Projects verisini okur.", nereden: "GitHub › Settings › Developer settings › Personal access tokens › Tokens (classic): read:project (yazan Worker için project) + repo. Yalnızca project YETMEZ (issue'lar 404 görünür). Fine-grained: Metadata Read + Contents Read + Issues Read (yazan Worker: Issues/Contents Read and write); Projects v2 için Classic gerekir" },
   GITHUB_PAT: { kategori: "api", aciklama: "Depoya içerik yazar / yedek alır (GitHub API).", nereden: "GitHub › Settings › Developer settings › Personal access tokens › Generate new token (Contents: Read & Write; classic: repo)" },
   GITHUB_OWNER: { kategori: "api", aciklama: "GitHub kullanıcı/organizasyon adı (değişken).", nereden: "Depo adresinde github.com/<BURASI>/…" },
   GITHUB_REPO: { kategori: "api", aciklama: "GitHub depo adı (değişken).", nereden: "Depo adresinde github.com/…/<BURASI>" },

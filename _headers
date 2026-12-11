@@ -53,3 +53,5 @@
   Cache-Control: public, max-age=0, must-revalidate
 /surum.json
   Cache-Control: no-store
+/onbellek-listesi.json
+  Cache-Control: no-store

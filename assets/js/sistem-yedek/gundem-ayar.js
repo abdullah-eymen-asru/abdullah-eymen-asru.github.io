@@ -102,7 +102,7 @@ export function gundemAyarKarti() {
         await yukle("Kaydedildi ✓ — Worker yeni ayarları en geç ~60 sn içinde alır.");
       } catch (h) { hata(`Kaydedilemedi: ${hataMetni(h)}`); kaydet.disabled = false; }
     });
-    const yenile = dugme({ metin: "Yenile", ikonAdi: "yenile", tur: "ikincil", kucuk: true });
+    const yenile = dugme({ metin: "Ayarları yeniden oku", ikonAdi: "yenile", tur: "ikincil", kucuk: true });
     yenile.addEventListener("click", () => yukle());
 
     govde.replaceChildren(

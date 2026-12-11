@@ -13,8 +13,8 @@
  *
  * ÖNEMLİ — DÜRÜST NOT: Bir RSS adresi yayıncı tarafından her an değiştirilebilir/kapatılabilir. Bu yüzden sistem hiçbir adrese
  * "güvenmez": orijinal akış yanıt vermezse Worker otomatik olarak Google News yedeğine geçer ve kartta "Google News Yedek"
- * rozeti görünür (kendi kendini onarır). UYARI: Buradaki RSS adresleri yayımlandığı sırada CANLI SINANMAMIŞTIR (geliştirme
- * ortamının ağı kısıtlıydı); bilinen yayıncı kalıplarına göre yazılmıştır. Çalışmayan adres sorun çıkarmaz (yedeğe düşer) ama
+ * rozeti görünür (kendi kendini onarır). UYARI: RSS adresleri 11 Aralık 2026'da WebFetch ile sınandı: ölü/yanlış çıkanlar (Carnegie ×3, Brookings, ISS Africa, MEI, e-ir.info, INSS, IFRI, ORSAM) rss:null
+ * yapıldı (doğrudan Google News yedeği), Chatham House adresi düzeltildi. Bot/robots engeli yüzünden sınanamayanlar (BBC, DW, NHK, FT, Guardian…) olduğu gibi bırakıldı. Çalışmayan adres sorun çıkarmaz (yedeğe düşer) ama
  * kaynağı yavaşlatır; Sistem Durumu/arayüzdeki rozetlerden bozuk olanı görüp o satırı düzelt ya da rss:null yap.
  * Yeni kaynak eklemek: aşağıdaki listeye TEK satır ekle. Başka dosyada kaynak adı/adresi KODLAMA.
  */
@@ -95,7 +95,7 @@ export const KATALOG = Object.freeze([
   K("foreign-policy", "Foreign Policy", "siyaset", "kuzey_amerika", "en", "https://foreignpolicy.com/feed/", "foreignpolicy.com", true),
   K("war-on-the-rocks", "War on the Rocks", "siyaset", "kuzey_amerika", "en", "https://warontherocks.com/feed/", "warontherocks.com", true),
   K("lawfare", "Lawfare", "siyaset", "kuzey_amerika", "en", "https://www.lawfaremedia.org/feeds/rss", "lawfaremedia.org"),
-  K("e-ir", "E-International Relations", "siyaset", "kuresel", "en", "https://www.e-ir.info/feed/", "e-ir.info", true),
+  K("e-ir", "E-International Relations", "siyaset", "kuresel", "en", null, "e-ir.info", true),
   K("international-affairs", "International Affairs (Chatham House dergisi)", "siyaset", "avrupa", "en", null, "academic.oup.com/ia"),
   K("ejir", "European Journal of International Relations", "siyaset", "avrupa", "en", "https://journals.sagepub.com/action/showFeed?ui=0&mi=ehikzz&ai=2b4&jc=ejt&type=etoc&feed=rss", "journals.sagepub.com/home/ejt"),
   K("the-diplomat", "The Diplomat", "siyaset", "asya_pasifik", "en", "https://thediplomat.com/feed/", "thediplomat.com"),
@@ -103,9 +103,9 @@ export const KATALOG = Object.freeze([
 
   /* ------------------------------------------------------------- THINK-TANK · KUZEY AMERİKA */
   K("cfr", "CFR — Council on Foreign Relations", "thinktank", "kuzey_amerika", "en", "https://www.cfr.org/rss.xml", "cfr.org", true),
-  K("brookings", "Brookings Institution", "thinktank", "kuzey_amerika", "en", "https://www.brookings.edu/feed/", "brookings.edu", true),
+  K("brookings", "Brookings Institution", "thinktank", "kuzey_amerika", "en", null, "brookings.edu", true),
   K("csis", "CSIS", "thinktank", "kuzey_amerika", "en", "https://www.csis.org/rss.xml", "csis.org"),
-  K("carnegie", "Carnegie Endowment for International Peace", "thinktank", "kuzey_amerika", "en", "https://carnegieendowment.org/rss/solr/?fa=pubs", "carnegieendowment.org", true),
+  K("carnegie", "Carnegie Endowment for International Peace", "thinktank", "kuzey_amerika", "en", null, "carnegieendowment.org", true),
   K("rand", "RAND Corporation", "thinktank", "kuzey_amerika", "en", "https://www.rand.org/pubs/new.xml", "rand.org"),
   K("atlantic-council", "Atlantic Council", "thinktank", "kuzey_amerika", "en", "https://www.atlanticcouncil.org/feed/", "atlanticcouncil.org", true),
   K("hudson", "Hudson Institute", "thinktank", "kuzey_amerika", "en", "https://www.hudson.org/rss.xml", "hudson.org"),
@@ -113,30 +113,30 @@ export const KATALOG = Object.freeze([
   K("crisis-group", "International Crisis Group", "thinktank", "kuresel", "en", "https://www.crisisgroup.org/rss", "crisisgroup.org", true),
 
   /* ------------------------------------------------------------- THINK-TANK · AVRUPA & BİRLEŞİK KRALLIK */
-  K("chatham-house", "Chatham House", "thinktank", "avrupa", "en", "https://www.chathamhouse.org/rss/research", "chathamhouse.org", true),
+  K("chatham-house", "Chatham House", "thinktank", "avrupa", "en", "https://www.chathamhouse.org/path/whatsnew.xml", "chathamhouse.org", true),
   K("iiss", "IISS", "thinktank", "avrupa", "en", "https://www.iiss.org/rss/", "iiss.org"),
   K("ecfr", "ECFR — European Council on Foreign Relations", "thinktank", "avrupa", "en", "https://ecfr.eu/feed/", "ecfr.eu", true),
   K("bruegel", "Bruegel", "thinktank", "avrupa", "en", "https://www.bruegel.org/rss.xml", "bruegel.org"),
   K("swp", "SWP — Stiftung Wissenschaft und Politik", "thinktank", "avrupa", "en", "https://www.swp-berlin.org/en/rss/publications", "swp-berlin.org"),
-  K("ifri", "IFRI", "thinktank", "avrupa", "en", "https://www.ifri.org/en/rss.xml", "ifri.org"),
+  K("ifri", "IFRI", "thinktank", "avrupa", "en", null, "ifri.org"),
   K("rusi", "RUSI", "thinktank", "avrupa", "en", "https://www.rusi.org/rss/latest-commentary.xml", "rusi.org"),
   K("sipri", "SIPRI", "thinktank", "avrupa", "en", "https://www.sipri.org/rss/combined.xml", "sipri.org"),
 
   /* ------------------------------------------------------------- THINK-TANK · TÜRKİYE & AVRASYA */
   K("seta", "SETA", "thinktank", "turkiye_avrasya", "tr", "https://www.setav.org/feed/", "setav.org", true),
-  K("orsam", "ORSAM", "thinktank", "turkiye_avrasya", "tr", "https://orsam.org.tr/feed/", "orsam.org.tr"),
+  K("orsam", "ORSAM", "thinktank", "turkiye_avrasya", "tr", null, "orsam.org.tr"),
   K("tepav", "TEPAV", "thinktank", "turkiye_avrasya", "tr", "https://www.tepav.org.tr/rss", "tepav.org.tr"),
   K("edam", "EDAM", "thinktank", "turkiye_avrasya", "tr", "https://edam.org.tr/feed/", "edam.org.tr"),
   K("iram", "İRAM", "thinktank", "turkiye_avrasya", "tr", "https://iramcenter.org/feed/", "iramcenter.org"),
   K("bilgesam", "BİLGESAM", "thinktank", "turkiye_avrasya", "tr", "https://bilgesam.org/feed/", "bilgesam.org"),
-  K("carnegie-rusya", "Carnegie Russia Eurasia", "thinktank", "turkiye_avrasya", "en", "https://carnegieendowment.org/rss/solr/?fa=pubs&lang=en&center=russia-eurasia", "carnegieendowment.org/russia-eurasia"),
+  K("carnegie-rusya", "Carnegie Russia Eurasia", "thinktank", "turkiye_avrasya", "en", null, "carnegieendowment.org/russia-eurasia"),
   K("valdai", "Valdai Discussion Club", "thinktank", "turkiye_avrasya", "en", "https://valdaiclub.com/rss/news/", "valdaiclub.com"),
 
   /* ------------------------------------------------------------- THINK-TANK · ORTA DOĞU & KUZEY AFRİKA */
-  K("mei", "Middle East Institute (MEI)", "thinktank", "ortadogu", "en", "https://www.mei.edu/rss.xml", "mei.edu", true),
-  K("carnegie-mec", "Malcolm H. Kerr Carnegie Middle East Center", "thinktank", "ortadogu", "en", "https://carnegie-mec.org/rss", "carnegie-mec.org"),
+  K("mei", "Middle East Institute (MEI)", "thinktank", "ortadogu", "en", null, "mei.edu", true),
+  K("carnegie-mec", "Malcolm H. Kerr Carnegie Middle East Center", "thinktank", "ortadogu", "en", null, "carnegie-mec.org"),
   K("ajcs", "Al Jazeera Centre for Studies", "thinktank", "ortadogu", "en", "https://studies.aljazeera.net/en/rss", "studies.aljazeera.net"),
-  K("inss", "INSS (İsrail)", "thinktank", "ortadogu", "en", "https://www.inss.org.il/feed/", "inss.org.il"),
+  K("inss", "INSS (İsrail)", "thinktank", "ortadogu", "en", null, "inss.org.il"),
   K("dayan", "Moshe Dayan Center", "thinktank", "ortadogu", "en", "https://dayan.org/rss.xml", "dayan.org"),
 
   /* ------------------------------------------------------------- THINK-TANK · ASYA-PASİFİK */
@@ -147,7 +147,7 @@ export const KATALOG = Object.freeze([
   K("jiia", "JIIA — Japan Institute of International Affairs", "thinktank", "asya_pasifik", "en", null, "jiia.or.jp"),
 
   /* ------------------------------------------------------------- THINK-TANK · LATİN AMERİKA & AFRİKA */
-  K("iss-africa", "ISS Africa", "thinktank", "latin_afrika", "en", "https://issafrica.org/rss/iss-today", "issafrica.org"),
+  K("iss-africa", "ISS Africa", "thinktank", "latin_afrika", "en", null, "issafrica.org"),
   K("saiia", "SAIIA (Güney Afrika)", "thinktank", "latin_afrika", "en", "https://saiia.org.za/feed/", "saiia.org.za"),
   K("cippec", "CIPPEC (Arjantin)", "thinktank", "latin_afrika", "es", "https://www.cippec.org/feed/", "cippec.org"),
   K("wilson-latam", "Wilson Center — Latin America", "thinktank", "latin_afrika", "en", "https://www.wilsoncenter.org/rss.xml", "wilsoncenter.org"),

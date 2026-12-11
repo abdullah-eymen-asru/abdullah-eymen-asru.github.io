@@ -43,7 +43,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
   let kopyaZ = null, yukleniyor = false, sonYukleme = 0, sonIstek = 0, sonIstekZamani = 0, ilerlemeZ = null, kontrol = null, yenilemeGerekli = false;
 
   /* ---------- iskelet ---------- */
-  const sonCekimSatiri = el("p", { class: "g360-son-cekim", role: "status" }), adSatiri = el("p", { class: "g360-tarih" }), durumPili = el("span", { class: "g360-pil", role: "status", "aria-live": "polite" });
+  const kullanimSatiri = el("p", { class: "g360-kullanim", hidden: "" }), sonCekimSatiri = el("p", { class: "g360-son-cekim", role: "status" }), adSatiri = el("p", { class: "g360-tarih" }), durumPili = el("span", { class: "g360-pil", role: "status", "aria-live": "polite" });
   const uyari = el("p", { class: "g360-uyari", role: "alert", hidden: "" });
   const sekmeBar = el("div", { class: "g360-sekmeler", role: "tablist", "aria-label": "Görünüm kategorileri" });
   const aralikKutu = el("div", { class: "g360-aralik", role: "group", "aria-label": "Tarih aralığı" });
@@ -70,7 +70,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
   panelKutu.append(panel.kok);
   kok.replaceChildren(el("section", { class: "g360", "aria-label": "Gündem 360" },
     el("header", { class: "g360-gazete" }, el("p", { class: "g360-kicker", text: "KÜRESEL STRATEJİ İSTİHBARAT PANELİ" }),
-      el("h2", { class: "g360-ad", text: "Gündem 360" }), adSatiri, sonCekimSatiri, durumPili),
+      el("h2", { class: "g360-ad", text: "Gündem 360" }), adSatiri, sonCekimSatiri, kullanimSatiri, durumPili),
     uyari, sekmeBar,
     el("div", { class: "g360-arac" }, el("div", { class: "g360-arac-ust" }, aralikKutu, gorunumKutu, araGirdi, bolgeSecim),
       el("div", { class: "g360-arac-alt" }, yenileBtn, zorlaBtn, listeBtn, gizleBtn, panelBtn), yardimSatiri),
@@ -320,7 +320,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
     if (depo.durum.hata && !uyari.textContent) bildir(depo.durum.hata);
     if (d.yerimler) { yerimleriCiz(); return; }
     if (!aktif().length) { icerik.replaceChildren(bos("Hiç kaynak seçili değil", "Kaynaklar & Verilerim panelinden kaynak aç.", el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: "Kaynakları aç", on: { click: () => { d.panel = true; panelGoster(); } } }))); return; }
-    if (!veri.size) { icerik.replaceChildren(bos(yukleniyor ? "Haberler getiriliyor…" : "Haber yok", yukleniyor ? "Tüm kaynaklar tek istekle getiriliyor, birkaç saniye sürebilir." : ""Yeni haberleri getir" düğmesine bas.")); return; }
+    if (!veri.size) { icerik.replaceChildren(bos(yukleniyor ? "Haberler getiriliyor…" : "Haber yok", yukleniyor ? "Tüm kaynaklar tek istekle getiriliyor, birkaç saniye sürebilir." : "“Yeni haberleri getir” düğmesine bas.")); return; }
     if (d.gorunum === "kaynaklar") { kaynaklarCiz(); return; }
     const liste = havuz();
     if (!liste.length) { icerik.replaceChildren(bos("Bu filtrelerle haber bulunamadı", yukleniyor ? "Kaynaklar hâlâ getiriliyor…" : "Aralığı genişlet, aramayı temizle ya da başka kaynaklar aç.")); return; }
@@ -388,7 +388,7 @@ export async function gundemKur(kok, { supabase, oturum }) {
       const hep = [...sonuc.values()];
       if (hep.length && hep.every((r) => !r.ok)) bildir(nedenMetni(hep[0].neden));
     } catch (h) { bildir(`Haberler getirilemedi: ${String(h?.message || h).slice(0, 140)}`); }
-    finally { yukleniyor = false; yenileBtn.disabled = false; yenileBtn.textContent = YENILE_ETIKET; ciz(); }
+    finally { yukleniyor = false; yenileBtn.disabled = false; yenileBtn.textContent = YENILE_ETIKET; ciz(); kullanimYukle(); }
   }
   /** Yeni çekim başarısızsa ve eski başarılı kopya varsa eskisini TUTAR (bayat işaretiyle): haber kaybolmaz. */
   function birlestir(eski, yeni) { return !yeni.ok && eski?.ok ? { ...eski, bayat: true, yenilemeNeden: yeni.neden } : yeni; }
@@ -403,12 +403,27 @@ export async function gundemKur(kok, { supabase, oturum }) {
   gizleBtn.addEventListener("click", () => { d.gizle = !d.gizle; d.sayfa = 1; kaydet(); ciz(); });
   panelBtn.addEventListener("click", () => { d.panel = !d.panel; panelGoster(); });
 
+  /* Bugünkü Worker isteği sayacım (UTC günü; 0179). RPC yoksa/başarısızsa satır gizli kalır. */
+  async function kullanimYukle() {
+    try {
+      const { data, error } = await supabase.rpc("gundem_istek_durumum");
+      if (error || !data || typeof data !== "object") { kullanimSatiri.hidden = true; return; }
+      const n = Number(data.kullanilan) || 0, sinir = Number(data.sinir) || 0;
+      kullanimSatiri.textContent = sinir > 0
+        ? `Bugünkü Worker isteğin (UTC günü): ${n} / ${sinir}${n >= sinir ? " — sınıra ulaştın; 00:00 UTC'de (TR 03:00) sıfırlanır" : ""}`
+        : `Bugünkü Worker isteğin (UTC günü): ${n} · günlük sınır yok`;
+      kullanimSatiri.classList.toggle("g360-kullanim--dolu", sinir > 0 && n >= sinir);
+      kullanimSatiri.hidden = false;
+    } catch { kullanimSatiri.hidden = true; }
+  }
+
   /* son çekim: yalnızca tarih ve saat (geçen süre yazılmaz); her çizimde güncellenir */
   function sonCekimCiz() {
     sonCekimSatiri.textContent = sonYukleme ? `Son çekim: ${tamTarihSaniye(sonYukleme)}` : "Son çekim: henüz yok";
   }
 
   ciz();
+  kullanimYukle();
   await akisKopyasiniOku();               // başka cihazda çekilmiş kopya varsa hemen göster (Worker isteği YOK)
   sonCekimCiz(); ciz();
   await yukle("otomatik");                // yalnızca bayat/eksik kaynaklar Worker'a gider

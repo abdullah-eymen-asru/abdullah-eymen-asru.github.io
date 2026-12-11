@@ -123,8 +123,8 @@ geçen sayfayı ara).
 | `GITHUB_OWNER` | GitHub kullanıcı adın | GitHub profil adresindeki ad (`github.com/<BURASI>`) | Variable |
 | `GITHUB_REPO` | Site reposunun adı | Repo adresindeki ad, ör. `kullaniciadin.github.io` | Variable |
 | `GITHUB_PAT` *(içerik yönetimi)* | Siteye yazı/proje commit'leyebilen anahtar | GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. **Resource owner:** kendin · **Repository access:** *Only select repositories* → sadece site reposu · **Repository permissions → Contents: Read and write** · Oluştur, token'ı hemen kopyala (bir kez gösterilir). | **Secret** |
-| `GITHUB_TOKEN` *(izleme/okuma OKUMA Worker'ı)* | Projects panosunu **okur** | GitHub → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**. Sadece **`read:project`** izni yeterlidir (Worker kodunun yorumu "project" izni der; `read:project` çalışmazsa `project`'i işaretle). Pano özel bir repodaki issue'ları gösteriyorsa `repo`'yu da ekle. Süre: istediğin kadar (süresi dolunca yenile). | **Secret** |
-| `GITHUB_TOKEN` *(izleme/okuma YÖNETİM Worker'ı)* | Panoya kayıt **yazar**, issue açar | Aynı yerden **ayrı bir** Classic token: **`repo`** + **`project`** (yazma dahil). Kişisel hesabın Projects panolarına Fine-grained token genelde erişemediği için Classic önerilir. | **Secret** |
+| `GITHUB_TOKEN` *(izleme/okuma OKUMA Worker'ı)* | Projects panosunu ve panodaki issue'ları **okur** | GitHub → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**. İşaretle: **`read:project`** (ya da `project`) **+ `repo`**. ⚠️ Yalnızca `project` YETMEZ: pano kayıtları repodaki issue'lara bağlıdır; repo okuma izni olmayan token'a GitHub issue'yu "404 Not Found" gösterir. Classic token'da ayrı bir "issue read" kapsamı YOKTUR — okuma için de tek seçenek `repo`'dur (yalnızca herkese açık repo ise `public_repo` yeter). Fine-grained token kullanacaksan: *Repository access → Only select repositories (site reposu + izleme-okuma-listem)* · *Metadata: Read-only (otomatik)* · *Contents: Read-only* · *Issues: Read-only*; ancak GitHub fine-grained token'ın kişisel hesaba ait **Projects (v2)** panolarına erişimini belgelemiyor, bu yüzden Projects için **Classic** önerilir. | **Secret** |
+| `GITHUB_TOKEN` *(izleme/okuma YÖNETİM Worker'ı)* | Panoya kayıt **yazar**, issue açar | Aynı yerden **ayrı bir** Classic token: **`repo`** + **`project`** (yazma dahil; `repo` hem issue okuma hem yazmayı içerir). Fine-grained alternatifi: *Metadata: Read-only* · *Contents: Read and write* · *Issues: Read and write* (Projects v2 için yine Classic gerekir). **"Issue oluşturulamadı: GitHub REST HTTP 404"** hatası = token repoyu göremiyor (GitHub yetkisiz token'a 404 der); `repo` izni eklenip Secret güncellenince çözülür. | **Secret** |
 
 > 🔐 **İki `GITHUB_TOKEN`'ı AYNI token yapma.** Okuma Worker'ı herkese açık;
 > yazma yetkisi olmamalı (en az ayrıcalık). İki Worker'da adı aynı
@@ -236,7 +236,7 @@ listeleri) değiştirmeyi unutursan, tarayıcı Worker'a erişirken **CORS /
 
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
-| **Secret** | `GITHUB_TOKEN` | Classic token, **sadece okuma** (`read:project`) | Bölüm 2.3 → "OKUMA Worker'ı" |
+| **Secret** | `GITHUB_TOKEN` | Classic token (`read:project` + `repo`; yazma yetkisi YOK) | Bölüm 2.3 → "OKUMA Worker'ı" |
 
 - **Binding:** yok.
 - **Adres nereye yazılır?** `_config.yml` → `cloudflare_worker_url:`
@@ -1113,7 +1113,7 @@ Sistem Durumu (Cloudflare Worker'lar, Anahtarlar ve Bağlantılar, Render, Turns
 
 ### 9.2 `GITHUB_TOKEN` yenileme (izleme-okuma-api — "GitHub anahtarı geçersiz" uyarısı)
 1. GitHub › sağ üst profil › **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
-2. *Resource owner*: kendi hesabın · *Repository access*: **Only select repositories** → bu site deposu · *Permissions › Repository › Contents*: **Read-only** (Metadata otomatik) · *Expiration*: en fazla 1 yıl (takvime yenileme hatırlatıcısı koy).
+2. *Resource owner*: kendi hesabın · *Repository access*: **Only select repositories** → bu site deposu · *Permissions › Repository › Contents*: **Read-only**, **Issues**: **Read-only** (Metadata otomatik). Projects v2 panosunu da okuyacaksa Classic token kullan (`read:project` + `repo`) · *Expiration*: en fazla 1 yıl (takvime yenileme hatırlatıcısı koy).
 3. **Generate token** → `github_pat_…` değerini kopyala (bir daha gösterilmez).
 4. Cloudflare › Workers & Pages › **izleme-okuma-api** › Settings › Variables and Secrets › `GITHUB_TOKEN` › **Edit** → yeni değeri yapıştır → **Deploy**. (`izleme-okuma-yonetim-worker` ve `github-icerik-yonetim` ayrı Worker'lardır; onlarda da aynı token kullanılıyorsa orada da güncelle.)
 5. Doğrulama: Sistem Durumu › Anahtarlar ve Bağlantılar › **GitHub anahtarı (izleme-okuma-api) › ↻ Denetle** → ✓ Sağlıklı olmalı. Hâlâ geçersizse kartın altındaki "Neden oldu & Nasıl çözülür?" akordeonunu sırayla izle.
@@ -1157,3 +1157,13 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 [📖 Site Rehberi](./01-site-rehberi.md) · [🔐 Supabase Sistemi](./02-supabase-sistemi.md) · [🍴 Fork Kurulumu](./03-fork-kurulumu.md) · **☁️ Cloudflare Secret & Ayarlar** · [🔄 Dönüştürücü & Belge Düzenleyici](./05-donusturucu.md) · [📑 Belge Tarayıcı & Sıkıştırma](./06-belge-tarayici.md)
 
 ---
+
+
+### Güncel GitHub token izin özeti (11 Aralık 2026 itibarıyla kontrol edildi)
+| Worker | Classic token (önerilen) | Fine-grained alternatif |
+|---|---|---|
+| `izleme-okuma-api` (okur) | `read:project` + `repo` | Metadata Read · Contents Read · Issues Read (Projects v2 için Classic) |
+| `izleme-okuma-yonetim-worker` (yazar) | `project` + `repo` | Metadata Read · Contents Read/Write · Issues Read/Write (Projects v2 için Classic) |
+| `github-icerik-yonetim` (`GITHUB_PAT`) | — | Contents: Read and write (yalnız site reposu) |
+
+Notlar: (1) GitHub yetkisiz token'a "403" yerine **"404 Not Found"** döner; Projects izni olsa bile repo izni yoksa 404 görürsün. (2) Classic token'da issue için ayrı bir okuma/yazma kapsamı yoktur, `repo` tek seçenektir. (3) Fine-grained token'da "Issues" izni vardır (Read/Write); Projects v2 resmî belgelerde yalnızca Classic token ve GitHub App ile anlatılır. (4) Token'ı güncelledikten sonra ilgili Worker'ın Secret'ını da değiştirip **Deploy** et; iki Worker'ın secret'ı ayrıdır. Sistem Durumu › Anahtarlar ve Bağlantılar › GitHub denetimi bu eksikleri gösterir.

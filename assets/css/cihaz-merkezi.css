@@ -40,3 +40,7 @@ html.cm-kilit, body.cm-kilit { overflow: hidden; overscroll-behavior: contain; }
 .pwa-yenile--donuyor { animation: pwa-don .9s linear infinite; }
 @keyframes pwa-don { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pwa-yenile--donuyor { animation: none; opacity: 1; } }
+.pwa-yenile--yuzen { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 60; background: var(--bg, #fff); opacity: .55; }
+.pwa-balon { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translate(-50%, 20px); z-index: 70; padding: .45rem .9rem; border-radius: 999px; background: #1f2937; color: #fff; font-size: .85rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.pwa-balon--acik { opacity: .95; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .pwa-balon { transition: none; } }

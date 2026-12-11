@@ -78,7 +78,7 @@ export function gundemYonetimKarti() {
         alan("Silmeyi geri alma süresi (dk)", geri, "1–120; varsayılan 5")),
       el("div", { class: "sy-eylemler" }, kaydet),
       el("h4", { text: "Günlük Worker istek sınırı" }),
-      el("p", { class: "muted sy-not", text: `Her kullanıcının bir günde Gündem 360 Worker'ına gönderebileceği istek sayısı. Gün UTC saatine göredir (Türkiye saatine göre değil): sayaç her gün 00:00 UTC'de, yani Türkiye'de 03:00'te sıfırlanır. Şu anki UTC günü: ${ozet.utc_gun || "—"}. Bir “Yeni haberleri getir” 1–3 istek tutabilir. Site sahibi sınırdan muaftır. Bir kullanıcıya özel sınırı aşağıda “Kural” bölümünden verebilirsin.` }),
+      el("p", { class: "muted sy-not", text: `Her kullanıcının bir günde Gündem 360 Worker'ına gönderebileceği istek sayısı. Gün UTC saatine göredir (Türkiye saatine göre değil): sayaç her gün 00:00 UTC'de, yani Türkiye'de 03:00'te sıfırlanır. Şu anki UTC günü: ${ozet.utc_gun || "—"}. Bir “Yeni haberleri getir” 1–3 istek tutabilir. Site sahibi sınırdan muaftır. Her kullanıcıya özel sınırı, aşağıdaki kullanıcı satırının altındaki “Günlük Worker istek sınırı” alanından verebilirsin.` }),
       el("div", { class: "sy-gy-izgara" }, alan("Genel günlük sınır (istek / kullanıcı / UTC günü)", gunluk, "0 = sınırsız (varsayılan)")),
       el("div", { class: "sy-eylemler" }, gunlukKaydet));
   }
@@ -90,7 +90,7 @@ export function gundemYonetimKarti() {
       el("div", { class: "sy-gy-sayilar muted", text: `${u.okunan} okundu · ${u.yerimi} liste · ${u.ozel} özel · ${KB(u.bayt)}` }),
       u.erisim === "ac" ? el("span", { class: "sy-rozet sy-rozet--iyi", text: "özel izinle AÇIK" }) : null,
       u.erisim === "kapat" ? el("span", { class: "sy-rozet sy-rozet--kritik", text: "erişim KAPALI" }) : null,
-      u.gunluk ? el("span", { class: `sy-rozet ${u.gunluk.sinir != null || (ozet.kota?.gunluk_istek || 0) > 0 ? "sy-rozet--uyari" : "sy-rozet--iyi"}`, text: `bugün ${u.gunluk.bugun}${(u.gunluk.sinir ?? ozet.kota?.gunluk_istek ?? 0) > 0 ? `/${u.gunluk.sinir ?? ozet.kota.gunluk_istek}` : ""} istek (UTC)` }) : null,
+      u.gunluk ? el("span", { class: `sy-rozet ${u.gunluk.sinir != null || (ozet.kota?.gunluk_istek || 0) > 0 ? "sy-rozet--uyari" : "sy-rozet--iyi"}`, text: (u.sahip || u.rol === "owner") ? `bugün ${u.gunluk.bugun} istek (UTC) · sınırsız` : `bugün ${u.gunluk.bugun}${(u.gunluk.sinir ?? ozet.kota?.gunluk_istek ?? 0) > 0 ? `/${u.gunluk.sinir ?? ozet.kota.gunluk_istek}` : ""} istek (UTC)` }) : null,
       kural ? el("span", { class: `sy-rozet ${kapali ? "sy-rozet--kritik" : "sy-rozet--uyari"}`, text: kapali ? "kayıt kapalı" : "özel kural" }) : null);
     const eylem = el("div", { class: "sy-eylemler" });
     const kuralBtn = dugme({ metin: acikKural === u.id ? "Kuralı kapat" : "Kural", tur: "ikincil", kucuk: true });
@@ -104,7 +104,8 @@ export function gundemYonetimKarti() {
       dene(async () => { const { error } = await supabase.rpc("gundem_sil", { p_kapsam: kapsam.value, p_hedef: u.id }); if (error) throw error; }, `${u.ad || u.eposta}: “${ad}” silindi — ${ozet.kota.geri_al_dk} dk içinde geri alınabilir.`);
     });
     eylem.append(kuralBtn, kapsam, sil);
-    const satir = el("li", { class: "sy-gy-satir" }, ust, eylem);
+    const sahip = u.sahip || u.rol === "owner";
+    const satir = el("li", { class: "sy-gy-satir" }, ust, eylem, sahip ? el("p", { class: "muted sy-not", text: "Site Sahibi: istekleri sayılır ama günlük sınıra takılmaz." }) : gunlukKontrolu(u));
     if (acikKural === u.id) satir.append(kuralFormu(u));
     return satir;
   }
@@ -169,7 +170,7 @@ export function gundemYonetimKarti() {
     });
     sifirla.addEventListener("click", () => gonder({ p_kayit_acik: null, p_okunan: null, p_yerimi: null, p_ozel: null, p_aciklama: "" }));
     const alan = (ad, g) => el("label", { class: "sy-wk-alan" }, el("strong", { text: ad }), g);
-    return el("div", { class: "sy-gy-form" }, erisimKontrolu(u), u.sahip || u.rol === "owner" ? null : gunlukKontrolu(u),
+    return el("div", { class: "sy-gy-form" }, erisimKontrolu(u),
       el("div", { class: "sy-gy-izgara" }, alan("Kaydetme", durumSec), alan("Okundu kotası (boş = genel, 0 = sınırsız)", okunan), alan("Liste kotası", yerimi), alan("Özel kaynak kotası", ozel)),
       alan("Not", not), el("div", { class: "sy-eylemler" }, kaydet, sifirla));
   }
@@ -204,12 +205,13 @@ export function gundemYonetimKarti() {
 
   function ciz() {
     rozet.textContent = `${ozet.toplam.kullanici} kullanıcı · ${KB(ozet.toplam.bayt)}${ozet.kota.kayit_acik === false ? " · kayıt KAPALI" : ""}`;
-    const yenile = dugme({ metin: "Yenile", ikonAdi: "yenile", tur: "ikincil", kucuk: true });
+    const yenile = dugme({ metin: "Listeyi yenile", ikonAdi: "yenile", tur: "ikincil", kucuk: true });
     yenile.addEventListener("click", () => yukle());
-    govde.replaceChildren(
+    const parcalar = [
       el("p", { class: "muted sy-not", text: `Toplam: ${ozet.toplam.kullanici} kullanıcı verisi (${KB(ozet.toplam.bayt)}) · son çekim kopyaları ${KB(ozet.toplam.akis_bayt)}. Son çekim kopyaları (gundem_akis) yedeğe girmez; kullanıcı verisi ve bu kurallar yedeğe girer.` }),
       mesaj ? el("p", { class: mesaj.startsWith("Hata") ? "auth-message error" : "muted", role: "status", text: mesaj }) : null,
-      genelKural(), bulBolumu(), kullanicilar(), silinenBolumu(), el("div", { class: "sy-eylemler" }, yenile));
+      genelKural(), bulBolumu(), kullanicilar(), silinenBolumu(), el("div", { class: "sy-eylemler" }, yenile)];
+    govde.replaceChildren(...parcalar.filter(Boolean));
   }
 
   kapsayici.addEventListener("toggle", () => { if (kapsayici.open && !ozet) yukle(); }, { once: true });

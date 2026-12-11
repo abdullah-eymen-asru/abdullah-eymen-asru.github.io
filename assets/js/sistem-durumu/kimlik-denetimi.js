@@ -27,7 +27,7 @@ const TURNSTILE_HATA = {
 const IZLEME_HATA = {
   github_token_gecersiz: ["hata", "Listeleri okuyan Worker'ın GitHub anahtarı (GITHUB_TOKEN) GEÇERSİZ ya da İPTAL EDİLMİŞ — Listelerim bu yüzden yüklenmez."],
   github_token_yok: ["hata", "izleme-okuma-api Worker'ında GITHUB_TOKEN tanımlı DEĞİL."],
-  github_izin_veya_limit: ["uyari", "GitHub isteği reddetti (token izni eksik ya da istek sınırı)."],
+  github_izin_veya_limit: ["uyari", "GitHub isteği reddetti: token izni eksik (classic: `repo` + `read:project`; yalnızca `project` yetmez, GitHub yetkisiz token'a 404 der) ya da istek sınırı."],
   proje_yok: ["hata", "GitHub Projects panosu bulunamadı (silinmiş/taşınmış ya da numarası değişmiş)."],
   github_hatasi: ["uyari", "GitHub beklenmeyen bir yanıt verdi."],
   kapali: ["uyari", "Bu Worker panelden KAPATILMIŞ."],

@@ -168,3 +168,5 @@ a.g360-satir-baslik:hover { text-decoration: underline; }
 .g360-kayit:first-child { border-top: 0; }
 .g360-kaynak-satir .g360-ikon-btn { margin-left: auto; }
 .g360-arac-not { margin-top: .4rem; }
+.g360-kullanim { margin: .15rem 0 0; font-size: .78rem; color: var(--muted); }
+.g360-kullanim--dolu { color: #b3261e; font-weight: 600; }

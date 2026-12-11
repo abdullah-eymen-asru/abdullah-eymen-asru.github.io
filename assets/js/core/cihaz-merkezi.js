@@ -11,7 +11,7 @@
  * CSP uyumlu: innerHTML yok, inline betik/stil/olay yok (tüm olaylar addEventListener).
  */
 import { supabase } from "./supabase-client.js";
-import { kodOnbelleginiSifirla, tarayiciKopyalariniYenile, siteyiTamYenile } from "./taze-kod.js";
+import { kodOnbelleginiSifirla, tarayiciKopyalariniYenile, siteyiTamYenile, yenilendiBilgisiAl } from "./taze-kod.js";
 import { depoOzeti, onbellekTemizle, kuyrukTemizle, kasaVarMi, kasaSil, kasaOlustur } from "./kesinti.js";
 
 const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
@@ -200,15 +200,27 @@ export function cihazMerkeziPenceresiKur() {
 export function pwaYenileDugmesiKur() {
   const uygulamaPenceresi = !!(window.matchMedia?.("(display-mode: standalone)")?.matches || window.matchMedia?.("(display-mode: fullscreen)")?.matches
     || window.matchMedia?.("(display-mode: minimal-ui)")?.matches || window.navigator.standalone);
-  const kap = document.querySelector(".site-header .wrap");
-  if (!uygulamaPenceresi || !kap || kap.querySelector(".pwa-yenile")) return;
-  const d = el("button", { type: "button", class: "pwa-yenile", "aria-label": "Siteyi yenile", title: "Siteyi yenile (sayfayı baştan açar; oturumun açık kalır)", text: "⟳" });
+  if (yenilendiBilgisiAl()) bilgiBalonu("✓ Site yenilendi");
+  if (!uygulamaPenceresi || document.querySelector(".pwa-yenile")) return;
+  // Üst çubuk her sayfada aynı olmayabilir: sırayla site başlığı, panel üst çubuğu; hiçbiri yoksa köşede yüzen küçük düğme.
+  const kap = document.querySelector(".site-header .wrap") || document.querySelector(".site-header");
+  const d = el("button", { type: "button", class: `pwa-yenile${kap ? "" : " pwa-yenile--yuzen"}`, "aria-label": "Siteyi yenile", title: "Siteyi yenile (sayfayı baştan açar; oturumun açık kalır)", text: "⟳" });
   d.addEventListener("click", async () => {
     if (d.disabled) return;
     d.disabled = true; d.classList.add("pwa-yenile--donuyor"); d.setAttribute("aria-label", "Yenileniyor…");
+    bilgiBalonu("Yenileniyor…", 6000);
     await siteyiTamYenile();
+    setTimeout(() => { d.disabled = false; d.classList.remove("pwa-yenile--donuyor"); d.setAttribute("aria-label", "Siteyi yenile"); }, 9000);   // yenileme başlamazsa düğme kilitli kalmasın
   });
-  kap.append(d);
+  (kap || document.body).append(d);
+}
+
+/** Alt ortada kısa süre görünen küçük bilgi balonu (satır içi stil yok: CSP). */
+function bilgiBalonu(metin, ms = 2500) {
+  let b = document.querySelector(".pwa-balon");
+  if (!b) { b = el("div", { class: "pwa-balon", role: "status", "aria-live": "polite" }); document.body.append(b); }
+  b.textContent = metin; b.classList.add("pwa-balon--acik");
+  clearTimeout(bilgiBalonu.z); bilgiBalonu.z = setTimeout(() => b.classList.remove("pwa-balon--acik"), ms);
 }
 
 if (typeof document !== "undefined") {
