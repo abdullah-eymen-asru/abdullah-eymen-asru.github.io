@@ -67,3 +67,11 @@ Her `/batch` ve `/kesif` isteği Supabase JWT ister ve `gundem_yetkisi_var_mi()`
 - **Hız:** kaynaklar eşit parçalara bölünüp en çok 4 çağrı **aynı anda** gönderilir; yalnızca yedek zinciri gereken kaynaklar sonraki turda tekrar istenir (en çok 4 tur). Durum çubuğunda ilerleme ve **tahmini kalan süre** (bu oturumdaki önceki çekimlerin ölçümüne göre) görünür; çekim bitince süre ve oturum ortalaması gösterilir.
 - **Gerçekten tek çağrı:** ücretli Workers planında Worker'a düz değişken `ALT_ISTEK_LIMITI` (ör. `900`) ekle → tarayıcı `/saglik`'tan okuyup tüm kaynakları tek çağrıda ister.
 - **Kullanıcı başına günlük kota listesi** (Sistem Yedeği › Depolama Durumu › 👥 Gündem 360 kullanıcı verileri): tüm hesaplar, bugünkü kullanım/kalan, kişiye özel sınır (0180).
+
+## 8. tur — davranış değişiklikleri
+- **Sayfa açılınca kendiliğinden çekim YOK.** Haberler yalnızca “⟳ Haberleri getir” (ya da “Hepsini baştan çek”) ile çekilir; başka cihazda çekilmiş son kopya (Supabase) açılışta zaten gösterilir. Kota yalnızca bu düğmelere basınca harcanır.
+- **Tek çekimde 30 gün:** her çekim son 30 günü getirir; Bugün / 3 / 7 / 30 gün düğmeleri yalnızca süzgeçtir (yeniden çekim gerektirmez).
+- **Ölü RSS algılama:** orijinal RSS en yeni yazısı 45 günden eskiyse (ya da boşsa) akış “ölü” sayılır ve Google/Bing yedeği denenir; yedek de bir şey getirmezse orijinal “Eski akış” rozetiyle korunur. (CSIS'in `rss.xml` adresi gibi yıllardır güncellenmeyen akışlar bu yüzden “Bu aralıkta haber yok” gösteriyordu.) Bing yedeği artık tarihe göre sıralı sorgulanır.
+- Kaynak kartlarında **site adına tıklayınca kaynağın ana sayfası** yeni sekmede açılır.
+- Kataloğa eklendi: **Al-Monitor**, **Türkiye Araştırmaları Vakfı (TAV)**, **KÜME — Kültür ve Medeniyet Vakfı** (kumevakfi.org; RSS yok → Google/Bing yedeği). Üçü “önerilen başlangıç”tadır; mevcut kullanıcılar “Kaynaklar & Verilerim”den işaretleyerek ekler.
+- **Sistem Yedeği › Gündem 360 kullanıcı verileri** yeniden tasarlandı: tek “Hesaplar” listesi (tüm hesaplar), kişi bazlı günlük çekim hakkı ve erişim aynı formda, “verilerini yönet / sil” hesabın içinde, sayı alanları yalnızca rakam kabul eder, “Listeyi yenile” tüm hesapların bugünkü kullanımını da yeniler.

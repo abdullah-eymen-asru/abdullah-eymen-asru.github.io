@@ -2,9 +2,9 @@
  * assets/js/sistem-yedek/gundem-yonetim.js — "Gündem 360 kullanıcı verileri" yönetim kartı (YALNIZCA Site Sahibi; Sistem Yedeği › Depolama Durumu)
  * -----------------------------------------------------------------------------------------------------------------------
  *   • Genel kural: kaydetme açık/kapalı, okundu/okuma listesi/özel kaynak kotası (0 = sınırsız), okundu saklama günü, geri alma süresi.
- *   • Kullanıcı bazlı kural: o kullanıcı için kaydı kapat ya da kota koy (boş = genel ayar).
- *   • ERİŞİM (migration 0178): rol için Gündem 360 kapalı olsa da tek kullanıcıya ÖZEL İZİN; rol için açık olsa da tek kullanıcıyı KAPAT.
- *     Herhangi bir hesap "Kullanıcı bul" ile aranıp ayarlanabilir.
+ *   • TEK HESAP LİSTESİ (8. tur): TÜM hesaplar (verisi olsun olmasın) tek listede, tek arama kutusuyla. Her hesabın satırında: bugünkü çekim/kalan hak,
+ *     veri özeti, erişim (rol ayarını izle / özel izinle aç / kapat), günlük çekim hakkı (boş = genel kural), gelişmiş kota/not ve "Verileri yönet" (silme).
+ *   • Sayı alanları yalnızca rakam kabul eder (boş = genel/sınırsız); not gibi metin alanları serbesttir.
  *   • Silme: kullanıcının okundu / okuma listesi / özel kaynak / tercih / tüm verisini siler. Silmeler geri alma süresi (varsayılan 5 dk) içinde
  *     "Geri alınabilir silmeler" listesinden eski haline getirilebilir (hatalı silmeye karşı).
  * Kurallar veritabanında (tetikleyici) uygulanır — migration 0177. Liste kendi içinde kayar; arama vardır. innerHTML YOK, inline stil YOK.
@@ -17,13 +17,24 @@ const sinir = (n) => (n > 0 ? String(n) : "sınırsız");
 const sure = (sn) => `${Math.floor(sn / 60)}:${String(sn % 60).padStart(2, "0")}`;
 const KAPSAMLAR = [["okunanlar", "Okundu işaretleri"], ["yer_imleri", "Okuma listesi"], ["ozel_kaynaklar", "Özel kaynaklar"], ["tercih", "Tercihler"], ["tumu", "Tüm Gündem 360 verisi"]];
 
+const KB_ = KB;
+const rakam = (g) => g.addEventListener("input", () => { const t = g.value.replace(/\D+/g, ""); if (t !== g.value) g.value = t; });
+/** Yalnızca rakam kabul eden alan (boş olabilir). */
+const sayiGirdi = (deger, ipucu = "") => {
+  const g = el("input", { type: "text", inputmode: "numeric", pattern: "[0-9]*", autocomplete: "off", class: "sy-girdi sy-gy-sayi" });
+  g.value = deger == null ? "" : String(deger); if (ipucu) g.placeholder = ipucu; rakam(g); return g;
+};
+/** Boş → bosDeger; aksi halde sıfır ya da pozitif tam sayı. */
+const sayiOku = (g, bosDeger = 0) => { const v = g.value.trim(); return v === "" ? bosDeger : Math.trunc(Number(v)); };
+
 export function gundemYonetimKarti() {
   const govde = el("div", {}, el("p", { class: "muted", text: "Okunuyor…" }));
   const rozet = el("span", { class: "muted sy-wk-sayac", text: "" });
   const kapsayici = el("details", { class: "sy-wk-kapsayici" }, el("summary", { class: "sy-wk-ozet" }, el("h3", { text: "👥 Gündem 360 kullanıcı verileri" }), rozet), govde);
   const kart = el("article", { class: "sy-kart sy-kota sy-wk-kart sy-gy-kart" }, kapsayici);
-  let ozet = null, kotaListe = null, kotaHata = "", kotaAra = "", ara = "", mesaj = "", acikKural = null, silinenler = [], sayac = null, bulAra = "", bulSonuc = [], bulZaman = null;
+  let ozet = null, kotaListe = null, kotaHata = "", ara = "", mesaj = "", silinenler = [], sayac = null;
 
+  /** "Listeyi yenile" = her şeyi yeniden oku: özet + silinenler + TÜM hesapların güncel günlük kullanımı. */
   async function yukle() {
     try {
       const [o, s] = await Promise.all([supabase.rpc("gundem_yonetim_ozet"), supabase.rpc("gundem_silinenler")]);
@@ -36,187 +47,150 @@ export function gundemYonetimKarti() {
       rozet.textContent = "okunamadı";
     }
   }
-  /** Tüm hesapların günlük kotası (0180): veri olsun olmasın HERKES listelenir; kota, kullanıcı ilk kez kullanmadan önce de verilebilir. */
+  /** Tüm hesaplar (0180): veri olsun olmasın HERKES listelenir. */
   async function kotaYukle() {
     try {
       const { data, error } = await supabase.rpc("gundem_gunluk_kota_listesi", { p_q: null });
       if (error) throw error;
-      kotaListe = data && Array.isArray(data.kullanicilar) ? data : null; kotaHata = kotaListe ? "" : "Liste boş döndü.";
-    } catch (h) { kotaListe = null; kotaHata = `Hesap listesi okunamadı: ${hataMetni(h)}. Migration 0180'in çalıştığından emin ol.`; }
-  }
-  function kotaBolumu() {
-    const girdi = el("input", { type: "search", class: "sy-girdi", placeholder: "Listede ara (ad ya da e-posta)…", "aria-label": "Kota listesinde ara" }); girdi.value = kotaAra;
-    const liste = el("ul", { class: "sy-gy-liste sy-gy-liste--kaydir" });
-    const genel = Number(kotaListe?.genel ?? ozet?.kota?.gunluk_istek) || 0;
-    const doldur = () => {
-      const q = kotaAra.trim().toLowerCase();
-      const gor = (kotaListe?.kullanicilar || []).filter((u) => !q || `${u.ad || ""} ${u.eposta || ""}`.toLowerCase().includes(q));
-      liste.replaceChildren(...(gor.length ? gor.map((u) => {
-        const sahip = u.sahip || u.rol === "owner", sinir = u.gunluk?.sinir, etkin = sahip ? 0 : (sinir ?? genel);
-        return el("li", { class: "sy-gy-satir" },
-          el("div", { class: "sy-gy-kimlik" }, el("strong", { text: u.ad || u.eposta }), el("small", { class: "muted", text: `${u.eposta || ""} · ${u.rol}` })),
-          el("span", { class: `sy-rozet ${etkin > 0 && (u.gunluk?.bugun || 0) >= etkin ? "sy-rozet--uyari" : "sy-rozet--iyi"}`, text: sahip ? `bugün ${u.gunluk?.bugun || 0} · sınırsız (sahip)` : `bugün ${u.gunluk?.bugun || 0}${etkin > 0 ? ` / ${etkin} · kalan ${Math.max(etkin - (u.gunluk?.bugun || 0), 0)}` : " · sınırsız"} · ${sinir != null ? "kişiye özel" : "genel kural"}` }),
-          sahip ? el("p", { class: "muted sy-not", text: "Site Sahibi: istekleri sayılır ama günlük sınıra takılmaz." }) : gunlukKontrolu(u));
-      }) : [el("li", { class: "muted sy-not", text: kotaListe ? "Eşleşen hesap yok." : "—" })]));
-    };
-    girdi.addEventListener("input", () => { kotaAra = girdi.value; doldur(); });
-    doldur();
-    return el("section", { class: "sy-gy-bolum" },
-      el("h4", { text: `Kullanıcı başına günlük Worker kotası (UTC günü)${kotaListe ? ` · ${kotaListe.kullanicilar.length}/${kotaListe.toplam} hesap` : ""}` }),
-      el("p", { class: "muted sy-not", text: `Her hesabın bir günde Gündem 360 Worker'ına gönderebileceği istek sayısı. Gün UTC saatine göredir (sıfırlanma: 00:00 UTC = TR 03:00). Alan boşsa genel kota geçerlidir (şu an: ${genel > 0 ? genel : "sınırsız"}); 0 = o kullanıcı için sınırsız; sayı = o kullanıcıya özel günlük sınır. Site Sahibi sayılır ama hiçbir zaman engellenmez.` }),
-      kotaHata ? el("p", { class: "auth-message error", text: kotaHata }) : null,
-      kotaListe ? girdi : null, kotaListe ? liste : null);
+      kotaListe = data && Array.isArray(data.kullanicilar) ? data : null; kotaHata = kotaListe ? "" : "Hesap listesi boş döndü.";
+    } catch (h) { kotaListe = null; kotaHata = `Tüm hesaplar okunamadı (${hataMetni(h)}). Yalnızca verisi olan hesaplar gösteriliyor; migration 0180'i çalıştır.`; }
   }
   const dene = async (is, tamam) => {
     try { await is(); mesaj = tamam; } catch (h) { mesaj = `Hata: ${hataMetni(h)}`; }
     await yukle();
   };
-  const sayiGirdi = (deger, bos = false) => {
-    const g = el("input", { type: "number", class: "sy-girdi sy-gy-sayi", min: "0", step: "1", inputmode: "numeric" });
-    g.value = deger == null ? "" : String(deger); if (bos) g.placeholder = "genel";
-    return g;
-  };
-  const sayiOku = (g, bos = false) => { const v = g.value.trim(); if (v === "" && bos) return null; const n = Math.trunc(Number(v)); return Number.isFinite(n) && n >= 0 ? n : NaN; };
+  const genelGunluk = () => Number(kotaListe?.genel ?? ozet?.kota?.gunluk_istek) || 0;
+  const etiket = (ad, g, ipucu) => el("label", { class: "sy-gy-alan" }, el("span", { class: "sy-gy-etiket", text: ad }), g, ipucu ? el("small", { class: "muted", text: ipucu }) : null);
+
+  /** Tüm hesaplar tek biçimde: kimlik + erişim + günlük kullanım + veri özeti (+ kural). */
+  function hesaplar() {
+    const veri = new Map((ozet?.kullanicilar || []).map((u) => [u.id, u]));
+    const kaynak = kotaListe ? kotaListe.kullanicilar : (ozet?.kullanicilar || []);
+    return kaynak.map((u) => {
+      const v = veri.get(u.id) || {};
+      return { id: u.id, ad: u.ad, eposta: u.eposta, rol: u.rol, sahip: Boolean(u.sahip || u.rol === "owner"), erisim: u.erisim || v.erisim || "rol", gunluk: u.gunluk || v.gunluk || { sinir: null, bugun: 0 },
+        okunan: v.okunan || 0, yerimi: v.yerimi || 0, ozel: v.ozel || 0, bayt: v.bayt || 0, kural: v.kural || null };
+    });
+  }
 
   function genelKural() {
     const k = ozet.kota;
     const acik = el("input", { type: "checkbox", class: "ui-surgu", "aria-label": "Tüm kullanıcılar için kaydetme açık" }); acik.checked = k.kayit_acik !== false;
-    const gunluk = sayiGirdi(k.gunluk_istek ?? 0), okunan = sayiGirdi(k.okunan_azami), yerimi = sayiGirdi(k.yerimi_azami), ozel = sayiGirdi(k.ozel_azami), gun = sayiGirdi(k.okunan_gun), geri = sayiGirdi(k.geri_al_dk);
-    geri.min = "1"; geri.max = "120";
+    const gunluk = sayiGirdi(genelGunluk() || "", "sınırsız"), okunan = sayiGirdi(k.okunan_azami || "", "sınırsız"), yerimi = sayiGirdi(k.yerimi_azami || "", "sınırsız"), ozel = sayiGirdi(k.ozel_azami || "", "sınırsız"), gun = sayiGirdi(k.okunan_gun || "", "süresiz"), geri = sayiGirdi(k.geri_al_dk || 5, "5");
     const kaydet = dugme({ metin: "Genel kuralı kaydet", ikonAdi: "tik", tur: "birincil", kucuk: true });
     kaydet.addEventListener("click", () => {
-      const v = [okunan, yerimi, ozel, gun, geri].map((g) => sayiOku(g));
-      if (v.some((x) => Number.isNaN(x))) { mesaj = "Sayılar 0 ya da pozitif tam sayı olmalı."; ciz(); return; }
+      const v = [okunan, yerimi, ozel, gun].map((g) => sayiOku(g, 0)), gdk = Math.min(120, Math.max(1, sayiOku(geri, 5))), gn = sayiOku(gunluk, 0);
       kaydet.disabled = true;
-      dene(async () => { const { error } = await supabase.rpc("gundem_kota_kaydet", { p_kayit_acik: acik.checked, p_okunan: v[0], p_yerimi: v[1], p_ozel: v[2], p_okunan_gun: v[3], p_geri_al_dk: v[4] }); if (error) throw error; }, "Genel kural kaydedildi ✓");
+      dene(async () => {
+        const a1 = await supabase.rpc("gundem_kota_kaydet", { p_kayit_acik: acik.checked, p_okunan: v[0], p_yerimi: v[1], p_ozel: v[2], p_okunan_gun: v[3], p_geri_al_dk: gdk }); if (a1.error) throw a1.error;
+        const a2 = await supabase.rpc("gundem_genel_gunluk_sinir_ayarla", { p_sinir: gn }); if (a2.error) throw a2.error;
+      }, "Genel kural kaydedildi ✓");
     });
-    const gunlukKaydet = dugme({ metin: "Günlük sınırı kaydet", ikonAdi: "tik", tur: "birincil", kucuk: true });
-    gunlukKaydet.addEventListener("click", () => {
-      const v = sayiOku(gunluk);
-      if (Number.isNaN(v)) { mesaj = "Günlük sınır 0 ya da pozitif tam sayı olmalı."; ciz(); return; }
-      gunlukKaydet.disabled = true;
-      dene(async () => { const { error } = await supabase.rpc("gundem_genel_gunluk_sinir_ayarla", { p_sinir: v }); if (error) throw error; }, v ? `Genel günlük sınır: kullanıcı başına ${v} Worker isteği (UTC günü) ✓` : "Genel günlük sınır kaldırıldı (sınırsız) ✓");
-    });
-    const alan = (ad, g, ipucu) => el("label", { class: "sy-wk-alan" }, el("strong", { text: ad }), g, el("small", { class: "muted", text: ipucu }));
     return el("section", { class: "sy-gy-bolum" },
       el("h4", { text: "Genel kural (herkes için varsayılan)" }),
-      el("p", { class: "muted sy-not", text: "Varsayılan: sınırsız. Kota koymak yalnızca sizin kararınızdır; site sahibi hesabı hiçbir kurala takılmaz. Kural veritabanında uygulanır; kota dolunca kullanıcı yeni kayıt ekleyemez ama silebilir." }),
-      el("label", { class: "sy-wk-alan sy-wk-alan--yatay" }, acik, el("span", {}, el("strong", { text: "Kaydetme açık" }), el("small", { class: "muted", text: " Kapatırsan hiçbir kullanıcı (siz hariç) yeni okundu/okuma listesi/tercih kaydedemez; silebilir." }))),
+      el("p", { class: "muted sy-not", text: "Boş bıraktığın sayı alanı “sınırsız” demektir. Site Sahibi hiçbir kurala takılmaz. Kurallar veritabanında uygulanır: kota dolan kullanıcı yeni kayıt ekleyemez ama silebilir." }),
+      el("label", { class: "sy-gy-anahtar" }, acik, el("span", {}, el("strong", { text: "Kaydetme açık" }), el("small", { class: "muted", text: "Kapatırsan hiçbir kullanıcı (sen hariç) yeni okundu / okuma listesi / tercih kaydedemez; silebilir." }))),
       el("div", { class: "sy-gy-izgara" },
-        alan("Okundu kotası", okunan, "0 = sınırsız. Dolunca arayüz en eskileri düşürür."),
-        alan("Okuma listesi kotası", yerimi, "0 = sınırsız"),
-        alan("Özel kaynak kotası", ozel, "0 = sınırsız"),
-        alan("Okundu saklama (gün)", gun, "0 = süresiz"),
-        alan("Silmeyi geri alma süresi (dk)", geri, "1–120; varsayılan 5")),
-      el("div", { class: "sy-eylemler" }, kaydet),
-      el("h4", { text: "Günlük Worker istek sınırı" }),
-      el("p", { class: "muted sy-not", text: `Her kullanıcının bir günde Gündem 360 Worker'ına gönderebileceği istek sayısı. Gün UTC saatine göredir (Türkiye saatine göre değil): sayaç her gün 00:00 UTC'de, yani Türkiye'de 03:00'te sıfırlanır. Şu anki UTC günü: ${ozet.utc_gun || "—"}. Bir “Yeni haberleri getir” 1–3 istek tutabilir. Site sahibi sınırdan muaftır. Her kullanıcıya özel sınırı, aşağıdaki kullanıcı satırının altındaki “Günlük Worker istek sınırı” alanından verebilirsin.` }),
-      el("div", { class: "sy-gy-izgara" }, alan("Genel günlük sınır (istek / kullanıcı / UTC günü)", gunluk, "0 = sınırsız (varsayılan)")),
-      el("div", { class: "sy-eylemler" }, gunlukKaydet));
+        etiket("Günlük çekim hakkı", gunluk, `Hesap başına, günde kaç kez “Haberleri getir”. Gün UTC'ye göre (TR 03:00'te yenilenir). Şu an UTC günü: ${ozet.utc_gun || "—"}.`),
+        etiket("Okundu kotası", okunan, "Dolunca en eskiler düşer."),
+        etiket("Okuma listesi kotası", yerimi, "En çok kaç haber kaydedilebilir."),
+        etiket("Özel kaynak kotası", ozel, "En çok kaç özel kaynak eklenebilir."),
+        etiket("Okundu saklama (gün)", gun, "Boş = süresiz."),
+        etiket("Silmeyi geri alma (dk)", geri, "1–120 arası; varsayılan 5.")),
+      el("div", { class: "sy-eylemler" }, kaydet));
   }
 
-  function kullaniciSatiri(u) {
-    const kural = u.kural, kapali = kural?.kayit_acik === false;
+  /** Kullanım özeti — sade cümle. */
+  function kullanimMetni(h) {
+    const bugun = h.gunluk?.bugun || 0;
+    if (h.sahip) return { metin: `Bugün ${bugun} çekim · Site Sahibi: sınırsız`, uyari: false };
+    const sinir = h.gunluk?.sinir, etkin = sinir ?? genelGunluk();
+    if (!(etkin > 0)) return { metin: `Bugün ${bugun} çekim · sınırsız`, uyari: false };
+    const kalan = Math.max(etkin - bugun, 0);
+    return { metin: `Bugün ${bugun} çekim · kalan ${kalan} / ${etkin} (${sinir != null ? "bu kişiye özel" : "genel kural"})`, uyari: kalan === 0 };
+  }
+
+  function hesapSatiri(h) {
+    const kul = kullanimMetni(h), kural = h.kural, kapali = kural?.kayit_acik === false;
+    const ad = h.ad || h.eposta || h.id;
     const ust = el("div", { class: "sy-gy-ust" },
-      el("div", { class: "sy-gy-kimlik" }, el("strong", { text: u.ad || u.eposta || u.id }), el("small", { class: "muted", text: `${u.eposta || ""} · ${u.rol}` })),
-      el("div", { class: "sy-gy-sayilar muted", text: `${u.okunan} okundu · ${u.yerimi} liste · ${u.ozel} özel · ${KB(u.bayt)}` }),
-      u.erisim === "ac" ? el("span", { class: "sy-rozet sy-rozet--iyi", text: "özel izinle AÇIK" }) : null,
-      u.erisim === "kapat" ? el("span", { class: "sy-rozet sy-rozet--kritik", text: "erişim KAPALI" }) : null,
-      u.gunluk ? el("span", { class: `sy-rozet ${u.gunluk.sinir != null || (ozet.kota?.gunluk_istek || 0) > 0 ? "sy-rozet--uyari" : "sy-rozet--iyi"}`, text: (u.sahip || u.rol === "owner") ? `bugün ${u.gunluk.bugun} istek (UTC) · sınırsız` : `bugün ${u.gunluk.bugun}${(u.gunluk.sinir ?? ozet.kota?.gunluk_istek ?? 0) > 0 ? `/${u.gunluk.sinir ?? ozet.kota.gunluk_istek}` : ""} istek (UTC)` }) : null,
-      kural ? el("span", { class: `sy-rozet ${kapali ? "sy-rozet--kritik" : "sy-rozet--uyari"}`, text: kapali ? "kayıt kapalı" : "özel kural" }) : null);
-    const eylem = el("div", { class: "sy-eylemler" });
-    const kuralBtn = dugme({ metin: acikKural === u.id ? "Kuralı kapat" : "Kural", tur: "ikincil", kucuk: true });
-    kuralBtn.addEventListener("click", () => { acikKural = acikKural === u.id ? null : u.id; ciz(); });
-    const kapsam = el("select", { class: "sy-girdi", "aria-label": "Silinecek veri" }, ...KAPSAMLAR.map(([k, a]) => el("option", { value: k, text: a })));
-    const sil = dugme({ metin: "Sil", ikonAdi: "cop", tur: "tehlike", kucuk: true });
-    sil.addEventListener("click", () => {
-      const ad = KAPSAMLAR.find(([k]) => k === kapsam.value)?.[1];
-      if (!window.confirm(`${u.ad || u.eposta}: “${ad}” silinsin mi?\n(${ozet.kota.geri_al_dk} dakika içinde geri alabilirsin.)`)) return;
-      sil.disabled = true;
-      dene(async () => { const { error } = await supabase.rpc("gundem_sil", { p_kapsam: kapsam.value, p_hedef: u.id }); if (error) throw error; }, `${u.ad || u.eposta}: “${ad}” silindi — ${ozet.kota.geri_al_dk} dk içinde geri alınabilir.`);
-    });
-    eylem.append(kuralBtn, kapsam, sil);
-    const sahip = u.sahip || u.rol === "owner";
-    const satir = el("li", { class: "sy-gy-satir" }, ust, eylem, sahip ? el("p", { class: "muted sy-not", text: "Site Sahibi: istekleri sayılır ama günlük sınıra takılmaz." }) : gunlukKontrolu(u));
-    if (acikKural === u.id) satir.append(kuralFormu(u));
+      el("div", { class: "sy-gy-kimlik" }, el("strong", { text: ad }), el("small", { class: "muted", text: `${h.eposta || ""} · ${h.rol}` })),
+      el("div", { class: "sy-gy-rozetler" },
+        h.sahip ? el("span", { class: "sy-rozet sy-rozet--iyi", text: "Site Sahibi" }) : null,
+        h.erisim === "ac" ? el("span", { class: "sy-rozet sy-rozet--iyi", text: "özel izinle AÇIK" }) : null,
+        h.erisim === "kapat" ? el("span", { class: "sy-rozet sy-rozet--kritik", text: "erişimi KAPALI" }) : null,
+        kural ? el("span", { class: `sy-rozet ${kapali ? "sy-rozet--kritik" : "sy-rozet--uyari"}`, text: kapali ? "kayıt kapalı" : "özel kota/kural var" }) : null));
+    const ozetSatiri = el("div", { class: "sy-gy-ozet" },
+      el("span", { class: `sy-gy-kullanim${kul.uyari ? " sy-gy-kullanim--dolu" : ""}`, text: kul.metin }),
+      el("span", { class: "muted", text: `Veri: ${h.okunan} okundu · ${h.yerimi} liste · ${h.ozel} özel kaynak · ${KB_(h.bayt)}` }));
+    const satir = el("li", { class: "sy-gy-satir" }, ust, ozetSatiri);
+    if (!h.sahip) satir.append(ayarFormu(h));
+    satir.append(veriYonet(h));
     return satir;
   }
 
-  /** Gündem 360 erişimi: rol ayarını izle / özel izinle aç / bu kullanıcı için kapat (RPC: gundem_erisim_ayarla). */
-  function erisimKontrolu(u) {
-    const sec = el("select", { class: "sy-girdi", "aria-label": "Gündem 360 erişimi" },
-      el("option", { value: "rol", text: "Rol ayarını izle (Yetki Ayarları)" }), el("option", { value: "ac", text: "Özel izinle AÇ (rol kapalı olsa da)" }), el("option", { value: "kapat", text: "Bu kullanıcı için KAPAT (rol açık olsa da)" }));
-    sec.value = u.erisim || "rol";
-    const uygula = dugme({ metin: "Erişimi uygula", tur: "ikincil", kucuk: true });
-    uygula.addEventListener("click", () => { uygula.disabled = true; dene(async () => { const { error } = await supabase.rpc("gundem_erisim_ayarla", { p_user: u.id, p_mod: sec.value }); if (error) throw error; if (bulAra) await kullaniciBul(); }, `${u.ad || u.eposta}: erişim güncellendi ✓ (kullanıcı sayfayı yenileyince menüde görür/kaybolur).`); });
-    return el("div", { class: "sy-wk-alan" }, el("strong", { text: "Gündem 360 erişimi" }), el("div", { class: "sy-eylemler" }, sec, uygula));
-  }
-  async function kullaniciBul() {
-    if (bulAra.trim().length < 2) { bulSonuc = []; return; }
-    const { data, error } = await supabase.rpc("gundem_kullanici_ara", { p_q: bulAra });
-    if (error) throw error;
-    bulSonuc = Array.isArray(data) ? data : [];
-  }
-  function bulBolumu() {
-    const girdi = el("input", { type: "search", class: "sy-girdi", placeholder: "Herhangi bir hesabı bul (en az 2 harf: ad ya da e-posta)…", "aria-label": "Kullanıcı bul" }); girdi.value = bulAra;
-    girdi.addEventListener("input", () => {
-      bulAra = girdi.value; clearTimeout(bulZaman);
-      bulZaman = setTimeout(async () => { try { await kullaniciBul(); } catch (h) { mesaj = `Hata: ${hataMetni(h)}`; } const imlec = girdi.selectionStart; ciz(); const y = govde.querySelector('input[aria-label="Kullanıcı bul"]'); y?.focus(); y?.setSelectionRange(imlec, imlec); }, 350);
-    });
-    return el("section", { class: "sy-gy-bolum" },
-      el("h4", { text: "Kullanıcı bul · erişim ver / kapat" }),
-      el("p", { class: "muted sy-not", text: "Rol için Gündem 360 kapalıyken tek bir kullanıcıya özel izin verebilir, açıkken tek bir kullanıcıyı kapatabilirsin. Site Sahibi ayrıca Yetki Ayarları › Özellikler'den yönetilir." }),
-      girdi,
-      bulAra.trim().length >= 2 ? el("ul", { class: "sy-gy-liste sy-gy-liste--kisa" }, bulSonuc.length ? bulSonuc.map((u) => el("li", { class: "sy-gy-satir" },
-        el("div", { class: "sy-gy-kimlik" }, el("strong", { text: u.ad || u.eposta }), el("small", { class: "muted", text: `${u.eposta || ""} · ${u.rol}` })),
-        u.sahip ? el("small", { class: "muted", text: "Site Sahibi — Yetki Ayarları'ndan yönetilir; günlük sınıra takılmaz." }) : el("div", {}, erisimKontrolu(u), gunlukKontrolu(u)))) : [el("li", { class: "muted sy-not", text: "Eşleşen hesap yok." })]) : null);
-  }
-
-  function gunlukKontrolu(u) {
-    const g = sayiGirdi(u.gunluk?.sinir, true); g.setAttribute("aria-label", "Günlük Worker istek sınırı");
-    const uygula = dugme({ metin: "Günlük sınırı uygula", tur: "ikincil", kucuk: true });
-    uygula.addEventListener("click", () => {
-      const v = sayiOku(g, true);
-      if (Number.isNaN(v)) { mesaj = "Günlük sınır boş (genel) ya da 0 / pozitif tam sayı olmalı."; ciz(); return; }
-      uygula.disabled = true;
-      dene(async () => { const { error } = await supabase.rpc("gundem_gunluk_sinir_ayarla", { p_user: u.id, p_sinir: v }); if (error) throw error; if (bulAra) await kullaniciBul(); },
-        `${u.ad || u.eposta}: ${v === null ? "günlük sınır genele döndü" : v === 0 ? "günlük sınır kaldırıldı (sınırsız)" : `günlük sınır ${v} istek`} ✓`);
-    });
-    return el("div", { class: "sy-wk-alan" }, el("strong", { text: "Günlük Worker istek sınırı (UTC günü)" }),
-      el("small", { class: "muted", text: `Boş = genel sınır (${(ozet.kota?.gunluk_istek || 0) > 0 ? ozet.kota.gunluk_istek : "sınırsız"}) · 0 = bu kullanıcı için sınırsız · sayı = günlük en çok istek. Bugün (UTC): ${u.gunluk?.bugun ?? 0} istek. 00:00 UTC'de sıfırlanır.` }),
-      el("div", { class: "sy-eylemler" }, g, uygula));
-  }
-  function kuralFormu(u) {
-    const k = u.kural || {};
-    const durumSec = el("select", { class: "sy-girdi", "aria-label": "Kaydetme durumu" },
-      el("option", { value: "", text: "Genel ayarı izle" }), el("option", { value: "ac", text: "Kaydetme AÇIK (genel kapalı olsa da)" }), el("option", { value: "kapat", text: "Kaydetme KAPALI" }));
-    durumSec.value = k.kayit_acik === true ? "ac" : k.kayit_acik === false ? "kapat" : "";
-    const okunan = sayiGirdi(k.okunan_azami, true), yerimi = sayiGirdi(k.yerimi_azami, true), ozel = sayiGirdi(k.ozel_azami, true);
+  /** Bir hesabın tüm ayarları TEK formda, tek "Kaydet" düğmesiyle (yalnızca değişenler gönderilir). */
+  function ayarFormu(h) {
+    const ad = h.ad || h.eposta;
+    const erisim = el("select", { class: "sy-girdi", "aria-label": "Gündem 360 erişimi" },
+      el("option", { value: "rol", text: "Rol ayarını izle (Yetki Ayarları)" }), el("option", { value: "ac", text: "Özel izinle AÇ (rol kapalı olsa da)" }), el("option", { value: "kapat", text: "KAPAT (rol açık olsa da)" }));
+    erisim.value = h.erisim || "rol";
+    const gunluk = sayiGirdi(h.gunluk?.sinir, genelGunluk() > 0 ? `genel (${genelGunluk()})` : "genel (sınırsız)"); gunluk.setAttribute("aria-label", "Günlük çekim hakkı");
+    const k = h.kural || {};
+    const durum = el("select", { class: "sy-girdi", "aria-label": "Kaydetme durumu" }, el("option", { value: "", text: "Genel kuralı izle" }), el("option", { value: "ac", text: "Kaydetme AÇIK" }), el("option", { value: "kapat", text: "Kaydetme KAPALI" }));
+    durum.value = k.kayit_acik === true ? "ac" : k.kayit_acik === false ? "kapat" : "";
+    const okunan = sayiGirdi(k.okunan_azami, "genel"), yerimi = sayiGirdi(k.yerimi_azami, "genel"), ozel = sayiGirdi(k.ozel_azami, "genel");
     const not = el("input", { type: "text", class: "sy-girdi", maxlength: "300", placeholder: "Kullanıcıya gösterilecek not (isteğe bağlı)", "aria-label": "Not" }); not.value = k.aciklama || "";
-    const kaydet = dugme({ metin: "Kuralı kaydet", tur: "birincil", kucuk: true }), sifirla = dugme({ metin: "Genel ayara dön", tur: "ikincil", kucuk: true });
-    const gonder = (p) => dene(async () => { const { error } = await supabase.rpc("gundem_kullanici_kural_kaydet", { p_user: u.id, ...p }); if (error) throw error; }, "Kullanıcı kuralı kaydedildi ✓");
+    const ilk = { erisim: erisim.value, gunluk: gunluk.value, kural: [durum.value, okunan.value, yerimi.value, ozel.value, not.value].join("|") };
+    const kaydet = dugme({ metin: "Bu hesabın ayarlarını kaydet", ikonAdi: "tik", tur: "birincil", kucuk: true });
     kaydet.addEventListener("click", () => {
-      const v = [okunan, yerimi, ozel].map((g) => sayiOku(g, true));
-      if (v.some((x) => Number.isNaN(x))) { mesaj = "Kotalar boş (genel) ya da 0 / pozitif tam sayı olmalı."; ciz(); return; }
-      gonder({ p_kayit_acik: durumSec.value === "" ? null : durumSec.value === "ac", p_okunan: v[0], p_yerimi: v[1], p_ozel: v[2], p_aciklama: not.value });
+      const yapilacak = [];
+      if (erisim.value !== ilk.erisim) yapilacak.push(async () => { const r = await supabase.rpc("gundem_erisim_ayarla", { p_user: h.id, p_mod: erisim.value }); if (r.error) throw r.error; });
+      if (gunluk.value !== ilk.gunluk) yapilacak.push(async () => { const r = await supabase.rpc("gundem_gunluk_sinir_ayarla", { p_user: h.id, p_sinir: gunluk.value.trim() === "" ? null : sayiOku(gunluk) }); if (r.error) throw r.error; });
+      if ([durum.value, okunan.value, yerimi.value, ozel.value, not.value].join("|") !== ilk.kural) yapilacak.push(async () => {
+        const r = await supabase.rpc("gundem_kullanici_kural_kaydet", { p_user: h.id, p_kayit_acik: durum.value === "" ? null : durum.value === "ac",
+          p_okunan: okunan.value.trim() === "" ? null : sayiOku(okunan), p_yerimi: yerimi.value.trim() === "" ? null : sayiOku(yerimi), p_ozel: ozel.value.trim() === "" ? null : sayiOku(ozel), p_aciklama: not.value }); if (r.error) throw r.error; });
+      if (!yapilacak.length) { mesaj = `${ad}: değişiklik yok.`; ciz(); return; }
+      kaydet.disabled = true;
+      dene(async () => { for (const is of yapilacak) await is(); }, `${ad}: ayarlar kaydedildi ✓ (erişim değiştiyse kullanıcı sayfayı yenileyince menüde görür/kaybolur).`);
     });
-    sifirla.addEventListener("click", () => gonder({ p_kayit_acik: null, p_okunan: null, p_yerimi: null, p_ozel: null, p_aciklama: "" }));
-    const alan = (ad, g) => el("label", { class: "sy-wk-alan" }, el("strong", { text: ad }), g);
-    return el("div", { class: "sy-gy-form" }, erisimKontrolu(u),
-      el("div", { class: "sy-gy-izgara" }, alan("Kaydetme", durumSec), alan("Okundu kotası (boş = genel, 0 = sınırsız)", okunan), alan("Liste kotası", yerimi), alan("Özel kaynak kotası", ozel)),
-      alan("Not", not), el("div", { class: "sy-eylemler" }, kaydet, sifirla));
+    const gelismis = el("details", { class: "sy-gy-gelismis" }, el("summary", { text: "Kişiye özel kota ve not (isteğe bağlı)" }),
+      el("div", { class: "sy-gy-izgara" },
+        etiket("Kaydetme", durum), etiket("Okundu kotası", okunan, "Boş = genel kural"), etiket("Okuma listesi kotası", yerimi, "Boş = genel kural"), etiket("Özel kaynak kotası", ozel, "Boş = genel kural")),
+      etiket("Not", not));
+    return el("div", { class: "sy-gy-form" },
+      el("div", { class: "sy-gy-izgara" },
+        etiket("Gündem 360 erişimi", erisim),
+        etiket("Günlük çekim hakkı", gunluk, "Boş = genel kural · 0 = bu kişiye sınırsız")),
+      gelismis, el("div", { class: "sy-eylemler" }, kaydet));
   }
 
-  function kullanicilar() {
-    const q = ara.trim().toLocaleLowerCase("tr");
-    const liste = ozet.kullanicilar.filter((u) => !q || `${u.ad || ""} ${u.eposta || ""} ${u.rol}`.toLocaleLowerCase("tr").includes(q));
-    const arama = el("input", { type: "search", class: "sy-girdi", placeholder: "Kullanıcı ara (ad, e-posta, rol)…", "aria-label": "Kullanıcı ara" }); arama.value = ara;
-    arama.addEventListener("input", () => { ara = arama.value; const imlec = arama.selectionStart; ciz(); const yeni = govde.querySelector('input[aria-label="Kullanıcı ara"]'); yeni?.focus(); yeni?.setSelectionRange(imlec, imlec); });
+  /** Silme ayrı bir düğme gibi durmasın: hesabın içinde, hangi hesabın verisi olduğu belli bir bölümde. */
+  function veriYonet(h) {
+    const ad = h.ad || h.eposta;
+    const kapsam = el("select", { class: "sy-girdi", "aria-label": `${ad} için silinecek veri` }, ...KAPSAMLAR.map(([k, a]) => el("option", { value: k, text: a })));
+    const sil = dugme({ metin: "Seçili veriyi sil", ikonAdi: "cop", tur: "tehlike", kucuk: true });
+    sil.addEventListener("click", () => {
+      const a = KAPSAMLAR.find(([k]) => k === kapsam.value)?.[1];
+      if (!window.confirm(`${ad} hesabının “${a}” verisi silinsin mi?\n(${ozet.kota.geri_al_dk} dakika içinde geri alabilirsin.)`)) return;
+      sil.disabled = true;
+      dene(async () => { const { error } = await supabase.rpc("gundem_sil", { p_kapsam: kapsam.value, p_hedef: h.id }); if (error) throw error; }, `${ad}: “${a}” silindi — ${ozet.kota.geri_al_dk} dk içinde geri alınabilir.`);
+    });
+    return el("details", { class: "sy-gy-gelismis" }, el("summary", { text: `${ad} — verilerini yönet / sil` }),
+      el("div", { class: "sy-gy-silme" }, etiket("Silinecek veri", kapsam, "Silinen veri belirlenen süre içinde “Geri alınabilir silmeler”den geri alınabilir."), sil));
+  }
+
+  function hesapBolumu() {
+    const tum = hesaplar(), q = ara.trim().toLocaleLowerCase("tr");
+    const liste = tum.filter((h) => !q || `${h.ad || ""} ${h.eposta || ""} ${h.rol}`.toLocaleLowerCase("tr").includes(q));
+    const arama = el("input", { type: "search", class: "sy-girdi", placeholder: "Hesap ara (ad, e-posta, rol)…", "aria-label": "Hesap ara" }); arama.value = ara;
+    arama.addEventListener("input", () => { ara = arama.value; const imlec = arama.selectionStart; ciz(); const y = govde.querySelector('input[aria-label="Hesap ara"]'); y?.focus(); y?.setSelectionRange(imlec, imlec); });
     return el("section", { class: "sy-gy-bolum" },
-      el("h4", { text: `Kullanıcılar (${liste.length}/${ozet.kullanicilar.length})` }),
-      el("p", { class: "muted sy-not", text: "Yalnızca Gündem 360 verisi olan ya da özel kuralı bulunan hesaplar listelenir (en çok yer kaplayandan başlar)." }),
+      el("h4", { text: `Hesaplar (${liste.length}/${tum.length})` }),
+      el("p", { class: "muted sy-not", text: "Sitedeki tüm hesaplar burada: Gündem 360 erişimi, günlük çekim hakkı ve verileri. “Çekim” = kullanıcının “Haberleri getir” ile haberleri yenilemesi (kişi başına günde en çok bu kadar; her çekim 1 hak harcar)." }),
+      kotaHata ? el("p", { class: "auth-message error", text: kotaHata }) : null,
       arama,
-      el("ul", { class: "sy-gy-liste" }, liste.length ? liste.map(kullaniciSatiri) : [el("li", { class: "muted", text: "Eşleşen kullanıcı yok." })]));
+      el("ul", { class: "sy-gy-liste" }, liste.length ? liste.map(hesapSatiri) : [el("li", { class: "muted sy-not", text: "Eşleşen hesap yok." })]));
   }
 
   function silinenBolumu() {
@@ -236,13 +210,15 @@ export function gundemYonetimKarti() {
   }
 
   function ciz() {
-    rozet.textContent = `${ozet.toplam.kullanici} kullanıcı · ${KB(ozet.toplam.bayt)}${ozet.kota.kayit_acik === false ? " · kayıt KAPALI" : ""}`;
+    const tum = hesaplar();
+    rozet.textContent = `${tum.length} hesap · ${ozet.toplam.kullanici} hesabın verisi var · ${KB(ozet.toplam.bayt)}${ozet.kota.kayit_acik === false ? " · kayıt KAPALI" : ""}`;
     const yenile = dugme({ metin: "Listeyi yenile", ikonAdi: "yenile", tur: "ikincil", kucuk: true });
-    yenile.addEventListener("click", () => yukle());
+    yenile.title = "Tüm hesapları, bugünkü çekim sayılarını, kuralları ve silinenleri yeniden okur.";
+    yenile.addEventListener("click", () => { yenile.disabled = true; mesaj = ""; yukle(); });
     const parcalar = [
-      el("p", { class: "muted sy-not", text: `Toplam: ${ozet.toplam.kullanici} kullanıcı verisi (${KB(ozet.toplam.bayt)}) · son çekim kopyaları ${KB(ozet.toplam.akis_bayt)}. Son çekim kopyaları (gundem_akis) yedeğe girmez; kullanıcı verisi ve bu kurallar yedeğe girer.` }),
+      el("p", { class: "muted sy-not", text: `${tum.length} hesap · ${ozet.toplam.kullanici} hesabın Gündem 360 verisi var (${KB(ozet.toplam.bayt)}) · son çekim kopyaları ${KB(ozet.toplam.akis_bayt)}. Son çekim kopyaları yedeğe girmez; kullanıcı verisi ve kurallar yedeğe girer.` }),
       mesaj ? el("p", { class: mesaj.startsWith("Hata") ? "auth-message error" : "muted", role: "status", text: mesaj }) : null,
-      genelKural(), kotaBolumu(), bulBolumu(), kullanicilar(), silinenBolumu(), el("div", { class: "sy-eylemler" }, yenile)];
+      genelKural(), hesapBolumu(), silinenBolumu(), el("div", { class: "sy-eylemler" }, yenile)];
     govde.replaceChildren(...parcalar.filter(Boolean));
   }
 

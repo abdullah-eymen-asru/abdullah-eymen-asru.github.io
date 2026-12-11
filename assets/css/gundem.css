@@ -181,3 +181,43 @@ a.g360-satir-baslik:hover { text-decoration: underline; }
 #dash-nav a.g360-nav-hazir:not(.active)::after { content: "●"; margin-left: .4rem; color: #16a34a; font-size: .7em; }
 @keyframes g360-don { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #dash-nav a.g360-nav-mesgul::after { animation: none; } }
+
+/* =====================================================================================================================
+   8. tur — daha modern ve NİZAMİ görünüm: hizalı araç çubuğu, eşit yükseklikli kaynak kartları, sade başlık
+   ===================================================================================================================== */
+.g360-gazete { gap: .3rem; padding: 1rem 0 .9rem; }
+.g360-son-cekim, .g360-kullanim { margin: 0; max-width: 60rem; line-height: 1.45; font-size: .8rem; color: var(--muted); }
+.g360-son-cekim--uyari { color: var(--text); }
+.g360-pil--mesgul { max-width: 100%; border-color: var(--accent); color: var(--text); padding: .25rem .85rem; line-height: 1.4; overflow-wrap: anywhere; }
+.g360-sekmeler { gap: .15rem; }
+.g360-sekme { border-radius: 10px 10px 0 0; }
+.g360-arac { gap: .7rem; padding: .8rem; border: 1px solid var(--border); border-radius: 14px; background: var(--card-bg); }
+.g360-arac-ust { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: .6rem; align-items: stretch; }
+.g360-arac-ust > .g360-aralik { grid-column: auto; }
+.g360-arac-ust > .g360-aralik:nth-child(2) { grid-column: 2 / 4; justify-self: start; }
+.g360-arac-ust .g360-girdi, .g360-arac-ust .g360-secim { flex: none; width: 100%; min-height: 2.5rem; margin: 0; }
+.g360-arac-ust .g360-secim { grid-column: 1 / 2; }
+.g360-aralik { align-self: stretch; }
+.g360-aralik-btn { min-height: 2.5rem; }
+.g360-arac-alt { gap: .5rem; }
+.g360-arac-alt .g360-btn { min-height: 2.5rem; }
+.g360-arac-not { margin: 0; }
+.g360-ozel-serit { margin: 0; border-radius: 14px; background: var(--card-bg); }
+.g360-pano { grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); align-items: stretch; gap: 1rem; }
+.g360-sutun { display: flex; flex-direction: column; gap: .5rem; padding: .85rem 1rem 1rem; border-radius: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.g360-sutun-ust { min-height: 3rem; align-items: flex-start; }
+.g360-sutun-ust h4 { line-height: 1.25; }
+.g360-sutun-ad { text-decoration: none; color: var(--text); }
+a.g360-sutun-ad:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+a.g360-sutun-ad::after { content: " ↗"; font-family: system-ui, sans-serif; font-size: .75em; color: var(--muted); }
+.g360-sutun-liste { flex: 1 1 auto; justify-content: flex-start; }
+.g360-sutun-liste > p.muted { margin: .3rem 0; font-size: .85rem; }
+.g360-sutun-daha { margin-top: auto; align-self: flex-start; }
+.g360-panel, .g360-veri-bolum, .g360-grup { border-radius: 12px; }
+@media (max-width: 760px) {
+  .g360-arac-ust { grid-template-columns: minmax(0, 1fr); }
+  .g360-arac-ust > .g360-aralik:nth-child(2) { grid-column: auto; }
+  .g360-arac-ust .g360-secim { grid-column: auto; }
+}
+.g360-hata-liste { max-height: none; overflow: visible; }
+.g360-kayit-liste { max-height: none; overflow: visible; }

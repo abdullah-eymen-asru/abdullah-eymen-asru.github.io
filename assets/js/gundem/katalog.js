@@ -55,6 +55,7 @@ export const KATALOG = Object.freeze([
   K("ap", "Associated Press (AP)", "genel", "kuzey_amerika", "en", null, "apnews.com", true),
   K("bbc-dunya", "BBC News — World", "genel", "avrupa", "en", "https://feeds.bbci.co.uk/news/world/rss.xml", "bbc.com", true),
   K("aljazeera", "Al Jazeera English", "genel", "ortadogu", "en", "https://www.aljazeera.com/xml/rss/all.xml", "aljazeera.com", true),
+  K("al-monitor", "Al-Monitor", "genel", "ortadogu", "en", "https://www.al-monitor.com/rss", "al-monitor.com", true),
   K("dw", "Deutsche Welle (DW)", "genel", "avrupa", "en", "https://rss.dw.com/rdf/rss-en-all", "dw.com", true),
   K("france24", "France 24", "genel", "avrupa", "en", "https://www.france24.com/en/rss", "france24.com", true),
   K("euronews", "Euronews", "genel", "avrupa", "en", "https://www.euronews.com/rss?format=mrss", "euronews.com"),
@@ -129,6 +130,8 @@ export const KATALOG = Object.freeze([
   K("edam", "EDAM", "thinktank", "turkiye_avrasya", "tr", "https://edam.org.tr/feed/", "edam.org.tr"),
   K("iram", "İRAM", "thinktank", "turkiye_avrasya", "tr", "https://iramcenter.org/feed/", "iramcenter.org"),
   K("bilgesam", "BİLGESAM", "thinktank", "turkiye_avrasya", "tr", "https://bilgesam.org/feed/", "bilgesam.org"),
+  K("tav", "Türkiye Araştırmaları Vakfı (TAV)", "thinktank", "turkiye_avrasya", "tr", "https://www.turkiyearastirmalari.org/feed/", "turkiyearastirmalari.org", true),
+  K("kume", "KÜME — Kültür ve Medeniyet Vakfı", "thinktank", "turkiye_avrasya", "tr", null, "kumevakfi.org", true),
   K("carnegie-rusya", "Carnegie Russia Eurasia", "thinktank", "turkiye_avrasya", "en", null, "carnegieendowment.org/russia-eurasia"),
   K("valdai", "Valdai Discussion Club", "thinktank", "turkiye_avrasya", "en", "https://valdaiclub.com/rss/news/", "valdaiclub.com"),
 

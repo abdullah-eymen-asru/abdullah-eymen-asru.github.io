@@ -105,7 +105,7 @@ const bingAdresi = (site, dil) => {
   const alan = siteAlani(site);
   if (!alan) return null;
   const mkt = { tr: "tr-TR", de: "de-DE", fr: "fr-FR", es: "es-ES", ar: "ar-SA", ru: "ru-RU" }[dil] || "en-US";
-  return `https://www.bing.com/news/search?q=${encodeURIComponent(`site:${alan}`)}&format=rss&setmkt=${mkt}`;
+  return `https://www.bing.com/news/search?q=${encodeURIComponent(`site:${alan}`)}&format=rss&setmkt=${mkt}&qft=${encodeURIComponent('sortbydate="1"')}`;
 };
 /** 4. yol: orijinal RSS'i açık bir okuma vekili üzerinden dene (siteler Cloudflare IP'lerini engelliyorsa farklı çıkış IP'si). */
 const vekilAdresi = (rss) => (rss ? `https://api.allorigins.win/raw?url=${encodeURIComponent(rss)}` : null);

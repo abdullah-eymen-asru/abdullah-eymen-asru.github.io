@@ -85,6 +85,7 @@ const GECIS_AZAMI = 4;
 const PARALEL_PARCA = 4;                  // aynı anda en çok bu kadar Worker çağrısı (aynı çekim oturumu: kotadan yalnızca 1 düşer)
 const VARSAYILAN_PARCA = 40;              // ücretsiz plan: çağrı başına 44 alt-istek → ~40 kaynak
 const VARSAYILAN_TUR_MS = 20000;          // ölçüm yokken bir turun tahmini süresi
+const ESKI_AKIS_MS = 45 * 86400000;       // orijinal RSS'in en yeni yazısı bundan eskiyse akış "ölü" sayılır → yedek yollar denenir
 const GECMIS = [];                        // bu sayfa oturumundaki çekim süreleri (bellekte; tarayıcıda saklanmaz)
 
 /** Son çekimlerin süre özeti (tahmin ve görüntü için). */
@@ -138,6 +139,9 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
 
   const boy = await parcaBoyutu();
   const denendi = new Map();                         // kaynakId → Worker'da denenmiş adaylar
+  const eskiOrijinal = new Map();                    // ölü/boş orijinal akış → yedekler de sonuçsuz kalırsa bu kayıt korunur
+  const enYeniTarih = (ogeler) => ogeler.reduce((m, o) => Math.max(m, o.tarih || 0), 0);
+  const eskiyiKullan = (k) => { const o = eskiOrijinal.get(k.id); return o ? { ...o, eskiAkis: true } : null; };
   let kuyruk = kaynaklar.slice();
   for (tur = 1; tur <= GECIS_AZAMI && kuyruk.length && !sinyal?.aborted && !olumcul; tur += 1) {
     turBasla = Date.now();
@@ -169,14 +173,21 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
         if (c.ok) {
           try {
             const { ogeler } = akisAyristir(metneCevir(c.bayt, c.charset));
-            bitir(k, { ok: true, t: Date.now(), kaynak: c.kaynak, edge: c.edge, pencereGun: gun, ogeler }); ilerlediMi += 1; biten += 1;
+            const kayit = { ok: true, t: Date.now(), kaynak: c.kaynak, edge: c.edge, pencereGun: gun, ogeler };
+            const yeni = enYeniTarih(ogeler), onceki = eskiOrijinal.get(k.id);
+            if (onceki) {                                                              // yedek yoldan geldi: orijinalden gerçekten daha yeniyse onu al
+              const kullan = yeni > enYeniTarih(onceki.ogeler) ? kayit : { ...onceki, eskiAkis: true };
+              bitir(k, kullan); ilerlediMi += 1; biten += 1;
+            } else if (c.kaynak === "orijinal" && k.rss && (!ogeler.length || (yeni && yeni < Date.now() - ESKI_AKIS_MS))) {
+              eskiOrijinal.set(k.id, kayit); denendi.set(k.id, ["orijinal", "vekil"]); ertele.push(k); ilerlediMi += 1;   // ölü akış: Google/Bing yedeğini dene
+            } else { bitir(k, kayit); ilerlediMi += 1; biten += 1; }
           } catch { bitir(k, { ok: false, neden: "ayristirilamadi", t: Date.now() }); ilerlediMi += 1; biten += 1; }
         } else if (ERTELENEN.has(c.neden)) {
           const onceki = (denendi.get(k.id) || []).length, yeni = Array.isArray(c.denendi) ? c.denendi : [];
           if (yeni.length > onceki) ilerlediMi += 1;
           denendi.set(k.id, yeni);
           ertele.push(k);
-        } else { bitir(k, { ok: false, neden: c.neden || "bilinmiyor", t: Date.now() }); ilerlediMi += 1; biten += 1; }
+        } else { bitir(k, eskiyiKullan(k) || { ok: false, neden: c.neden || "bilinmiyor", t: Date.now() }); ilerlediMi += 1; biten += 1; }
       }
       for (const k of liste) if (!gelen.has(k.id)) ertele.push(k);                  // çerçeve kesilmişse bu kaynaklar da ertelenir
       parcaBiten += 1;
@@ -190,7 +201,7 @@ export async function kaynaklariYukle(kaynaklar, { pencere = "7d", jeton, sinyal
     kuyruk = ertele;
     if (!ilerlediMi) break;                                                        // ilerleme yok: boşa istek atma
   }
-  if (!olumcul) for (const k of kuyruk) if (!sonuc.has(k.id) && !sinyal?.aborted) bitir(k, { ok: false, neden: "tamamlanamadi", t: Date.now() });
+  if (!olumcul) for (const k of kuyruk) if (!sonuc.has(k.id) && !sinyal?.aborted) bitir(k, eskiyiKullan(k) || { ok: false, neden: "tamamlanamadi", t: Date.now() });
   const sureMs = Date.now() - basla;
   if (!sinyal?.aborted && !olumcul && [...sonuc.values()].some((r) => r.ok)) {
     GECMIS.push({ sureMs, kaynak: kaynaklar.length, tur: turSureleri.length, turOrtMs: turSureleri.length ? Math.round(turSureleri.reduce((t, x) => t + x, 0) / turSureleri.length) : 0, t: Date.now() });

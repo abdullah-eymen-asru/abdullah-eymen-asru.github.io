@@ -52,7 +52,8 @@ const metni = (kok, ...adlar) => { const d = ilk(kok, ...adlar); return d ? (d.t
 
 function tarihCoz(ham) {
   if (!ham) return null;
-  const t = Date.parse(ham.trim());
+  const duz = ham.trim().replace(/([+-]\d\d)(\d\d)$/, "$1:$2");           // Al-Monitor: 2026-12-10T23:46:29-0500 (iki noktasız dilim) her tarayıcıda çözülsün
+  const t = Date.parse(duz) || Date.parse(ham.trim());
   if (!Number.isFinite(t)) return null;
   const simdi = Date.now();
   return t > simdi + 36 * 3600 * 1000 ? simdi : t;   // saat dilimi hatasıyla "gelecek" tarihli öğeleri şimdiye çek
