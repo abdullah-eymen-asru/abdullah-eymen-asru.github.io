@@ -170,3 +170,14 @@ a.g360-satir-baslik:hover { text-decoration: underline; }
 .g360-arac-not { margin-top: .4rem; }
 .g360-kullanim { margin: .15rem 0 0; font-size: .78rem; color: var(--muted); }
 .g360-kullanim--dolu { color: #b3261e; font-weight: 600; }
+.g360-girdi--kaynak { min-width: 12rem; }
+.g360-girdi--aktif { border-color: var(--accent, #2563eb); box-shadow: 0 0 0 1px var(--accent, #2563eb) inset; }
+.g360-ozel-serit { margin: .6rem 0; padding: .6rem .75rem; border: 1px solid var(--border, #ddd); border-radius: 10px; }
+.g360-ozel-ust { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin-bottom: .4rem; }
+.g360-ozel-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.g360-ozel-oge { display: inline-flex; align-items: center; gap: .15rem; }
+/* Gündem 360 arka planda yüklenirken menüde dönen işaret; hazır olunca küçük nokta (sekmeye girince kalkar) */
+#dash-nav a.g360-nav-mesgul::after { content: "⟳"; display: inline-block; margin-left: .4rem; opacity: .75; animation: g360-don 1s linear infinite; }
+#dash-nav a.g360-nav-hazir:not(.active)::after { content: "●"; margin-left: .4rem; color: #16a34a; font-size: .7em; }
+@keyframes g360-don { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #dash-nav a.g360-nav-mesgul::after { animation: none; } }

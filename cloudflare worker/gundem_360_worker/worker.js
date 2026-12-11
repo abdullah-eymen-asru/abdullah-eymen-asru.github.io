@@ -31,6 +31,9 @@
  *   • Edge Cache: kaynağa yapılan fetch'e cf.cacheTtlByStatus verilir (kaynak başına ek cache.match/put alt-isteği YOK).
  *   • Eşzamanlılık: en çok 5 kaynak paralel (Workers: 6 eşzamanlı giden bağlantı). Orijinal için 5 sn, yedekler için 6,5 sn zaman aşımı;
  *     1. faz 16 sn'den sonra yeni kaynak başlatmaz, toplam 38 sn.
+ *   • BİR ÇEKİM = 1 KOTA (0181): istemci her çekim için rastgele bir "oturum" kimliği üretip tüm /batch çağrılarında gönderir; oturumun
+ *     ilk çağrısı günlük kotadan 1 düşer, devam çağrıları (en çok 20, 5 dk içinde) düşmez. Kaynaklar paralel parçalara bölünerek çekilir.
+ *     Ücretli planda ALT_ISTEK_LIMITI (düz değişken, örn. 900) tanımlanırsa tüm kaynaklar gerçekten TEK Worker çağrısına sığar.
  *   • Günlük sınır (0179): kullanıcı başına UTC günü başına istek sayısı; 00:00 UTC'de sıfırlanır (TR değil). Sayaç Supabase'de.
  *   • Yetki: her /batch ve /kesif, çağıranın Supabase JWT'siyle gundem_yetkisi_var_mi() RPC'sini çağırır. Açık proxy DEĞİLDİR.
  *   • SSRF savunması: yalnızca https + 443; IP literali, localhost, .local/.internal/.workers.dev ve kimlik bilgili adresler reddedilir.
@@ -48,7 +51,7 @@ const IZINLI_ORIGIN = /^(https:\/\/(abdullah-eymen-asru\.(github\.io|pages\.dev)
 
 /* ---- sabit sınırlar (ayarlardan GELMEZ: kötü ayar Worker'ı bozamasın) ---- */
 const ALT_ISTEK_BUTCESI = 44;          // ücretsiz plan: istek başına 50 alt-istek; 6 pay bırakılır (yetki + ayar + kesif payı)
-const BATCH_MUTLAK_UST = 150;          // tek istekte kabul edilen kaynak sayısı (gerçek sınır alt-istek bütçesidir)
+const BATCH_MUTLAK_UST = 300;          // tek istekte kabul edilen kaynak sayısı (gerçek sınır alt-istek bütçesidir)
 const PARALEL = 5;                     // aynı anda en çok bu kadar kaynak (Workers: 6 eşzamanlı giden bağlantı)
 const ORIJINAL_FAZ_MS = 16000;         // 1. faz (tüm orijinal RSS'ler) bu süreden sonra yeni kaynak başlatmaz
 const TOPLAM_SURE_MS = 38000;          // yedek fazı dahil toplam süre
@@ -65,7 +68,7 @@ const VARSAYILAN_AYAR = Object.freeze({ acik: true, ttl_dk: 45, hiz_dk: 20, goog
 /* ---------------------------------------------------------------- yardımcılar */
 function corsBasliklari(origin) {
   return IZINLI_ORIGIN.test(origin || "")
-    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Expose-Headers": "X-G360-Toplam, X-G360-Atlanan, X-G360-Butce", "Access-Control-Max-Age": "86400", Vary: "Origin" }
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Expose-Headers": "X-G360-Toplam, X-G360-Atlanan, X-G360-Butce, X-G360-Butce-Ust", "Access-Control-Max-Age": "86400", Vary: "Origin" }
     : { Vary: "Origin" };
 }
 const GUVENLIK = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
@@ -151,13 +154,13 @@ async function calismaDurumu(env, butce) {
  * Worker örnekleri/bölgeleri arasında tutarlıdır. 0179 henüz uygulanmamışsa (RPC yok) eski gundem_yetkisi_var_mi() yoluna düşer (sınırsız).
  * Yalnızca "izin yok" kararı 60 sn bellekte tutulur; sayaç her istekte sunucudan geçer. */
 const yetkiOnbellek = new Map();
-async function rpcCagir(sbUrl, anon, jeton, ad, butce) {
+async function rpcCagir(sbUrl, anon, jeton, ad, butce, govde = "{}") {
   const k = new AbortController(), z = setTimeout(() => k.abort(), 3500);
   butce.harca();
-  try { return await fetch(`${sbUrl}/rest/v1/rpc/${ad}`, { method: "POST", headers: { apikey: anon, Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" }, body: "{}", signal: k.signal }); }
+  try { return await fetch(`${sbUrl}/rest/v1/rpc/${ad}`, { method: "POST", headers: { apikey: anon, Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" }, body: govde, signal: k.signal }); }
   finally { clearTimeout(z); }
 }
-async function yetkiliMi(istek, env, butce) {
+async function yetkiliMi(istek, env, butce, oturum = null) {
   const m = /^Bearer\s+([\w-]+\.[\w-]+\.[\w-]+)$/.exec(istek.headers.get("Authorization") || "");
   if (!m) return { ok: false, durum: 401, hata: "Oturum gerekli." };
   const jeton = m[1], simdi = Date.now();
@@ -165,7 +168,10 @@ async function yetkiliMi(istek, env, butce) {
   if (var_ && !var_.ok && simdi - var_.t < 60000) return { ok: false, durum: 403, hata: "Gündem 360 bu hesap için açık değil." };
   const sbUrl = env.SUPABASE_URL || VARSAYILAN_SB_URL, anon = env.SUPABASE_ANON_KEY || VARSAYILAN_SB_ANON;
   try {
-    let r = await rpcCagir(sbUrl, anon, jeton, "gundem_istek_kullan", butce), eski = false;
+    // 0181: aynı "çekim oturumu"nun devam çağrıları günlük kotadan düşmez (bir çekim = 1 kota). Eski sürümde (0179) fazladan alan yok sayılır.
+    const oturumKimligi = typeof oturum === "string" && /^[A-Za-z0-9_-]{8,48}$/.test(oturum) ? oturum : null;
+    let r = await rpcCagir(sbUrl, anon, jeton, "gundem_istek_kullan", butce, JSON.stringify(oturumKimligi ? { p_oturum: oturumKimligi } : {})), eski = false;
+    if (r.status === 404 && oturumKimligi) r = await rpcCagir(sbUrl, anon, jeton, "gundem_istek_kullan", butce);        // 0181 yok, 0179 var
     if (r.status === 404) { eski = true; r = await rpcCagir(sbUrl, anon, jeton, "gundem_yetkisi_var_mi", butce); }   // 0179 yok: eski yol
     if (r.status === 401 || r.status === 403) return { ok: false, durum: 401, hata: "Oturum geçersiz veya süresi dolmuş." };
     if (!r.ok) return { ok: false, durum: 502, hata: "Yetki doğrulanamadı." };
@@ -182,6 +188,7 @@ async function yetkiliMi(istek, env, butce) {
 
 /* ---------------------------------------------------------------- IP başına hız sınırı (en iyi çaba; bellek içi) */
 const hizKayit = new Map();
+const oturumGorulen = new Map();   // çekim oturumu → ilk görülme (hız sınırı oturum başına bir kez sayılır)
 function hizAsildi(istek, limitDk) {
   if (limitDk <= 0) return false;   // 0 = sınırsız
   const ip = istek.headers.get("CF-Connecting-IP") || "?", simdi = Date.now();
@@ -193,9 +200,14 @@ function hizAsildi(istek, limitDk) {
 }
 
 /* ---------------------------------------------------------------- alt-istek bütçesi */
-function butceOlustur() {
+function butceOlustur(ust = ALT_ISTEK_BUTCESI) {
   let n = 0;
-  return { harca() { n += 1; return n; }, kalan: () => ALT_ISTEK_BUTCESI - n, var: (adet = 1) => n + adet <= ALT_ISTEK_BUTCESI, kullanilan: () => n };
+  return { harca() { n += 1; return n; }, kalan: () => ust - n, var: (adet = 1) => n + adet <= ust, kullanilan: () => n, ust };
+}
+/** Ücretli planda istek başına alt-istek sınırı çok daha yüksektir: ALT_ISTEK_LIMITI (düz değişken) tanımlanırsa o kullanılır (20–990). */
+function butceUstu(env) {
+  const n = Math.trunc(Number(env?.ALT_ISTEK_LIMITI));
+  return Number.isFinite(n) && n >= 20 ? Math.min(n, 990) : ALT_ISTEK_BUTCESI;
 }
 
 /* ---------------------------------------------------------------- tek kaynak çekimi */
@@ -314,9 +326,7 @@ function cerceveleriBirlestir(sonuclar) {
 }
 
 /* ---------------------------------------------------------------- uçlar */
-async function batchIsle(istek, env, ctx, cors, ayar, butce) {
-  let gov;
-  try { gov = await istek.json(); } catch { return json({ error: "Geçersiz JSON." }, 400, cors); }
+async function batchIsle(gov, cors, ayar, butce) {
   const pencere = PENCERELER.has(gov?.pencere) ? gov.pencere : "7d";
   const liste = Array.isArray(gov?.kaynaklar) ? gov.kaynaklar : null;
   if (!liste || !liste.length) return json({ error: "kaynaklar boş." }, 400, cors);
@@ -332,7 +342,7 @@ async function batchIsle(istek, env, ctx, cors, ayar, butce) {
   const ertelenen = hepsi.filter((s) => !s.ok && (s.neden === "butce" || s.neden === "sure" || s.neden === "yedek_bekliyor")).length;
   return new Response(cerceveleriBirlestir(hepsi), { status: 200, headers: {
     "Content-Type": "application/x-gundem360", "Cache-Control": "no-store", ...GUVENLIK, ...cors,
-    "X-G360-Toplam": String(hepsi.length), "X-G360-Atlanan": String(ertelenen), "X-G360-Butce": String(butce.kullanilan()),
+    "X-G360-Toplam": String(hepsi.length), "X-G360-Atlanan": String(ertelenen), "X-G360-Butce": String(butce.kullanilan()), "X-G360-Butce-Ust": String(butce.ust),
   } });
 }
 
@@ -384,13 +394,13 @@ const ASIL = {
     const cors = corsBasliklari(origin);
     if (istek.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, ...GUVENLIK } });
     const yol = new URL(istek.url).pathname.replace(/\/+$/, "") || "/";
-    const butce = butceOlustur();
+    const butce = butceOlustur(butceUstu(env));
 
     if (yol === "/saglik" && istek.method === "GET") {
       const ayar = await calismaDurumu(env, butce);
       return json({
         ok: true, worker: WK_AD, acik: ayar.acik, ayar: { ttl_dk: ayar.ttl_dk, hiz_dk: ayar.hiz_dk, google_yedek: ayar.google_yedek },
-        sinirlar: { alt_istek_butcesi: ALT_ISTEK_BUTCESI, kaynak_bayt: KAYNAK_BAYT_UST, orijinal_zaman_asimi_ms: ORIJINAL_ZAMAN_ASIMI_MS, yedek_zaman_asimi_ms: YEDEK_ZAMAN_ASIMI_MS, paralel: PARALEL, toplam_sure_ms: TOPLAM_SURE_MS },
+        sinirlar: { alt_istek_butcesi: butce.ust, kaynak_bayt: KAYNAK_BAYT_UST, orijinal_zaman_asimi_ms: ORIJINAL_ZAMAN_ASIMI_MS, yedek_zaman_asimi_ms: YEDEK_ZAMAN_ASIMI_MS, paralel: PARALEL, toplam_sure_ms: TOPLAM_SURE_MS },
         supabase_url_var: !!env.SUPABASE_URL, supabase_anon_var: !!env.SUPABASE_ANON_KEY,
         varsayilanlar_kullaniliyor: !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY,
         bellek: { yetki_kaydi: yetkiOnbellek.size, hiz_kaydi: hizKayit.size },
@@ -402,11 +412,20 @@ const ASIL = {
 
     const ayar = await calismaDurumu(env, butce);
     if (!ayar.acik) return json({ error: "Bu servis geçici olarak kapatıldı.", kapali: true }, 503, cors, { "Retry-After": "300" });
-    if (hizAsildi(istek, ayar.hiz_dk)) return json({ error: "Çok fazla istek: kısa süre bekleyip tekrar dene.", hiz: true }, 429, cors, { "Retry-After": "60" });
-    const y = await yetkiliMi(istek, env, butce);
+    let gov = null;
+    if (yol === "/batch") {
+      if (Number(istek.headers.get("Content-Length") || 0) > 400000) return json({ error: "İstek çok büyük." }, 413, cors);
+      try { gov = await istek.json(); } catch { return json({ error: "Geçersiz JSON." }, 400, cors); }
+    }
+    // Hız sınırı çekim OTURUMU başınadır: aynı oturumun paralel parçaları/devam turları (bir çekim) dakikalık sınırı tekrar tüketmez.
+    const oturumId = typeof gov?.oturum === "string" && /^[A-Za-z0-9_-]{8,48}$/.test(gov.oturum) ? gov.oturum : null, simdiMs = Date.now();
+    const bilinen = oturumId && simdiMs - (oturumGorulen.get(oturumId) || 0) < 300000;
+    if (!bilinen && hizAsildi(istek, ayar.hiz_dk)) return json({ error: "Çok fazla istek: kısa süre bekleyip tekrar dene.", hiz: true }, 429, cors, { "Retry-After": "60" });
+    if (oturumId && !bilinen) { if (oturumGorulen.size > 500) oturumGorulen.clear(); oturumGorulen.set(oturumId, simdiMs); }
+    const y = await yetkiliMi(istek, env, butce, gov?.oturum);
     if (!y.ok) return json({ error: y.hata, ...(y.gunluk ? { gunluk: true } : {}) }, y.durum, cors, y.gunluk ? { "Retry-After": "3600" } : undefined);
 
-    if (yol === "/batch") return batchIsle(istek, env, ctx, cors, ayar, butce);
+    if (yol === "/batch") return batchIsle(gov, cors, ayar, butce);
     return kesifIsle(istek, ctx, cors, butce);
   },
 };

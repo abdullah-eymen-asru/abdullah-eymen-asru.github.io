@@ -726,6 +726,7 @@ async function yeniSurumVarsaYenile(hedefViewId) {
     if (typeof window.aeaSurumKontrol !== "function") return false;
     const yeni = (await window.aeaSurumKontrol(false)) || (window.aeaYeniSurumVarMi && window.aeaYeniSurumVarMi());
     if (!yeni) return false;
+    if (window.aeaArkaPlan && window.aeaArkaPlan.size > 0) return false;   // arka planda süren yükleme (ör. Gündem 360) kesilmesin: yenileme bir sonraki geçişe kalır
     const not = document.createElement("div");
     not.className = "aea-guncelleme-notu"; not.setAttribute("role", "status");
     not.textContent = "Yeni sürüm bulundu, sayfa güncelleniyor…";

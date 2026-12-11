@@ -171,7 +171,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
       el("div", { class: "g360-veri-baslik" }, el("h4", { text: `${baslik} (${liste.length})` }),
         liste.length ? silDugmesi("Tümünü sil", () => topluSil(kapsam, baslik, liste.length, tumunuSil.sonra), true) : null),
       el("p", { class: "g360-not", text: aciklama }),
-      liste.length > 8 ? aramaGirdi : null, ul, alt);
+      liste.length > 3 ? aramaGirdi : null, ul, alt);
     icerikCiz();
     return kutu;
   }
@@ -226,5 +226,5 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
 
   function ciz() { sekmeleriCiz(); if (sekme === "kaynaklar") kaynaklarCiz(); else if (sekme === "ekle") ekleCiz(); else veriCiz(); }
   ciz();
-  return { kok, ciz };
+  return { kok, ciz, sekmeAc: (id) => { if (SEKMELER.some(([x]) => x === id)) { sekme = id; ciz(); } } };
 }

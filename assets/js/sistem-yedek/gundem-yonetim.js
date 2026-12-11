@@ -22,18 +22,50 @@ export function gundemYonetimKarti() {
   const rozet = el("span", { class: "muted sy-wk-sayac", text: "" });
   const kapsayici = el("details", { class: "sy-wk-kapsayici" }, el("summary", { class: "sy-wk-ozet" }, el("h3", { text: "👥 Gündem 360 kullanıcı verileri" }), rozet), govde);
   const kart = el("article", { class: "sy-kart sy-kota sy-wk-kart sy-gy-kart" }, kapsayici);
-  let ozet = null, ara = "", mesaj = "", acikKural = null, silinenler = [], sayac = null, bulAra = "", bulSonuc = [], bulZaman = null;
+  let ozet = null, kotaListe = null, kotaHata = "", kotaAra = "", ara = "", mesaj = "", acikKural = null, silinenler = [], sayac = null, bulAra = "", bulSonuc = [], bulZaman = null;
 
   async function yukle() {
     try {
       const [o, s] = await Promise.all([supabase.rpc("gundem_yonetim_ozet"), supabase.rpc("gundem_silinenler")]);
       if (o.error) throw o.error;
       ozet = o.data; silinenler = Array.isArray(s.data) ? s.data : [];
+      await kotaYukle();
       ciz();
     } catch (h) {
       govde.replaceChildren(el("p", { class: "auth-message error", text: `Okunamadı: ${hataMetni(h)}. Migration 0177'nin çalıştığından ve site sahibi olarak girdiğinden emin ol.` }));
       rozet.textContent = "okunamadı";
     }
+  }
+  /** Tüm hesapların günlük kotası (0180): veri olsun olmasın HERKES listelenir; kota, kullanıcı ilk kez kullanmadan önce de verilebilir. */
+  async function kotaYukle() {
+    try {
+      const { data, error } = await supabase.rpc("gundem_gunluk_kota_listesi", { p_q: null });
+      if (error) throw error;
+      kotaListe = data && Array.isArray(data.kullanicilar) ? data : null; kotaHata = kotaListe ? "" : "Liste boş döndü.";
+    } catch (h) { kotaListe = null; kotaHata = `Hesap listesi okunamadı: ${hataMetni(h)}. Migration 0180'in çalıştığından emin ol.`; }
+  }
+  function kotaBolumu() {
+    const girdi = el("input", { type: "search", class: "sy-girdi", placeholder: "Listede ara (ad ya da e-posta)…", "aria-label": "Kota listesinde ara" }); girdi.value = kotaAra;
+    const liste = el("ul", { class: "sy-gy-liste sy-gy-liste--kaydir" });
+    const genel = Number(kotaListe?.genel ?? ozet?.kota?.gunluk_istek) || 0;
+    const doldur = () => {
+      const q = kotaAra.trim().toLowerCase();
+      const gor = (kotaListe?.kullanicilar || []).filter((u) => !q || `${u.ad || ""} ${u.eposta || ""}`.toLowerCase().includes(q));
+      liste.replaceChildren(...(gor.length ? gor.map((u) => {
+        const sahip = u.sahip || u.rol === "owner", sinir = u.gunluk?.sinir, etkin = sahip ? 0 : (sinir ?? genel);
+        return el("li", { class: "sy-gy-satir" },
+          el("div", { class: "sy-gy-kimlik" }, el("strong", { text: u.ad || u.eposta }), el("small", { class: "muted", text: `${u.eposta || ""} · ${u.rol}` })),
+          el("span", { class: `sy-rozet ${etkin > 0 && (u.gunluk?.bugun || 0) >= etkin ? "sy-rozet--uyari" : "sy-rozet--iyi"}`, text: sahip ? `bugün ${u.gunluk?.bugun || 0} · sınırsız (sahip)` : `bugün ${u.gunluk?.bugun || 0}${etkin > 0 ? ` / ${etkin} · kalan ${Math.max(etkin - (u.gunluk?.bugun || 0), 0)}` : " · sınırsız"} · ${sinir != null ? "kişiye özel" : "genel kural"}` }),
+          sahip ? el("p", { class: "muted sy-not", text: "Site Sahibi: istekleri sayılır ama günlük sınıra takılmaz." }) : gunlukKontrolu(u));
+      }) : [el("li", { class: "muted sy-not", text: kotaListe ? "Eşleşen hesap yok." : "—" })]));
+    };
+    girdi.addEventListener("input", () => { kotaAra = girdi.value; doldur(); });
+    doldur();
+    return el("section", { class: "sy-gy-bolum" },
+      el("h4", { text: `Kullanıcı başına günlük Worker kotası (UTC günü)${kotaListe ? ` · ${kotaListe.kullanicilar.length}/${kotaListe.toplam} hesap` : ""}` }),
+      el("p", { class: "muted sy-not", text: `Her hesabın bir günde Gündem 360 Worker'ına gönderebileceği istek sayısı. Gün UTC saatine göredir (sıfırlanma: 00:00 UTC = TR 03:00). Alan boşsa genel kota geçerlidir (şu an: ${genel > 0 ? genel : "sınırsız"}); 0 = o kullanıcı için sınırsız; sayı = o kullanıcıya özel günlük sınır. Site Sahibi sayılır ama hiçbir zaman engellenmez.` }),
+      kotaHata ? el("p", { class: "auth-message error", text: kotaHata }) : null,
+      kotaListe ? girdi : null, kotaListe ? liste : null);
   }
   const dene = async (is, tamam) => {
     try { await is(); mesaj = tamam; } catch (h) { mesaj = `Hata: ${hataMetni(h)}`; }
@@ -137,7 +169,7 @@ export function gundemYonetimKarti() {
       girdi,
       bulAra.trim().length >= 2 ? el("ul", { class: "sy-gy-liste sy-gy-liste--kisa" }, bulSonuc.length ? bulSonuc.map((u) => el("li", { class: "sy-gy-satir" },
         el("div", { class: "sy-gy-kimlik" }, el("strong", { text: u.ad || u.eposta }), el("small", { class: "muted", text: `${u.eposta || ""} · ${u.rol}` })),
-        u.sahip ? el("small", { class: "muted", text: "Site Sahibi — Yetki Ayarları'ndan yönetilir." }) : erisimKontrolu(u))) : [el("li", { class: "muted sy-not", text: "Eşleşen hesap yok." })]) : null);
+        u.sahip ? el("small", { class: "muted", text: "Site Sahibi — Yetki Ayarları'ndan yönetilir; günlük sınıra takılmaz." }) : el("div", {}, erisimKontrolu(u), gunlukKontrolu(u)))) : [el("li", { class: "muted sy-not", text: "Eşleşen hesap yok." })]) : null);
   }
 
   function gunlukKontrolu(u) {
@@ -210,7 +242,7 @@ export function gundemYonetimKarti() {
     const parcalar = [
       el("p", { class: "muted sy-not", text: `Toplam: ${ozet.toplam.kullanici} kullanıcı verisi (${KB(ozet.toplam.bayt)}) · son çekim kopyaları ${KB(ozet.toplam.akis_bayt)}. Son çekim kopyaları (gundem_akis) yedeğe girmez; kullanıcı verisi ve bu kurallar yedeğe girer.` }),
       mesaj ? el("p", { class: mesaj.startsWith("Hata") ? "auth-message error" : "muted", role: "status", text: mesaj }) : null,
-      genelKural(), bulBolumu(), kullanicilar(), silinenBolumu(), el("div", { class: "sy-eylemler" }, yenile)];
+      genelKural(), kotaBolumu(), bulBolumu(), kullanicilar(), silinenBolumu(), el("div", { class: "sy-eylemler" }, yenile)];
     govde.replaceChildren(...parcalar.filter(Boolean));
   }
 
