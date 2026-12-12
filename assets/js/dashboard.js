@@ -108,6 +108,7 @@ const MODULES = {
   metadata: { src: "./metadata-temizleyici/metadata-temizleyici.js", role: null },
   // PDF Böl & Ayıkla (assets/js/pdf-bol/): %100 istemci; yetki Dönüştürücü ile AYNI satır (Yetki Ayarları › Özellikler).
   pdfbol: { src: "./pdf-bol/pdf-bol.js", role: null },
+  dosyaSikistir: { src: "./dosya-sikistir/dosya-sikistir.js", role: null },
   onay: { src: "./onay-kutusu/onay-kutusu.js", role: null },
   medyadonustur: { src: "./medya-donustur/medya-donustur.js", role: null },
   // Transkript (Groq Whisper): kendi yetki anahtarı (arac_transkript) + kota + isteğe bağlı kendi API anahtarı.
@@ -748,6 +749,7 @@ const ESKI_ADRESLER = {
   "tool-belge-tarayici": { id: "tool-calisma-alani", alt: "tool-belge-tarayici" },
   "tool-metadata": { id: "tool-calisma-alani", alt: "tool-metadata" },
   "tool-pdfbol": { id: "tool-calisma-alani", alt: "tool-pdfbol" },
+  "tool-dosyasikistir": { id: "tool-calisma-alani", alt: "tool-dosyasikistir" },
   "tool-pdfduzenle": { id: "tool-calisma-alani", alt: "tool-pdfduzenle" },
 };
 
@@ -760,6 +762,7 @@ const ALT_KABUKLAR = {
       { id: "duzenle", etiket: "✏️ Düzenle", araclar: [
         { id: "tool-pdfduzenle", etiket: "PDF Düzenleyici", module: "pdfduzenle", ozellik: "pdf_duzenle" },
         { id: "tool-pdfbol", etiket: "PDF Böl & Ayıkla", module: "pdfbol", ozellik: "pdf_bol" },
+        { id: "tool-dosyasikistir", etiket: "Dosya Sıkıştır & Birleştir", module: "dosyaSikistir", ozellik: "arac_donusturucu_editor" },
         { id: "tool-belge-tarayici", etiket: "Tarayıcı & Birleştirici", module: "belgeTarayici", ozellik: "arac_belge_tarayici" },
         { id: "tool-metadata", etiket: "Metadata Temizleyici", module: "metadata", ozellik: "arac_metadata" } ] },
       { id: "donustur", etiket: "🔄 Dönüştür", araclar: [

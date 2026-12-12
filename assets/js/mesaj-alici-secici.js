@@ -18,7 +18,7 @@ const SAYFA = 20;
 
 const e = (t, o = {}, ...c) => {
   const d = document.createElement(t);
-  for (const [k, v] of Object.entries(o)) { if (v == null || v === false) continue; if (k === "class") d.className = v; else if (k === "text") d.textContent = v; else d.setAttribute(k, v === true ? "" : v); }
+  for (const [k, v] of Object.entries(o)) { if (v == null || v === false) continue; if (k === "class") d.className = v; else if (k === "text") d.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else d.setAttribute(k, v === true ? "" : v); }
   for (const x of c.flat()) if (x != null) d.append(x);
   return d;
 };

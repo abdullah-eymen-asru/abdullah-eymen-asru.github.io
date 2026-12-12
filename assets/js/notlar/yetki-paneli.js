@@ -90,7 +90,7 @@ function el(etiket, ozellikler = {}, ...cocuklar) {
   for (const [k, v] of Object.entries(ozellikler)) {
     if (v == null || v === false) continue;
     if (k === "class") d.className = v;
-    else if (k === "text") d.textContent = v;
+    else if (k === "text") d.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v);
     else if (k.startsWith("on")) d.addEventListener(k.slice(2), v);
     else d.setAttribute(k, v === true ? "" : v);
   }

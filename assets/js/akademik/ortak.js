@@ -65,7 +65,7 @@ export function el(etiket, ozellikler = {}, ...cocuklar) {
   for (const [k, v] of Object.entries(ozellikler || {})) {
     if (v === false || v === null || v === undefined) continue;
     if (k === "class") n.className = v;
-    else if (k === "text") n.textContent = v;
+    else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v);
     else n.setAttribute(k, v === true ? "" : v);
   }
   for (const c of cocuklar.flat()) if (c !== null && c !== undefined && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));

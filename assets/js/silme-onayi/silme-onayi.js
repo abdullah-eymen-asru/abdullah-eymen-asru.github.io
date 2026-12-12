@@ -17,7 +17,7 @@ function el(etiket, oz = {}, ...cocuklar) {
   for (const [k, v] of Object.entries(oz)) {
     if (v == null || v === false) continue;
     if (k === "class") d.className = v;
-    else if (k === "text") d.textContent = v;
+    else if (k === "text") d.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v);
     else if (k.startsWith("on")) d.addEventListener(k.slice(2), v);
     else d.setAttribute(k, v === true ? "" : v);
   }

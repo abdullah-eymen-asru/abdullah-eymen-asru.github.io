@@ -14,7 +14,7 @@ function el(etiket, ozellik = {}, ...cocuk) {
   const n = document.createElement(etiket);
   for (const [k, v] of Object.entries(ozellik)) {
     if (v == null || v === false) continue;
-    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else if (k === "hidden" || k === "disabled" || k === "checked" || k === "required") n[k] = !!v; else n.setAttribute(k, v === true ? "" : v);
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else if (k === "hidden" || k === "disabled" || k === "checked" || k === "required") n[k] = !!v; else n.setAttribute(k, v === true ? "" : v);
   }
   for (const c of cocuk.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
   return n;

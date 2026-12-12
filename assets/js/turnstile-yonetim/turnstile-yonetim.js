@@ -41,7 +41,7 @@ function el(t, o = {}, ...cocuklar) {
   const e = document.createElement(t);
   for (const [k, v] of Object.entries(o)) {
     if (v == null || v === false) continue;
-    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else e.setAttribute(k, v === true ? "" : String(v));
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else e.setAttribute(k, v === true ? "" : String(v));
   }
   for (const c of cocuklar) if (c != null) e.append(c);
   return e;

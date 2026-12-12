@@ -220,4 +220,15 @@ a.g360-sutun-ad::after { content: " ↗"; font-family: system-ui, sans-serif; fo
   .g360-arac-ust .g360-secim { grid-column: auto; }
 }
 .g360-hata-liste { max-height: none; overflow: visible; }
-.g360-kayit-liste { max-height: none; overflow: visible; }
+.g360-kayit-liste { max-height: min(18rem, 50vh); overflow: auto; }
+
+/* 9. tur: Kaydet çubuğu + taşma güvenliği */
+.g360-kaydet-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem .8rem; border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--radius-md, 12px); background: var(--card-bg); font-size: .88rem; }
+.g360-kb-ikon { font-weight: 700; inline-size: 1.4rem; text-align: center; }
+.g360-kb-metin { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.g360-kaydet-bar[data-durum="temiz"], .g360-kaydet-bar[data-durum="kayitli"] { border-left-color: var(--g360-yesil, #1a8f4c); }
+.g360-kaydet-bar[data-durum="bekliyor"] { border-left-color: var(--g360-sari, #d99a00); }
+.g360-kaydet-bar[data-durum="hata"] { border-left-color: #e5584a; }
+.g360-kaynak-liste { max-height: min(34rem, 65vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: .2rem; }
+.g360-kaynak-satir { min-width: 0; }
+.g360-kaynak-ad { min-width: 0; overflow-wrap: anywhere; }

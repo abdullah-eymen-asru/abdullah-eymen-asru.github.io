@@ -1,0 +1,45 @@
+/* Dosya Sıkıştır & Birleştir. Yalnızca sınıf tabanlı biçim (CSP: inline stil yok). */
+.ds-kok { display: grid; gap: .9rem; min-width: 0; }
+.ds-govde { display: grid; gap: .9rem; min-width: 0; }
+.ds-kart { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .9rem 1rem; background: var(--card-bg); min-width: 0; display: grid; gap: .6rem; }
+.ds-kart h3 { margin: 0; font-size: 1rem; }
+.ds-soluk { color: var(--muted); font-size: .88rem; margin: 0; overflow-wrap: anywhere; }
+.ds-gizlilik { margin: 0; font-size: .88rem; color: var(--muted); }
+.ds-sunucu { border-style: dashed; }
+.ds-birak { display: grid; gap: .5rem; justify-items: start; padding: 1rem; border: 2px dashed var(--border); border-radius: var(--radius-md, 12px); }
+.ds-birak.surukle { border-color: var(--accent); background: var(--tag-bg); }
+.ds-btn { font: inherit; min-height: 2.6rem; padding: .45rem .9rem; border-radius: var(--radius-md, 12px); border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
+.ds-btn:hover:not(:disabled) { border-color: var(--accent); }
+.ds-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ds-birincil { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.ds-kucuk { min-height: 2.2rem; padding: .2rem .6rem; }
+.ds-satir { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ds-modlar { display: flex; flex-wrap: wrap; gap: .4rem; }
+.ds-mod { font: inherit; min-height: 2.6rem; padding: .35rem 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
+.ds-mod[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.ds-duzeyler { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.ds-duzey { font: inherit; display: grid; gap: .1rem; justify-items: center; padding: .6rem .4rem; border: 2px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); cursor: pointer; }
+.ds-duzey small { color: var(--muted); }
+.ds-duzey[aria-checked="true"] { border-color: var(--accent); background: var(--tag-bg); }
+.ds-aciklama { margin: 0; display: grid; gap: .25rem; }
+.ds-aciklama dt { font-weight: 600; margin-top: .4rem; }
+.ds-aciklama dd { margin: 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.ds-dosyalar, .ds-siralama { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; }
+.ds-dosya { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .5rem .7rem; display: grid; gap: .25rem; min-width: 0; }
+.ds-dosya-ust { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.ds-ad { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.ds-rozet { flex: none; font-size: .75rem; padding: .1rem .5rem; border-radius: 999px; background: var(--tag-bg); color: var(--muted); }
+.ds-sira { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: .4rem; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .4rem .6rem; }
+.ds-sira-btn { display: flex; gap: .25rem; }
+.ds-sonuc { display: grid; gap: .2rem; }
+.ds-sonuc-ust { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ds-kazanc { color: #1a8f4c; font-weight: 600; }
+.ds-ozet { margin: 0; font-weight: 600; }
+.ds-onay { display: flex; gap: .55rem; align-items: flex-start; font-size: .9rem; }
+.ds-onay input { margin-top: .2rem; inline-size: 1.1rem; block-size: 1.1rem; }
+.ds-alan { display: grid; gap: .3rem; }
+.ds-girdi { font: inherit; padding: .55rem .7rem; border-radius: var(--radius-md, 12px); border: 1px solid var(--border); background: var(--bg); color: var(--text); width: 100%; box-sizing: border-box; }
+.ds-uyari { margin: 0; font-size: .88rem; color: #b36b00; }
+.ds-mesaj { margin: 0; min-height: 1.2rem; font-size: .9rem; overflow-wrap: anywhere; }
+.ds-hata { color: #e5584a; font-weight: 600; }
+@media (max-width: 520px) { .ds-sira { grid-template-columns: minmax(0, 1fr) auto; } .ds-btn { flex: 1 1 auto; } }

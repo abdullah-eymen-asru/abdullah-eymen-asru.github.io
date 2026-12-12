@@ -8,7 +8,7 @@ export const el = (e, oz = {}, ...c) => {
   const d = document.createElement(e);
   for (const [k, v] of Object.entries(oz)) {
     if (v == null || v === false) continue;
-    if (k === "class") d.className = v; else if (k === "text") d.textContent = v; else d.setAttribute(k, v === true ? "" : v);
+    if (k === "class") d.className = v; else if (k === "text") d.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else d.setAttribute(k, v === true ? "" : v);
   }
   for (const x of c.flat()) if (x != null && x !== false) d.append(x);
   return d;

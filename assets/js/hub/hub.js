@@ -27,6 +27,7 @@ const ACIKLAMA = {
   "tool-donusturucu": "PDF/Word/PowerPoint/görsel dönüştür, tarayıcıda düzenle.",
   "tool-belge-tarayici": "Belgeleri tara, birleştir, boyutunu küçült; PDF/ZIP olarak indir.",
   "tool-metadata": "Fotoğraf, video, Office, PDF ve ZIP dosyalarındaki gizli üst veriyi (konum, yazar, tarih) temizle.",
+  "tool-dosyasikistir": "PDF, görsel, Word/PowerPoint/Excel, ZIP ve metin dosyalarını ayrı ayrı sıkıştır; PDF, görsel ve Office dosyalarını tek PDF'te birleştir. Sunucu seçeneği en üstte.",
   "tool-pdfbol": "PDF'i aralıklara, sayfa sayısına, boyuta göre böl; küçük resimlerden sayfa seç, ayıkla, sil, döndür. Dosya cihazından çıkmaz.",
   "tool-havastil": "Hava durumuna göre katman, ayakkabı ve renk önerisi (CLO motoru) + doğrulanmış haber taktiği.",
   "tool-gundem360": "Küresel haber ajansları, ekonomi, teknoloji ve dünya think-tank yayınlarından kişiselleştirilebilir 10 dakikalık gündem paneli (sunucuda depolama yok).",
@@ -48,7 +49,7 @@ const SON_ANAHTAR = "aea_hub_son";
 
 const el = (e, oz = {}, ...c) => {
   const d = document.createElement(e);
-  for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") d.className = v; else if (k === "text") d.textContent = v; else d.setAttribute(k, v === true ? "" : v); }
+  for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") d.className = v; else if (k === "text") d.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else d.setAttribute(k, v === true ? "" : v); }
   for (const x of c.flat()) if (x != null && x !== false) d.append(x);
   return d;
 };

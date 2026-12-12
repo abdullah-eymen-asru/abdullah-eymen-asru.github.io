@@ -14,7 +14,7 @@ import { supabase } from "./supabase-client.js";
 import { kodOnbelleginiSifirla, tarayiciKopyalariniYenile, siteyiTamYenile, yenilendiBilgisiAl } from "./taze-kod.js";
 import { depoOzeti, onbellekTemizle, kuyrukTemizle, kasaVarMi, kasaSil, kasaOlustur } from "./kesinti.js";
 
-const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
+const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
 
 const BOT_ANAHTARLARI = ["aea_bk_gecis_v1", "aea_ts_durum_v1", "aea_wk_v1"];
 const PANEL_ONEKLERI = ["gy_", "mt:", "r2_medya_durum", "aea_ak_", "aea_panel_", "aea_tercih_", "aea_r2kota_", "aea_hareketsizlik_gun"];

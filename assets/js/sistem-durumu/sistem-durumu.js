@@ -17,7 +17,7 @@ import { durum as kd, saglikKontrol, kesintiOlay, kesintiOturumu } from "../core
  *  • Her kart kendi try/catch'iyle çizilir (guvenliKart); her ağ kontrolü Promise.allSettled ile bağımsız çalışır. */
 const ikincil = (yol) => import(yol).catch((h) => { console.warn(`Sistem Durumu: ikincil modül yüklenemedi (${yol}):`, h); return null; });
 const kok = document.getElementById("sd-kok");
-const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } n.append(...c.filter((x) => x != null)); return n; };
+const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v); } n.append(...c.filter((x) => x != null)); return n; };
 const bayt = (n) => { const u = ["B", "KB", "MB", "GB"]; let i = 0, v = Number(n || 0); while (v >= 1024 && i < 3) { v /= 1024; i++; } return `${v.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} ${u[i]}`; };
 
 async function sonda(url, { ms = 7000, secenek = {}, json = false } = {}) {

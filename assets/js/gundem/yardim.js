@@ -7,7 +7,7 @@ export function el(etiket, oz = {}, ...cocuklar) {
   for (const [k, v] of Object.entries(oz)) {
     if (v == null || v === false) continue;
     if (k === "class") n.className = v;
-    else if (k === "text") n.textContent = v;
+    else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v);
     else if (k === "on") { for (const [olay, fn] of Object.entries(v)) n.addEventListener(olay, fn); }
     else n.setAttribute(k, v === true ? "" : String(v));
   }

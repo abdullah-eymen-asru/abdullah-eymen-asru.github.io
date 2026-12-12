@@ -11,7 +11,7 @@
  */
 import { trKarsilastir, trKucuk } from "../core/worker-envanteri.js";
 
-const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
+const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
 
 const IKON = { ok: "✓", uyari: "!", hata: "✕", yok: "–", bekliyor: "…" };
 /** Kart gövdesinde YALNIZCA tek satırlık gerçek neden: ilk cümle/parantez öncesi. Uç listesi ve çoklu olasılık "Detaylı Çözüm Rehberi"ndedir. */

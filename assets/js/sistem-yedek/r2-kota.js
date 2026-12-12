@@ -35,7 +35,7 @@ let son = null, ucusta = null, zamanlayici = null;
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
 const bayt = (n) => { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0, v = Number(n || 0); while (v >= 1024 && i < 4) { v /= 1024; i++; } return `${v.toLocaleString("tr-TR", { maximumFractionDigits: v >= 100 || i === 0 ? 0 : 1 })} ${u[i]}`; };
 const yuzde = (a, b) => (b ? Math.min(999, (a / b) * 100) : 0);
-const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } n.append(...c.filter((x) => x != null)); return n; };
+const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v); } n.append(...c.filter((x) => x != null)); return n; };
 
 async function cek(zorla = false) {
   if (!zorla) { try { const p = JSON.parse(localStorage.getItem(ANAHTAR) || "null"); if (p && Date.now() - p.t < TTL) { son = p; return p; } } catch { /* yok say */ } }

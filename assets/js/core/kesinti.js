@@ -250,7 +250,7 @@ export async function kuyrukOzet() {
     let govde = null;
     try { govde = JSON.parse(await coz(o.govde)); } catch { /* yok say */ }
     const tablo = (o.url.split("/rest/v1/")[1] || "").split("?")[0];
-    cikti.push({ id: o.id, uid: o.uid, t: o.t, yontem: o.yontem, tablo, govde, yas: Date.now() - o.t });
+    cikti.push({ id: o.id, uid: o.uid, t: o.t, yontem: o.yontem, tablo, govde, yas: Date.now() - o.t, basarisiz: o.basarisiz || null, deneme: o.deneme || 0 });
   }
   return cikti;
 }

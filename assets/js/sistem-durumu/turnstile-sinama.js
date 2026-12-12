@@ -17,7 +17,7 @@ const API = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explic
 
 function el(t, oz = {}, ...c) {
   const n = document.createElement(t);
-  for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : String(v)); }
+  for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : String(v)); }
   for (const x of c) if (x != null) n.append(x);
   return n;
 }

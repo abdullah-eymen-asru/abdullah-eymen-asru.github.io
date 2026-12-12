@@ -46,7 +46,7 @@ const el = (tag, ozellik = {}, ...cocuk) => {
   for (const [k, v] of Object.entries(ozellik)) {
     if (v == null || v === false) continue;
     if (k === "class") n.className = v;
-    else if (k === "text") n.textContent = v;
+    else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v);
     else n.setAttribute(k, v === true ? "" : v);
   }
   for (const c of cocuk.flat()) if (c != null && c !== false) n.append(c);

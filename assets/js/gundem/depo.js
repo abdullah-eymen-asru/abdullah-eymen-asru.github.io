@@ -184,6 +184,15 @@ export async function depoAc(supabase, uid) {
     },
 
     bosalt,
+    /** Kaydedilmemiş (ya da yazılmakta olan) değişiklik var mı? */
+    get bekliyor() { return bekleyen.size > 0 || yazanVar; },
+    /** "Kaydet" düğmesi: bekleyen yazmayı hemen yapar; {ok, hata} döner. */
+    async hemenKaydet() {
+      for (let i = 0; i < 40 && yazanVar; i++) await new Promise((c) => setTimeout(c, 100));
+      await bosalt();
+      for (let i = 0; i < 40 && yazanVar; i++) await new Promise((c) => setTimeout(c, 100));
+      return { ok: !bekleyen.size && !durum.hata, hata: durum.hata || null };
+    },
     kapat() { document.removeEventListener("visibilitychange", gorunurluk); window.removeEventListener("pagehide", bosalt); return bosalt(); },
   };
 }

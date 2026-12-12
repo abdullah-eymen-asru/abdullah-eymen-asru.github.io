@@ -10,14 +10,51 @@ import { normalizeEt, kisaHash } from "./ayristir.js";
 import { kesifEt } from "./getir.js";
 import { el, goreceZaman } from "./yardim.js";
 
-const SAYFA = 40;                                  // her kutuda bir seferde gösterilen kayıt (gerisi "Daha fazla" ile)
+const SAYFA = 40;
+/** Boş / null / "null" / "undefined" değerleri yerine kısa, anlamlı bir metin gösterir. */
+const dolu = (v, yedek) => { const t = v == null ? "" : String(v).trim(); return !t || /^(null|undefined|nan)$/i.test(t) ? yedek : t; };                                  // her kutuda bir seferde gösterilen kayıt (gerisi "Daha fazla" ile)
 
-export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSilindi, jetonAl, bildir, okunanAd }) {
+export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti: secimDegistiDis, tumunuSilindi, jetonAl, bildir, okunanAd }) {
   const kok = el("section", { class: "g360-panel", "aria-label": "Kaynaklar ve verilerim" });
+  const kaynakAdi = (id) => dolu(id == null ? null : okunanAd(id), "Kaynak bilinmiyor");
   const sekmeBar = el("div", { class: "g360-alt-sekmeler", role: "tablist" });
   const govde = el("div", { class: "g360-panel-govde" });
   kok.append(sekmeBar, govde);
   let sekme = "kaynaklar", ara = "";
+  const secimDegisti = () => { secimDegistiDis(); degisti(); };
+
+  /* ---------- Kaydet çubuğu: değişiklik durumunu ve kaydı açıkça gösterir ---------- */
+  const kbIkon = el("span", { class: "g360-kb-ikon", "aria-hidden": "true" });
+  const kbMetin = el("span", { class: "g360-kb-metin" });
+  const kbDugme = el("button", { type: "button", class: "g360-btn g360-btn--birincil", text: "💾 Kaydet" });
+  const kaydetBar = el("div", { class: "g360-kaydet-bar", role: "status", "aria-live": "polite" }, kbIkon, kbMetin, kbDugme);
+  let kbDurum = "temiz", kbSon = "", kbHata = "";
+  function kaydetGuncelle() {
+    const bekliyor = depo.bekliyor;
+    if (kbDurum === "kaydediliyor") { /* sürüyor */ }
+    else if (depo.durum.hata) { kbDurum = "hata"; kbHata = depo.durum.hata; }
+    else if (bekliyor) kbDurum = "bekliyor";
+    else if (kbDurum === "bekliyor" || kbDurum === "hata") { kbDurum = "kayitli"; kbSon = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); }
+    const M = {
+      temiz: ["✓", "Tüm değişiklikler hesabında kayıtlı.", "temiz"],
+      kayitli: ["✓", `Kaydedildi (${kbSon}). Değişikliklerin hesabında güvende.`, "kayitli"],
+      bekliyor: ["●", "Kaydedilmemiş değişiklik var. Birkaç saniye içinde kendiliğinden kaydedilir; beklemeden “Kaydet”e basabilirsin.", "bekliyor"],
+      kaydediliyor: ["…", "Kaydediliyor…", "bekliyor"],
+      hata: ["⚠", `Kaydedilemedi: ${dolu(kbHata, "bilinmeyen hata")} “Kaydet” ile yeniden dene.`, "hata"],
+    }[kbDurum];
+    kbIkon.textContent = M[0]; kbMetin.textContent = M[1]; kaydetBar.dataset.durum = M[2];
+    kbDugme.disabled = kbDurum === "kaydediliyor" || kbDurum === "temiz" || kbDurum === "kayitli";
+  }
+  kbDugme.addEventListener("click", async () => {
+    kbDurum = "kaydediliyor"; kaydetGuncelle();
+    const r = await depo.hemenKaydet();
+    if (r.ok) { kbDurum = "kayitli"; kbSon = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }); bildir("Değişiklikler kaydedildi ✓"); }
+    else { kbDurum = "hata"; kbHata = dolu(r.hata, "bağlantıyı kontrol et."); }
+    kaydetGuncelle();
+  });
+  const degisti = () => { kbDurum = "bekliyor"; kaydetGuncelle(); };
+  const kbSayac = setInterval(() => { if (!kok.isConnected) { clearInterval(kbSayac); return; } kaydetGuncelle(); }, 700);
+  kaydetGuncelle();
 
   const SEKMELER = [["kaynaklar", "Kaynaklar"], ["ekle", "Kaynak ekle"], ["veri", "Verilerim"]];
   function sekmeleriCiz() {
@@ -73,7 +110,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
       liste.replaceChildren(...(parcalar.length ? parcalar : [el("p", { class: "muted", text: "Eşleşen kaynak yok." })]));
     }
     listeCiz();
-    govde.replaceChildren(el("p", { class: "g360-not", text: "Seçimin hesabında (Supabase) saklanır; tarayıcıda hiçbir şey tutulmaz. Değişiklikler hemen kaydedilir; haberleri yeni seçime göre getirmek için “Yeni haberleri getir”e bas." }), uste, liste);
+    govde.replaceChildren(kaydetBar, el("p", { class: "g360-not", text: "Seçimin hesabında (Supabase) saklanır; tarayıcıda hiçbir şey tutulmaz. Değişiklikler hemen kaydedilir; haberleri yeni seçime göre getirmek için “Yeni haberleri getir”e bas." }), uste, liste);
   }
 
   /* ---------- Kaynak ekle ---------- */
@@ -100,7 +137,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
     };
     ekle.addEventListener("click", yap);
     girdi.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); yap(); } });
-    govde.replaceChildren(el("p", { class: "g360-not", text: "Bir site adresi ya da doğrudan RSS/Atom bağlantısı gir. RSS otomatik aranır; bulunamazsa Google News yedeği kullanılır ve sana bildirilir. Özel kaynaklar “Özel Listem” sekmesinde de görünür." }),
+    govde.replaceChildren(kaydetBar, el("p", { class: "g360-not", text: "Bir site adresi ya da doğrudan RSS/Atom bağlantısı gir. RSS otomatik aranır; bulunamazsa Google News yedeği kullanılır ve sana bildirilir. Özel kaynaklar “Özel Listem” sekmesinde de görünür." }),
       el("div", { class: "g360-arac-alt" }, girdi, ekle), sonuc);
   }
 
@@ -161,7 +198,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
       const q = normalizeEt(d.ara);
       const suzulen = q ? liste.filter((o) => normalizeEt(metni(o)).includes(q)) : liste;
       const gorunen = suzulen.slice(0, d.sayfa * SAYFA);
-      ul.replaceChildren(...(gorunen.length ? gorunen.map((o) => satir(o)) : [el("li", { class: "g360-kayit g360-kayit--bos" }, el("span", { class: "muted", text: liste.length ? "Eşleşen kayıt yok." : "Kayıt yok." }))]));
+      ul.replaceChildren(...(gorunen.length ? gorunen.map((o) => satir(o)) : [el("li", { class: "g360-kayit g360-kayit--bos" }, el("span", { class: "muted", text: liste.length ? "Eşleşen kayıt yok." : "Henüz kayıt yok." }))]));
       alt.replaceChildren(el("span", { class: "g360-not", text: `${gorunen.length}/${suzulen.length} gösteriliyor` }),
         suzulen.length > gorunen.length ? el("button", { type: "button", class: "g360-btn", text: `Daha fazla (${Math.min(SAYFA, suzulen.length - gorunen.length)})`, on: { click: () => { d.sayfa += 1; icerikCiz(); } } }) : null,
         q && suzulen.length ? silDugmesi(`Eşleşen ${suzulen.length} kaydı sil`, () => { for (const o of suzulen) tumunuSil.tek(o); ciz(); }, true) : null);
@@ -184,8 +221,8 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
       silinenKutu.replaceChildren(el("h4", { text: `Geri alınabilir silmeler (${liste.length})` }),
         el("p", { class: "g360-not", text: `Silme sonrası ${depo.kota.geri_al_dk || 5} dakika içinde geri alınabilir.` }),
         el("ul", { class: "g360-kayit-liste" }, liste.map((x) => el("li", { class: "g360-kayit" },
-          el("span", { class: "g360-kayit-metin" }, el("span", { text: `${ad[x.kapsam] || x.kapsam}${x.kendi ? "" : ` — ${x.eposta || x.ad || "kullanıcı"}`}` }),
-            el("small", { class: "muted", text: `${x.okunan} okundu · ${x.yerimi} liste · ${x.ozel} özel kaynak · kalan ${sureMetni(x.kalan_sn)}` })),
+          el("span", { class: "g360-kayit-metin" }, el("span", { text: `${ad[x.kapsam] || dolu(x.kapsam, "Silinen veri")}${x.kendi ? "" : ` — ${dolu(x.eposta || x.ad, "kullanıcı")}`}` }),
+            el("small", { class: "muted", text: `${x.okunan | 0} okundu · ${x.yerimi | 0} liste · ${x.ozel | 0} özel kaynak · kalan ${sureMetni(Math.max(0, x.kalan_sn | 0))}` })),
           silDugmesi("↩ Geri al", async () => {
             try { await depo.geriAl(x.id); if (x.kendi) { if (Array.isArray(depo.tercih.secili)) { secili.clear(); for (const i of depo.tercih.secili) secili.add(i); } for (const o of depo.ozel) secili.add(o.id); secimDegisti(); } bildir("Silme geri alındı ✓"); ciz(); }
             catch (h) { bildir(`Geri alınamadı: ${String(h?.message || h).slice(0, 140)}`); }
@@ -196,7 +233,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
 
   function veriCiz() {
     const okunan = depo.okunanlar, yerimi = depo.yerimleri, ozel = depo.ozel, k = depo.kota;
-    const satir = (metin, alt, sil) => el("li", { class: "g360-kayit" }, el("span", { class: "g360-kayit-metin" }, el("span", { text: metin }), el("small", { class: "muted", text: alt })),
+    const satir = (metin, alt, sil) => el("li", { class: "g360-kayit" }, el("span", { class: "g360-kayit-metin" }, el("span", { text: dolu(metin, "(adsız)") }), el("small", { class: "muted", text: dolu(alt, "ayrıntı yok") })),
       el("button", { type: "button", class: "g360-ikon-btn", "aria-label": "Sil", title: "Sil", text: "✕", on: { click: () => { sil(); ciz(); } } }));
     const dkTarih = (z) => goreceZaman(z * 60000);
     const uyarilar = [];
@@ -204,19 +241,20 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti, tumunuSil
     if (depo.durum.hata) uyarilar.push(depo.durum.hata);
     const ozelSil = (o) => { secili.delete(o.id); depo.ozelYaz(depo.ozel.filter((x) => x.id !== o.id)); secimDegisti(); };
     govde.replaceChildren(
+      kaydetBar,
       ...uyarilar.map((u) => el("p", { class: "g360-uyari", text: u })),
       el("p", { class: "g360-not", text: "Bu veriler hesabında (Supabase) tutulur; haber içeriği değil yalnızca küçük künyeler saklanır. Tarayıcında hiçbir şey kalmaz. Tek tek (✕) ya da toplu silebilirsin; toplu silmeler kısa süre geri alınabilir; yedeğe ve geri yüklemeye dahildir." }),
       geriAlKutu,
       kayitBolumu({ baslik: "Okundu işaretleri", kapsam: "okunanlar",
         aciklama: `Kota: ${sinirMetni(k.okunan_azami)} kayıt${k.okunan_gun > 0 ? ` · ${k.okunan_gun} gün` : " · süresiz"}. Dolunca en eskiler düşer.`,
-        liste: okunan, metni: (o) => `${o.b || ""} ${okunanAd(o.k)}`,
-        satir: (o) => satir(o.b || "(başlıksız)", `${okunanAd(o.k)} · ${dkTarih(o.z)}`, () => depo.okunanlariSil(o.h)), tumunuSil: { tek: (o) => depo.okunanlariSil(o.h) } }),
+        liste: okunan, metni: (o) => `${dolu(o.b, "")} ${kaynakAdi(o.k)}`,
+        satir: (o) => satir(dolu(o.b, "(başlıksız yazı)"), [kaynakAdi(o.k), dkTarih(o.z)].filter(Boolean).join(" · "), () => depo.okunanlariSil(o.h)), tumunuSil: { tek: (o) => depo.okunanlariSil(o.h) } }),
       kayitBolumu({ baslik: "Okuma listesi", kapsam: "yer_imleri", aciklama: `Kota: ${sinirMetni(k.yerimi_azami)} yazı · kendiliğinden silinmez.`,
-        liste: yerimi, metni: (o) => `${o.b || ""} ${o.s || okunanAd(o.k)}`,
-        satir: (o) => satir(o.b || "(başlıksız)", `${o.s || okunanAd(o.k)} · ${dkTarih(o.z)}`, () => depo.yerimleriniSil(o.h)), tumunuSil: { tek: (o) => depo.yerimleriniSil(o.h) } }),
+        liste: yerimi, metni: (o) => `${dolu(o.b, "")} ${dolu(o.s, kaynakAdi(o.k))}`,
+        satir: (o) => satir(dolu(o.b, "(başlıksız yazı)"), [dolu(o.s, kaynakAdi(o.k)), dkTarih(o.z)].filter(Boolean).join(" · "), () => depo.yerimleriniSil(o.h)), tumunuSil: { tek: (o) => depo.yerimleriniSil(o.h) } }),
       kayitBolumu({ baslik: "Özel kaynaklarım", kapsam: "ozel_kaynaklar", aciklama: `Kota: ${sinirMetni(k.ozel_azami)} kaynak.`,
         liste: ozel, metni: (o) => `${o.ad} ${o.site || ""}`,
-        satir: (o) => satir(o.ad, o.rss ? "orijinal RSS" : "Google News yedeği", () => ozelSil(o)),
+        satir: (o) => satir(dolu(o.ad, dolu(o.site, "(adsız kaynak)")), o.rss ? "orijinal RSS" : "Google News yedeği", () => ozelSil(o)),
         tumunuSil: { tek: ozelSil, sonra: () => { for (const o of ozel) secili.delete(o.id); secimDegisti(); } } }),
       silinenKutu,
       el("div", { class: "g360-veri-bolum" }, el("h4", { text: "Her şeyi sil" }), el("p", { class: "g360-not", text: "Kaynak seçimlerin, özel kaynakların, okundu işaretlerin, okuma listen, tercihlerin ve son çekim kopyan silinir; Gündem 360 ilk günkü haline döner. Süre içinde geri alınabilir." }),

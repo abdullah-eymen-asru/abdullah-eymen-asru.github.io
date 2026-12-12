@@ -12,7 +12,7 @@ const GB = 1024 ** 3;
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
 const gb = (b) => (Number(b || 0) / GB).toLocaleString("tr-TR", { maximumFractionDigits: 3 });
 const yuzde = (a, b) => (b > 0 ? Math.min(999, (a / b) * 100) : 0);
-const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
+const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v); } for (const x of c.flat()) if (x != null && x !== false) n.append(x.nodeType ? x : document.createTextNode(String(x))); return n; };
 const seviye = (y) => (y >= 90 ? "rk-tehlike" : y >= 70 ? "rk-uyari" : "");
 
 function olcu(ad, kullanilan, sinir, birim, not) {

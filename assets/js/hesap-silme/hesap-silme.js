@@ -29,7 +29,7 @@ export function el(etiket, ozellikler = {}, cocuklar = []) {
   for (const [k, v] of Object.entries(ozellikler)) {
     if (v == null || v === false) continue;
     if (k === "class") e.className = v;
-    else if (k === "text") e.textContent = v;
+    else if (k === "text") e.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v);
     else e.setAttribute(k, v === true ? "" : String(v));
   }
   for (const c of [].concat(cocuklar)) if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);

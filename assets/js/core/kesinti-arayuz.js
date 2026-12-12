@@ -5,7 +5,7 @@
 const KAPAT_ANAHTARI = "aea_kesinti_kapat";
 const el = (etiket, oz = {}, ...c) => {
   const n = document.createElement(etiket);
-  for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v); }
+  for (const [k, v] of Object.entries(oz)) { if (v == null || v === false) continue; if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v); }
   n.append(...c.filter((x) => x != null));
   return n;
 };
@@ -92,41 +92,88 @@ export function kesintiArayuzuKur(K) {
     document.body.append(rozet);
   }
 
+  const TABLO_AD = { notlar: "Notlar", gundem_kullanici: "Gündem 360 verileri", gundem_akis: "Gündem 360 akışı", profiles: "Profil", yorumlar: "Yorumlar" };
+  const tabloAdi = (t) => { const x = String(t || "").trim(); if (!x) return "Kayıt"; if (TABLO_AD[x]) return TABLO_AD[x]; const y = x.replace(/_/g, " "); return y.charAt(0).toLocaleUpperCase("tr-TR") + y.slice(1); };
+  const BASLIK_ALAN = ["baslik", "title", "ad", "name", "konu", "etiket", "metin", "icerik"];
+  function islemOzeti(o) {
+    const g = Array.isArray(o.govde) ? o.govde[0] : o.govde;
+    if (!g || typeof g !== "object") return "";
+    for (const f of BASLIK_ALAN) { const v = g[f]; if (typeof v === "string" && v.trim()) return v.trim().replace(/\s+/g, " ").slice(0, 90); }
+    return "";
+  }
+  const IS_TUR = { POST: ["➕", "Yeni kayıt eklendi", "ekle"], PATCH: ["✏️", "Kayıt güncellendi", "guncelle"], PUT: ["✏️", "Kayıt yazıldı", "guncelle"], DELETE: ["🗑️", "Kayıt silindi", "sil"] };
+  const ONAY_BEKLER = (o) => o.yontem === "DELETE" || o.yas > 10 * 60 * 1000;
+
   async function kuyrukPenceresi() {
     document.querySelector(".kst-modal")?.remove();
-    const liste = await kuyrukOzet();
+    const liste = (await kuyrukOzet()).sort((x, y) => x.t - y.t);
     const kap = el("div", { class: "kst-modal", role: "dialog", "aria-modal": "true", "aria-label": "Bekleyen işlemler" });
-    const kutu = el("div", { class: "kst-kutu" });
+    const kutu = el("div", { class: "kst-kutu kst-kutu--genis" });
     const kapat = el("button", { type: "button", class: "kst-dugme", "aria-label": "Pencereyi kapat" }, "Kapat");
     kapat.addEventListener("click", () => kap.remove());
     kap.addEventListener("click", (e) => { if (e.target === kap) kap.remove(); });
-    const durumYazi = el("p", { class: "kst-alt", role: "status" });
-    const ul = el("ul", { class: "kst-kuyruk-liste" });
-    const YONTEM = { POST: "Ekleme", PATCH: "Güncelleme", DELETE: "Silme", PUT: "Yazma" };
-    if (!liste.length) ul.append(el("li", { text: "Bekleyen işlem yok." }));
+    kap.addEventListener("keydown", (e) => { if (e.key === "Escape") kap.remove(); });
+    const durumYazi = el("p", { class: "kst-alt kst-durum-yazi", role: "status", "aria-live": "polite" });
+
+    const hazir = liste.filter((o) => !ONAY_BEKLER(o) && !o.basarisiz).length;
+    const onay = liste.filter((o) => ONAY_BEKLER(o) && !o.basarisiz).length;
+    const hatali = liste.filter((o) => o.basarisiz).length;
+    const sayac = (n, ad, sinif) => el("div", { class: `kst-sayac ${sinif}` }, el("strong", { text: String(n) }), el("span", { text: ad }));
+    const ozetSatiri = el("div", { class: "kst-sayaclar" }, sayac(liste.length, "toplam", ""), sayac(hazir, "otomatik gönderilecek", "kst-s-ok"), sayac(onay, "onayını bekliyor", "kst-s-uyari"), sayac(hatali, "gönderilemedi", "kst-s-hata"));
+
+    const ul = el("ul", { class: "kst-kuyruk-liste kst-kuyruk-kartlar" });
+    if (!liste.length) ul.append(el("li", { class: "kst-bos" }, el("strong", { text: "✓ Bekleyen işlem yok" }), el("span", { text: "Yaptığın tüm değişiklikler sunucuya ulaştı." })));
     for (const o of liste) {
-      const sil = el("button", { type: "button", class: "kst-dugme" }, "Vazgeç");
-      sil.addEventListener("click", async () => { await kuyrukSil(o.id); kuyrukPenceresi(); });
-      const ozet = o.govde && typeof o.govde === "object" ? Object.keys(Array.isArray(o.govde) ? o.govde[0] || {} : o.govde).slice(0, 6).join(", ") : "";
-      ul.append(el("li", {}, el("div", {}, el("strong", { text: `${YONTEM[o.yontem] || o.yontem} · ${o.tablo || "kayıt"}` }), el("small", { text: ` · ${dkOnce(o.yas)}${o.yontem === "DELETE" ? " · yıkıcı işlem" : ""}` }), ozet ? el("div", { class: "kst-alt", text: `Alanlar: ${ozet}` }) : null), sil));
+      const [ikon, baslik, sinif] = IS_TUR[o.yontem] || ["•", `${o.yontem} işlemi`, "guncelle"];
+      const ozet = islemOzeti(o);
+      const alanlar = o.govde && typeof o.govde === "object" ? Object.keys(Array.isArray(o.govde) ? o.govde[0] || {} : o.govde).slice(0, 6) : [];
+      const durumRozet = o.basarisiz ? el("span", { class: "kst-rozet-mini kst-r-hata", text: `Gönderilemedi · ${o.basarisiz}` })
+        : ONAY_BEKLER(o) ? el("span", { class: "kst-rozet-mini kst-r-uyari", text: o.yontem === "DELETE" ? "Silme: onayın gerekir" : "Eski: onayın gerekir" })
+        : el("span", { class: "kst-rozet-mini kst-r-ok", text: "Bağlantı gelince kendiliğinden gider" });
+      const tekGonder = el("button", { type: "button", class: "kst-dugme kst-birincil" }, "Şimdi gönder");
+      const vazgec = el("button", { type: "button", class: "kst-dugme" }, "Vazgeç");
+      vazgec.addEventListener("click", async () => {
+        if (o.yontem === "DELETE" || window.confirm("Bu işlem sunucuya hiç gönderilmeyecek. Vazgeçilsin mi?")) { await kuyrukSil(o.id); kuyrukPenceresi(); }
+      });
+      tekGonder.addEventListener("click", async () => {
+        tekGonder.disabled = true; durumYazi.textContent = "Gönderiliyor…";
+        const sn = await kuyrukGonder({ yalnizId: o.id });
+        durumYazi.textContent = sn.girisGerek ? "Gönderebilmek için gerçek bir oturum gerekir: sunucu çalışırken çıkış yapıp normal giriş yap." : sn.gonderilen ? "İşlem gönderildi ✓" : "Gönderilemedi; bağlantıyı kontrol edip yeniden dene.";
+        if (sn.gonderilen) kuyrukPenceresi(); else tekGonder.disabled = false;
+      });
+      ul.append(el("li", { class: `kst-islem kst-i-${sinif}` },
+        el("span", { class: "kst-islem-ikon", "aria-hidden": "true", text: ikon }),
+        el("div", { class: "kst-islem-govde" },
+          el("div", { class: "kst-islem-ust" }, el("strong", { text: baslik }), el("span", { class: "kst-etiket", text: tabloAdi(o.tablo) }), el("small", { class: "kst-zaman", text: dkOnce(o.yas) })),
+          ozet ? el("div", { class: "kst-islem-ozet", text: `“${ozet}”` }) : null,
+          alanlar.length ? el("div", { class: "kst-alt", text: `Değişen alanlar: ${alanlar.join(", ")}` }) : null,
+          durumRozet),
+        el("div", { class: "kst-islem-eylem" }, tekGonder, vazgec)));
     }
-    const gonder = el("button", { type: "button", class: "kst-dugme kst-birincil" }, "Şimdi gönder");
-    const indir = el("button", { type: "button", class: "kst-dugme" }, "Yedek olarak indir (JSON)");
+    const gonder = el("button", { type: "button", class: "kst-dugme kst-birincil" }, "Hepsini şimdi gönder");
+    const indir = el("button", { type: "button", class: "kst-dugme" }, "Yedek indir (JSON)");
     const hepsi = el("button", { type: "button", class: "kst-dugme kst-tehlike" }, "Hepsini sil");
+    gonder.disabled = !liste.length; indir.disabled = !liste.length; hepsi.disabled = !liste.length;
     gonder.addEventListener("click", async () => {
       gonder.disabled = true; durumYazi.textContent = "Gönderiliyor…";
-      const s = await kuyrukGonder({});
-      durumYazi.textContent = s.girisGerek ? "Gönderebilmek için gerçek bir oturum gerekir: sunucu çalışırken çıkış yapıp normal giriş yap." : `Gönderilen: ${s.gonderilen} · hata: ${s.hata} · kalan: ${s.kalan}`;
-      gonder.disabled = false; if (!s.kalan) setTimeout(() => kap.remove(), 1200);
+      const sn = await kuyrukGonder({});
+      durumYazi.textContent = sn.girisGerek ? "Gönderebilmek için gerçek bir oturum gerekir: sunucu çalışırken çıkış yapıp normal giriş yap." : `Gönderilen: ${sn.gonderilen} · hata: ${sn.hata} · kalan: ${sn.kalan}`;
+      gonder.disabled = false; if (!sn.kalan) setTimeout(() => kap.remove(), 1200);
     });
     indir.addEventListener("click", () => kuyrukIndir());
     hepsi.addEventListener("click", async () => { if (window.confirm("Bekleyen TÜM işlemler silinsin mi? Bu geri alınamaz; sunucuya hiç gönderilmeyecekler.")) { await kuyrukTemizle(); kap.remove(); } });
-    kutu.append(el("h2", { text: "Bekleyen işlemler" }),
-      el("p", { class: "kst-alt", text: "Sunucuya ulaşılamadığında yaptığın değişiklikler cihazında şifreli olarak bekletilir. Sunucu dönünce gerçek oturumunla sırayla gönderilir. Silme işlemleri ve 10 dakikadan eski kayıtlar otomatik gönderilmez; buradan onayınla gönderirsin." }),
-      ul, durumYazi, el("div", { class: "kst-eylem" }, gonder, indir, hepsi, kapat));
+    kutu.append(
+      el("div", { class: "kst-baslik" }, el("h2", { text: "⏳ Bekleyen işlemler" }), kapat),
+      el("p", { class: "kst-alt", text: "Sunucuya ulaşılamadığında yaptığın değişiklikler bu cihazda şifreli olarak bekletilir ve sırayla gönderilir." }),
+      ozetSatiri,
+      el("ol", { class: "kst-adimlar" },
+        el("li", { text: "Bağlantı dönünce taze (10 dakikadan yeni) ekleme/güncellemeler kendiliğinden gider." }),
+        el("li", { text: "Silme işlemleri ve eski kayıtlar yanlışlıkla veri kaybı olmasın diye yalnızca senin onayınla gider." }),
+        el("li", { text: "Gerçek oturum gerekir: çevrim dışı girişle açtıysan çıkış yapıp normal giriş yap." })),
+      ul, durumYazi, el("div", { class: "kst-eylem kst-alt-eylem" }, gonder, indir, hepsi));
     kap.append(kutu);
     document.body.append(kap);
-    gonder.focus();
+    kapat.focus();
   }
 
   const bildir = (metin, tur = "") => {

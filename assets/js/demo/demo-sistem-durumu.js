@@ -10,7 +10,7 @@ const el = (t, oz = {}, ...c) => {
   const n = document.createElement(t);
   for (const [k, v] of Object.entries(oz)) {
     if (v == null || v === false) continue;
-    if (k === "class") n.className = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v);
+    if (k === "class") n.className = v; else if (k === "text") n.textContent = (v === "null" || v === "undefined" || v === "NaN" ? "—" : v); else n.setAttribute(k, v === true ? "" : v);
   }
   for (const x of c.flat()) if (x != null && x !== false) n.append(x);
   return n;
