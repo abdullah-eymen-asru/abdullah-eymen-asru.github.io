@@ -22,6 +22,11 @@ import { UYARI_ESIGI, buyukDosyaUyarisi, yerelYonerge } from "../donusturucu/buy
 import { hata as trHata } from "../core/hata-metni.js";
 
 const MAKS_OGE = 300;
+/** ZIP (DEFLATE) düzeyleri: küçükten büyüğe sıralı; ne kazandırdığı/ne kadar sürdüğü açık. */
+const ZIP_SEVIYELERI = [
+  ["1", "1 · En hızlı — en az küçülme"], ["3", "3 · Hızlı — düşük küçülme"], ["5", "5 · Dengeli-hızlı"],
+  ["6", "6 · Standart (varsayılan; çoğu ZIP aracının seçimi)"], ["7", "7 · İyi — biraz yavaş"], ["8", "8 · Çok iyi — yavaş"], ["9", "9 · En küçük — en yavaş"],
+];
 const MAKS_DOSYA = 250 * 1024 * 1024;
 
 const kok = document.getElementById("bt-kok");
@@ -234,11 +239,11 @@ function ayarKarti() {
     ["png", "PNG", "Kayıpsız görsel; büyük dosya, kalite ayarı uygulanmaz."],
     ["webp", "WebP", "JPG'den küçük modern görsel (bazı eski uygulamalar açamaz)."],
     ["ayni", "Aynı biçim", "Her sayfa yüklediğin dosyanın biçiminde (JPG→JPG, PNG→PNG; PDF/HEIC → JPG) çıkar."]],
-  degisince: (v) => { if (v === "pdf") ayar.cikti = "pdf"; else { ayar.cikti = "gorsel"; ayar.format = v; } paketSatiri.hidden = ayar.cikti === "pdf"; eylemGuncelle(); tahminiTetikle(); } });
+  degisince: (v) => { if (v === "pdf") ayar.cikti = "pdf"; else { ayar.cikti = "gorsel"; ayar.format = v; } paketSatiri.hidden = ayar.cikti === "pdf" && !ayar.pdfAyri; eylemGuncelle(); tahminiTetikle(); } });
 
   const paket = segment({ baslik: "Paket", deger: ayar.paket, secenekler: [["zip", "ZIP", "Görseller tek ZIP dosyasında iner."], ["tek", "Tek tek", "Her görsel ayrı iner (tarayıcı birden çok indirme için izin isteyebilir)."]],
     degisince: (v) => { ayar.paket = v; eylemGuncelle(); } });
-  const paketSatiri = paket.el; paketSatiri.hidden = ayar.cikti === "pdf";
+  const paketSatiri = paket.el; paketSatiri.hidden = ayar.cikti === "pdf" && !ayar.pdfAyri;
 
   // Gelişmiş
   const kal = aralik({ id: "bt-kalite", etiket: "Görsel kalitesi", aciklama: "Yüksek = net ama büyük dosya. 80 çoğu belge için fark edilmez; 55 altı yazıda bulanıklık yapabilir.", min: 10, max: 100, adim: 1, deger: ayar.kalite, bicim: (v) => `%${v}`,
@@ -248,12 +253,23 @@ function ayarKarti() {
   const coz = secimAlani("Çözünürlük sınırı", "bt-cozunurluk", Object.entries(COZUNURLUKLER), ayar.cozunurluk, (v) => { ayar.cozunurluk = v; ayar.profil = "ozel"; kalite.guncelle("ozel"); dpi.r.disabled = v !== "a4"; tahminiTetikle(); }, "Sayfanın en fazla ulaşacağı boyut. \"A4\" seçiliyken yukarıdaki DPI geçerlidir.");
   dpi.r.disabled = ayar.cozunurluk !== "a4";
   const sayfa = secimAlani("PDF sayfa boyutu", "bt-sayfa", [["a4", "A4 (sığdır, ortala)"], ["gorsel", "Görsel boyutunda"]], ayar.sayfa, (v) => { ayar.sayfa = v; }, "A4: standart yazdırılabilir sayfa. Görsel boyutu: kenar boşluğu olmayan, belgenin kendi ölçüsü.");
-  const zip = secimAlani("ZIP sıkıştırma", "bt-zip", [["6", "Seviye 6 (hızlı)"], ["7", "Seviye 7"], ["8", "Seviye 8"], ["9", "Seviye 9 (en küçük)"]], String(ayar.zipSeviye), (v) => { ayar.zipSeviye = Number(v); }, "JPG zaten sıkışıktır; kazanç küçüktür.");
+  const zip = secimAlani("ZIP sıkıştırma", "bt-zip", ZIP_SEVIYELERI, String(ayar.zipSeviye), (v) => { ayar.zipSeviye = Number(v); }, "JPG/PDF zaten sıkışık olduğundan her düzeyde kazanç küçüktür (genelde %1–3); düzey yükseldikçe süre artar, boyut azalır. ZIP biçimi tüm sürümlerle (7-Zip, Windows, macOS) açılır.");
 
+  const anahtarSatiri = (id, baslik, aciklama, anahtar, degis) => {
+    const k = el("input", { type: "checkbox", id, role: "switch", class: "bt-anahtar" }); k.checked = !!ayar[anahtar];
+    k.addEventListener("change", () => { ayar[anahtar] = k.checked; degis?.(); });
+    return el("label", { class: "bt-oto", for: id }, el("span", {}, el("strong", { text: baslik }), el("small", { text: aciklama })), k);
+  };
+  const metaSatir = anahtarSatiri("bt-meta", "Üst veriyi (metadata) temizle", "PDF'e yazar, yazılım, oluşturma tarihi gibi bilgi yazılmaz. Görseller yeniden kodlandığı için konum/cihaz (EXIF) bilgisi zaten kalmaz.");
+  const ayriSatir = anahtarSatiri("bt-ayri", "Her kaynak dosya ayrı PDF olsun", "Birden çok dosya eklediysen hepsi tek PDF yerine, her biri KENDİ ADIYLA ayrı PDF olur (Paket: ZIP ya da tek tek).", "pdfAyri", () => { paketSatiri.hidden = ayar.cikti === "pdf" && !ayar.pdfAyri; adGiris.disabled = !!ayar.pdfAyri; });
+  const adGiris = el("input", { type: "text", id: "bt-cikis-adi", class: "bt-girdi", maxlength: "100", placeholder: "Boşsa ilk dosyanın adı kullanılır", value: ayar.cikisAdi || "" });
+  adGiris.disabled = !!ayar.pdfAyri;
+  adGiris.addEventListener("input", () => { ayar.cikisAdi = adGiris.value; });
+  const adAlan = el("div", { class: "bt-gel" }, el("label", { for: "bt-cikis-adi", text: "Çıktı dosya adı" }), adGiris, el("p", { class: "bt-ipucu", text: "Uzantı otomatik eklenir. Boş bırakırsan dosya, yüklediğin ilk dosyanın adıyla iner." }));
   const gelismis = el("details", { class: "bt-gelismis" }, el("summary", { text: "Gelişmiş ayarlar" }), el("div", { class: "bt-gel-izgara" }, kal.el, dpi.el, coz.el, sayfa.el, zip.el));
 
   return el("section", { class: "dn-kart bt-ayarlar", "aria-labelledby": "bt-ayar-baslik" },
-    el("h3", { id: "bt-ayar-baslik", text: "Ayarlar" }), otoSatir, tarama.el, kalite.el, cikti.el, paketSatiri, gelismis);
+    el("h3", { id: "bt-ayar-baslik", text: "Ayarlar" }), otoSatir, tarama.el, kalite.el, cikti.el, paketSatiri, ayriSatir, metaSatir, adAlan, gelismis);
 }
 
 function ayarCiz() { const eski = ayarKapEl?.querySelector(".bt-ayarlar"); const yeni = ayarKarti(); if (eski) eski.replaceWith(yeni); else ayarKapEl?.append(yeni); }
@@ -388,7 +404,7 @@ async function aktar(paylasim) {
 function eylemGuncelle() {
   if (!butonlar.indir) return;
   const m = butonlar.indir.querySelector(".dn-btn-metin");
-  if (m) m.textContent = ayar.cikti === "pdf" ? "PDF indir" : ayar.paket === "tek" || ogeler.length === 1 ? `${ciktiEtiketi()} indir` : `${ciktiEtiketi()} (ZIP) indir`;
+  if (m) m.textContent = ayar.cikti === "pdf" ? "PDF indir" : (ayar.paket === "tek" || ogeler.length === 1) ? `${ciktiEtiketi()} indir` : `${ciktiEtiketi()} (ZIP) indir`;
 }
 
 function eylemKarti() {

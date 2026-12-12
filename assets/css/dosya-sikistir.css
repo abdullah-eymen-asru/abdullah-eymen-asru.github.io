@@ -17,7 +17,7 @@
 .ds-modlar { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ds-mod { font: inherit; min-height: 2.6rem; padding: .35rem 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; }
 .ds-mod[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.ds-duzeyler { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.ds-duzeyler { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
 .ds-duzey { font: inherit; display: grid; gap: .1rem; justify-items: center; padding: .6rem .4rem; border: 2px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); cursor: pointer; }
 .ds-duzey small { color: var(--muted); }
 .ds-duzey[aria-checked="true"] { border-color: var(--accent); background: var(--tag-bg); }
@@ -43,3 +43,9 @@
 .ds-mesaj { margin: 0; min-height: 1.2rem; font-size: .9rem; overflow-wrap: anywhere; }
 .ds-hata { color: #e5584a; font-weight: 600; }
 @media (max-width: 520px) { .ds-sira { grid-template-columns: minmax(0, 1fr) auto; } .ds-btn { flex: 1 1 auto; } }
+.ds-ozel { display: grid; gap: .6rem; padding: .7rem .8rem; border: 1px dashed var(--border); border-radius: var(--radius-md, 12px); }
+.ds-ozel h4 { margin: .2rem 0 0; }
+.ds-aralik { width: 100%; accent-color: var(--accent); }
+.ds-detay summary { cursor: pointer; font-weight: 600; }
+.ds-zip-liste { margin: .4rem 0 0; padding-left: 1.4rem; display: grid; gap: .15rem; font-size: .88rem; color: var(--muted); }
+.ds-cikti[hidden] { display: none; }

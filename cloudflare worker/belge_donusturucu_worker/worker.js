@@ -114,7 +114,10 @@ export default {
       const u = new URL(istek.url), hedef = u.searchParams.get("hedef") || "", ad = (u.searchParams.get("ad") || "").slice(0, 200);
       const uz = ad.includes(".") ? ad.split(".").pop().toLowerCase() : "";
       const fam = aile(uz);
-      if (!fam || !HEDEF_TABLOSU[fam].includes(hedef) || hedef === uz) throw new HttpHata(400, "Desteklenmeyen dönüşüm.");
+      // islem=sikistir&duzey=ekran|kitap|baski : yalnızca PDF — sunucuda Ghostscript ile gerçek sıkıştırma (yazı seçilebilir kalır).
+      const sikistir = u.searchParams.get("islem") === "sikistir", duzey = ["ekran", "kitap", "baski"].includes(u.searchParams.get("duzey")) ? u.searchParams.get("duzey") : "kitap";
+      if (sikistir) { if (uz !== "pdf") throw new HttpHata(400, "Sunucuda sıkıştırma yalnızca PDF için."); }
+      else if (!fam || !HEDEF_TABLOSU[fam].includes(hedef) || hedef === uz) throw new HttpHata(400, "Desteklenmeyen dönüşüm.");
       const boyut = Number(istek.headers.get("Content-Length") || 0);
       if (!Number.isFinite(boyut) || boyut < 512) throw new HttpHata(400, "Dosya boş ya da bozuk.");
       if (boyut > MAX_BAYT) throw new HttpHata(413, "Dosya çok büyük (en fazla 55 MB).");
@@ -129,7 +132,7 @@ export default {
       if (kd?.kullanici?.kalan === 0) throw new HttpHata(429, "Bugünkü sunucu dönüştürme hakkın doldu. Yarın (Türkiye saati gece yarısı) yenilenir.");
       if (kd?.genel?.kalan === 0) throw new HttpHata(429, "Tüm site için bugünkü sunucu dönüştürme hakkı doldu. Yarın yenilenir.");
 
-      const ust = await fetch(`${String(env.BELGE_API_URL).replace(/\/+$/, "")}/belge?hedef=${hedef}&ad=${encodeURIComponent(ad)}`, {
+      const ust = await fetch(`${String(env.BELGE_API_URL).replace(/\/+$/, "")}/belge?hedef=${hedef}&ad=${encodeURIComponent(ad)}${sikistir ? `&islem=sikistir&duzey=${duzey}` : ""}`, {
         method: "POST", headers: { Authorization: `Bearer ${env.BELGE_API_KEY}`, "Content-Type": "application/octet-stream", "Content-Length": String(boyut) }, body: istek.body, duplex: "half",
       }).catch(() => null);
       if (!ust) throw new HttpHata(502, "Dönüştürme sunucusuna ulaşılamadı (ücretsiz Space uykuda olabilir; 1 dk sonra tekrar dene).");

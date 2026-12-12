@@ -140,7 +140,7 @@ function durumYaz(metin, yenidenDeneDugmesi = false) {
     b.addEventListener("click", () => {
       w.otoYeniden = 0;
       durumYaz("");
-      captchaSifirla();
+      yenidenCiz(); // reset yerine widget'ı sıfırdan kur: takılı kalmış iç çerçeveyi de temizler
     });
     e.append(" ", b);
   }
@@ -170,9 +170,9 @@ function widgetCiz(ts) {
     appearance: sayfaKutusu ? "always" : "interaction-only",
     theme: w.tema, // site teması (data-theme); tema değişince widget yeniden çizilir (bkz. temaIzle)
     language: "tr",
-    size: sayfaKutusu ? "flexible" : "normal",
+    size: "normal", // "flexible" bazı kutularda genişlik 0 kalıp tıklamayı bozabiliyordu; "normal" (300x65) her tarayıcıda güvenilir
     retry: "auto",
-    "retry-interval": 4000, // mobil/zayıf ağda hata sonrası 4 sn'de bir otomatik yeniden dene
+    "retry-interval": 6000, // hata sonrası Cloudflare KENDİSİ 6 sn'de bir yeniden dener (elle reset YOK: devam eden tıklamayı bozuyordu)
     "refresh-expired": "auto",
     "refresh-timeout": "auto",
     callback: (token) => {
@@ -196,14 +196,13 @@ function widgetCiz(ts) {
     "error-callback": (kod) => {
       w.token = null;
       w.hata = true;
+      w.etkilesim = false;
       w.hataKodu = String(kod || "");
-      // Geçici hatalarda (mobil ağ/zaman aşımı) 2 kez sessizce sıfırla; olmazsa kullanıcıya kod + "Yeniden dene" göster.
-      if (w.otoYeniden < 2) {
-        w.otoYeniden += 1;
-        setTimeout(() => { try { window.turnstile.reset(w.id); } catch { /* widget kaldırıldı */ } }, 1500 * w.otoYeniden);
-      } else {
-        durumYaz(hataMetni(kod), true);
-      }
+      w.otoYeniden += 1;
+      // İlk 3 hatada Cloudflare'in kendi otomatik yeniden denemesine (retry:"auto") dokunmayız: elle reset, kullanıcının tıkladığı
+      // kutuyu yarıda kesiyor ve "onay vermiyor" izlenimi yaratıyordu. Sonra kod + "Yeniden dene" (widget'ı SIFIRDAN kurar).
+      if (w.otoYeniden >= 3) durumYaz(hataMetni(kod), true);
+      else durumYaz("Doğrulama yeniden deneniyor…");
       return true; // hatayı biz ele aldık (konsola ek uyarı yazılmasın)
     },
     "before-interactive-callback": () => {
@@ -297,7 +296,7 @@ export async function captchaTokenAl() {
         durumYaz("Güvenlik doğrulaması yapılıyor…");
       }
       // Kalıcı hata (otomatik denemeler tükendi, hata metni + "Yeniden dene" zaten gösteriliyor): 30 sn bekletme, hemen bırak.
-      if (w.hata && w.otoYeniden >= 2 && gecen > 1500) {
+      if (w.hata && !w.etkilesim && w.otoYeniden >= 3 && gecen > 1500) {
         clearInterval(t);
         coz(undefined);
         return;

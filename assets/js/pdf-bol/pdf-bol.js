@@ -10,6 +10,7 @@
  * CSP: inline stil/olay işleyici yok; tüm olaylar addEventListener.
  */
 import { supabase } from "../core/supabase-client.js";
+import { ilerlemeEta } from "../core/ilerleme-eta.js";
 import { el, hataMetni, indir, bayt, dosyaAdiTemizle, adsizAl, nefes } from "../donusturucu/ortak.js";
 
 /** Güvenli dosya adı: yasak karakterleri temizler, çok uzunsa GÖVDEYİ kısaltır ama UZANTIYI (.pdf) KORUR.
@@ -210,9 +211,11 @@ async function kur() {
     }
     return s;
   }
+  const ip = ilerlemeEta();
   async function calistir(islem = "") {
     if (!d.kaynakDoc) return;
     try {
+      ip.baslat("Hazırlanıyor…");
       bildir("Hazırlanıyor… (büyük dosyalarda biraz sürebilir)"); d.sonuc = []; cizSonuc(); await nefes();
       const taban = adsizAl(d.ad).slice(0, 80), cikti = [];
       const tumu = Array.from({ length: d.n }, (_, i) => i);
@@ -227,22 +230,22 @@ async function kur() {
         else for (const a of araliklar) cikti.push({ ad: `${taban}_${sayfaMetni(a)}.pdf`, idx: a, u8: await pdfYap(a) });
       } else if (d.mod === "her-n") {
         const n = Math.floor(Number(g.n.value)); if (!(n >= 1)) throw new Error("Sayfa sayısı 1 veya daha büyük olmalı.");
-        for (let b = 0; b < d.n; b += n) { const a = tumu.slice(b, b + n); cikti.push({ ad: `${taban}_${sayfaMetni(a)}.pdf`, idx: a, u8: await pdfYap(a) }); bildir(`Hazırlanıyor… ${cikti.length}`); await nefes(); }
+        for (let b = 0; b < d.n; b += n) { const a = tumu.slice(b, b + n); cikti.push({ ad: `${taban}_${sayfaMetni(a)}.pdf`, idx: a, u8: await pdfYap(a) }); bildir(`Hazırlanıyor… ${cikti.length}`); ip.guncelle(Math.min(b + n, d.n) / d.n, `${Math.min(b + n, d.n)}/${d.n} sayfa`); await nefes(); }
       } else if (d.mod === "tek") {
-        for (const i of tumu) { cikti.push({ ad: `${taban}_s${String(i + 1).padStart(String(d.n).length, "0")}.pdf`, idx: [i], u8: await pdfYap([i]) }); if (i % 10 === 9) { bildir(`Hazırlanıyor… ${i + 1}/${d.n}`); await nefes(); } }
+        for (const i of tumu) { cikti.push({ ad: `${taban}_s${String(i + 1).padStart(String(d.n).length, "0")}.pdf`, idx: [i], u8: await pdfYap([i]) }); if (i % 10 === 9) { ip.guncelle((i + 1) / d.n, `${i + 1}/${d.n} sayfa`); bildir(`Hazırlanıyor… ${i + 1}/${d.n}`); await nefes(); } }
       } else if (d.mod === "esit") {
         const p = Math.floor(Number(g.parca.value)); if (!(p >= 2) || p > d.n) throw new Error(`Parça sayısı 2 ile ${d.n} arasında olmalı.`);
         const boy = Math.ceil(d.n / p);
-        for (let b = 0; b < d.n; b += boy) { const a = tumu.slice(b, b + boy); cikti.push({ ad: `${taban}_parca${cikti.length + 1}_${sayfaMetni(a)}.pdf`, idx: a, u8: await pdfYap(a) }); await nefes(); }
+        for (let b = 0; b < d.n; b += boy) { const a = tumu.slice(b, b + boy); cikti.push({ ad: `${taban}_parca${cikti.length + 1}_${sayfaMetni(a)}.pdf`, idx: a, u8: await pdfYap(a) }); ip.guncelle(Math.min(b + boy, d.n) / d.n, `${cikti.length}. parça hazır`); await nefes(); }
       } else if (d.mod === "boyut") {
         const limit = Math.floor(Number(g.mb.value) * 1024 * 1024); if (!(limit >= 50 * 1024)) throw new Error("Sınır en az 0,05 MB olmalı.");
         const ort = d.bayt.length / d.n, adim = Math.max(1, Math.floor((limit * 0.85) / Math.max(1, ort))), ham = [];
-        for (let b = 0; b < d.n; b += adim) { await boyutaGore(tumu.slice(b, b + adim), limit, ham); bildir(`Boyuta göre bölünüyor… ${Math.min(b + adim, d.n)}/${d.n}`); await nefes(); }
+        for (let b = 0; b < d.n; b += adim) { await boyutaGore(tumu.slice(b, b + adim), limit, ham); bildir(`Boyuta göre bölünüyor… ${Math.min(b + adim, d.n)}/${d.n}`); ip.guncelle(Math.min(b + adim, d.n) / d.n * 0.9, `${Math.min(b + adim, d.n)}/${d.n} sayfa`); await nefes(); }
         (await sikistirKomsu(ham, limit)).forEach((p, i) => cikti.push({ ad: `${taban}_parca${i + 1}_${sayfaMetni(p.idx)}.pdf`, idx: p.idx, u8: p.u8 }));
       }
       d.sonuc = cikti.map((c) => ({ ad: adGuvenli(c.ad), sayfa: c.idx.length, u8: c.u8 }));
-      bildir(`${d.sonuc.length} dosya hazır.`); cizSonuc();
-    } catch (h) { bildir(trHata(h), true); }
+      ip.bitir(`${d.sonuc.length} dosya hazır`); bildir(`${d.sonuc.length} dosya hazır.`); cizSonuc();
+    } catch (h) { ip.gizle(); bildir(trHata(h), true); }
   }
   async function pdfYapDondurulmus(sec) {
     const cikti = await lib.PDFDocument.load(d.bayt, { updateMetadata: false });
@@ -293,6 +296,6 @@ async function kur() {
     el("div", { class: "pb-kart" }, el("p", { class: "pb-gizlilik", text: "🔒 Dosyan sunucuya yüklenmez; tüm işlem tarayıcında (pdf-lib + pdf.js, açık kaynak) yapılır." }), alan),
     el("div", { class: "pb-kart" }, modBar, ayarKutu, mesaj),
     el("div", { class: "pb-kart" }, secimBilgi, izgara),
-    sonucKutu);
+    ip.kok, sonucKutu);
 }
 kur().catch((h) => { console.error("pdf-bol.js:", h); if (kok) kok.replaceChildren(el("p", { class: "auth-message error", text: `Araç yüklenemedi: ${trHata(h)}` })); });

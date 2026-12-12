@@ -27,9 +27,9 @@ async function sayfaBicimi(oge, ayar) {
 
 export async function pdfOlustur(ogeler, ayar, ctx) {
   const { PDFDocument } = await pdfLibAl();
-  let doc = await PDFDocument.create();
-  doc.setProducer("Asru Belge Tarayıcı (tarayıcı içi)");
-  doc.setCreator("Asru Belge Tarayıcı");
+  // metaTemiz: yazar/üretici/tarih gibi ÜST VERİ hiç yazılmaz (Info sözlüğü ve XMP oluşturulmaz).
+  let doc = await PDFDocument.create(ayar.metaTemiz ? { updateMetadata: false } : undefined);
+  if (!ayar.metaTemiz) { doc.setProducer("Asru Belge Tarayıcı (tarayıcı içi)"); doc.setCreator("Asru Belge Tarayıcı"); }
   try {
     for (let i = 0; i < ogeler.length; i += 1) {
       kontrol(ctx);
@@ -59,10 +59,42 @@ export async function pdfOlustur(ogeler, ayar, ctx) {
 }
 
 /** Ayara göre indirilecek/paylaşılacak dosyaları üretir. @returns {{dosyalar:{blob,ad}[], not:string}} */
+const adsizAdi = (ad) => String(ad || "").replace(/\.[^.\/\\]+$/, "");
+const adTemizle = (t) => String(t || "").replace(/\.(pdf|zip|jpe?g|png|webp)$/i, "").replace(/[\\/:*?"<>|]+/g, " ").trim();
+/** Dosya KENDİ ADIYLA iner: kullanıcı adı yazdıysa o, yoksa ilk kaynak dosyanın adı, o da yoksa tarih damgası. */
+const ciktiTaban = (ogeler, ayar) => adTemizle(ayar.cikisAdi) || adTemizle(adsizAdi(ogeler[0]?.kaynakAd)) || `belge-${bugunDamga()}`;
+async function zipla(dosyalar, ayar, ctx, ad) {
+  const JSZip = await kutuphaneYukle("jszip");
+  let zip = new JSZip();
+  try {
+    const gorulen = new Map();
+    for (const g of dosyalar) { const n = (gorulen.get(g.ad) || 0) + 1; gorulen.set(g.ad, n); zip.file(n > 1 ? g.ad.replace(/(\.[^.]+)?$/, ` (${n})$1`) : g.ad, g.blob, { binary: true }); }
+    ctx?.ilerle(0.92, "ZIP paketleniyor…");
+    const paket = await zip.generateAsync(
+      { type: "blob", compression: "DEFLATE", compressionOptions: { level: Math.min(9, Math.max(1, ayar.zipSeviye || 6)) }, streamFiles: true },
+      (m) => ctx?.ilerle(0.9 + (m.percent / 100) * 0.1, "ZIP paketleniyor…"));
+    return { blob: paket, ad };
+  } finally { zip = null; }
+}
+
 export async function uret(ogeler, ayar, ctx) {
   if (ayar.cikti !== "gorsel") {
-    const blob = await pdfOlustur(ogeler, ayar, ctx);
-    return { dosyalar: [{ blob, ad: `belge-${bugunDamga()}.pdf` }], not: "" };
+    const taban = ciktiTaban(ogeler, ayar);
+    if (!ayar.pdfAyri) {
+      const blob = await pdfOlustur(ogeler, ayar, ctx);
+      return { dosyalar: [{ blob, ad: `${taban}.pdf` }], not: "" };
+    }
+    // Her KAYNAK dosya ayrı PDF (kendi adıyla); isteğe göre tek ZIP.
+    const gruplar = new Map();
+    for (const o of ogeler) { const k = o.kaynakAd || "belge"; if (!gruplar.has(k)) gruplar.set(k, []); gruplar.get(k).push(o); }
+    const liste = [...gruplar.entries()], dosyalar = [];
+    for (let i = 0; i < liste.length; i += 1) {
+      const alt = Object.create(ctx || null); alt.ilerle = (o, m) => ctx?.ilerle((i + o) / liste.length, m);
+      const blob = await pdfOlustur(liste[i][1], ayar, alt);
+      dosyalar.push({ blob, ad: `${adTemizle(adsizAdi(liste[i][0])) || `belge-${i + 1}`}.pdf` });
+    }
+    if (dosyalar.length > 1 && ayar.paket === "zip") return { dosyalar: [await zipla(dosyalar, ayar, ctx, `${taban}.zip`)], not: "" };
+    return { dosyalar, not: "" };
   }
   const gorseller = []; let not = "";
   for (let i = 0; i < ogeler.length; i += 1) {
@@ -71,20 +103,11 @@ export async function uret(ogeler, ayar, ctx) {
     const f = await sayfaBicimi(ogeler[i], ayar);
     if (f.not) not = f.not;
     const { blob } = await ogeyiKodla(ogeler[i], ayar, f.mime);
-    gorseller.push({ blob, ad: `belge-${tamSayi(i + 1)}.${f.uzanti}` });
+    gorseller.push({ blob, ad: ogeler.length === 1 ? `${ciktiTaban(ogeler, ayar)}.${f.uzanti}` : `${adTemizle(adsizAdi(ogeler[i].kaynakAd)) || "belge"}-${tamSayi(i + 1)}.${f.uzanti}` });
     await nefes();
   }
   if (gorseller.length === 1 || ayar.paket === "tek") return { dosyalar: gorseller, not };
-  const JSZip = await kutuphaneYukle("jszip");
-  let zip = new JSZip();
-  try {
-    for (const g of gorseller) zip.file(g.ad, g.blob, { binary: true });
-    ctx?.ilerle(0.92, "ZIP paketleniyor…");
-    const paket = await zip.generateAsync(
-      { type: "blob", compression: "DEFLATE", compressionOptions: { level: Math.min(9, Math.max(6, ayar.zipSeviye || 6)) }, streamFiles: true },
-      (m) => ctx?.ilerle(0.9 + (m.percent / 100) * 0.1, "ZIP paketleniyor…"));
-    return { dosyalar: [{ blob: paket, ad: `belge-${bugunDamga()}.zip` }], not };
-  } finally { zip = null; }
+  return { dosyalar: [await zipla(gorseller, ayar, ctx, `${ciktiTaban(ogeler, ayar)}.zip`)], not };
 }
 
 export async function indir(dosyalar, ctx) {

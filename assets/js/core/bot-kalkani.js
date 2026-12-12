@@ -119,7 +119,7 @@
   }
 
   // --- Kapı arayüzü (yalnızca DOM API; satır içi stil/betik YOK)
-  var widgetId = null, hataModu = "acik", dogrulamaDk = 30, kalkanModu = "akilli", kalkanSurum = 1, sertAktif = false;
+  var hataSay = 0, widgetId = null, hataModu = "acik", dogrulamaDk = 30, kalkanModu = "akilli", kalkanSurum = 1, sertAktif = false;
   function kalkanEkle() {
     var k = document.getElementById("bk-kalkan");
     if (k) return k;
@@ -178,10 +178,10 @@
     var kutu = document.getElementById("bk-kutu"); if (!kutu || !window.turnstile) return;
     try { if (widgetId !== null) window.turnstile.remove(widgetId); } catch (x) { /* yok say */ }
     widgetId = window.turnstile.render(kutu, {
-      sitekey: siteKey, language: "tr", appearance: "always", retry: "auto", "refresh-expired": "auto",
+      sitekey: siteKey, language: "tr", appearance: "always", retry: "auto", "retry-interval": 6000, size: "normal", "refresh-expired": "auto",
       theme: html.getAttribute("data-theme") === "dark" ? "dark" : "auto",
-      callback: dogrula,
-      "error-callback": function () { hataYonet("ulasilamadi", "kutu_hatasi"); return true; },
+      callback: function (t) { hataSay = 0; dogrula(t); },
+      "error-callback": function () { hataSay++; if (hataSay < 3) { mesaj("Doğrulama yeniden deneniyor…"); return true; } hataSay = 0; hataYonet("ulasilamadi", "kutu_hatasi"); return true; },
       "timeout-callback": function () { olay("hata", "sure_doldu"); mesaj("Doğrulama zaman aşımına uğradı.", true); },
     });
   }

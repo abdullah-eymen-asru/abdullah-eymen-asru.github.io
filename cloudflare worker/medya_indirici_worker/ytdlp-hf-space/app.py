@@ -180,12 +180,16 @@ async def temizle(istek: Request):
     return {"silinen": eski_temizle(0)}
 
 @app.post("/belge")
-async def belge(istek: Request, hedef: str = "pdf", ad: str = "belge.docx"):
+async def belge(istek: Request, hedef: str = "pdf", ad: str = "belge.docx", islem: str = "", duzey: str = "kitap"):
     if not API_KEY: return hata(500, "API_KEY tanımlı değil.")
     if not hmac.compare_digest(istek.headers.get("authorization", ""), f"Bearer {API_KEY}"): return hata(401, "Yetkisiz.")
     uz = (ad.rsplit(".", 1)[-1] if "." in ad else "").lower(); hedef = hedef.lower()
     fam = aile(uz)
-    if not fam or hedef not in HEDEFLER[fam] or hedef == uz: return hata(400, "Desteklenmeyen dönüşüm.")
+    sikistir = islem == "sikistir"
+    if sikistir:
+        if uz != "pdf" or not shutil.which("gs"): return hata(400, "Sunucuda PDF sıkıştırma kullanılamıyor (Ghostscript yok).")
+        if duzey not in ("ekran", "kitap", "baski"): duzey = "kitap"
+    elif not fam or hedef not in HEDEFLER[fam] or hedef == uz: return hata(400, "Desteklenmeyen dönüşüm.")
     try:
         if int(istek.headers.get("content-length", "0")) > BELGE_MAX: return hata(413, "Dosya çok büyük (en fazla 60 MB).")
     except ValueError: return hata(400, "Geçersiz istek.")
@@ -200,6 +204,15 @@ async def belge(istek: Request, hedef: str = "pdf", ad: str = "belge.docx"):
                 if boyut > BELGE_MAX: temizle_fn(); return hata(413, "Dosya çok büyük (en fazla 60 MB).")
                 f.write(parca)
         if boyut < 16: temizle_fn(); return hata(400, "Dosya boş ya da bozuk.")
+        if sikistir:
+            cikti = os.path.join(klasor, "kucuk.pdf")
+            ayar = {"ekran": "/screen", "kitap": "/ebook", "baski": "/printer"}[duzey]
+            cmd = ["gs", "-sDEVICE=pdfwrite", "-dCompatibilityLevel=1.6", f"-dPDFSETTINGS={ayar}", "-dNOPAUSE", "-dQUIET", "-dBATCH", "-dDetectDuplicateImages=true", "-dCompressFonts=true", f"-sOutputFile={cikti}", girdi]
+            async with BELGE_SIRA:
+                try: await asyncio.to_thread(lambda: subprocess.run(cmd, capture_output=True, timeout=170, cwd=klasor))
+                except subprocess.TimeoutExpired: temizle_fn(); return hata(504, "Sıkıştırma zaman aşımına uğradı.")
+            if not os.path.exists(cikti) or os.path.getsize(cikti) < 20: temizle_fn(); return hata(422, "PDF sıkıştırılamadı (bozuk ya da parola korumalı olabilir).")
+            return FileResponse(cikti, media_type="application/pdf", background=BackgroundTask(temizle_fn), headers={"Cache-Control": "no-store"})
         filtre = FILTRE[(fam, hedef)]
         async with BELGE_SIRA:
             try: await asyncio.to_thread(_lo_calistir, girdi, klasor, filtre, GIRIS_FILTRE.get((fam, hedef)))

@@ -780,6 +780,22 @@ const ALT_KABUKLAR = {
     ],
   },
 };
+
+/* Panel menüleri HER ZAMAN kendi içinde A→Z sıralanır (yeni eklenen sekme de otomatik yerine oturur).
+ * İstisna: "Hesabım" grubu ilk, "Ana Ekran" o grubun ilk sekmesi kalır. */
+{
+  const anahtar = (s) => String(s || "").replace(/^[^\p{L}\p{N}]+/u, "");
+  const sirala = (dizi, deger, sabit) => dizi.sort((a, b) => {
+    const sa = sabit(a), sb = sabit(b); if (sa !== sb) return sa ? -1 : 1;
+    return anahtar(deger(a)).localeCompare(anahtar(deger(b)), "tr", { sensitivity: "base" });
+  });
+  sirala(NAV, (g) => g.group, (g) => g.group === "Hesabım");
+  NAV.forEach((g) => sirala(g.items, (i) => i.label, (i) => i.id === "me-hub"));
+  Object.values(ALT_KABUKLAR).forEach((k) => {
+    sirala(k.kategoriler, (c) => c.etiket, () => false);
+    k.kategoriler.forEach((c) => sirala(c.araclar, (a) => a.etiket, () => false));
+  });
+}
 const ALT_SEKME_ANAHTARI = (kabukId) => `aea_altsekme_${kabukId}`;
 const aktifAlt = new Map(); // kabukId -> aktif alt araç id
 let GIRIS_PROFIL = null;

@@ -11,18 +11,18 @@ export const BELGE_WORKER = "https://belge-donusturucu-worker.aeymena.workers.de
 export { sunucuDestekler, sunucuHedefleri } from "./sunucu-matris.js";
 const MAX = 55 * 1024 * 1024;
 
-export async function sunucudaDonustur(dosya, hedef, { ilerle } = {}) {
+export async function sunucudaDonustur(dosya, hedef, { ilerle, islem, duzey } = {}) {
   if (dosya.size > MAX) throw new Error("Dosya sunucu sınırını (55 MB) aşıyor.");
   const { data } = await supabase.auth.getSession();
   const jwt = data?.session?.access_token;
   if (!jwt) throw new Error("Oturum gerekli; yeniden giriş yap.");
-  ilerle?.(0.15, "Sunucuya gönderiliyor (LibreOffice ile dönüştürülecek)…");
+  ilerle?.(0.15, islem === "sikistir" ? "Sunucuya gönderiliyor (Ghostscript ile sıkıştırılacak)…" : "Sunucuya gönderiliyor (LibreOffice ile dönüştürülecek)…");
   let r;
   // Sunucu işi tek istekte biter; ilerleme çubuğu tahmini süreye göre yumuşakça ilerler (gerçek bitişte %80'e atlar).
   const t0 = Date.now(), tahmin = Math.max(sunucuTahminSn(dosya.size), 5);
   const tik = setInterval(() => { const g = (Date.now() - t0) / 1000; ilerle?.(0.15 + 0.62 * (1 - Math.exp(-g / tahmin)), g > tahmin * 1.6 ? "Sunucu hâlâ çalışıyor (uykudan uyanıyor ya da dosya karmaşık olabilir)…" : "Sunucuda dönüştürülüyor (LibreOffice)…"); }, 1000);
   try {
-    r = await fetch(`${BELGE_WORKER}/donustur?hedef=${hedef}&ad=${encodeURIComponent(dosya.name)}`, { method: "POST", headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/octet-stream" }, body: dosya, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+    r = await fetch(`${BELGE_WORKER}/donustur?hedef=${hedef}&ad=${encodeURIComponent(dosya.name)}${islem === "sikistir" ? `&islem=sikistir&duzey=${duzey || "kitap"}` : ""}`, { method: "POST", headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/octet-stream" }, body: dosya, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
   } catch { throw new Error("Dönüştürme sunucusuna ulaşılamadı (ücretsiz sunucu uykuda olabilir; 1 dk sonra tekrar dene)."); }
   finally { clearInterval(tik); }
   ilerle?.(0.8, "Sonuç indiriliyor…");
