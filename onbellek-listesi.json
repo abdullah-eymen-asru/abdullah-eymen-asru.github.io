@@ -1,0 +1,7 @@
+---
+layout: null
+permalink: /onbellek-listesi.json
+sitemap: false
+---
+{% assign dosyalar = site.static_files | where_exp: "f", "f.path contains '/assets/js/' or f.path contains '/assets/css/'" -%}
+{"build":"{{ site.time | date: '%Y%m%d%H%M%S' }}","dosyalar":[{% for f in dosyalar %}{% if f.extname == '.js' or f.extname == '.css' or f.extname == '.mjs' %}"{{ f.path }}",{% endif %}{% endfor %}"/surum.json"]}

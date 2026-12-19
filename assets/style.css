@@ -1,0 +1,2633 @@
+:root {
+  --text: #1a1a1a;
+  --muted: #6b6b6b;
+  --bg: #ffffff;
+  --accent: #2b5797;
+  --border: #e5e5e5;
+  --card-bg: #fafafa;
+  --tag-bg: #eef2f7;
+  /* Tasarım kademeleri: köşe yuvarlaklığı 3 kademe, durum renkleri (tüm CSS bunlara bağlı) */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --danger: #c0392b;
+  --ok: #1e6b3a;
+  --lang-notice-bg: #fff8e6;
+  --lang-notice-border: #f0dca0;
+  --lang-notice-text: #6b5a1e;
+  /* ÖNEMLİ: color-scheme'i EXPLICIT olarak "light" veriyoruz. Bunu
+     belirtmezsek tarayıcı form elemanları, scrollbar, select/dropdown
+     kutuları, otomatik dolgu (autofill) renkleri gibi NATIVE UI
+     parçalarını sitenin data-theme'inden BAĞIMSIZ, doğrudan işletim
+     sisteminin (prefers-color-scheme) temasına göre çiziyordu. Sonuç:
+     OS koyu modda iken site "açık" data-theme'de olsa bile bazı native
+     öğeler koyu görünüyordu (mobilde en belirgin sorun buydu). Bunu
+     sabitleyip [data-theme="dark"] altında override ederek kontrolü
+     tamamen kendi anahtarımıza veriyoruz, OS ayarına değil. */
+  color-scheme: light;
+}
+
+/* Koyu tema: [data-theme="dark"] html elemanına eklendiğinde bu değerler geçerli olur */
+[data-theme="dark"] {
+  --text: #e8e8e8;
+  --muted: #9a9a9a;
+  --bg: #14161a;
+  --accent: #6ea8ff;
+  --border: #2c2f36;
+  --card-bg: #1c1f25;
+  --tag-bg: #22262e;
+  --lang-notice-bg: #2e2810;
+  --lang-notice-border: #4a3f18;
+  --lang-notice-text: #d8c274;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+/* Ekran okuyucu için görünmez ama erişilebilir metin/duyuru alanları.
+   (.scroll-list thead içinde aynı teknik daha önce elle tekrarlanmıştı;
+   bu genel sınıf başka yerlerde de kullanılabilsin diye buraya alındı,
+   var olan .scroll-list thead kuralına DOKUNULMADI.) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Tema değişiminde renk/arka plan geçişleri tüm elemanlarda tutarlı ve
+   hızlı olsun diye genel bir kural tanımlıyoruz — tek tek her bileşene
+   ayrı ayrı transition eklemek yerine, kısa ve tekdüze bir geçiş süresi
+   kullanıyoruz ki "bazı yerler geç kalıyor" hissi oluşmasın. */
+*, *::before, *::after {
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+/* TEMA GEÇİŞİ SENKRONU (BUG FİX): bazı bileşenler kendi "transition: transform …" kuralıyla yukarıdaki genel renk geçişini
+   EZİYOR, kalanlar 0.12 sn'de yumuşak geçiyordu → tema değişince kimi alanlar (isim, rozet vb.) diğerlerinden "geç" dönüyordu.
+   Anahtara basılırken <html>'e kısa süre .tema-anlik eklenir; her şey AYNI karede değişir (bkz. _layouts/default.html). */
+.tema-anlik *, .tema-anlik *::before, .tema-anlik *::after { transition: none !important; }
+
+/* MOBİL YATAY TAŞMA (BUG FİX): overflow-x:hidden SADECE <body>'e
+   uygulandığında bazı mobil tarayıcılarda (özellikle iOS Safari) yeterli
+   olmuyor — gerçek kaydırma/viewport elemanı çoğu zaman <html>'in
+   kendisidir ve <body> onun İÇİNDE normal bir kutu olarak davranır.
+   İçerikte (ör. .gy-icerik-kart-aksiyonlar'daki buton sırası ya da
+   mobilde sağa yaslı ".auth-nav-menu" açılır menüsü gibi) satır kaydırma
+   OLMADAN taşan bir eleman varsa, <html>'in kendi genişliği içeriğe göre
+   büyüyor ve tüm sayfa sağa doğru kaydırılabilir hale geliyordu — <body>
+   üzerindeki overflow-x:hidden bunu KESMİYORDU, çünkü taşmanın gerçek
+   kaynağı <html> düzeyindeydi. <html>'e de aynı kuralı vererek taşmayı
+   kök seviyede kesin olarak engelliyoruz. */
+html {
+  overflow-x: hidden;
+  width: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.6;
+  /* .panel-section--wide (mesajlaşma paneli) gibi bölümler viewport
+     genişliğine göre kendini ortalıyor (bkz. auth.css). "100vw" tabanlı bu
+     tür teknikler, dikey kaydırma çubuğunun kapladığı alan (scrollbar
+     gutter) yüzünden 1px'lik ölçüm farkına dayalı YATAY bir taşmaya yol
+     açabiliyordu — bu da sayfanın yüklenirken/kaydırılırken hafifçe sağa-
+     sola "kaymış" gibi görünmesine (ve istenmeyen bir yatay scrollbar
+     belirmesine) neden oluyordu. overflow-x:hidden bu taşmayı sayfa
+     seviyesinde güvenli bir şekilde keser. (Yukarıdaki <html> kuralıyla
+     birlikte, taşmanın kaynağı ister <body>'in kendi çocukları ister
+     daha üstteki bir katman olsun, ikisi de kesilir.)
+
+     ÖNEMLİ (sticky üst menü): <html> zaten overflow-x:hidden iken <body>'e de "hidden" vermek <body>'yi KENDİ kaydırma kapsayıcısı
+     yapar (kök overflow'u görünür değilse body'ninki viewport'a taşınmaz). Sayfayı kaydıran artık body olmadığı için, body'nin
+     çocuğu olan "position: sticky" .site-header HİÇ yapışmaz ve akıllı üst menü (akilli-header.js) geri gelemez. "clip" aynı yatay
+     taşma kesmesini kaydırma kapsayıcısı OLUŞTURMADAN yapar (Chrome 90+, Firefox 81+, Safari 16+); eski tarayıcıda yok sayılır ve
+     yatay taşmayı yine <html>'deki hidden keser. */
+  overflow-x: clip;
+  width: 100%;
+}
+
+.wrap {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+/* Sınıfsız her link (post/proje başlıkları, tablo linkleri vs.) için
+   tarayıcı varsayılanı yerine temaya uygun renk kullanıyoruz.
+   Bu olmadan koyu temada linkler tarayıcının kendi mavisiyle
+   düşük kontrastla kalıyordu. */
+/* NOT: burada bilinçli olarak "a:visited" kuralı YOK. Sebep: bir
+   pseudo-class (":visited") CSS özgüllüğünde bir SINIF SAYILIR, yani
+   "a:visited" (0,1,1) özgüllüğü "nav a" (0,0,2), ".brand" (0,1,0),
+   ".sekme-btn" (0,1,0) gibi TÜM site içi bağlantı kurallarını EZERdi —
+   ziyaret edilmiş (tarayıcı geçmişinde olan) her link, o linkin asıl
+   niyet edilen rengi ne olursa olsun (gri/nötr dahil) hep --accent
+   mavisine döner, ziyaret edilmemiş linkler ise doğru rengini korurdu.
+   Kullanıcı bunu üst menüde "bazı linkler mavi, bazıları gri, bozuk
+   gibi" olarak fark etti — aslında bozuk olan, hangi sayfaları daha
+   önce ziyaret ettiğine bağlı bir CSS özgüllük hatasıydı, açık/koyu
+   temanın ikisinde de aynen oluşuyordu. Aşağıdaki tek kural (":visited"
+   OLMADAN) hem ziyaret edilmiş hem edilmemiş sınıfsız linkler için AYNI
+   temayla uyumlu rengi verir, ve daha spesifik kurallar (nav a, .brand,
+   .sekme-btn, .auth-nav-fallback-hesap, vb.) artık ziyaret durumundan
+   BAĞIMSIZ olarak her zaman kazanır. */
+a { color: var(--accent); }
+
+.site-header {
+  border-bottom: 1px solid var(--border);
+  padding: 16px 0;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--bg);   /* color-mix desteklemeyen eski tarayıcılar için düz renk */
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* AKILLI ÜST MENÜ (assets/js/core/akilli-header.js): aşağı kaydırınca yukarı gizlenir, yukarı en ufak harekette geri gelir. */
+.site-header--gizli { transform: translateY(-100%); }
+@media (prefers-reduced-motion: reduce) { .site-header { transition: none; } }
+
+.lang-notice {
+  /* GÜVENLİK (CSP): önceden bu gizleme _layouts/default.html'de
+     style="display:none;" INLINE ATTRIBUTE'U ile yapılıyordu — CSP'den
+     style-src 'unsafe-inline' kaldırılınca bu, 'unsafe-hashes' gerektiren
+     bir inline style attribute hash'i olurdu (attribute hash'leri normal
+     <style> hash'lerinden farklı olarak 'unsafe-hashes' anahtar
+     kelimesini ZORUNLU kılar — bkz. MDN CSP dokümantasyonu). Bunun yerine
+     varsayılan gizli durumu BURADA, normal bir CSS kuralıyla tanımlıyoruz;
+     JS tarafı (_layouts/default.html) hâlâ notice.style.display = "block"
+     / "none" ile DOM property'sini değiştiriyor — bu, HTML'deki statik
+     style="..." ATTRIBUTE'ünden FARKLI bir mekanizmadır ve CSP'nin
+     style-src kısıtlamasına HİÇ tabi değildir (CSSOM üzerinden property
+     ataması, tarayıcının inline-style-injection kontrolünün kapsamı
+     dışındadır) — yani JS tarafında hiçbir değişiklik gerekmedi. */
+  display: none;
+  background: var(--lang-notice-bg);
+  border-bottom: 1px solid var(--lang-notice-border);
+  color: var(--lang-notice-text);
+  font-size: 0.85rem;
+  padding: 10px 44px 10px 16px;
+  text-align: center;
+  position: relative;
+}
+
+.lang-notice #lang-notice-close {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--lang-notice-text);
+  padding: 4px 8px;
+}
+
+.lang-notice #lang-notice-close:hover { color: var(--text); }
+
+.site-header .wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.brand {
+  font-weight: 700;
+  font-size: 1.15rem;
+  text-decoration: none;
+  color: var(--text);
+  flex-shrink: 0;
+  letter-spacing: -0.01em;
+  transition: color 0.15s ease;
+}
+
+.brand:hover { color: var(--accent); }
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-grow: 1;
+}
+
+/* Masaüstünde bu kapsayıcı "görünmez" — içindeki linkler doğrudan
+   nav'ın flex öğesi gibi davranır, mevcut düzen birebir korunur.
+   Mobil override'ı için bkz. @media (max-width: 640px) aşağıda:
+   masaüstü nav'ı (.site-nav-desktop) orada tamamen gizlenir, bu yüzden
+   .nav-links-scroll'un kendi mobil kaydırma davranışı artık pratikte hiç
+   devreye girmez, ama başka bir yerde (varsa) yanlışlıkla kullanılırsa
+   diye kural kaldırılmadı. */
+.nav-links-scroll { display: contents; }
+
+/*
+  HAMBURGER MENÜ DÜĞMESİ (mobil): masaüstünde tamamen gizli, sadece
+  @media (max-width:640px) altında görünür hale getirilir (aşağıda).
+  32x32'lik dokunma alanı + kendi içinde 3 çizgi; erişilebilirlik için
+  gerçek metin yerine aria-label kullanılıyor (bkz. HTML'deki
+  aria-label="Menüyü aç"/"Menüyü kapat").
+*/
+.nav-toggle {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.nav-toggle:hover,
+.nav-toggle[aria-expanded="true"] {
+  background: var(--tag-bg);
+}
+.nav-toggle-bar {
+  display: block;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+/* Açıkken 3 çizgi klasik "X" şekline dönüşür — menünün açık olduğunu
+   ikonun kendisinden de anlamak, sadece aria-expanded'a güvenmemek için. */
+.nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+.nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(2) {
+  opacity: 0;
+}
+.nav-toggle[aria-expanded="true"] .nav-toggle-bar:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+/*
+  MOBİL AÇILIR MENÜ PANELİ — bkz. _layouts/default.html #mobile-nav-panel
+  başındaki uzun not: position:fixed BİLEREK seçildi (position:absolute
+  DEĞİL), çünkü <html>'e uygulanan overflow-x:hidden CSS spesifikasyonu
+  gereği overflow-y'yi de örtük olarak "auto"ya çeviriyor ve <html>'in
+  kaydırma/taşma sınırını normal akıştaki içeriğin yüksekliğiyle
+  sınırlıyor. Kısa sayfalarda absolute bir panel bu sınırın altında
+  görünmez kalabiliyordu; fixed, containing block'u doğrudan viewport
+  yaptığı için bu sınırı tamamen atlıyor.
+
+  Varsayılan (kapalı) durumda [hidden] ile DOM'dan render dışı bırakılır
+  (tarayıcının yerleşik "display:none" davranışı yeterli, .auth-nav-menu
+  için yapıldığı gibi ayrıca ezilme riski yok çünkü burada "display"i
+  aşağıda ayrı bir sınıfla (.mobile-nav-panel açıkken) veriyoruz, temel
+  kuralda display tanımlı değil).
+*/
+.mobile-nav-panel {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  background: var(--bg);
+  /* Panel artık kendi İÇİNDE sabit bir üst şerit (.mobile-nav-panel-ust,
+     marka + Kapat düğmesi) taşıyor — bkz. aşağısı ve default.html'deki
+     büyük BUG FİX notu. Bu yüzden ESKİDEN burada gerekli olan
+     "padding-top: var(--mobile-nav-top)" (dıştaki gerçek header'ın
+     görünür kalması için boşluk bırakma) artık GEREKSİZ: kullanıcının
+     kapatmak için dıştaki (bazı WebView'lerde erişilemeyen) hamburger'a
+     ulaşmasına hiç gerek yok, panelin kendi kapatma düğmesi her zaman
+     üstte ve erişilebilir. Panel artık dikey olarak flex ile ikiye
+     bölünüyor: sabit üst şerit + altında kaydırılabilir nav içeriği. */
+  flex-direction: column;
+}
+.mobile-nav-panel:not([hidden]) {
+  display: flex;
+}
+/* Üstte HER ZAMAN sabit kalan şerit: marka adı (kullanıcı hangi sitede
+   olduğunu unutmasın) + sağda büyük, açıkça etiketlenmiş "Kapat"
+   düğmesi. Bu şerit panelin "dialog" başlığı gibi davranıyor. */
+.mobile-nav-panel-ust {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.mobile-nav-panel-baslik {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+/* KAPAT DÜĞMESİ: bilerek büyük bir dokunma alanı (en az 44x44px, Apple/
+   Google'ın önerdiği asgari dokunmatik hedef boyutu) + hem ikon hem de
+   yazı ("Kapat") birlikte — sadece bir "X" ikonu bazı kullanıcılar için
+   (özellikle motor/görme güçlüğü olanlar ya da siteyi ilk kez kullananlar
+   için) ne işe yaradığı net olmayabilir, yazı bunu belirsizlik bırakmadan
+   açıklıyor. */
+.mobile-nav-panel-kapat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-nav-panel-kapat:hover,
+.mobile-nav-panel-kapat:focus-visible {
+  background: var(--tag-bg);
+}
+
+.mobile-nav-panel nav {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  /* BUG FİX (asıl sebep — "Hesabım" hesap menüsü ekran dışına taşıyordu):
+     sayfadaki genel "nav { flex-wrap: wrap; ... }" kuralı (yukarıda,
+     dosyanın başında) etiket seçici olduğu için BU nav'a da (mobil panelin
+     içindeki <nav>) miras kalıyordu. ".mobile-nav-panel nav" burada
+     flex-wrap'i hiç override etmiyordu, bu yüzden panel "flex-direction:
+     column" + "flex-wrap: wrap" ile birlikte ÇOK SATIRLI bir grid gibi
+     davranmaya çalışıyordu: "Hesabım ▾" açılıp (Panelim/Sohbet/Admin vb.
+     linklerle) uzayınca, o tek öğenin yüksekliği panelin o ana kadar
+     kalan boş dikey alanına sığmıyor, flexbox bunu YENİ BİR SÜTUNA
+     sarıyordu — bu yeni sütun da panelin GENİŞLİĞİNİN (350px) hemen
+     SAĞINDAN başladığı için container'ın (390px) çok dışına taşıp
+     görünmez/erişilemez kalıyordu (kullanıcı ekran görüntüsünde bildirdiği
+     "hesabım kısmı sayfa dışına taşıyor" tam olarak buydu). Panel zaten
+     dikey kaydırma için "overflow-y: auto" taşıdığından sütunlara
+     bölünmeye hiç gerek yok — burada "flex-wrap: nowrap" ile bunu açıkça
+     iptal ediyoruz: artık ne kadar uzarsa uzasın "Hesabım" menüsü TEK
+     sütunda kalır, taşan kısım (varsa) panelin kendi dikey kaydırmasıyla
+     görülür. */
+  flex-wrap: nowrap;
+  padding: 8px 20px 32px;
+}
+.mobile-nav-panel nav a {
+  margin-left: 0;
+  padding: 14px 12px;
+  font-size: 1.05rem;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  /* "nav a" temel kuralından miras kalan display:inline-block/genişlik
+     davranışı yerine, panelin geri kalanıyla (tam satır genişliğinde,
+     sola hizalı) tutarlı olsun diye açıkça blok yapıyoruz. */
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+/* :last-of-type yerine BİLEREK ":not(.auth-nav--mobile > a):last-of-type"
+   kullanmıyoruz (bkz. az aşağıdaki BUG FİX notu) — bunun yerine hesap
+   kartını (.auth-nav--mobile) panelin nav linklerinden TAMAMEN ayrı bir
+   kapsayıcıya (kendi border'ı olan bir kutu) alarak, bu ":last-of-type"
+   kuralının hesap kartının İÇİNDEKİ "Giriş Yap" linkine hiç uygulanmamasını
+   sağlıyoruz — ayrıntı için ".auth-nav--mobile" kurallarına bakın.
+   Burada kalan tek iş: panelin GERÇEK son linki (Listelerim) altındaki
+   çizgiyi kaldırmak. */
+.mobile-nav-panel nav > a:last-of-type { border-bottom: none; }
+/* BUG FİX: "nav a.active" temel kuralı (bkz. aşağıda genel ".active"
+   kuralı) masaüstünde küçük bir "hap/tag" gibi görünsün diye tasarlanmış
+   — dar bir background + border-radius. Mobil panelde bu, tam genişlik
+   listenin ortasında dar, kutucuk gibi bir öğe olarak göze batıyordu.
+   Burada aktif sayfayı YİNE vurguluyoruz (kullanıcı hangi sayfada
+   olduğunu görebilsin) ama panelin geri kalanıyla aynı TAM GENİŞLİK
+   satır düzenine uyacak şekilde: dolgu arka plan yerine ince bir sol
+   şerit (accent renkli border-left) + kalın yazı. */
+.mobile-nav-panel nav a.active {
+  background: none;
+  border-bottom-color: var(--border);
+  border-left: 3px solid var(--accent);
+  padding-left: 9px;
+}
+.mobile-nav-panel-ayirici {
+  height: 1px;
+  margin: 8px 0;
+  background: var(--border);
+}
+/* Mobil paneldeki hesap menüsü (#auth-nav-mobile): masaüstündeki dar
+   dropdown yerine, panelin geri kalanıyla aynı geniş/dikey listeye
+   uysun diye kendi düzeni var.
+
+   BUG FİX — "GİRİŞ YAP" KUTUSUNUN ALT KENARI KESİK/YARIM GÖRÜNÜYORDU:
+   Sebep, iki farklı kuralın AYNI <a> etiketi üzerinde çakışmasıydı:
+     1) ".mobile-nav-panel nav a" (yukarıda) her linke "border-bottom: 1px"
+        ve "border-radius: 0" veriyordu.
+     2) ".mobile-nav-panel nav a:last-of-type" (hemen üstte) son linkin
+        (ki "Giriş Yap" panelin son <a>'sıydı) ALT kenarlığını "none"
+        yapıyordu.
+     3) Buna ek olarak eski bir kural "Giriş Yap"a "border-radius: 10px"
+        (dört köşe yuvarlak, tam çerçeveli bir "kutu" görünümü) vermeye
+        çalışıyordu.
+   Sonuç: kutu üç kenarında (üst + iki yan) çerçeveliydi ama ALT kenarı
+   "last-of-type" kuralı tarafından siliniyordu — köşeler yuvarlatılmış
+   göründüğü için bu eksik kenar özellikle "yarım/kesik köşe" gibi göze
+   batıyordu.
+   ÇÖZÜM: "Giriş Yap"/"Hesabım" öğesini ARTIK ".auth-nav--mobile" adında
+   TAMAMEN AYRI bir sarmalayıcı <div>'in İÇİNE alıyoruz (bkz. yukarısı,
+   HTML default.html'de zaten böyleydi) ve panelin genel "nav a" kuralları
+   bu sarmalayıcının İÇİNDEKİ <a>'ya hiç uygulanmasın diye ayrı, kendi
+   kapalı kutusunu (tam 4 kenarlı border + tek border-radius) TANIMLIYORUZ.
+   Yukarıdaki ":last-of-type" seçicisini de ONLY panelin ÜST SEVİYE
+   linklerini (nav'ın DOĞRUDAN çocukları, ">") hedefleyecek şekilde
+   daralttık — ".auth-nav--mobile" bir div olduğu için ve içindeki <a>
+   nav'ın torunu (çocuğu değil) olduğu için, bu ayrım "Giriş Yap"ın
+   yukarıdaki genel kurallardan hiç etkilenmemesini sağlıyor. */
+.auth-nav.auth-nav--mobile {
+  /* BUG FİX — HESAP MENÜSÜ SAĞ KENARA TAŞIP KIRPILIYORDU: ".auth-nav"
+     (temel/masaüstü kuralı, bkz. aşağısı) "display: inline-flex;
+     justify-content: flex-end" veriyor. Bu kural ile ".auth-nav--mobile"
+     (burada, o zamanki hâliyle SADECE tek class seçici) AYNI özgüllüğe
+     (0,1,0) sahipti — CSS'te eşit özgüllükte seçiciler arasında dosyada
+     SONRA gelen kazanır, ve ".auth-nav" tanımı dosyada BU kuraldan SONRA
+     geliyordu. Sonuç: mobilde "display: block; width: 100%" ile
+     yapmaya çalıştığım override hiç uygulanmıyordu — kapsayıcı hâlâ
+     "inline-flex" (içeriğine sarılı, dar) + "justify-content: flex-end"
+     (sağa yaslı) kalıyordu. İçindeki menü ("width: 100%") bu dar/sağa
+     yaslı kutunun genişliğine göre hesaplandığından, panelin sağ kenarını
+     aşıp görünüm dışına/kırpılmaya taşıyordu (ekran görüntüsünde görülen
+     sorun tam olarak buydu).
+     ÇÖZÜM: seçiciyi ".auth-nav.auth-nav--mobile" (İKİ class birleşik,
+     özgüllük 0,2,0) yaparak, dosyadaki SIRADAN BAĞIMSIZ olarak her zaman
+     tek-class'lı ".auth-nav" kuralını geçersiz kılmasını garanti ediyoruz. */
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  margin-left: 0;
+  justify-content: normal;
+}
+.auth-nav--mobile > a {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  /* BUG FİX: "overflow: hidden" burada SADECE köşe yuvarlamayı garanti
+     altına almak için vardı, ama ".auth-nav-menu" (menü) genişlemesi
+     gerektiğinde bu kırpma alanı içeriği YANLIŞLIKLA gizleyebiliyordu
+     (bkz. aşağıdaki ".auth-nav--mobile .auth-nav-menu" bloğundaki BUG
+     FİX notu — asıl sebep menünün eski min-width/position kalıntılarıydı,
+     ama "overflow: hidden" bu hatayı GÖRÜNMEZ/tanısı zor hale getiren
+     ek bir katmandı). Artık menünün genişliği/konumu doğru ayarlandığı
+     için kırpmaya hiç gerek yok; "border-radius" tek başına köşeleri
+     yuvarlatmaya yetiyor çünkü menü de kendi border-radius'unu (0, düz
+     kenar) doğru şekilde taşıyor. */
+}
+.auth-nav--mobile > a {
+  margin-left: 0;
+  padding: 14px 12px;
+  font-size: 1.05rem;
+  text-align: left;
+  color: inherit;
+  text-decoration: none;
+}
+/* Mobil paneldeki hesap menüsü (#auth-nav-mobile) stilleri artık
+   yukarıdaki ".auth-nav--mobile" bloğunda TEK YERDE tanımlı (bkz. yukarısı,
+   büyük BUG FİX notu — "Giriş Yap"ın kesik köşesi sorunu). Burada eskiden
+   AYNI seçicilerle İKİNCİ bir tanım seti daha vardı (dosyaya art arda
+   iki kez eklenmiş), bu ikisi birbiriyle çakışıp "Giriş Yap" kutusunun
+   alt kenarının hem "1px solid" hem "none" olarak ayarlanmasına yol
+   açıyordu. Yinelenen blok tamamen kaldırıldı. */
+
+nav a {
+  margin-left: 4px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm, 8px);
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 0.93rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+nav a:hover { color: var(--text); background: var(--tag-bg); }
+
+nav a.active {
+  color: var(--accent);
+  background: var(--tag-bg);
+  font-weight: 600;
+}
+
+/* "Listelerim" alt sekmeleri (İzlediklerim / Okuduklarım) — nav'daki
+   "İzlediklerim" ve "Okuduklarım" linkleri tek bir "Listelerim" linkinde
+   birleştiği için, iki sayfa arasında hangisinde olduğumuzu ve diğerine
+   nasıl geçileceğini gösteren sayfa-içi sekme çubuğu. İki ayrı statik
+   sayfa (izlediklerim.html / okuduklarim.html) arasında düz <a> linkiyle
+   geçiş yapar; herhangi bir JS'e ihtiyaç duymaz. */
+.listeler-sekmeler {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 22px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0;
+}
+
+.sekme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 8px 8px 0 0;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  border-bottom: none;
+  /* Sekme çubuğunun alt çizgisiyle aynı hizada, aktif olmayan sekmeler
+     için 2px'lik şeffaf bir "yer tutucu" alt kenarlık — aktif sekmeye
+     geçildiğinde dikey konum kaymasın diye. */
+  margin-bottom: -1px;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  /* BUG FİX / GENİŞLETME: ".sekme-btn" ilk olarak SADECE <a> etiketleri
+     (İzlediklerim/Okuduklarım gibi ayrı SAYFALARA giden linkler) için
+     tasarlanmıştı. Blog sayfasındaki yeni sekmeler ise gerçek <button
+     role="tab"> öğeleri (aynı sayfada içerik değiştiriyorlar, ayrı bir
+     URL'e gitmiyorlar — bkz. blog.md'deki tasarım notu). <button>'ın
+     tarayıcı varsayılanları (arka plan, font, imleç) <a>'dan farklı
+     olduğundan, bu üç özelliği burada AÇIKÇA sıfırlıyoruz ki ".sekme-btn"
+     hangi etiketle (<a> ya da <button>) kullanılırsa kullanılsın BİREBİR
+     aynı görünsün. */
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.sekme-btn:hover {
+  color: var(--text);
+  background: var(--tag-bg);
+}
+
+.sekme-btn.aktif {
+  color: var(--accent);
+  background: var(--card-bg);
+  border-color: var(--border);
+  font-weight: 600;
+}
+
+.sekme-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .listeler-sekmeler {
+    gap: 6px;
+  }
+
+  .sekme-btn {
+    flex: 1;
+    justify-content: center;
+    padding: 9px 8px;
+    font-size: 0.88rem;
+  }
+}
+
+/* HESAP MENÜSÜ (auth-nav) — bkz. _layouts/default.html ve assets/js/auth/nav-auth.js
+   Giriş yapmışken/yapmamışken tek bir sekmede toplanan Giriş/Panelim/Admin/
+   Çıkış linkleri. .auth-nav içindeki düz <a> (çıkış yapmışken "Giriş Yap")
+   zaten yukarıdaki "nav a" kuralından stilini alıyor, ekstra bir şey
+   gerekmiyor — burada sadece dropdown (Hesabım) durumunu stilliyoruz. */
+.auth-nav {
+  position: relative;
+  margin-left: 4px;
+  /* "TİTREME" (FOUC/Layout Shift) DÜZELTMESİ: bu kapsayıcı içindeki iki
+     yedek durum ("Giriş Yap" ~ dar, "Hesabım ▾" ~ geniş) ve JS'in
+     sonradan yazdığı gerçek ".auth-nav-dropdown" AYNI min-width'i
+     paylaşır (bkz. .auth-nav-fallback-giris/.auth-nav-fallback-hesap/
+     .auth-nav-btn padding+font-size değerleri birebir aynı). Böylece
+     "Giriş Yap" -> "Hesabım ▾" geçişinde (ya da yedekten gerçek menüye
+     geçişte) yan taraftaki tema düğmesini itecek bir genişlik/CLS
+     oluşmaz — sadece metin/içerik değişir, kutunun kapladığı alan sabit
+     kalır. */
+  display: inline-flex;
+  justify-content: flex-end;
+}
+
+/* HESAP MENÜSÜ YEDEKLERİ (nav-auth.js çalışana kadarki geçici durum) —
+   bkz. _layouts/default.html #auth-nav içindeki yorum ve assets/js/auth/
+   nav-auth-hint.js. Normalde SADECE biri görünür: .auth-nav-fallback-giris
+   (varsayılan) ya da .auth-nav-fallback-hesap (SADECE
+   html[data-auth-hint="in"] iken, aşağıya bakın). İkisi de "nav a" /
+   ".auth-nav-btn" ile AYNI padding/font-size'ı kullanır ki nav-auth.js
+   gerçek menüyü yazdığında hiçbir boyut sıçraması olmasın. */
+.auth-nav-fallback-hesap {
+  display: none;
+  margin-left: 4px;
+  padding: 7px 12px;
+  color: var(--muted);
+  font-size: 0.93rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* SADECE bir önceki ziyarette oturum açık olduğu ipucu varsa (bkz.
+   nav-auth-hint.js): "Giriş Yap" yedeğini gizleyip onun yerine "Hesabım ▾"
+   GÖRÜNÜMLÜ (ama JS gelene kadar tıklanamaz) yedeği göster. Bu, zaten
+   giriş yapmış bir ziyaretçinin sayfa her açıldığında kısa bir an
+   "Giriş Yap" görüp hemen "Hesabım ▾"ya dönüşmesini (asıl "titreme"
+   şikayeti) ortadan kaldırır. */
+html[data-auth-hint="in"] .auth-nav-fallback-giris { display: none; }
+html[data-auth-hint="in"] .auth-nav-fallback-hesap { display: inline-block; }
+
+.content { padding: 40px 20px 60px; min-height: 60vh; }
+
+h1 { font-size: 1.9rem; margin-bottom: 0.3em; }
+h2 { font-size: 1.3rem; margin-top: 2em; }
+
+/* GÜVENLİK (CSP): _layouts/project.html'deki <p style="margin-top:2em;">
+   inline attribute'unun yerine — bkz. .lang-notice yukarısındaki aynı
+   gerekçe (inline style attribute hash'leri 'unsafe-hashes' gerektirir,
+   normal bir CSS class'ı ise hiçbir CSP tavizi gerektirmez). */
+.proje-baglanti-alani { margin-top: 2em; }
+
+.hero { margin-bottom: 2.5em; }
+
+/* GÜVENLİK (CSP) + ADSENSE: Google'ın resmi <ins class="adsbygoogle"
+   style="display:block" ...> deseni yerine — bkz. _includes/
+   reklam-yazi-alt.html. AdSense'in adsbygoogle.js script'i bu elementin
+   render edilmiş "display" DEĞERİNE bakar (computed style), inline
+   attribute'un KENDİSİNE değil — yani display:block'u normal bir CSS
+   class'ıyla vermek AdSense entegrasyonunu HİÇ bozmaz, ve inline style
+   attribute'unun CSP'de 'unsafe-hashes' gerektirmesini önler. */
+.adsbygoogle-blok { display: block; }
+
+.profile-photo {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  margin-bottom: 20px;
+  border: 3px solid var(--card-bg);
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
+}
+.hero .subtitle { color: var(--muted); font-size: 1.05rem; }
+
+/* Anasayfa bağlantıları: kategorili, TAM GÖRÜNÜR mikro ızgara (açılır menü yok). Mobilde 2 sütun, kompakt. */
+.baglanti-gruplar { display: grid; gap: 14px; margin: 20px 0; }
+.baglanti-grup-baslik { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.baglanti-listesi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.baglanti-listesi a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  text-decoration: none;
+  color: var(--text);
+  font-size: 0.88rem;
+  min-width: 0;
+}
+.baglanti-listesi a span { overflow-wrap: anywhere; line-height: 1.2; }
+.baglanti-listesi .bg-ikon { flex: none; }
+@media (max-width: 480px) {
+  .baglanti-listesi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .baglanti-listesi a { padding: 6px 8px; font-size: 0.82rem; }
+}
+
+.baglanti-listesi a:hover { border-color: var(--accent); color: var(--accent); }
+
+.cv-link-wrap { margin: 4px 0 20px; }
+
+.cv-goruntule-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border-radius: var(--radius-lg, 16px);
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 600;
+  border: 1px solid var(--accent);
+}
+
+.cv-goruntule-btn:hover { filter: brightness(1.08); }
+.cv-goruntule-btn:visited { color: #fff; }
+
+.about-box {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  padding: 24px;
+  margin-top: 1.5em;
+}
+
+.about-box h3 {
+  font-size: 1rem;
+  margin: 1.2em 0 0.5em;
+  color: var(--accent);
+}
+
+.lang-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 1.2em;
+  border-bottom: 1px solid var(--border);
+}
+
+.lang-tab-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 8px 4px 12px;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  font-family: inherit;
+}
+
+.lang-tab-btn:hover { color: var(--text); }
+
+.lang-tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.lang-panel { display: none; }
+.lang-panel.active { display: block; }
+
+.about-box ul {
+  margin: 0.4em 0 1em;
+  padding-left: 1.3em;
+}
+
+.about-box li {
+  margin-bottom: 0.5em;
+  line-height: 1.5;
+}
+
+.about-box p {
+  line-height: 1.6;
+  margin: 0 0 1em;
+}
+
+.about-box code {
+  background: var(--tag-bg);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1.2em;
+  font-size: 0.95rem;
+}
+
+th, td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+th { color: var(--muted); font-weight: 600; }
+
+/* .tablo-kaydir: şu an yalnızca Gizlilik Politikası sayfasındaki 3
+   sütunlu (Kategori/Amaç/Kapatılabilir mi?) tablo için kullanılıyor.
+   Masaüstünde hiçbir görsel fark yaratmaz (tablo zaten width:100%
+   ile sayfaya sığıyor). Dar/mobil ekranlarda ise üç sütun tek
+   satırda sıkışıp metnin okunmaz hale gelmesi yerine, tabloya makul
+   bir minimum genişlik verip kutuyu yatay kaydırmalı yapıyoruz —
+   içerik/özellik kaybı olmadan, sayfanın geri kalanının düzenini de
+   bozmadan. */
+@media (max-width: 640px) {
+  .tablo-kaydir {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    margin-top: 1.2em;
+  }
+  .tablo-kaydir table {
+    margin-top: 0;
+    min-width: 560px;
+  }
+}
+
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--tag-bg);
+  font-size: 0.78rem;
+  color: var(--accent);
+}
+
+.project-card, .post-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.project-card h3, .post-card h3 { margin: 0 0 6px; }
+.project-card .meta, .post-card .meta { color: var(--muted); font-size: 0.85rem; margin-bottom: 8px; }
+
+.loading, .error { color: var(--muted); font-style: italic; }
+
+/* --------------------------------------------------------------------- */
+/* Admin paneli: özel içerik atama listesi ("Süresiz" butonu düzeltmesiyle
+   birlikte eklendi — önceden bu satırın hiç CSS'i yoktu, tarayıcı
+   varsayılanlarına bırakılmıştı). */
+/* --------------------------------------------------------------------- */
+.atama-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  padding: 8px;
+}
+
+.atama-satiri {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 8px);
+}
+
+.atama-satiri:hover { background: var(--card-bg); }
+
+.atama-satiri-secim {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.atama-satiri-secim span { overflow-wrap: anywhere; }
+
+.atama-tarih-alani {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.atama-tarih {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  padding: 4px 6px;
+  font: inherit;
+}
+
+.atama-tarih-suresiz-btn {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  border-radius: var(--radius-sm, 8px);
+  padding: 5px 10px;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.atama-tarih-suresiz-btn:hover { filter: brightness(1.1); }
+
+.atama-tarih-suresiz-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+#r2-link-kutu {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card-bg);
+  color: inherit;
+}
+
+/* Google Form her zaman kendi (açık) renginde geliyor — bunu değiştiremeyiz,
+   ama etrafına yumuşak bir çerçeve/padding vererek koyu temada geçişi
+   daha kontrollü ve göz yormayan hale getiriyoruz. */
+.gform-wrap {
+  background: #ffffff;
+  border-radius: var(--radius-md, 12px);
+  padding: 10px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.18);
+}
+
+.gform-wrap iframe {
+  display: block;
+  border-radius: var(--radius-sm, 8px);
+  border: none;
+}
+
+/* .gform-iframe: Google Forms embed'inin yüksekliği burada, cihaza göre
+   iki ayrı sabit değerle veriliyor (bkz. kurumsal/iletisim.md'deki not).
+   Google, iframe'in KENDİ genişliğine göre alanları masaüstünde yan yana/
+   kompakt, dar ekranlarda ise tek sütunda alt alta dizer — bu da formu
+   mobilde ÇOK daha uzun yapar. Tek bir sabit yükseklik kullanmak ya
+   masaüstünde gereksiz boşluk bırakır ya da mobilde formun altını kesip
+   iframe'in kendi içinde ikinci bir kaydırma çubuğu çıkarır. Bu iki değer
+   şu anki formun soru sayısına göre BOL tutulmuş tahminlerdir — hâlâ iframe
+   içi kaydırma görürsen sayıyı büyüt, altta çok boşluk varsa küçült. */
+.gform-iframe {
+  height: 1250px;
+}
+
+@media (max-width: 640px) {
+  .gform-iframe {
+    height: 1900px;
+  }
+}
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  padding: 20px 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.site-footer a { color: var(--muted); text-decoration: underline; }
+.site-footer a:hover { color: var(--accent); }
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 1.2em;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.back-link:hover { color: var(--accent); }
+
+.project-detail .meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-bottom: 0.7em;
+}
+
+/* Yayın/güncelleme tarihi rozetleri — .meta'nın hemen altında, kendi
+   satırında. Amaç: "Yayınlandı" ve "Güncellendi" tarihleri tek bir kalabalık
+   "·" ile ayrılmış satıra sıkıştırmak yerine, her biri kendi net etiketiyle
+   ayrı bir rozette göstermek. */
+.meta-tarihler {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 1.5em;
+}
+
+.tarih-rozeti {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.tarih-rozeti-etiket {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.7rem;
+}
+
+.tarih-rozeti-deger {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Güncelleme rozeti, yayın rozetinden görsel olarak ayrışsın diye vurgu
+   rengini kullanır — böylece "hangisi ilk yayın, hangisi güncelleme"
+   sorusu bir bakışta cevaplanır. */
+.tarih-rozeti-guncelleme {
+  border-color: var(--accent);
+  background: var(--tag-bg);
+}
+
+.tarih-rozeti-guncelleme .tarih-rozeti-deger {
+  color: var(--accent);
+}
+
+.project-body { line-height: 1.75; }
+.project-body h2 { font-size: 1.15rem; }
+
+.comments-section {
+  margin-top: 3em;
+  padding-top: 2em;
+  border-top: 1px solid var(--border);
+}
+
+.comments-section h2 { margin-top: 0; }
+
+.paylas-alani {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2.5em;
+  padding-top: 1.5em;
+  border-top: 1px solid var(--border);
+}
+
+.paylas-etiket { color: var(--muted); font-size: 0.88rem; margin-right: 4px; }
+
+.paylas-dugme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--card-bg);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.paylas-dugme:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Paylaşım isteği SÜRERKEN (bkz. share.html'deki "paylasimSuruyor"
+   bayrağı) buton devre dışı bırakılır — kullanıcı dokunmasının
+   "boşa gittiğini" değil, isteğin işlendiğini görsün diye soluklaştırılır.
+   Bu, tekrar tıklamayı (ve WebKit'te buna bağlı askıda kalma riskini)
+   caydırmaya da yardımcı olur. */
+.paylas-dugme:disabled {
+  opacity: 0.55;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* BUG FİX ("Paylaş" butonu masaüstünde/desteklenmeyen tarayıcılarda GÖRÜNÜP
+   tıklanınca hiçbir şey yapmıyordu): ".paylas-dugme" kuralı "display:
+   inline-flex" verdiği için, tarayıcının [hidden] özniteliğine normalde
+   uyguladığı "display: none" bu kural tarafından EZİLİYORDU — AYNEN
+   ".auth-nav-menu[hidden]" ve ".paylas-alinti-notu[hidden]" için bu
+   dosyada zaten iki kez düzeltilmiş olan BİREBİR AYNI hata sınıfı (yazar
+   stil sayfası kuralları, özgüllük eşit olsa bile tarayıcının varsayılan
+   stilini her zaman ezer). Sonuç: _includes/share.html'deki
+   "#yerel-paylas-btn" öğesi HTML'de "hidden" ile başladığı ve JS SADECE
+   gerçekten mobil bir tarayıcıda "nativeBtn.hidden = false" yaptığı hâlde
+   — masaüstünde, navigator.share() olmayan tarayıcılarda ya da mobil
+   algısı yanlış çıkan cihazlarda (bkz. share.html'deki iPad/masaüstü
+   algı notu) buton HER ZAMAN görünür kalıyor, JS ise o durumlarda tıklama
+   dinleyicisini hiç bağlamadığı için buton "çalışmıyormuş" gibi
+   duruyordu. Bunu açıkça geri kazandırıyoruz. */
+.paylas-dugme[hidden] { display: none; }
+
+/* Resmi marka ikonu (Simple Icons CDN) — bkz. _includes/share.html
+   içindeki açıklama ve <script> bloğu. İkon yüklenemezse ("error" event)
+   YA DA sahte-başarılı-ama-boş/bozuk bir yanıt gelirse (decode() reddi)
+   <img> zaten JS ile DOM'dan tamamen kaldırılıyor; buradaki kurallar
+   SADECE başarıyla yüklenen ikonun boyutunu/hizasını düzenler, kırık
+   ikon için ayrıca bir gizleme kuralı GEREKMEZ. gap: 6px zaten
+   .paylas-dugme'de tanımlı olduğundan ikon kaldırıldığında metin otomatik
+   olarak eski (ikonsuz) boşluk düzenine geri döner. */
+.paylas-dugme-ikon {
+  display: block;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+/* Blog sayfası: eskiden 2 sütunlu grid'di (.blog-columns / .blog-column),
+   artık ".listeler-sekmeler" (bkz. yukarısı) ile sekmeli bir yapıya
+   geçildi — bkz. blog.md'deki büyük tasarım-değişikliği notu. Panel artık
+   basit, tam genişlik bir blok: aynı anda sadece BİR panel (role="tabpanel")
+   görünür olduğu için yan yana sütun düzenine hiç gerek kalmadı, bu da
+   mobilde iki ayrı arama/filtre/liste kutusunun üst üste yığılma sorununu
+   kökten ortadan kaldırıyor. */
+.blog-panel { margin-top: 4px; }
+
+.search-box {
+  width: 100%;
+  padding: 9px 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.92rem;
+}
+
+.search-box:disabled { background: var(--card-bg); color: var(--muted); }
+
+/* İzlediklerim/Okuduklarım'da "kaç tane okudum/izledim" istatistik şeridi.
+   Tasarım dili panel/uye-ayarlari.css'teki .uya-stat-kart ile aynı (kart
+   grubu + öne çıkan "Toplam" kartı), ama admin paneline özel bir sınıfı
+   ziyaretçiye açık bu sayfalarda tekrar kullanmak yerine, halka açık
+   stiller içinde kendi ismiyle tutuluyor. JS tarafında veri gelene kadar
+   [hidden] kalır, o yüzden burada ayrı bir "yükleniyor" görünümüne gerek yok. */
+.liste-istatistik {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+/* Yıl seçici — filter-row'daki tür/durum dropdown'larıyla aynı görünüm için
+   .tur-select sınıfını paylaşıyor, buraya özgü tek fark üstteki boşluk. */
+.liste-istatistik-yil-secici { margin-left: 2px; }
+
+.liste-istatistik-kart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 108px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+}
+
+.liste-istatistik-kart--toplam { border-color: var(--accent); }
+
+.liste-istatistik-sayi {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.15;
+}
+
+.liste-istatistik-etiket {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+  text-align: center;
+}
+
+/* İzlediklerim/Okuduklarım'da arama kutusu + tür/durum dropdown'ları yan yana.
+   Chip butonları yerine dropdown kullanıyoruz çünkü tür sayısı arttıkça
+   (20-30+) chip'ler ekranı doldurup dağınıklaşırdı; dropdown sabit yer kaplar. */
+.filter-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.filter-row .search-box {
+  flex: 1 1 240px;
+  margin-bottom: 0;
+}
+
+.tur-select {
+  flex: 0 1 180px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.tur-select:disabled { background: var(--card-bg); color: var(--muted); cursor: default; }
+
+/* Liste taştıkça kutunun içinde kaydırılsın, sayfa sonsuz uzamasın */
+.scroll-list {
+  max-height: 65vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.scroll-list .post-card:last-child { margin-bottom: 0; }
+
+/* ERİŞİLEBİLİRLİK: .scroll-list artık tabindex="0" taşıyor (bkz.
+   icerik/blog.md) — böylece fare/dokunmatik olmadan, sadece klavye (Tab
+   ile odaklanıp ok tuşlarıyla) da kaydırılabiliyor. Tarayıcının
+   varsayılan odak halkası zaten görünür durumda (sitede outline'ı
+   kapatan bir kural yok), ama tam bu kutunun kendisi için biraz daha
+   belirgin/tutarlı bir görünüm veriyoruz ki "buraya Tab ile gelindi,
+   ok tuşlarıyla kaydırabilirsin" ipucu net olsun. */
+.scroll-list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.no-results { padding: 8px 0; }
+
+.load-more-btn {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  color: var(--accent);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.load-more-btn:hover { background: var(--tag-bg); }
+
+.format-hint {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  padding: 12px 16px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 1em;
+}
+
+.format-hint code {
+  background: var(--tag-bg);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  color: var(--accent);
+}
+
+/* Tablolu sayfalarda (izlediklerim/okuduklarım) sütun sayısı fazla,
+   dar ekranlarda tablo kendi içinde yatay kaysın, sayfa bozulmasın.
+   Bu sayfalarda artık sayfalama (pagination) uzunluğu zaten kontrol
+   ettiği için dikey kaydırmayı (max-height) burada devre dışı bırakıyoruz.
+   NOT: Önceden bu kural ":has(table)" seçicisiyle otomatik tespit
+   ediliyordu — ama :has() eski tarayıcılarda (ör. Aralık 2023'ten önceki
+   Firefox sürümleri) DESTEKLENMEZ, desteklenmeyen tarayıcıda kural hiç
+   uygulanmaz ve tablo gereksiz yere küçük, dikey kaydırmalı bir kutuya
+   sıkışırdı. Artık HTML tarafında (icerik/izlediklerim.md,
+   icerik/okuduklarim.md) doğrudan eklenen ".scroll-list--tablo" sınıfına
+   bakıyoruz — hiçbir tarayıcı desteğine bağımlı değil, %100 garantili. */
+.scroll-list--tablo {
+  max-height: none;
+  overflow-y: visible;
+}
+/* Eski :has() kuralı ekstra bir güvenlik katmanı olarak kalıyor (zararı
+   yok, destekleyen tarayıcılarda aynı sonucu verir). */
+.scroll-list:has(table) {
+  max-height: none;
+  overflow-y: visible;
+}
+
+/* --------------------------------------------------------------------- */
+/* İzlediklerim/Okuduklarım tabloları — DÜZELTME 3 (masaüstünde de
+   sıkışma oldu): İlk düzeltmede masaüstünü (>640px) klasik <table>
+   olarak bırakmıştık, "orada yeterli yatay alan var" varsayımıyla. Ama
+   Worker'dan gelen sütun sayısı arttıkça (Başlık + Durum + Tür + Puan +
+   Sezon/Bölüm + Başlama/Bitiş Tarihi = 7 sütun) normal bir masaüstü
+   pencere genişliğinde bile her sütuna düşen pay daralıyor ve aynı
+   "harf harf alt alta dizilme" sorunu masaüstünde de tekrarlandı.
+   Çözüm: kart görünümünü artık SADECE mobilde değil, HER EKRAN
+   BOYUTUNDA (breakpoint kaldırıldı) varsayılan yapıyoruz. Kart görünümü
+   zaten sütun sayısından bağımsız çalışıyor — 3 sütun da olsa 10 sütun
+   da olsa her veri kendi etiketiyle net bir satırda görünüyor, hiçbir
+   pencere genişliğinde sıkışma riski kalmıyor. Masaüstünde kartlar geniş
+   pencerede biraz daha ferah görünsün diye maksimum genişlik veriyoruz,
+   o kadar. Etiketler tablonun <thead>'inden değil, koleksiyon-tablo.js
+   tarafından her <td>'ye yazılan data-label attribute'undan geliyor
+   (CSS content: attr(data-label) ile gösteriliyor). */
+.scroll-list--tablo,
+.scroll-list:has(table) {
+  overflow-x: visible;
+}
+
+.scroll-list table,
+.scroll-list thead,
+.scroll-list th,
+.scroll-list td,
+.scroll-list tr {
+  display: block;
+}
+
+.scroll-list table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+/* Kartları tek sütun halinde alt alta dizmek yerine 2 sütunlu bir grid'e
+   yerleştiriyoruz — aynı 50 kayıt artık 25 satırda gösteriliyor, sayfa
+   yarı yarıya kısalıyor. Kartların KENDİ iç düzeni (başlık, alanlar,
+   data-label vb.) değişmedi; sadece tbody'nin onları nasıl dizdiği
+   değişti. Çok dar ekranlarda (≤480px, aşağıdaki media query'e bak)
+   tek sütuna geri dönülüyor ki kart içeriği sıkışıp okunmaz hâle gelmesin. */
+.scroll-list tbody {
+  display: grid;
+  /* TAM RESPONSIVE: mobil 1 → md(768) 2 → lg(1024) 3 → xl(1280) 4 sütun.
+     (grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ile aynı eşikler.) */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (min-width: 768px)  { .scroll-list tbody { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .scroll-list tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .scroll-list tbody { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Listelerim sayfaları (genis: true) — 3-4 sütun sığsın diye ana sütun genişletilir. */
+main.wrap.wrap--genis { max-width: 1240px; }
+@media (min-width: 1280px) { main.wrap.wrap--genis { max-width: 1480px; } }
+@media print { main.wrap.wrap--genis { max-width: 100% !important; } }
+
+.scroll-list td, .scroll-list th {
+  overflow-wrap: break-word;
+  word-break: break-word;
+  white-space: normal;
+}
+
+/* Tablo başlığı (thead) artık görünmüyor — etiketler her hücrenin
+   içinde data-label ile tekrar gösteriliyor, thead'e gerek kalmıyor.
+   Ekran okuyucular için erişilebilirlik kaybı olmasın diye tamamen
+   kaldırmak yerine, sadece görsel olarak gizliyoruz. */
+.scroll-list thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.scroll-list tbody tr {
+  /* GRID (flex-wrap yerine): flex-wrap + eşit yükseklik (align-self: stretch) satırların arasına ARTAN BOŞLUK dağıtıyordu (align-content: stretch) →
+     kısa kartlarda ayraç çizgileri aşağı kayıp kartlar arasında hizasız görünüyordu. Grid'de satırlar üstten dizilir (align-content: start). */
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  margin: 0; /* aralık grid gap'inden gelir (eskiden margin-bottom + gap çift boşluk yapıyordu) */
+  padding: 4px 16px;
+  min-width: 0;
+  align-self: stretch; /* aynı satırdaki kartlar eşit yükseklikte */
+  background: var(--card-bg);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* Modern bir dokunuş: fare/dokunma ile kartın üzerine gelindiğinde hafif
+   bir vurgu — kartların birer statik metin bloğu değil, etkileşimli birer
+   birim olduğunu hissettiriyor. prefers-reduced-motion'da transition zaten
+   genel kuralla (bkz. dosyanın altı) kapatılıyor, burada ekstra bir şey
+   yapmaya gerek yok çünkü sadece renk/gölge değişiyor, hareket değil. */
+.scroll-list tbody tr:not(.no-results-row):hover {
+  border-color: var(--accent);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.12);
+}
+
+.scroll-list tbody tr.no-results-row {
+  border: none;
+  background: none;
+  padding: 0;
+  /* Grid'in tek satırı yerine HER İKİ sütunu da kaplasın — "eşleşen sonuç
+     bulunamadı" mesajı tek bir dar sütuna sıkışıp tuhaf durmasın diye. */
+  grid-column: 1 / -1;
+}
+
+/* # sütunu: kartın üst-sol köşesinde küçük ve soluk bir numara.
+   border-bottom:none ÖNEMLİ — genel "th, td { border-bottom: ... }"
+   kuralı (yukarıda, satır ~541) bu hücreye de otomatik bulaşıyor. Bu
+   hücrenin kendi kısa border-bottom'u, başlık iki satıra (ana+alt)
+   çıktığında col-index'in hizası daha yukarıda kaldığı için ayrı, kısa
+   ve "kopuk" bir çizgi parçası olarak görünüyordu. Kartın TEK ayracı
+   zaten aşağıdaki ::after kuralıyla tam genişlikte çiziliyor; bu yüzden
+   hücrenin kendi border-bottom'unu burada iptal ediyoruz. */
+.scroll-list td.col-index {
+  display: block;
+  width: auto;
+  order: 1;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: left;
+  padding: 10px 8px 8px 0;
+  align-self: start;
+  grid-column: 1;
+  line-height: 1.73;                 /* 0.85rem × 1.73 ≈ başlığın 1.05rem × 1.4 satır yüksekliği → numara başlığın ilk satırıyla aynı hizada */
+  border-bottom: none;
+}
+
+/* Başlık hücresi (2. sütun): kartın üst kısmında büyük ve belirgin,
+   numarayla aynı satırda, kalan tüm genişliği kaplar. Kendi etiketini
+   göstermiyor çünkü zaten kartın "kimliği" bu.
+   border-bottom:none — col-index'teki AYNI sebep: genel "th, td" kuralı
+   bu hücreye de kendi (title yüksekliğine göre biten, dolayısıyla
+   ::after'la aynı hizada OLMAYAN) bir border-bottom bindiriyordu. */
+.scroll-list td:nth-child(2) {
+  display: block;
+  order: 2;
+  flex: 1 1 auto;
+  width: auto;
+  padding: 10px 0 8px;
+  min-width: 0;
+  grid-column: 2;
+  border-bottom: none;
+}
+
+/* TASARIM: uzun başlıklar (ör. "Karayip Korsanları: Siyah İnci'nin Laneti
+   (Pirates of the Caribbean: The Curse of the Black Pearl)") tek kalın
+   satır olarak basıldığında hem okuması zorlaşıyor hem de kart sıkışık
+   görünüyordu. Önceki denemede başlığı "Ana Başlık (Alt Başlık)" kalıbına
+   göre ikiye bölüp ayrı satırlarda gösteriyorduk — ama kayıtlar bu kalıba
+   her zaman uymuyor (ör. "Snowpiercer (English) - Bong Joon-ho": parantez
+   sonda değil, ortada), bu da tutarsız/hatalı görünüme yol açtı. Bunun
+   yerine başlığı HİÇ PARÇALAMADAN tam metin olarak basıyoruz; okunabilirlik
+   satır yüksekliği + kelime kaydırma + tire ile (taşma varsa) sağlanıyor.
+   Böylece veri hangi kalıpta olursa olsun (parantez sonda/ortada/hiç yok)
+   aynı, tutarlı şekilde görünür. */
+.koleksiyon-baslik-link {
+  display: block;
+  text-decoration: none;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  /* Uzun başlıklar en çok 2 satır gösterilir (tamamı bağlantının title'ında ve tıklayınca açılan sayfada); kartlar karmaşık görünmez. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* Çok sütunlu görünümde başlık alanı HER ZAMAN 2 satır yüksekliğinde: yan yana kartlarda ayraç çizgileri ve ilk alan aynı hizada başlar. */
+@media (min-width: 768px) { .koleksiyon-baslik-link { min-height: calc(2 * 1.4em); } }
+.koleksiyon-baslik-link:hover,
+.koleksiyon-baslik-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* DÜZELTME (çizgi hatası): # ve Başlık hücreleri yan yana duran İKİ AYRI
+   flex öğesi olduğu için, ikisine de kendi border-bottom'unu vermek tek bir
+   düz çizgi değil, aralarında (col-index'in sağ padding'i kadar) boşluk
+   bırakan İKİ AYRI çizgi parçası üretiyordu. Çözüm: o iki hücrenin kendi
+   border'ını kaldırıp, satırın TAMAMINI kaplayan tek bir sahte ayraç
+   (::after, order:3 ile üst satırla meta alanları arasına yerleştirilmiş)
+   kullanmak — tam genişlikte, kesintisiz TEK bir çizgi. */
+.scroll-list tbody tr:not(.no-results-row)::after {
+  content: "";
+  order: 3;
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Diğer tüm meta hücreleri (Tür, Durum, Puan, tarihler vb.) her zaman
+   tam genişlikte, alt alta sırayla geliyor.
+   TASARIM (çizgi hatası #2): aralarındaki ayraç kesikli (dashed) idi —
+   düşük kontrastlı arka planda kesikli bir çizgi tek bir ayraçtan çok,
+   birbirinden kopuk küçük çizgi parçacıkları gibi görünüp tasarım hatası
+   izlenimi veriyordu. Düz (solid) ama rengi ana kart çerçevesinden daha
+   soluk bir çizgiye geçiyoruz: hem satırlar arasında net ve kesintisiz
+   TEK bir ayraç oluyor hem de dış çerçeveyle karışıp gürültü yapmıyor. */
+.scroll-list td:nth-child(n+3) {
+  order: 4;
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: auto;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  font-size: 0.9rem;
+  text-align: right;
+}
+.scroll-list td:nth-child(n+3):last-child {
+  border-bottom: none;
+}
+.scroll-list td.hucre-bos { display: none; }
+/* son GÖRÜNEN hücrenin alt çizgisi (sonraki hücreler boş olduğunda) */
+.scroll-list td:nth-child(n+3):not(.hucre-bos):has(~ td.hucre-bos:last-child):not(:has(~ td:not(.hucre-bos))) { border-bottom: none; }
+.scroll-list td:nth-child(n+3)::before {
+  content: attr(data-label);
+  color: var(--muted);
+  font-size: 0.82rem;
+  flex-shrink: 0;
+  text-align: left;
+}
+
+/* Çok dar ekranlarda (≤480px) kartların iç boşluğunu ve yazı boyutunu
+   biraz daha sıkılaştırıyoruz ki kenarlardan taşma olmasın. */
+@media (max-width: 480px) {
+  .scroll-list tbody tr { padding: 4px 12px; }
+  .koleksiyon-baslik-link { font-size: 0.98rem; }
+  .scroll-list td:nth-child(n+3) { font-size: 0.86rem; }
+}
+
+.no-results-row td {
+  text-align: center;
+  padding: 20px 0 !important;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.page-numbers {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.page-btn, .page-nav {
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.page-btn:hover, .page-nav:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+
+.page-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+
+.page-nav:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* Koyu/açık tema anahtarı: kayan (slider) switch + yanında durumu
+   açıklayan küçük bir etiket. Salt ikonla "bu ne işe yarıyor" belirsizdi;
+   etiket + hareketli topuz görsel olarak daha net bir "aç/kapa" anahtarı
+   hissi veriyor. */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 999px;
+  color: var(--muted);
+}
+
+.theme-toggle:hover { color: var(--text); }
+.theme-toggle:hover .theme-toggle-track { border-color: var(--accent); }
+
+.theme-toggle-track {
+  position: relative;
+  width: 52px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--tag-bg);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.theme-toggle-icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  line-height: 1;
+  opacity: 0.75;
+}
+
+.theme-toggle-icon--sun { left: 6px; }
+.theme-toggle-icon--moon { right: 6px; }
+
+.theme-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  transition: transform 0.18s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+/* Koyu tema aktifken topuz sağa kayar ve vurgu rengini alır */
+[data-theme="dark"] .theme-toggle-thumb {
+  transform: translateX(24px);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.theme-toggle-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+/* MOBİL HEADER DÜZENİ
+   ESKİ YÖNTEM (kaldırıldı): linkler (.nav-links-scroll) tek satırda yatay
+   kaydırmalı (swipe) bir bara dönüştürülüyordu. Teknik olarak çalışıyordu
+   ama tüm menünün her zaman aynı anda görünür olmaması (bir kısmı hep
+   ekran dışında/kaydırılarak keşfedilmesi gerekiyordu) erişilebilirlik
+   açısından ideal değildi. YENİ YÖNTEM: masaüstü nav'ı (.site-nav-desktop)
+   burada tamamen gizlenir, onun yerine bir hamburger düğmesi (.nav-toggle)
+   görünür hale gelir; tıklanınca TÜM linkleri (+ hesap menüsünü) dikey,
+   kaydırmaya gerek kalmadan tek seferde gösteren tam ekran bir panel
+   açılır (bkz. yukarıdaki .mobile-nav-panel kuralları ve
+   assets/js/core/mobil-nav.js). Header satırı marka + hamburger + tema
+   düğmesi gibi sade/tek satırlık kalır, ekstra dikey alan kaplamaz. */
+@media (max-width: 640px) {
+  .site-header .wrap {
+    align-items: center;
+    gap: 10px;
+  }
+
+  .nav-toggle {
+    display: flex;
+    order: 1;
+  }
+
+  .brand {
+    order: 2;
+    flex: 1 1 auto;
+    text-align: left;
+  }
+
+  .site-nav-desktop {
+    display: none;
+  }
+
+  .theme-toggle {
+    order: 3;
+  }
+}
+
+/* ---------------------------------------------------------------------- *
+ * SAYFALAR ARASI (SEKMELER ARASI) HIZLI/MODERN GEÇİŞ — View Transitions
+ * -----------------------------------------------------------------------
+ * SORUN: Bu site statik bir Jekyll sitesi olduğu için panel içindeki
+ * "sekmeler" (ör. Admin Paneli -> Üye Ayarları -> Admin Güvenliği -> Sohbet)
+ * aslında AYRI SAYFALARDIR — her tıklamada tam bir sayfa yeniden yüklemesi
+ * olur. Tarayıcının varsayılan davranışı bunu SERT bir "beyaz an" (flash of
+ * blank page) ile yapar; bu, gerçek bir uygulama sekmesi gibi hissettirmez.
+ *
+ * ÇÖZÜM: "Cross-document View Transitions" (bkz. assets/js/core/
+ * on-yukle-prefetch.js dosyasındaki tamamlayıcı prefetch ile birlikte
+ * çalışır). Bu, ek bir framework/derleme adımı GEREKTİRMEYEN, tarayıcı
+ * yerleşik bir API'dir: aşağıdaki tek satır, destekleyen tarayıcılarda
+ * (Chrome/Edge 126+) AYNI ORİJİNDEKİ sayfalar arası her navigasyonu
+ * otomatik olarak yumuşak bir crossfade'e çevirir. Desteklemeyen
+ * tarayıcılarda (Firefox, Safari, eski Chrome) bu kural sessizce
+ * YOK SAYILIR ve site eskisi gibi (düz, anında) sayfa değişimiyle çalışmaya
+ * devam eder — hiçbir JS polyfill/fallback gerekmez, tamamen "progressive
+ * enhancement".
+ *
+ * "prefers-reduced-motion: reduce" tercihine SAYGI: hareket hassasiyeti
+ * olan ziyaretçiler için geçişi tamamen kapatıyoruz (aşağıdaki media query),
+ * tıpkı cerez-onay.css'teki aynı prensip gibi.
+ */
+/*
+ * ANDROID WEBVIEW UYUMSUZLUĞU: Bazı WebView/Chromium sürümlerinde
+ * (native log'da "No SurfaceAnimationManager for token" hatası olarak
+ * görülür) aşağıdaki "@view-transition { navigation: auto; }" kuralı
+ * düzgün çalışmıyor: view-transition pseudo-elementleri native
+ * tarafta oluşturulamıyor ve bu bazı durumlarda ::view-transition-old
+ * animasyonunun opacity:0 bitiş karesinin (animation: ... both) GERÇEK
+ * sayfa içeriğine sızıp sayfanın kalıcı olarak boş/beyaz kalmasına yol
+ * açabiliyor.
+ *
+ * "@view-transition" bir üst-seviye (top-level) at-rule olduğu için
+ * bir selector'ün içine gömülüp koşullu hale getirilemez (CSS nesting
+ * kuralları buna izin vermez). Bu yüzden WebView tespiti ve engelleme
+ * "_layouts/default.html" içindeki inline script tarafından yapılıyor:
+ * WebView tespit edilirse <html> etiketine "is-android-webview" class'ı
+ * eklenir VE aynı script, bu @view-transition kuralını geçersiz kılan
+ * (override eden) bir <style> etiketini <head>'e ekler. Böylece
+ * WebView'de transition hiç tetiklenmez, normal tarayıcılarda ise
+ * (Chrome, Firefox, Safari, Edge) hiçbir şey değişmez.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  /* Dipnot (footnote) ↩ geri-dönüş bağlantıları ve "[^N]" referansları
+     sayfa içi (#fn:.../#fnref:...) çapa atlamaları yapıyor — tarayıcının
+     VARSAYILAN sert/anlık zıplaması yerine yumuşak bir kaydırma
+     (bkz. .footnotes/.reversefootnote altındaki scroll-margin-top notu)
+     "sayfa zıplamasını" hissedilir şekilde azaltır. Hareket
+     hassasiyeti olan ziyaretçiler için (aşağıdaki media query sayesinde)
+     bu davranış devre dışı kalır, tarayıcı varsayılan anlık atlamaya döner
+     — kullanıcı deneyimi bozulmaz, sadece "smooth" efekti kaybolur.
+  */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @view-transition {
+    navigation: auto;
+  }
+
+  /* Varsayılan cross-fade'i biraz daha "modern" hissettirmek için hafif bir
+     kayma ekliyoruz — çok belirgin olmayan, hızlı (180ms) bir hareket.
+     ::view-transition-old/-new, tarayıcının navigasyon öncesi/sonrası
+     ekran görüntülerini temsil eden sözde elemanlardır. WebView'de bu
+     kurallar da "is-android-webview" class'ı ile birlikte enjekte
+     edilen <style> tarafından etkisiz hale getirilir. */
+  html:not(.is-android-webview) ::view-transition-old(root) {
+    animation: sekme-cikis 0.16s ease-out both;
+  }
+  html:not(.is-android-webview) ::view-transition-new(root) {
+    animation: sekme-giris 0.18s ease-out both;
+  }
+
+  @keyframes sekme-cikis {
+    to { opacity: 0; transform: translateY(-4px); }
+  }
+  @keyframes sekme-giris {
+    from { opacity: 0; transform: translateY(4px); }
+  }
+}
+
+/* ============================================================
+   GÜVENLİK (CSP) — INLINE style="..." ATTRIBUTE'LARININ YERİNE
+   YARDIMCI (UTILITY) CLASS'LAR
+   ============================================================
+   Panel/hesap sayfalarının Markdown gövdelerinde (panel/*.md,
+   hesap/*.md, index.md, index-bakim.md) onlarca yerde küçük, tekrar
+   eden inline style="..." attribute'u kullanılıyordu (ör. "genişliği
+   içeriğe göre daralt", "üstten boşluk ekle", "yatay flex düzen").
+   CSP'den 'unsafe-inline' kaldırıldıktan sonra bu ATTRIBUTE'LAR artık
+   çalışmıyor — inline style ATTRIBUTE hash'leri (normal <style>
+   ELEMENT hash'lerinden farklı olarak) CSP'nin 'unsafe-hashes' anahtar
+   kelimesini de gerektiriyor, ki bu başlı başına ayrı bir tavizdir ve
+   düzinelerce farklı attribute değerini teker teker hash'lemek build
+   sürecini kırılganlaştırırdı. Bunun yerine, HER BENZERSİZ stil
+   kombinasyonu için burada anlamlı isimli bir class tanımlandı;
+   sayfalardaki style="..." attribute'ları bu class'larla değiştirildi.
+   Bu class'lar SADECE bu amaçla var, başka bir yerde YENİDEN
+   KULLANILMASI beklenmiyor — yeni bir sayfa yeni bir inline stil
+   ihtiyacı doğurursa, var olan bir class'a UYMUYORSA buraya yeni bir
+   tane eklemek, kaynağa TEKRAR style="..." yazmaktan HER ZAMAN daha
+   güvenlidir. */
+
+.csp-w-auto { width: auto; }
+
+.csp-flex-gap10 { display: flex; gap: 10px; }
+.csp-flex-gap10-wrap { display: flex; gap: 10px; flex-wrap: wrap; }
+.csp-flex-gap8-center-wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.csp-flex-gap8-center-row { display: flex; gap: 8px; align-items: center; flex-direction: row; font-size: 0.9rem; color: var(--text); }
+.csp-flex-gap8-start-row { display: flex; gap: 8px; align-items: flex-start; flex-direction: row; font-size: 0.9rem; color: var(--text); }
+.csp-flex-gap4-center { display: flex; align-items: center; gap: 4px; }
+.csp-inline-block-link { width: auto; text-decoration: none; display: inline-block; text-align: center; }
+.csp-inline-block-link-2 { width: auto; display: inline-block; text-decoration: none; }
+.csp-block-center-link { display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
+
+.csp-w-70 { width: 70px; }
+.csp-m-0 { margin: 0; }
+.csp-mb-12 { margin-bottom: 12px; }
+.csp-mb-14 { margin-bottom: 14px; }
+.csp-mb-16 { margin-bottom: 16px; }
+.csp-mb-20 { margin-bottom: 20px; }
+.csp-mt-0 { margin-top: 0; }
+.csp-mt-3 { margin-top: 3px; }
+.csp-mt-4 { margin-top: 4px; }
+.csp-mt-6 { margin-top: 6px; }
+.csp-mt-8 { margin-top: 8px; }
+.csp-mt-10 { margin-top: 10px; }
+.csp-mt-12 { margin-top: 12px; }
+.csp-mt-14 { margin-top: 14px; }
+.csp-mt-16 { margin-top: 16px; }
+.csp-mt-18 { margin-top: 18px; }
+.csp-mt-24 { margin-top: 24px; }
+.csp-mt-32 { margin-top: 32px; }
+.csp-mt-1-2em { margin-top: 1.2em; }
+.csp-m-2-0-0-fs085 { margin: 2px 0 0; font-size: 0.85rem; }
+.csp-mt8-fs085 { font-size: 0.85rem; margin-top: 8px; }
+.csp-mt10-fs085 { font-size: 0.85rem; margin-top: 10px; }
+.csp-fs-09 { font-size: 0.9rem; }
+
+.csp-bakim-body { text-align: center; font-family: sans-serif; margin-top: 100px; }
+
+/* ============================================================
+   OKUMA İLERLEME ÇUBUĞU (Scroll Progress Bar)
+   ============================================================
+   bkz. assets/js/okuma-araclari/okuma-ilerleme-cubugu.js — sayfanın
+   tepesinde sabit, 2px'lik minimalist çubuk. Dolgunun genişliği inline
+   style="" ATTRIBUTE'U ile DEĞİL, JS'in .style.setProperty() ile verdiği
+   --ilerleme CSS custom property'siyle (0 ile 1 arası) kontrol edilir. */
+.okuma-ilerleme-cubugu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: transparent;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.okuma-ilerleme-cubugu-dolgu {
+  --ilerleme: 0;
+  height: 100%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--ilerleme));
+  background: var(--accent);
+}
+
+/* ============================================================
+   PDF İNDİRME BUTONU
+   ============================================================
+   bkz. _layouts/post.html / project.html (page.pdf_url front-matter) ve
+   assets/js/okuma-araclari/okuma-meta-yardimci.js pdfButonuHtml()
+   (Supabase-only sayfalar için). */
+.pdf-indir-alani {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 1.5em;
+}
+
+.pdf-indir-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--tag-bg);
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pdf-indir-btn:hover {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* VERİ SETİ BUTONU: pdf-indir-btn ile AYNI kutu/hizada, ama BİLİNÇLİ
+   olarak PDF butonundan görsel olarak ayırt edilebilir "ikincil" bir
+   stil kullanıyor (dolu accent renk yerine nötr kenarlık/metin) —
+   ikisi aynı anda görünürken hangisinin "birincil eylem" (PDF) olduğu
+   hâlâ net kalsın diye. Aynı boyut/dolgu/geçiş süresiyle .pdf-indir-btn
+   ile hizalı durur (bkz. .pdf-indir-alani'nin flex+gap düzeni). */
+.veri-indir-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card-bg);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+/* ============================================================
+   RAPOR OLARAK YAZDIR / PDF OLARAK KAYDET BUTONU
+   ============================================================
+   bkz. _layouts/post.html / project.html — .pdf-indir-btn ile AYNI görsel
+   dili paylaşan, ama harici bir dosyaya değil window.print()'e bağlanan
+   bir buton. Tıklanınca tarayıcının kendi "Yazdır" iletişim kutusu açılır;
+   kullanıcı orada hedef olarak "PDF olarak kaydet"i seçer. Aşağıdaki
+   @media print bloğu sadece o iletişim kutusundaki ÖN İZLEMEDE ve
+   gerçek çıktıda devreye girer, normal ekran görünümünü HİÇ etkilemez. */
+.rapor-yazdir-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.rapor-yazdir-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Print'e özel başlık bloğu (rapor anteti): ekranda hiç görünmez, SADECE
+   yazdırma/PDF çıktısında belirir — bkz. _includes/rapor-yazdirma-basligi.html. */
+.rapor-yazdirma-basligi {
+  display: none;
+}
+
+/* ============================================================
+   YAZDIRMA (PRINT) MODU — "Rapor Olarak Yazdır" için sitenin geri
+   kalanını (nav, footer, reklam, paylaş/yorum blokları, kenar
+   çubukları, ilerleme çubuğu, çerez şeridi vb.) gizleyip SADECE yazı
+   gövdesini + rapor anteti (başlık/imza/tarih/özet/kaynakça) kalan
+   tertemiz, kağıda uygun bir düzene çeviriyor. Harici bir kütüphane
+   veya sunucu YOK — tamamen tarayıcının yerel "Yazdır > PDF olarak
+   kaydet" motoruna dayanıyor.
+
+   NEDEN body içindeki HER ŞEYİ gizleyip SADECE .project-body/.rapor-*
+   öğelerini geri açıyoruz (ve tersini değil, yani "her şeyi göster,
+   istenmeyeni gizle" değil): sitenin üzerine zamanla eklenen her yeni
+   widget/banner/buton (ör. yeni bir reklam alanı, yeni bir okuma aracı)
+   otomatik olarak print çıktısının DIŞINDA kalsın istiyoruz — "unutulan
+   yeni bir öğe sızar" riski, "her şeyi gizle, gerekeni aç" yaklaşımında
+   çok daha düşük.
+   ============================================================ */
+@media print {
+  /* 1) SİTE İSKELETİNİ TAMAMEN GİZLE */
+  .site-header,
+  .mobile-nav-panel,
+  .mobile-nav-panel-arkaplan,
+  .site-footer,
+  .cerez-serit,
+  #cerez-serit,
+  .cerez-ayarlar-modal,
+  #kvkk-modal,
+  .okuma-ilerleme-cubugu,
+  .secim-baloncugu,
+  .back-link,
+  .paylas-alani,
+  .comments-section,
+  .reklam-alani,
+  .pdf-indir-alani,
+  .rapor-yazdir-btn,
+  .atif-kutusu,
+  #icindekiler-yeri,
+  .auth-nav,
+  .format-hint {
+    display: none !important;
+  }
+
+  /* 2) SAYFA/GÖVDE — kağıda uygun beyaz zemin + siyah metin, karanlık
+     tema renkleri (varsa) print'te ZORLA geçersiz kılınır; tarayıcı
+     arka plan grafiklerini/renklerini yazdırmayı varsayılan olarak
+     atladığı için burada elle beyaz/siyah'a sabitliyoruz. */
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  main.wrap.content {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  article.project-detail {
+    max-width: 100% !important;
+  }
+
+  /* 3) RAPOR ANTETİ — sadece print'te görünür (bkz. yukarıdaki ekran
+     kuralı .rapor-yazdirma-basligi { display:none }). Başlık, yazar
+     "imzası", tarih ve özet burada yer alır. */
+  .rapor-yazdirma-basligi {
+    display: block !important;
+    margin: 0 0 24pt;
+    padding: 0 0 14pt;
+    border-bottom: 1.5pt solid #111;
+  }
+
+  .rapor-yazdirma-basligi .rapor-site-adi {
+    font-size: 9pt;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #555;
+    margin: 0 0 10pt;
+  }
+
+  .rapor-yazdirma-basligi .rapor-baslik {
+    font-size: 20pt;
+    font-weight: 700;
+    line-height: 1.25;
+    margin: 0 0 10pt;
+  }
+
+  .rapor-yazdirma-basligi .rapor-meta-satiri {
+    font-size: 10pt;
+    color: #333;
+    margin: 0 0 4pt;
+  }
+
+  .rapor-yazdirma-basligi .rapor-ozet {
+    font-size: 10.5pt;
+    color: #222;
+    margin: 10pt 0 0;
+    font-style: italic;
+  }
+
+  /* 4) GÖVDE METNİ — okunabilir, yazdırmaya uygun tipografi */
+  .project-body {
+    font-size: 11pt;
+    line-height: 1.55;
+    color: #111 !important;
+  }
+
+  .project-body a {
+    color: #111 !important;
+    text-decoration: underline;
+  }
+
+  /* Bağlantının gerçek adresi de görünsün diye (kağıt çıktıda link
+     tıklanamaz) — köprü metninden sonra parantez içinde URL basılır. */
+  .project-body a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 8.5pt;
+    color: #555;
+    word-break: break-all;
+  }
+
+  .project-body img,
+  .project-body svg {
+    max-width: 100% !important;
+    page-break-inside: avoid;
+  }
+
+  .project-body pre,
+  .project-body table {
+    page-break-inside: avoid;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    page-break-after: avoid;
+    color: #111 !important;
+  }
+
+  /* 5) KAYNAKÇA — GitHub-yönetim panelinden "Kaynakça" alanı doldurulmuş
+     yazılarda front-matter'daki referanslar body içinde bir liste olarak
+     zaten render ediliyor (bkz. panel şablonu); burada sadece sayfa
+     kesmesinden korunuyor, ayrıca bir seçici GEREKMİYOR. */
+  .kaynakca-listesi {
+    page-break-inside: avoid;
+  }
+
+  /* 6) SAYFA KENAR BOŞLUKLARI VE ALT BİLGİ (Chrome/Edge destekliyor,
+     Firefox'ta yoksayılır — zararsız bir "progressive enhancement"). */
+  @page {
+    margin: 2cm 1.8cm;
+  }
+}
+
+.veri-indir-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ============================================================
+   DİPNOTLAR (FOOTNOTES)
+   ============================================================
+   Kramdown'ın "[^etiket]" / "[^etiket]: açıklama" söz diziminden
+   ÜRETTİĞİ GERÇEK sınıf/kimlik adları — GitHub'a commit edilmiş bir
+   yazı build edildiğinde kramdown otomatik olarak BUNLARI üretir:
+     <sup id="fnref:1"><a href="#fn:1" class="footnote">1</a></sup>
+     <div class="footnotes"><ol><li id="fn:1">... <a class="reversefootnote">↩</a></li></ol></div>
+   AYNI sınıf adları, Jekyll'i hiç görmeyen üç yol (bkz.
+   assets/js/github-yonetim/onizleme.js, supabase-yazi.js — "Ön İzleme"
+   ve "Sadece Supabase'te Yayınla") tarafından da JS ile ÜRETİLİYOR; bu
+   yüzden TEK bir kural seti her üç durumda da aynı görünümü veriyor,
+   ayrı bir "önizleme" stil dosyası GEREKMEZ.
+*/
+sup > a.footnote {
+  text-decoration: none;
+  font-size: 0.75em;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 0 2px;
+}
+
+sup > a.footnote:hover {
+  text-decoration: underline;
+}
+
+/* scroll-margin-top: sabit (position: sticky) site başlığının ALTINDA
+   kalması için — çapa atlaması olmadan doğrudan URL'de #fn:.../#fnref:...
+   ile gelindiğinde bile içerik başlığın arkasına gizlenmesin. Yumuşak
+   kaydırma davranışı (bkz. yukarıdaki @media (prefers-reduced-motion:
+   no-preference) bloğundaki html { scroll-behavior: smooth }) BURADAKİ
+   ofsetle birlikte çalışır. */
+sup[id^="fnref:"],
+.footnotes li {
+  scroll-margin-top: 90px;
+}
+
+.footnotes {
+  margin-top: 2.5em;
+  padding-top: 1.2em;
+  border-top: 1px solid var(--border);
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+
+.footnotes ol {
+  padding-left: 1.4em;
+  margin: 0;
+}
+
+.footnotes li {
+  margin-bottom: 0.6em;
+  line-height: 1.55;
+}
+
+.footnotes li:target {
+  color: var(--text);
+}
+
+a.reversefootnote {
+  text-decoration: none;
+  color: var(--accent);
+  margin-left: 4px;
+  font-size: 0.85em;
+}
+
+a.reversefootnote:hover {
+  text-decoration: underline;
+}
+
+/* ============================================================
+   İÇİNDEKİLER (TOC)
+   ============================================================
+   bkz. _layouts/post.html / project.html (<details class="akademik-toc">
+   içinde Kramdown {:toc}) ve assets/js/okuma-araclari/okuma-meta-yardimci.js
+   tocOlustur() (Supabase-only sayfalarda tarayıcıda üretilen eşdeğeri). */
+.akademik-toc {
+  margin: 0 0 1.8em;
+  padding: 4px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card-bg);
+}
+
+.akademik-toc summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+  color: var(--text);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.akademik-toc summary::-webkit-details-marker {
+  display: none;
+}
+
+.akademik-toc summary::before {
+  content: "▸";
+  color: var(--accent);
+  transition: transform 0.15s ease;
+  font-size: 0.85em;
+}
+
+.akademik-toc[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.akademik-toc ul,
+.akademik-toc .toc-liste {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  font-size: 0.92rem;
+  line-height: 1.9;
+}
+
+.akademik-toc li {
+  color: var(--muted);
+}
+
+.akademik-toc li.toc-alt-baslik,
+.akademik-toc ul ul li {
+  list-style-type: circle;
+  margin-left: 10px;
+  font-size: 0.95em;
+}
+
+/* H4 (bkz. okuma-meta-yardimci.js tocOlustur BUG FİX notu) — kramdown'ın
+   GitHub tarafında ürettiği ÜÇÜNCÜ kademe iç içe listenin (ul ul ul) görsel
+   dengi: bir kademe daha girintili, biraz daha küçük punto. */
+.akademik-toc li.toc-alt-alt-baslik,
+.akademik-toc ul ul ul li {
+  list-style-type: square;
+  margin-left: 20px;
+  font-size: 0.9em;
+}
+
+.akademik-toc a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.akademik-toc a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* ============================================================
+   METİN SEÇİNCE ÇIKAN MİKRO KOPYALAMA BALONCUĞU
+   ============================================================
+   bkz. assets/js/okuma-araclari/secim-baloncugu.js. Konum (--baloncuk-ust /
+   --baloncuk-sol), JS'in .style.setProperty() ile verdiği CSS custom
+   property'lerden geliyor. translateX(-50%) ile baloncuk, seçimin
+   ORTASINA göre ortalanıyor.
+
+   position: fixed KULLANILIYOR (absolute DEĞİL) — fixed elementler HER
+   ZAMAN viewport'a göre konumlanır, ara kapsayıcılardaki
+   transform/filter'lardan etkilenmez. Element, JS tarafında SADECE bir
+   seçim aktifken DOM'a eklenip, gizlenirken TAMAMEN KALDIRILIYOR (bkz.
+   secim-baloncugu.js baloncuguKaldir()) — böylece eski bir konum değeri
+   bir sonraki gösterimde asla miras kalmaz ("sol üstte kalıcı baloncuk"
+   hatasının kesin çözümü). */
+.secim-baloncugu {
+  position: fixed;
+  top: var(--baloncuk-ust, 0px);
+  left: var(--baloncuk-sol, 0px);
+  transform: translateX(-50%);
+  z-index: 900;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--text);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  animation: secim-baloncugu-belir 0.12s ease;
+}
+
+[data-theme="dark"] .secim-baloncugu {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+}
+
+@keyframes secim-baloncugu-belir {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.secim-baloncugu-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bg);
+  font-size: 0.82rem;
+  font-family: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-theme="dark"] .secim-baloncugu-btn {
+  color: var(--text);
+}
+
+.secim-baloncugu-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+[data-theme="dark"] .secim-baloncugu-btn:hover {
+  background: var(--tag-bg);
+}
+
+/* ============================================================
+   KOPYALANDI BİLDİRİMİ (orta ekran toast)
+   ============================================================
+   bkz. secim-baloncugu.js ortaEkranToastGoster() — bir alıntı
+   kopyalandığında ekranın ORTASINDA kısaca beliren, "aşağıdan
+   paylaşabilirsin" bilgisini veren, KENDİLİĞİNDEN kaybolan bildirim.
+   pointer-events: none ile TAMAMEN tıklama/dokunma geçirgen — altındaki
+   hiçbir öğeyle etkileşimi engellemez, salt bilgilendirici bir katman. */
+.secim-kopyalandi-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) translateY(6px);
+  z-index: 1100;
+  pointer-events: none;
+  padding: 12px 22px;
+  border-radius: var(--radius-md, 12px);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-align: center;
+  max-width: min(86vw, 420px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+[data-theme="dark"] .secim-kopyalandi-toast {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.secim-kopyalandi-toast.gorunur {
+  opacity: 1;
+  transform: translate(-50%, -50%) translateY(0);
+}
+
+/* ============================================================
+   ALINTI PAYLAŞIM NOTU (sayfa sonu paylaş kutusunun hemen üstünde)
+   ============================================================
+   bkz. _includes/share.html — yazıda bir alıntı kopyalandıysa, sayfa
+   sonundaki paylaş butonlarının o alıntıyla paylaşım yapacağını
+   hatırlatan küçük bir not. */
+.paylas-alinti-notu {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--tag-bg);
+  color: var(--muted);
+  font-size: 0.85rem;
+  border-radius: 0 6px 6px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+/* BUG FİX: ".paylas-alinti-notu" kuralı "display: flex" verdiği için,
+   tarayıcının [hidden] özniteliğine normalde uyguladığı "display: none"
+   bu kural tarafından EZİLİYORDU (bkz. ".auth-nav-menu[hidden]" için
+   yukarıdaki AYNI gerekçe) — sonuç: share.html içindeki JS notuEl.hidden
+   = true yapsa bile ("Vazgeç, normal paylaş" tıklansa dahi) not sayfada
+   görünmeye devam ediyordu. Bunu açıkça geri kazandırıyoruz. */
+.paylas-alinti-notu[hidden] { display: none; }
+
+.paylas-alinti-notu span {
+  color: var(--text);
+  font-style: italic;
+}
+
+.paylas-alinti-iptal-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.paylas-alinti-iptal-btn:hover {
+  color: var(--text);
+}
+
+/* ============================================================
+   ATIF KUTUSU (APA 7 / Chicago / MLA 9 / BibTeX)
+   ============================================================
+   bkz. _includes/atif-kutusu.html. TASARIM İSTEĞİ: "anasayfada yer alan
+   hakkımda kutusu gibi" — bu yüzden dil VE format sekmeleri, sitede zaten
+   var olan .lang-tabs/.lang-tab-btn (bkz. _includes/hakkimda-icerik.md,
+   yukarıdaki ".lang-tabs" kuralı) ile TAMAMEN AYNI görsel dili kullanıyor:
+   düz metin + alt çizgi vurgusu, tarayıcı varsayılanı KÜÇÜK/SIKIŞIK buton
+   değil. İki farklı context class'ı (.atif-dil-secici, .atif-format-
+   sekmeleri) sadece "hangi grup" olduğunu ayırt etmek için var, GÖRSEL
+   olarak ikisi de .lang-tab-btn kurallarından besleniyor; burada SADECE
+   format sekmesi grubunun (4 buton: APA/Chicago/MLA/BibTeX) dar ekranda
+   satır kaydırabilmesi (flex-wrap) için ek bir kural gerekiyor. */
+.atif-dil-secici,
+.atif-format-sekmeleri {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.atif-metin-alani {
+  margin: 0 0 1.2em;
+}
+
+.atif-metin {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+/* BibTeX PANELİ: diğer üç formattan farklı olarak çok satırlı/girintili
+   bir kod bloğu — bu yüzden <pre> içinde, monospace yazı tipiyle ve yatay
+   kaydırılabilir (uzun URL'ler taşarsa) bir kutuda gösteriliyor. */
+.atif-metin-kod {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.atif-alt-satir {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.atif-kopyala-buton {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 0.88rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.atif-kopyala-buton:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.atif-kopyalandi-bildirim {
+  color: var(--accent);
+  font-size: 0.88rem;
+}
+
+.atif-not {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.atif-kutusu {
+  margin: 2.5em 0;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+}
+
+.atif-baslik {
+  margin: 0 0 14px;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+/* izleme-okuma-yonetim-kisayol.js -> "Listelerim" sayfalarındaki (İzlediklerim/
+   Okuduklarim) "➕ Yeni Kayıt Ekle (Site Sahibi)" kısayol butonu. BUG FİX
+   (CSP style-src ihlali): önceden a.style.cssText ile satır içi
+   uygulanıyordu — style ATTRIBUTE'ları (element.style.cssText DAHİL) CSP'nin
+   hash tabanlı style-src'sinden muaf değil ('unsafe-hashes' bu sitede yok),
+   üstelik bu içerik çalışma zamanında JS ile eklendiği için Jekyll build'i
+   sırasında hash'lenen statik HTML'in de hiç parçası değildi — tarayıcı
+   sessizce reddediyordu. */
+.izleme-kisayol-btn {
+  width: auto;
+  display: inline-block;
+  text-decoration: none;
+  margin-bottom: 14px;
+}
+
+/* ==========================================================================
+   GATEKEEPER (assets/js/core/gatekeeper.js) — bekleme + kilit ekranı.
+   Burada (style.css) duruyor çünkü render-bloklayıcı ve gatekeeper.js'ten ÖNCE
+   yükleniyor; kilit kartı ilk boyada stilli çıkar. Renkler yalnızca mevcut
+   değişkenlerden (--bg/--text/--border/--card-bg/--muted/--accent) gelir, bu
+   yüzden açık/koyu tema otomatik uyar. Inline style YOK (CSP).
+   ========================================================================== */
+
+/* Ayar henüz bilinmiyor: gövdeyi gizle (visibility: düzen kaymaz, arka plan
+   canvas'tan gelmeye devam eder -> beyaz/siyah "zıplama" olmaz).
+   YEDEK: JS hiç çalışmazsa/çökerse 3.5 sn sonra CSS kendi kendine açar; fetch
+   zaten 2 sn'de bırakıldığı için normal akışta bu yedek devreye girmez. */
+html.gk-bekle body { visibility: hidden; animation: gk-yedek-goster 0.001s linear 3.5s forwards; }
+@keyframes gk-yedek-goster { to { visibility: visible; } }
+
+/* Ayar "kilitli" dedi, bypass sorgulanıyor: bilerek CSS yedeği YOK. Karar
+   (en geç 4 sn, gatekeeper.js BYPASS_ZAMAN_ASIMI_MS) verilene dek içerik görünmez. */
+html.gk-kilit-bekle body { visibility: hidden; }
+
+/* Kilit ekranı: tam ekran SABİT katman. Altındaki sayfa görünmez (visibility düzeni
+   değiştirmez => CLS üretmez) ve kısa süre sonra gatekeeper.js tarafından DOM'dan sökülür. */
+html.gk-kilitli, html.gk-kilitli body { overflow: hidden; margin: 0; }
+html.gk-kilitli body > :not(.gk-govde) { visibility: hidden; }
+.gk-govde {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: auto;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: var(--bg);
+  color: var(--text);
+}
+.gk-kart {
+  width: min(100%, 440px);
+  box-sizing: border-box;
+  padding: 36px 28px 26px;
+  text-align: center;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+}
+.gk-ikon { width: 44px; height: 44px; margin: 0 auto 16px; color: var(--muted); }
+.gk-ikon svg { width: 100%; height: 100%; display: block; }
+.gk-baslik { margin: 0 0 10px; font-size: 1.25rem; line-height: 1.3; }
+.gk-mesaj { margin: 0; color: var(--muted); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.gk-alt { margin: 28px 0 0; font-size: 0.8rem; }
+.gk-giris { color: var(--muted); text-decoration: none; border-bottom: 1px dotted var(--border); }
+.gk-giris:hover, .gk-giris:focus-visible { color: var(--accent); border-bottom-color: var(--accent); outline: none; }
+@media (max-width: 480px) {
+  .gk-govde { padding: 16px; }
+  .gk-kart { padding: 28px 20px 22px; }
+}
+
+/* ---- İzlediklerim / Okuduklarım: filtre özeti (koleksiyon-tablo.js) ----
+   Filtre/arama aktifken sıra numaraları 1..N olur; bu satır filtrenin ne olduğunu ve kaç kayıt çıktığını yazar. */
+.liste-filtre-ozet {
+  margin: 0 0 .75rem; padding: .55rem .85rem; border-radius: var(--radius-md, 12px);
+  border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: .95rem; line-height: 1.45;
+}
+.liste-filtre-ozet[hidden] { display: none; }
+.liste-filtre-ozet strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.liste-filtre-ozet-ayrac { opacity: .5; margin: 0 .25rem; }
+.liste-filtre-ozet-toplam { opacity: .7; font-size: .85em; }
+
+/* Engelleyici koruması (assets/js/core/engelleyici-koruma.js): yalnızca bağlantılar gizlenirse görünen yedek panel. */
+.profil-baglanti-dugme { box-sizing: border-box; }
+.baglanti-rozet { min-width: 0; }
+.eng-koruma-panel { margin: 14px 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg, transparent); min-width: 0; }
+.eng-koruma-baslik { margin: 0 0 6px; font-size: 1rem; }
+.eng-koruma-not { margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
+.eng-koruma-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.eng-koruma-oge { display: grid; grid-template-columns: minmax(90px, 140px) 1fr auto; gap: 8px; align-items: center; min-width: 0; }
+.eng-koruma-url { overflow-wrap: anywhere; font-size: .82rem; min-width: 0; }
+.eng-koruma-kopya { min-height: 40px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.eng-koruma-gecici { position: fixed; left: -9999px; top: 0; }
+@media (max-width: 560px) { .eng-koruma-oge { grid-template-columns: 1fr auto; } .eng-koruma-ad { grid-column: 1 / -1; } }

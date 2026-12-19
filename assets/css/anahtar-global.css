@@ -1,0 +1,14 @@
+/* Araç panellerindeki (PDF & Belge Çalışma Alanı, Medya Araçları) tüm onay kutuları → kaydırmalı sürgü anahtarı (Yetki Ayarları › Özellikler'deki gibi).
+ * Dışlananlar: tablo/liste seçim kutuları (data-aea-kutu ya da <table> içinde), zaten anahtar olan (.bt-anahtar, .ui-surgu). Radyo düğmeleri (tek seçimli) değişmez. */
+.ca-pane input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu]):not(table input) {
+  -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0 6px 0 0; border-radius: 999px;
+  border: 1px solid var(--border, #8886); background: var(--ui-surgu-kapali, #c0392b); cursor: pointer; vertical-align: middle; transition: background .15s, border-color .15s;
+}
+.ca-pane input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu]):not(table input)::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s, background .15s;
+}
+.ca-pane input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu]):not(table input):checked { background: var(--ui-surgu-acik, #1e6b3a); border-color: var(--ui-surgu-acik, #1e6b3a); }
+.ca-pane input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu]):not(table input):checked::after { transform: translateX(18px); background: #fff; }
+.ca-pane input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu]):not(table input):focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
+.ca-pane input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu]):not(table input):disabled { opacity: .45; cursor: default; }
+label:has(> input[type="checkbox"]:not(.bt-anahtar):not(.ui-surgu):not([data-aea-kutu])) { cursor: pointer; }

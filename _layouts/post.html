@@ -1,0 +1,146 @@
+---
+layout: default
+---
+
+<article class="project-detail">
+  <a href="{{ '/icerik/blog.html' | relative_url }}" class="back-link">← Bloga dön</a>
+
+  {% if page.yayinda == false %}
+  <p class="format-hint">
+    🔒 Bu yazı henüz yayında değil, sadece bu özel linke sahip olanlar
+    görebilir. Arama motorları indekslemiyor, blog listesinde görünmüyor.
+  </p>
+  {% elsif page.date and page.date > site.time %}
+  <p class="format-hint">
+    🔒 Bu yazı {{ page.date | date: "%d %B %Y" }} tarihine zamanlanmış,
+    o tarihe kadar sadece bu özel linke sahip olanlar görebilir. Arama
+    motorları indekslemiyor, blog listesinde görünmüyor. Tarih gelince
+    otomatik olarak yayına girer.
+  </p>
+  {% endif %}
+
+  <h1>{{ page.title }}</h1>
+
+  {% comment %}
+    OKUMA SÜRESİ: içerik kelime sayısı / dakikada ortalama 200 kelime + 1
+    (küsuratı yukarı yuvarlamaya yakın, en az "1 dk" göstermek için).
+  {% endcomment %}
+  {% assign _okuma_suresi = page.content | number_of_words | divided_by: 200 | plus: 1 %}
+
+  <div class="meta">
+    {% if page.author %}Yazan: {{ page.author }} · {% endif %}{{ _okuma_suresi }} dk okuma
+  </div>
+
+  {% comment %}
+    TARİH ROZETLERİ: bkz. _layouts/project.html içindeki aynı bloğun
+    açıklaması — yayın/güncelleme tarihi artık ayrı, kendi rozetlerinde ve
+    Türkçe ay adıyla (`ay_adi_tr`, bkz. _plugins/turkce_ay_filtresi.rb).
+    Etiket "Yayın tarihi" (eskiden "Yayınlandı") — bkz. project.html'deki
+    AYNI değişikliğin gerekçesi (durum etiketiyle karışmaması için).
+  {% endcomment %}
+  <div class="meta-tarihler">
+    <span class="tarih-rozeti tarih-rozeti-yayin">
+      <span class="tarih-rozeti-etiket">Yayın tarihi</span>
+      <span class="tarih-rozeti-deger">{{ page.date | date: "%-d" }} {{ page.date | ay_adi_tr }} {{ page.date | date: "%Y" }}</span>
+    </span>
+    {% if page.guncelleme_tarihi %}
+    <span class="tarih-rozeti tarih-rozeti-guncelleme">
+      <span class="tarih-rozeti-etiket">Güncellendi</span>
+      <span class="tarih-rozeti-deger">{{ page.guncelleme_tarihi | date: "%-d" }} {{ page.guncelleme_tarihi | ay_adi_tr }} {{ page.guncelleme_tarihi | date: "%Y" }}</span>
+    </span>
+    {% endif %}
+  </div>
+
+  {% comment %}
+    KAYNAK BUTONLARI (PDF + Veri Seti): assets/js/okuma-araclari/
+    okuma-meta-yardimci.js'teki kaynakButonlariHtml() ile GÖRSEL OLARAK
+    AYNI mimari — ikisi de kendi http(s) şema kontrolünden geçer, TEK bir
+    "pdf-indir-alani" kutusunda YAN YANA gösterilir. İkisi de boş/geçersizse
+    kutu hiç render edilmez.
+  {% endcomment %}
+  {% assign _pdf_gecerli = false %}
+  {% if page.pdf_url %}
+    {% assign _pdf_on7 = page.pdf_url | slice: 0, 7 | downcase %}
+    {% assign _pdf_on8 = page.pdf_url | slice: 0, 8 | downcase %}
+    {% if _pdf_on7 == "http://" or _pdf_on8 == "https://" %}
+      {% assign _pdf_gecerli = true %}
+    {% endif %}
+  {% endif %}
+  {% assign _veri_gecerli = false %}
+  {% if page.veri_url %}
+    {% assign _veri_on7 = page.veri_url | slice: 0, 7 | downcase %}
+    {% assign _veri_on8 = page.veri_url | slice: 0, 8 | downcase %}
+    {% if _veri_on7 == "http://" or _veri_on8 == "https://" %}
+      {% assign _veri_gecerli = true %}
+    {% endif %}
+  {% endif %}
+  {% comment %}
+    "RAPOR OLARAK YAZDIR" BUTONU — window.print() tetikler, tarayıcının
+    yerel Yazdır iletişim kutusunda kullanıcı "PDF olarak kaydet"i
+    seçebilir. Sunucu/kütüphane gerektirmez, bkz. style.css @media print
+    bloğu ve _includes/rapor-yazdirma-basligi.html. Her zaman gösterilir
+    (page.pdf_url'den BAĞIMSIZ) — pdf_url zaten hazır bir dosyaya link
+    verir, bu buton ise SAYFANIN KENDİSİNİ raporlaştırır, ikisi farklı
+    amaçlara hizmet eder ve birlikte var olabilirler.
+  {% endcomment %}
+  <p class="pdf-indir-alani">
+    {% if _pdf_gecerli %}
+    <a href="{{ page.pdf_url | escape }}" class="pdf-indir-btn" target="_blank" rel="noopener noreferrer">
+      📄 PDF İndir
+    </a>
+    {% endif %}
+    {% if _veri_gecerli %}
+    <a href="{{ page.veri_url | escape }}" class="veri-indir-btn" target="_blank" rel="noopener noreferrer">
+      🗃️ Veri Seti
+    </a>
+    {% endif %}
+    <button type="button" class="rapor-yazdir-btn" id="rapor-yazdir-btn">
+      🖨️ Rapor Olarak Yazdır / PDF Kaydet
+    </button>
+  </p>
+
+  {% if page.toc %}
+  <div id="icindekiler-yeri"></div>
+  {% endif %}
+
+  {% include rapor-yazdirma-basligi.html %}
+
+  <div class="project-body">
+    {{ content }}
+  </div>
+
+  {% include atif-kutusu.html %}
+  {% include share.html %}
+  {% include reklam-yazi-alt.html %}
+  {% include comments.html %}
+</article>
+
+{% if page.toc %}
+{% comment %}
+  İÇİNDEKİLER — NEDEN kramdown'ın kendi "* TOC {:toc}" söz dizimi YERİNE
+  bu JS yaklaşımı kullanılıyor: kramdown, <details> gibi bir HTML blok
+  etiketinin içeriğini markdown="1" ile işaretlense bile (ve doğru
+  girinti/boş satır düzeniyle bile) bu build/GitHub Pages ortamında
+  "* TOC {:toc}" satırlarını DÜZ METİN olarak bırakıyordu (gerçek bir
+  listeye/İçindekiler'e hiç dönüşmüyordu) — muhtemelen bu kramdown
+  sürümünün/yapılandırmasının markdown="1" + IAL kombinasyonunu güvenilir
+  şekilde desteklememesinden kaynaklanıyor.
+
+  Bunun yerine assets/js/okuma-araclari/okuma-meta-yardimci.js'teki
+  tocOlustur() — "Sadece Supabase'te Yayınla"/"Ön İzleme" sayfalarında
+  ZATEN güvenilir şekilde çalışan AYNI fonksiyon — burada da kullanılıyor:
+  kramdown'ın (buraya kadar sorunsuz) ürettiği GERÇEK <h2>/<h3>/<h4>
+  etiketlerini ".project-body" içinde TARAYIP kendi İçindekiler listesini
+  DOM'da inşa ediyor. Bu, kramdown'ın dahili "{:toc}" mekanizmasının
+  hiçbir iç detayına bağımlı olmadığı için çok daha güvenilir.
+{% endcomment %}
+<script type="module">
+  import { tocOlustur } from "{{ '/assets/js/okuma-araclari/okuma-meta-yardimci.js' | relative_url }}";
+  const hedef = document.getElementById("icindekiler-yeri");
+  const govdeEl = document.querySelector(".project-body");
+  const toc = tocOlustur(govdeEl, true);
+  if (hedef && toc) hedef.appendChild(toc);
+</script>
+{% endif %}
+<script src="{{ '/assets/js/r2-medya.js' | relative_url }}" defer></script>
+<link rel="stylesheet" href="{{ '/assets/css/yazi-medya.css' | relative_url }}">

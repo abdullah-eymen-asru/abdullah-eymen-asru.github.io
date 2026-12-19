@@ -1,0 +1,65 @@
+# SOSYAL / AKADEMİK BAĞLANTILAR — anasayfadaki bağlantı listesini besler.
+# ARTIK _config.yml'de DEĞİL, bu dosyada (_data/sosyal.yml) durur: bağlantı sayısı ileride çoğalsa bile config dosyası şişmez.
+# Jekyll bu dosyayı site.data.sosyal olarak okur (index.md). Yönetim Paneli › 'Hakkımda & Sosyal Linkler' bu dosyaya yazar.
+# Biçim eskisiyle AYNI: social_categories (kategori kimliği → ad) ve social (anahtar → label/category/url). url boşsa girdi anasayfada görünmez.
+# NOT: Bu bölüm yalnızca HESAPLARINA bağlantı verir. Hakkında bilgi veren/kaynak gösteren geniş bağlantı koleksiyonu için Profil sekmesini kullan.
+
+social_categories:
+  akademik: "Akademik & Araştırma"
+  okuma: "Okuma & Kültür"
+  sosyal: "Sosyal & İletişim"
+  yazilim: "Yazılım & Projeler"
+
+social:
+  kitap1000:
+    label: "1000Kitap"
+    category: "okuma"
+    url: "https://1000kitap.com/Abdullah_Eymen_Asru"
+  academia:
+    label: "Academia.edu"
+    category: "akademik"
+    url: "https://29mayis.academia.edu/AbdullahEymenAsru"
+  dergipark:
+    label: "DergiPark"
+    category: "akademik"
+    url: "https://dergipark.org.tr/tr/pub/@abdullah-eymen-asru"
+  github:
+    label: "GitHub"
+    category: "yazilim"
+    url: "https://github.com/abdullah-eymen-asru"
+  scholar:
+    label: "Google Scholar"
+    category: "akademik"
+    url: ""
+  instagram:
+    label: "Instagram"
+    category: "sosyal"
+    url: "https://www.instagram.com/abdullah_eymen_asru/"
+  linkedin:
+    label: "LinkedIn"
+    category: "sosyal"
+    url: "https://linkedin.com/in/abdullah-eymen-asru"
+  nsosyal:
+    label: "NSosyal"
+    category: "sosyal"
+    url: "https://nsosyal.com/abdullah_eymen_asru"
+  orcid:
+    label: "ORCID"
+    category: "akademik"
+    url: "https://orcid.org/0009-0006-8670-4317"
+  researchgate:
+    label: "ResearchGate"
+    category: "akademik"
+    url: "https://www.researchgate.net/profile/Abdullah-Eymen-Asru"
+  playstore:
+    label: "Uygulama (Play Store)"
+    category: "yazilim"
+    url: "https://play.google.com/store/apps/details?id=com.aeymena.blog"
+  twitter:
+    label: "X (Twitter)"
+    category: "sosyal"
+    url: "https://x.com/abdullaheymena"
+  youtube:
+    label: "YouTube"
+    category: "sosyal"
+    url: "https://www.youtube.com/@abdullah-eymen-asru"

@@ -1,0 +1,768 @@
+/*
+ * assets/css/github-yonetim.css
+ * Sadece github-yonetim.html sayfasına özel stiller. assets/css/auth.css
+ * ve assets/style.css'in ÜZERİNE eklenir (o dosyalar değiştirilmiyor),
+ * aynı CSS değişkenlerini (--text, --muted, --bg, --accent, --border,
+ * --card-bg, --tag-bg) kullanarak açık/koyu temayla otomatik uyumlu çalışır.
+ */
+
+/* İçerik türü seçimi (Blog / Proje) */
+.gy-tip-secim {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gy-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+  font-size: 0.92rem;
+  background: var(--bg);
+}
+.gy-radio:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--tag-bg);
+  font-weight: 600;
+}
+
+.gy-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.92rem;
+  cursor: pointer;
+  color: var(--text);
+}
+.gy-checkbox input { margin-top: 3px; }
+
+/* Modern "Yayında" toggle switch */
+.gy-toggle-satir {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+  transition: border-color 0.15s ease;
+}
+.gy-toggle-satir:has(input:checked) { border-color: var(--accent); }
+.gy-toggle {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  margin-top: 1px;
+}
+.gy-toggle input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.gy-toggle-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--danger, #c0392b);
+  transition: background-color 0.2s ease;
+}
+.gy-toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease;
+}
+.gy-toggle input:checked ~ .gy-toggle-track { background: var(--ok, #1e6b3a); }
+.gy-toggle input:checked ~ .gy-toggle-track .gy-toggle-thumb { transform: translateX(18px); }
+.gy-toggle input:focus-visible ~ .gy-toggle-track { box-shadow: 0 0 0 3px var(--tag-bg), 0 0 0 4px var(--accent); }
+
+.gy-toggle-metin {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+.gy-toggle-metin .muted { font-size: 0.82rem; line-height: 1.45; }
+
+/* Markdown editör araç çubuğu */
+.gy-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.gy-editor-grup {
+  display: flex;
+  gap: 4px;
+}
+.gy-editor-ayrac {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+.gy-editor-toolbar button {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.gy-editor-toolbar button:hover {
+  background: var(--tag-bg);
+  border-color: var(--accent);
+}
+
+/* Gizli/ön izleme linki kutusu */
+.gy-onizleme-kutusu {
+  margin-top: 4px;
+  padding: 14px 16px;
+  border: 1px solid #bfe3cb;
+  border-radius: var(--radius-md, 12px);
+  background: #eaf7ee;
+}
+[data-theme="dark"] .gy-onizleme-kutusu {
+  border-color: var(--ok, #1e6b3a);
+  background: #123a22;
+}
+.gy-onizleme-baslik {
+  font-weight: 600;
+  margin-bottom: 4px;
+  color: var(--ok, #1e6b3a);
+}
+[data-theme="dark"] .gy-onizleme-baslik { color: #9ee3b6; }
+.gy-onizleme-kutusu p.muted {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.gy-onizleme-onek {
+  padding: 8px 0 8px 10px;
+  font-family: monospace;
+  font-size: 0.85rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.gy-onizleme-kod-girdi {
+  font-family: monospace;
+}
+.gy-onizleme-kod-girdi.gy-kod-gecersiz {
+  border-color: var(--danger, #c0392b) !important;
+}
+
+.gy-link-kutu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.gy-link-kutu input {
+  flex: 1;
+  min-width: 200px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+.gy-link-kopyala-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.gy-link-kopyala-btn:hover { border-color: var(--accent); }
+
+/* Mevcut içerikler — arama + filtre araçları */
+.gy-liste-araclar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.gy-arama-kutu {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.gy-arama-ikon {
+  position: absolute;
+  left: 12px;
+  font-size: 0.9rem;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.gy-arama-kutu input[type="search"] {
+  width: 100%;
+  padding: 10px 36px 10px 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.92rem;
+}
+.gy-arama-kutu input[type="search"]::-webkit-search-cancel-button { display: none; }
+.gy-arama-kutu input[type="search"]:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.gy-arama-temizle {
+  position: absolute;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: var(--tag-bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+.gy-arama-temizle:hover { background: var(--border); }
+
+.gy-tur-sekmeleri,
+.gy-durum-sekmeleri,
+.gy-klasor-tur-sekmeleri {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.gy-tur-sekme,
+.gy-durum-sekme,
+.gy-klasor-tur-sekme {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all 0.15s ease;
+}
+.gy-tur-sekme:hover,
+.gy-durum-sekme:hover,
+.gy-klasor-tur-sekme:hover { border-color: var(--accent); }
+.gy-tur-sekme.active,
+.gy-durum-sekme.active,
+.gy-klasor-tur-sekme.active {
+  border-color: var(--accent);
+  background: var(--tag-bg);
+  font-weight: 600;
+}
+.gy-durum-sekmeleri { font-size: 0.8rem; }
+.gy-klasor-tur-sekmeleri { margin-bottom: 14px; }
+
+/* Mevcut içerikler listesi */
+.gy-icerik-kart {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  margin-bottom: 10px;
+  background: var(--card-bg);
+}
+.gy-icerik-kart-bilgi { min-width: 0; }
+.gy-icerik-kart-baslik {
+  font-weight: 600;
+  word-break: break-word;
+}
+.gy-icerik-kart-meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.gy-icerik-kart-ozet {
+  font-size: 0.85rem;
+  color: var(--text);
+  margin-top: 4px;
+  max-width: 60ch;
+}
+.gy-vurgu {
+  background: #fff2a8;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+[data-theme="dark"] .gy-vurgu { background: #6b5c17; }
+.gy-rozet {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  margin-left: 6px;
+}
+.gy-rozet--yayinda { background: #eaf7ee; color: var(--ok, #1e6b3a); }
+.gy-rozet--gizli   { background: #fdecea; color: #a13327; }
+[data-theme="dark"] .gy-rozet--yayinda { background: #123a22; color: #9ee3b6; }
+[data-theme="dark"] .gy-rozet--gizli   { background: #3a1f1c; color: #f3a89c; }
+
+/* BUG FİX (mobil taşma — DÜZELTMENİN DÜZELTMESİ):
+   İlk turda sadece "flex-wrap: wrap" eklenmişti ama "flex-shrink: 0"
+   olduğu gibi bırakılmıştı — bu ikisi birbiriyle ÇELİŞİYOR. flex-shrink:0
+   tarayıcıya "bu kutuyu asla doğal (sıkışmamış) genişliğinden küçültme"
+   der; kutu hiç küçülmediği için mevcut alana sığdırılmaya hiç
+   zorlanmıyor, dolayısıyla flex-wrap da (sarma ancak kutu mevcut alana
+   sığmayacak kadar sıkıştırıldığında devreye girer) TETİKLENMİYORDU —
+   4 buton ("Supabase'e Taşı" / "Linki Kopyala" / "Düzenle" / "Sil") yine
+   tek satırda kalıp kart/sayfa genişliğini aşmaya, butonlar ekran dışında
+   kalıp tıklanamaz hale gelmeye devam ediyordu.
+
+   DOĞRU ÇÖZÜM: flex-shrink:0'ı kaldırıp (varsayılan 1'e dönüyor) ayrıca
+   min-width:0 veriyoruz — bir flex öğesinin otomatik minimum genişliği
+   normalde İÇERİĞİNİN taşmadan sığabileceği genişliktir (bu da sarmayı
+   engelleyebilir); min-width:0 bu otomatik alt sınırı kaldırıp kutunun
+   gerçekten mevcut alana göre küçülmesine, böylece içindeki butonların
+   flex-wrap ile ihtiyaç oldukça alt satıra geçmesine izin verir. Böylece
+   yeterli genişlik olan (masaüstü/geniş ekran) durumda butonlar hâlâ tek
+   satırda kalır, dar ekranda ise kutu küçülüp butonlar 2-3 satıra
+   bölünür — hiçbiri ekran dışına taşıp tıklanamaz hale gelmez. */
+.gy-icerik-kart-aksiyonlar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.gy-icerik-kart-aksiyonlar button {
+  padding: 6px 12px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.gy-icerik-kart-aksiyonlar button:hover { border-color: var(--accent); }
+.gy-icerik-kart-aksiyonlar button.gy-sil-btn:hover {
+  border-color: var(--danger, #c0392b);
+  color: var(--danger, #c0392b);
+}
+
+/* "Yeniden Yayınla" / "Yayından Kaldır" hızlı aksiyon butonu — durumuna göre renklenir */
+.gy-durum-degistir-btn {
+  font-weight: 600;
+}
+.gy-durum-degistir-btn--yayinla {
+  border-color: var(--ok, #1e6b3a);
+  color: var(--ok, #1e6b3a);
+  background: #eaf7ee;
+}
+.gy-durum-degistir-btn--yayinla:hover {
+  border-color: var(--ok, #1e6b3a);
+  background: #d9f0e0;
+}
+[data-theme="dark"] .gy-durum-degistir-btn--yayinla {
+  border-color: #9ee3b6;
+  color: #9ee3b6;
+  background: #123a22;
+}
+.gy-icerik-kart-aksiyonlar button.gy-durum-degistir-btn:not(.gy-durum-degistir-btn--yayinla):hover {
+  border-color: #a13327;
+  color: #a13327;
+}
+.gy-icerik-kart-aksiyonlar button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.gy-icerik-kart-aksiyonlar button:disabled:hover { border-color: var(--border); }
+
+/* "Admin adına yayınla" onay/red butonları (bkz. admin_taslak_onayla RPC'si) */
+.gy-onay-btn {
+  font-weight: 600;
+  border-color: var(--ok, #1e6b3a);
+  color: var(--ok, #1e6b3a);
+  background: #eaf7ee;
+}
+.gy-onay-btn:hover { background: #d9f0e0; }
+.gy-onay-btn--red {
+  border-color: #a13327;
+  color: #a13327;
+  background: #fdecea;
+}
+.gy-onay-btn--red:hover { background: #f9d9d5; }
+[data-theme="dark"] .gy-onay-btn { border-color: #9ee3b6; color: #9ee3b6; background: #123a22; }
+[data-theme="dark"] .gy-onay-btn--red { border-color: #f3a89c; color: #f3a89c; background: #3a1f1c; }
+
+/* Kart üstündeki "Linki Kopyala" mini butonu — gizli/daha önce gizlenmiş içeriklerde görünür */
+.gy-link-kopyala-mini-btn {
+  color: var(--muted);
+}
+.gy-link-kopyala-mini-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Form içindeki kısa yardım/açıklama metni (örn. klasör seçici altında) */
+.gy-yardim-metni {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 6px 0 0;
+  line-height: 1.5;
+}
+
+/* "Klasörler" bölümü — yeni klasör oluşturma satırı */
+.gy-klasor-olustur {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.gy-klasor-olustur input {
+  flex: 1;
+  min-width: 220px;
+}
+
+/* "Klasörler" bölümü — klasör kartları (icerik-kart ile aynı desende) */
+.gy-klasor-kart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.gy-klasor-kart-bilgi { min-width: 0; }
+.gy-klasor-kart-baslik {
+  font-weight: 600;
+}
+.gy-klasor-kart-meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+/* BUG FİX (mobil taşma): gy-icerik-kart-aksiyonlar ile AYNI çelişki —
+   flex-shrink:0 kutunun küçülmesini (dolayısıyla flex-wrap'ın devreye
+   girmesini) engelliyordu. min-width:0 ile kaldırıldı, ayrıntılı gerekçe
+   için bkz. .gy-icerik-kart-aksiyonlar üzerindeki not. */
+.gy-klasor-kart-aksiyonlar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.gy-klasor-kart-aksiyonlar button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.gy-klasor-kart-aksiyonlar button:hover { border-color: var(--accent); }
+.gy-klasor-kart-aksiyonlar button.gy-klasor-sil-btn:hover:not(:disabled) {
+  border-color: var(--danger, #c0392b);
+  color: var(--danger, #c0392b);
+}
+.gy-klasor-kart-aksiyonlar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gy-liste-baslik {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 18px 0 8px;
+}
+.gy-liste-baslik:first-child { margin-top: 0; }
+.gy-liste-baslik-sayac {
+  font-size: 0.75rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--tag-bg);
+}
+
+/* Sayfalama çubuğu (bkz. assets/js/github-yonetim/github-yonetim.js sayfalamaCubuguCiz) */
+.gy-sayfalama {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px 0 22px;
+}
+.gy-sayfalama-btn {
+  padding: 6px 14px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border, #3a3a3a);
+  background: var(--card-bg, transparent);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.gy-sayfalama-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.gy-sayfalama-gosterge {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Profil fotoğrafı önizleme */
+.gy-profil-onizleme {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.gy-profil-onizleme img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+}
+
+/* Bağlantı durumu rozeti */
+.gy-baglanti-durum {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-left: 8px;
+}
+.gy-baglanti-durum--ok { color: var(--ok, #1e6b3a); }
+[data-theme="dark"] .gy-baglanti-durum--ok { color: #9ee3b6; }
+
+/*
+ * "Yazar" alanındaki arama kutusu (madde 5 — admin/owner için, önceden bir
+ * <select> listesiydi; yönetici/site sahibi sayısı arttıkça sayfayı
+ * şişirmesin diye arama kutusuna çevrildi). Sonuç dropdown'ı auth.css'teki
+ * ".msg-uye-arama-sonuc" (admin mesajlaşma üye araması) ile AYNI görünür —
+ * bu sarmalayıcı sadece ona bir "position: relative" referans noktası
+ * veriyor (auth.css bunu zaten "position: absolute" bekliyor).
+ */
+.gy-arama-wrap { position: relative; }
+
+/*
+ * "Yetki Ayarları" matrisi (owner-only, bkz. migration 0048 ve
+ * wireYetkiAyarlari) — bir özellik (satır) x rol (sütun) tablosu, her
+ * hücrede küçük bir .gy-toggle (yukarıdaki "Yayında" toggle'ıyla AYNI
+ * görsel bileşen, sadece boyutu küçültülmüş).
+ */
+.ya-tablo {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.ya-tablo th, .ya-tablo td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+.ya-tablo th:first-child, .ya-tablo td:first-child {
+  text-align: left;
+}
+.ya-tablo thead th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+.ya-ozellik-adi { font-weight: 600; color: var(--text); }
+.ya-ozellik-aciklama { display: block; font-weight: 400; color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+
+.ya-mini-toggle {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 21px;
+  vertical-align: middle;
+}
+.ya-mini-toggle input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.ya-mini-toggle input:disabled { cursor: default; }
+.ya-mini-toggle .ya-mini-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--danger, #c0392b);
+  transition: background-color 0.2s ease;
+}
+.ya-mini-toggle .ya-mini-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease;
+}
+.ya-mini-toggle input:checked ~ .ya-mini-track { background: var(--ok, #1e6b3a); }
+.ya-mini-toggle input:checked ~ .ya-mini-track .ya-mini-thumb { transform: translateX(15px); }
+.ya-mini-toggle input:disabled ~ .ya-mini-track { opacity: 0.35; }
+.ya-mini-toggle input:focus-visible ~ .ya-mini-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Parmakla kullanılan ekranlarda anahtar ve dokunma alanı büyür (36x21 dokunmak için küçüktü) */
+@media (pointer: coarse) {
+  .ya-mini-toggle { width: 46px; height: 27px; }
+  .ya-mini-toggle input { inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); }
+  .ya-mini-toggle .ya-mini-thumb { top: 3px; left: 3px; width: 21px; height: 21px; }
+  .ya-mini-toggle input:checked ~ .ya-mini-track .ya-mini-thumb { transform: translateX(19px); }
+}
+
+.ya-owner-hucre { color: var(--muted); font-size: 0.82rem; font-style: italic; }
+
+/* ---------------------------------------------------------------------- */
+/* BAĞLANTILAR (Sosyal/Akademik) — bkz. panel/github-yonetim.md "bg-*"    */
+/* alanları ve github-yonetim.js wireBaglantilar()/baglantiSatiriOlustur.  */
+/* ---------------------------------------------------------------------- */
+.bg-satir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+  margin-bottom: 10px;
+}
+.bg-satir .form-field {
+  flex: 1 1 200px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.bg-satir-sil-btn {
+  flex: 0 0 auto;
+}
+/* Boş url'li (henüz doldurulmamış) bir satırı hafifçe soluklaştırıp,
+   kaydedildiğinde anasayfada GÖRÜNMEYECEĞİNİ görsel olarak da hatırlatır —
+   işlevi etkilemez, sadece bir ipucu. */
+.bg-satir.bg-satir-bos { opacity: 0.72; }
+.bg-satir-bos-etiket {
+  flex: 0 0 100%;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-style: italic;
+}
+
+/* ------------------------------------------------------------------------
+ * "GELİŞMİŞ AYARLAR" — PROGRESSIVE DISCLOSURE (<details>/<summary>)
+ * ------------------------------------------------------------------------
+ * İçerik ekleme formundaki ikincil alanlar (Yazar, Tarih, Klasör, İçindekiler,
+ * Reklam, PDF/Veri Seti URL, gizli hedef) artık burada, katlanabilir tek bir
+ * blokta. Yerleşik <details>/<summary> BİLİNÇLİ OLARAK seçildi: JS'siz de
+ * çalışır (native aç/kapa), klavye ile erişilebilirdir (Enter/Space ile
+ * summary'ye odaklanıp açılır — ekstra aria-expanded/tabindex yönetimine
+ * gerek yok, tarayıcı bunu kendi hallediyor) ve CSP'ye hiç dokunmaz (script
+ * gerektirmiyor). İçindeki alanların KENDİ koşullu görünürlük mantığı
+ * (ic-proje-alanlar, ic-yil-oneki-wrap vb.) tamamen ayrı ve değişmedi —
+ * bkz. dashboard.html'deki ilgili yorum.
+ * ---------------------------------------------------------------------- */
+.gy-gelismis-ayarlar {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+  margin: 4px 0 20px;
+  overflow: hidden; /* köşe yuvarlamayı summary'nin arka planına da uygula */
+}
+
+.gy-gelismis-ayarlar summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 16px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.94rem;
+  background: color-mix(in srgb, var(--accent) 6%, var(--card-bg));
+  background: var(--card-bg); /* color-mix desteklemeyen tarayıcılar için */
+  background: color-mix(in srgb, var(--accent) 6%, var(--card-bg));
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  list-style: none; /* Safari/Chrome'un varsayılan üçgen okunu kaldır —
+                        kendi okumuzu (aşağıdaki ::after) çiziyoruz. */
+}
+/* Firefox'un varsayılan okunu da kaldır (::-webkit-details-marker Firefox'ta
+   işe yaramıyor, ::marker'ı boşaltmak gerekiyor). */
+.gy-gelismis-ayarlar summary::-webkit-details-marker { display: none; }
+.gy-gelismis-ayarlar summary::marker { content: ""; }
+
+.gy-gelismis-ayarlar summary:hover {
+  background: color-mix(in srgb, var(--accent) 11%, var(--card-bg));
+}
+.gy-gelismis-ayarlar summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Kendi okumuz: kapalıyken sağa, <details open> olunca aşağı döner. */
+.gy-gelismis-ayarlar summary::after {
+  content: "›";
+  margin-left: auto;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--muted);
+  transform: rotate(0deg);
+  transition: transform 0.18s ease;
+}
+.gy-gelismis-ayarlar[open] summary::after {
+  transform: rotate(90deg);
+}
+.gy-gelismis-ayarlar[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.gy-gelismis-ayarlar-govde {
+  padding: 16px 16px 4px;
+}
+/* İçerideki form-field'lerin kendi alt boşluğu zaten var; son elemanın
+   fazladan boşluk bırakmasını önlüyoruz. */
+.gy-gelismis-ayarlar-govde > *:last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gy-gelismis-ayarlar summary::after { transition: none; }
+}

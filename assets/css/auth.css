@@ -1,0 +1,1279 @@
+/*
+ * assets/css/auth.css
+ * giris/kayit/panel/admin sayfalarına özel stiller. assets/style.css'in
+ * ÜZERİNE eklenir (o dosya değiştirilmiyor), aynı CSS değişkenlerini
+ * (--text, --muted, --bg, --accent, --border, --card-bg) kullanarak
+ * açık/koyu temayla otomatik uyumlu çalışır.
+ */
+
+.auth-box {
+  max-width: 420px;
+  margin: 40px auto;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+}
+
+.auth-box h1 {
+  margin-top: 0;
+  font-size: 1.4rem;
+}
+
+.form-field {
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-field label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.form-field input,
+.form-field textarea,
+.form-field select {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.form-field textarea {
+  min-height: 140px;
+  resize: vertical;
+}
+
+/* Onay kutuları (ör. yurt dışı aktarım açık rızası): metin + checkbox yan
+   yana, üstten hizalı — .form-field'daki dikey (label üstte, input altta)
+   düzenden farklı olarak buraya özel tutuluyor. */
+.form-checkbox {
+  margin-bottom: 16px;
+}
+
+.form-checkbox label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.form-checkbox input[type="checkbox"] {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+/* Aydınlatma bilgilendirme cümlesi (#kvkk-aydinlatma-bilgi): bir onay
+   kutusu DEĞİL, sadece bağlantılı bir bilgi metni — .form-field'ın
+   input/checkbox stillerinden ayrı, sade bir paragraf olarak görünür. */
+#kvkk-aydinlatma-bilgi {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.btn-primary,
+.btn-primary:visited {
+  width: 100%;
+  padding: 11px;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-primary:disabled { opacity: 0.6; cursor: default; }
+.btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+
+.btn-secondary,
+.btn-secondary:visited {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.btn-secondary:hover { border-color: var(--accent); }
+
+.btn-google {
+  width: 100%;
+  padding: 10px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.btn-google:hover { border-color: var(--accent); }
+
+.auth-divider {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 12px 0;
+}
+
+.auth-links {
+  margin-top: 16px;
+  font-size: 0.9rem;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.auth-message {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 8px);
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+.auth-message--error   { background: #fdecea; color: #a13327; border: 1px solid #f3b7ae; }
+.auth-message--success { background: #eaf7ee; color: var(--ok, #1e6b3a); border: 1px solid #b7e3c4; }
+/* "warning" — auth-spam-notice'teki AYNI amber palet (site genelinde tek
+   bir "dikkat, ama hata değil" rengi olsun diye). İzleme/Okuma Yönetimi
+   panelindeki bulanık kopya-kayıt uyarısı bunu kullanıyor. */
+.auth-message--warning { background: #fff8e6; color: #7a5b06; border: 1px solid #f0dfa3; }
+[data-theme="dark"] .auth-message--error   { background: #3a1f1c; color: #f3a89c; border-color: #5a2f29; }
+[data-theme="dark"] .auth-message--success { background: #123a22; color: #9ee3b6; border-color: #1f5a37; }
+[data-theme="dark"] .auth-message--warning { background: #3a2f10; color: #f0d98c; border-color: #5a4a1c; }
+
+/* "SPAM klasörünü kontrol et" uyarısı — mail gönderilen her ekranda
+   (kayıt, şifremi unuttum, hesap onayla, e-posta değiştirme) aynı görünüm.
+   auth-message'dan bilinçli olarak farklı stillendi (nötr/bilgi rengi) ki
+   başarı/hata mesajıyla karışmasın, ikisi aynı anda görünebilsin. */
+.auth-spam-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 8px);
+  margin-bottom: 16px;
+  font-size: 0.85rem;
+  background: #fff8e6;
+  color: #7a5b06;
+  border: 1px solid #f0dfa3;
+}
+.auth-spam-notice::before {
+  content: "✉";
+  flex-shrink: 0;
+}
+[data-theme="dark"] .auth-spam-notice {
+  background: #3a2f10;
+  color: #f0d98c;
+  border-color: #5a4a1c;
+}
+
+/* Panelde çift onaylı e-posta değiştirme akışı — eski adres / yeni adres
+   için ayrı durum satırları + "kod ile onayla" yedek formu. */
+.eposta-onay-satiri {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  margin-bottom: 10px;
+}
+.eposta-onay-baslik {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.eposta-onay-rozet {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: var(--radius-lg, 16px);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--tag-bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.eposta-onay-rozet--ok {
+  background: #eaf7ee;
+  color: var(--ok, #1e6b3a);
+}
+[data-theme="dark"] .eposta-onay-rozet--ok {
+  background: #123a22;
+  color: #9ee3b6;
+}
+.eposta-onay-kod-toggle {
+  width: auto;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+}
+.eposta-onay-kod-form {
+  margin-top: 10px;
+}
+
+/* Panelde "Bağlı Hesaplar" (Google bağla / bağlantı kes) satırları —
+   .eposta-onay-satiri ile aynı görsel dilde, tek satırlık kompakt versiyon. */
+.bagli-hesap-satir {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.bagli-hesap-satir:last-of-type {
+  border-bottom: none;
+}
+
+/* Panel / Admin */
+.panel-grid {
+  display: grid;
+  grid-template-columns: 1fr; /* önceden tanımsızdı — tarayıcı varsayılanına
+    (auto) bırakılmıştı; çoğu durumda görsel fark yaratmasa da iç içe
+    geçmiş grid'lerde (ör. .msg-panel) genişlik hesaplamasını belirsiz
+    kılıyordu. Tek sütunlu düzeni artık AÇIKÇA belirtiyoruz. */
+  gap: 24px;
+  min-width: 0; /* grid item'ların içerik genişliğine göre taşmasını önler */
+}
+.panel-section {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+  min-width: 0; /* iç içe grid/flex (mesajlaşma paneli) taşmasın diye */
+}
+.panel-section h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+/* Bir bölüme ("#mesajlar" gibi) linkle/anchor ile veya JS'in
+   scrollIntoView'ıyla atlarken, sticky header (.site-header, yüksekliği
+   ~64-70px) başlığın üst kısmını KAPATMASIN diye biraz pay bırakıyoruz. */
+.panel-section {
+  scroll-margin-top: 84px;
+}
+
+/* NOT: profil fotoğrafı yükleme özelliği (avatar-row/avatar-preview)
+   kaldırıldığı için buradaki eski stiller de temizlendi — bkz. migration
+   0004 (avatar_url kolonu ve 'avatarlar' bucket'ı da veritabanından
+   kaldırıldı). */
+
+.danger-zone {
+  border-color: var(--danger, #c0392b);
+}
+.danger-zone h2 { color: var(--danger, #c0392b); }
+.btn-danger {
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--danger, #c0392b);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-danger:hover { filter: brightness(1.1); }
+.btn-danger:disabled { opacity: 0.6; cursor: default; }
+
+.rol-tablo {
+  width: 100%;
+  min-width: 640px; /* butonların/son sütunun sıkışıp kırpılmasını önler — dar
+                        ekranlarda .rol-tablo-wrap zaten
+                        overflow-x:auto olduğu için yatay kaydırma çıkar */
+  border-collapse: collapse;
+}
+.rol-tablo th, .rol-tablo td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.rol-tablo td:last-child {
+  white-space: nowrap; /* "E-posta Değiştir" + "Sil" butonları yan yana sıkışıp
+                           kelime kırılmasın, hücre gerekirse genişlesin */
+}
+/* .btn-secondary / .btn-danger genelde width:100% (formlarda tam satır
+   buton) — tablo içindeki küçük aksiyon butonları için bu YANLIŞ, satır
+   içi style="width:auto" ile ezmeye çalışmak yeterince güvenilir değildi
+   (buton alt satıra düşüp görünüm dışına taşıyordu). Bu yüzden ayrı,
+   garantili bir sınıf tanımlıyoruz. */
+.tablo-aksiyon-btn {
+  display: inline-block !important;
+  width: auto !important;
+  padding: 7px 12px !important;
+  font-size: 0.8rem !important;
+  margin: 2px 6px 2px 0 !important;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.rol-durum--ok { color: var(--ok, #1e6b3a); }
+.rol-durum--hata { color: #a13327; }
+
+.muted { color: var(--muted); }
+
+[hidden] { display: none !important; }
+
+.loading-overlay {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------------
+ * ADMİN PANELİ (ve GitHub İçerik Yönetimi) — bölüm bazlı sayfa içi gezinme.
+ *
+ * BUG FİX (düzeltildi): Burada ÖNCEDEN, sayfayı sola sabit (sticky) bir
+ * menü + sağda içerik olacak şekilde İKİ SÜTUNLU bir grid'e (".admin-layout
+ * { grid-template-columns: 220px 1fr }") bölen bir düzen vardı. Sorun:
+ * ".panel-section--wide" (Mesajlar bölümü) bu ikinci sütunun (".admin-
+ * content") İÇİNDE kalıyordu ve ".panel-section--wide" kuralı sayfayı
+ * ".wrap" (860px, ortalanmış) sınırının dışına, VIEWPORT'A göre ortalayarak
+ * taşıracak şekilde tasarlanmıştı (bkz. aşağıdaki kural). Bu hesap sadece
+ * doğrudan ".wrap" içinde, SİMETRİK ortalanmış bir ebeveyn için doğru
+ * çalışır — 220px'lik sol sütun yüzünden ".admin-content" ARTIK simetrik
+ * ortalanmış değildi, bu da "Mesajlar" kutusunun sayfanın çok soluna kayıp
+ * diğer kartlarla hizasız/iç içe geçmiş görünmesine yol açıyordu (ekran
+ * kaydında bildirilen "karışık sayfa" sorununun kök nedeni buydu).
+ *
+ * ÇÖZÜM: İki sütunlu sidebar yerine, normal bir hesap sayfası gibi TEK
+ * sütunlu, üstten alta akan basit bir düzene geçtik — tıpkı panel.md
+ * (Panelim) sayfasındaki gibi. Bölümler arasında hızlı atlama için üstte
+ * yatay, sticky OLMAYAN bir "sekme" şeridi (.admin-tabs) kalıyor, ama artık
+ * hiçbir bölüm ayrı bir sütunun içine "gömülmüyor" — hepsi aynı ".panel-
+ * grid" içinde, panel.md ile birebir aynı şekilde davranıyor.
+ * ---------------------------------------------------------------------- */
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 24px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+}
+.admin-tabs a {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm, 8px);
+  text-decoration: none;
+  color: var(--text);
+  font-size: 0.88rem;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.admin-tabs a:hover { background: var(--tag-bg); }
+.admin-tabs a.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+@media (max-width: 760px) {
+  .admin-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+  }
+
+  /* Kullanıcı tablosu dar ekranda YATAY KAYDIRMA yerine KART görünümüne
+     geçer — küçük ekranda kaydırarak buton aramak yerine her kullanıcı
+     kendi kartında, tüm bilgi ve butonlar dikey sırayla görünür. Daha
+     "modern" ve dokunmatik ekranda çok daha kolay kullanılır bir yaklaşım. */
+  .rol-tablo-wrap { overflow-x: visible; }
+  .rol-tablo { min-width: 0; }
+  .rol-tablo thead { display: none; }
+  .rol-tablo, .rol-tablo tbody, .rol-tablo tr, .rol-tablo td {
+    display: block;
+    width: 100%;
+  }
+  .rol-tablo tr {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 12px);
+    padding: 12px;
+    margin-bottom: 12px;
+    background: var(--card-bg);
+  }
+  .rol-tablo td {
+    border-bottom: none;
+    padding: 6px 0;
+    white-space: normal !important; /* kart görünümünde nowrap gerekmiyor */
+  }
+  /* Her hücrenin ne olduğunu gösteren küçük etiket — JS her <td>'ye
+     data-label eklemez, bunun yerine sütun sırasına göre CSS ile ekliyoruz. */
+  .rol-tablo td:nth-child(1)::before { content: "Kullanıcı"; }
+  .rol-tablo td:nth-child(2)::before { content: "Kayıt"; }
+  .rol-tablo td:nth-child(3)::before { content: "Rol"; }
+  .rol-tablo td:nth-child(4)::before { content: "KVKK"; }
+  .rol-tablo td:nth-child(1)::before,
+  .rol-tablo td:nth-child(2)::before,
+  .rol-tablo td:nth-child(3)::before,
+  .rol-tablo td:nth-child(4)::before {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .rol-tablo td:last-child {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+  }
+  .tablo-aksiyon-btn {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 0 8px 0 !important;
+    text-align: center;
+  }
+}
+
+/* Üye arama kutusu ve atama listesi (özel içerik erişimi + son geçerlilik) */
+.atama-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  padding: 10px;
+}
+.atama-satiri {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm, 8px);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.atama-satiri:hover { background: var(--tag-bg); }
+.atama-tarih-alani {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.atama-tarih {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.82rem;
+  width: 180px;
+  max-width: 100%;
+  /* color-scheme burada da global :root/[data-theme] değerinden gelir,
+     ekstra bir şey gerekmez — asıl sorun genişlikti (aşağıya bkz). */
+}
+.atama-tarih-suresiz-btn {
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--tag-bg);
+  color: var(--text);
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.atama-tarih-suresiz-btn:hover { border-color: var(--accent); }
+.atama-tarih-suresiz-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.atama-arama {
+  margin-bottom: 8px;
+}
+
+/* BUG FİX: ".atama-satiri" sabit bir grid (auto 1fr auto) kullanıyordu ve
+   ".atama-tarih" 140px SABİT genişlikteydi. Dar ekranlarda (çoğu telefon)
+   checkbox + isim + tarih kutusu tek satıra sığmadığından tarih kutusu
+   satırın dışına taşıp görünmez/erişilemez oluyordu ("her cihazda optimize
+   olmayıp görünmeyebiliyor" şikayeti buydu). 640px altında satırı dikeye
+   çeviriyoruz ki her öğe tam genişlikte, her zaman görünür olsun. */
+@media (max-width: 640px) {
+  .atama-satiri {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      "checkbox isim"
+      "tarih tarih";
+  }
+  .atama-satiri input[type="checkbox"] { grid-area: checkbox; }
+  .atama-satiri > span:not(.atama-tarih-alani) { grid-area: isim; }
+  .atama-tarih-alani { grid-area: tarih; justify-content: flex-start; margin-top: 4px; }
+  .atama-tarih { width: 100%; flex: 1 1 auto; }
+}
+
+/* ------------------------------------------------------------------------
+ * PANEL BÖLÜMÜNÜ GENİŞLETME
+ *    Panel/admin sayfalarındaki içerik ".wrap" (max-width: 860px) içinde
+ *    duruyor. Mesajlaşma paneli gibi "geniş ve ferah" olması istenen
+ *    bölümler için bu sınıf, bölümü görünür alanın (viewport) ortasına
+ *    hizalayarak 860px sınırının DIŞINA taşırır — böylece daha büyük
+ *    ekranlarda konuşma listesi + mesaj alanı yan yana rahatça sığar.
+ *    "left:50%; transform:translateX(-50%)" tekniği, ebeveyninin
+ *    genişliğinden/ofsetinden bağımsız olarak öğeyi VIEWPORT'A göre
+ *    ortalar. Dar ekranlarda (mobil) normal tam genişlikte kalır.
+ *
+ *    NOT: "Mesajlar" artık kendi bağımsız sayfasında (panel/mesajlar.md)
+ *    ve aynı tekniği assets/css/mesajlar.css içindeki ".mesajlar-sayfa"
+ *    kullanıyor — bu sınıf şu an hiçbir şablonda KULLANILMIYOR, sadece
+ *    ileride benzer bir ihtiyaç çıkarsa diye burada tutuluyor.
+ * ---------------------------------------------------------------------- */
+@media (min-width: 900px) {
+  .panel-section--wide {
+    /* BUG FİX: bir önceki sürüm burada "margin-left/right: calc(50% -
+       50vw + 2vw)" kullanıyordu (yukarıdaki açıklamanın VAAT ETTİĞİ
+       translateX tekniği DEĞİL — muhtemelen bir önceki düzeltme sırasında
+       yanlışlıkla bu formülle değiştirilmiş). Bu formül SADECE kutunun
+       genişliği ".wrap" ebeveyninin genişliğine EŞİTKEN doğru ortalar;
+       burada kutunun genişliği ebeveynden bağımsız (min(1180px, 96vw))
+       olduğundan "%" (ebeveyne göre) ile "vw" (viewport'a göre) terimleri
+       birbirini iptal etmiyor ve kutu geniş ekranlarda belirgin şekilde
+       SOLA kayıyordu (aynı hata assets/css/mesajlar.css'te de vardı, bkz.
+       o dosyadaki BUG FİX notu — orada da AYNI şekilde düzeltildi).
+       ÇÖZÜM: "left: 50%; transform: translateX(-50%)" — translateX'in
+       yüzdesi kutunun KENDİ genişliğine göre hesaplandığından ebeveynin
+       genişliği/ofseti matematikten tamamen düşer, viewport'a göre
+       gerçek ortalama elde edilir. Genişlik 100vw değil sabit
+       min(1180px, 96vw) olduğundan eski "100vw" tekniğindeki scrollbar
+       taşma riski de burada söz konusu değil. */
+    width: min(1180px, 96vw);
+    max-width: 96vw;
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+
+/* ------------------------------------------------------------------------
+ * SOHBET / MESAJLAR (üye <-> yönetici) — bkz. assets/js/chat.js
+ *
+ * Tek konuşma kutusu yerine "iki panelli" modern bir mesajlaşma arayüzü:
+ * solda konuşma listesi (üyede: kendi konuları + "Yeni Sohbet"; adminde:
+ * tüm üyelerin konuşmaları + üye arama), sağda seçili konuşmanın mesaj
+ * akışı. Dar ekranlarda (telefon) tek pane görünür — bir konuşma
+ * seçilince mesaj görünümüne geçilir, "← Geri" ile listeye dönülür.
+ * ---------------------------------------------------------------------- */
+.msg-panel {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  gap: 0;
+  height: 620px;
+  max-height: 75vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.msg-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--card-bg);
+}
+.msg-list-header {
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+.msg-konusma-liste {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.msg-konusma-liste-ic { display: flex; flex-direction: column; }
+
+.msg-yeni-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: var(--radius-sm, 8px);
+  background: color-mix(in srgb, var(--accent) 14%, var(--card-bg));
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.msg-yeni-btn:hover { background: color-mix(in srgb, var(--accent) 24%, var(--card-bg)); }
+.msg-yeni-btn:focus-visible, .chat-form button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.msg-yeni-form-wrap {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card-bg);
+}
+.msg-yeni-form-wrap form { display: flex; flex-direction: column; gap: 8px; }
+.msg-yeni-form-wrap input[type="text"] {
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+}
+.msg-yeni-form-btnler { display: flex; gap: 8px; }
+/* BUG FİX (CSP style-src ihlali): bu iki buton (.btn-primary/.btn-secondary
+   varsayılanı width:100%) yan yana durabilsin diye ÖNCEDEN mesajlar.js/
+   chat.js'te satır içi style="width:auto" kullanılıyordu — CSP'nin
+   style-src'si sadece <style> ELEMENT hash'lerini kapsıyor, style
+   ATTRIBUTE'ları ('unsafe-hashes' gerektirdiğinden) hiç kapsamıyor, o
+   yüzden bu inline style'lar tarayıcıda sessizce reddediliyordu. width
+   artık doğrudan bu (zaten var olan) kurala taşındı. */
+.msg-yeni-form-btnler button { font-size: 0.85rem; padding: 8px 14px; width: auto; }
+
+.msg-filtre-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  flex-wrap: wrap;
+}
+.msg-filtre-temizle-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--tag-bg);
+  color: var(--text);
+  font-size: 0.76rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.msg-filtre-temizle-btn:hover { border-color: var(--accent); }
+
+.msg-uye-arama {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  box-sizing: border-box;
+}
+.msg-uye-arama-sonuc {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: calc(100% - 2px);
+  z-index: 20;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--card-bg);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+}
+.msg-uye-sonuc-item {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  gap: 2px;
+}
+.msg-uye-sonuc-item:last-child { border-bottom: none; }
+.msg-uye-sonuc-item:hover { background: var(--tag-bg); }
+.msg-uye-sonuc-isim { font-weight: 600; }
+
+.msg-konusma-item {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border);
+}
+.msg-konusma-item:hover { background: var(--tag-bg); }
+/* RENK DENGESİ (BUG FİX): seçili konuşma eskiden düz --accent zemin + beyaz yazıydı; koyu temada --accent açık
+   mavi (#6ea8ff) olduğundan göz kamaştırıyor ve beyaz yazı okunmuyordu. Artık zemine hafif vurgu tonu + sol çizgi. */
+.msg-konusma-item.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--card-bg));
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.msg-konusma-item.active .msg-konusma-baslik { color: var(--accent); }
+.msg-konusma-item.active .msg-konusma-sil { color: inherit; opacity: 0.7; }
+
+.msg-konusma-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 12px;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.msg-konusma-baslik { font-weight: 600; font-size: 0.9rem; }
+.msg-konusma-konu {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.msg-konusma-onizleme {
+  font-size: 0.8rem;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Her konuşma satırının sonundaki "✕" — konuşmayı (ve içindeki tüm
+   mesajları) kalıcı olarak siler. Varsayılan olarak soluk, satıra
+   hover/dokunulunca belirginleşir; küçük dokunmatik hedef sorunu
+   yaşanmaması için min. 40px genişlik bırakıldı. */
+.msg-konusma-sil {
+  flex-shrink: 0;
+  width: 40px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  opacity: 0.45;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.msg-konusma-sil:hover {
+  opacity: 1;
+  background: var(--danger, #c0392b);
+  color: #fff;
+  border-left-color: var(--danger, #c0392b);
+}
+.msg-konusma-item.active .msg-konusma-sil { border-left-color: var(--border); }
+
+.msg-thread-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.msg-thread-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card-bg);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.msg-thread-baslik {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-geri-btn {
+  display: none; /* geniş ekranda gizli, sadece dar ekranda görünür (aşağıya bkz) */
+  border: none;
+  background: var(--tag-bg);
+  color: var(--text);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 1rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.msg-geri-btn:hover { background: var(--accent); color: #fff; }
+
+.chat-mesaj-liste {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-mesaj {
+  max-width: 78%;
+  padding: 8px 12px;
+  border-radius: var(--radius-md, 12px);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  position: relative;
+  word-break: break-word;
+}
+.chat-mesaj--ben {
+  align-self: flex-end;
+  background: var(--accent);
+  color: #fff;
+  border-bottom-right-radius: 3px;
+}
+.chat-mesaj--karsi {
+  align-self: flex-start;
+  background: var(--tag-bg);
+  color: var(--text);
+  border-bottom-left-radius: 3px;
+}
+.chat-mesaj-gonderen {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.85;
+  margin-bottom: 2px;
+}
+.chat-mesaj-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+.chat-mesaj-sil {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.72rem;
+  text-decoration: underline;
+  opacity: 0.8;
+  padding: 0;
+  margin-left: 8px;
+  color: inherit;
+}
+.chat-mesaj-sil:hover { opacity: 1; }
+.chat-bos { color: var(--muted); font-size: 0.88rem; padding: 8px; }
+/* BUG FİX (CSP style-src ihlali): arama sonucu kutularındaki (yazar arama,
+   üye arama) "sonuç yok" mesajları ÖNCEDEN satır içi style="padding:8px
+   10px" ile biraz daha geniş bir iç boşluk alıyordu — style ATTRIBUTE'ları
+   CSP'nin hash tabanlı style-src'sinden muaf DEĞİL ('unsafe-hashes'
+   gerektirir, bu sitede yok), o yüzden tarayıcıda sessizce reddediliyordu.
+   Aynı görünüm artık bu sınıfla veriliyor (bkz. chat.js, github-yonetim.js
+   -> yazarSonuclariniCiz). */
+.chat-bos--arama { padding: 8px 10px; }
+.chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+}
+/* BUG FİX (bu dosyadaki .share-btn[hidden]/.auth-nav-menu[hidden]/
+   .cerez-bildirim[hidden] ile AYNI hata sınıfı): ".chat-form" kuralı
+   "display: flex" verdiği için, tarayıcının [hidden] özniteliğine
+   normalde uyguladığı "display: none" bu kural tarafından EZİLİYORDU.
+   Sonuç: chat.js hiçbir sohbet seçili değilken "form.hidden = true"
+   yapsa bile (bkz. konusmaSec/konusmaSil), mesaj yazma kutusu HER ZAMAN
+   görünür kalıyordu. Diğer üç yerde zaten uygulanan aynı düzeltmeyi
+   burada da açıkça geri kazandırıyoruz. */
+.chat-form[hidden] { display: none; }
+.chat-form textarea {
+  flex: 1;
+  resize: none;
+  min-height: 42px;
+  max-height: 120px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.chat-form button {
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chat-form button:disabled { opacity: 0.6; cursor: default; }
+
+/* Dar ekranlarda (telefon/tablet dikey) iki pane yan yana sığmaz — tek
+   pane görünür (varsayılan: konuşma listesi), bir konuşma seçilince JS
+   ".msg-panel--thread-aktif" sınıfını ekleyip mesaj akışına geçer, "←"
+   butonu tekrar listeye döner. Bu, küçük ekranda yatay kaydırma yerine
+   "modern sohbet uygulaması" hissi veren, her cihazda kullanışlı bir
+   yaklaşımdır. */
+@media (max-width: 760px) {
+  .msg-panel {
+    grid-template-columns: 1fr;
+    height: 78vh;
+    max-height: none;
+  }
+  .msg-list-pane { display: flex; border-right: none; }
+  .msg-thread-pane { display: none; }
+  .msg-panel--thread-aktif .msg-list-pane { display: none; }
+  .msg-panel--thread-aktif .msg-thread-pane { display: flex; }
+  .msg-geri-btn { display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* ------------------------------------------------------------------------
+ * ADMİN: özel içerik erişim detayları (kim ne zaman okudu)
+ * ---------------------------------------------------------------------- */
+.erisim-detay-tablo {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 0.85rem;
+}
+.erisim-detay-tablo th, .erisim-detay-tablo td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.erisim-detay-ac-btn {
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--tag-bg);
+  color: var(--text);
+  font-size: 0.82rem;
+  cursor: pointer;
+  width: auto;
+}
+.erisim-detay-ac-btn:hover { border-color: var(--accent); }
+
+/* Özel içerik sayfasındaki köşe "Okundum" yedek düğmesi — otomatik sistem
+   zaten sayfa açılır açılmaz okundu işaretliyor, bu sadece bağlantı
+   koparsa/otomatik işaretleme başarısız olursa diye köşede duran manuel
+   bir yedek. */
+.okundu-manuel-wrap {
+  position: sticky;
+  top: 8px;
+  float: right;
+  margin: 0 0 12px 12px;
+}
+.okundu-manuel-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 16px);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.okundu-manuel-btn:hover { border-color: var(--accent); }
+
+/* ---------------------------------------------------------------------- */
+/* ŞİFRE/TOKEN GÖSTER-GİZLE DÜĞMESİ — bkz. assets/js/auth/sifre-goster.js      */
+/* ---------------------------------------------------------------------- */
+/* .form-field .sifre-goster-sarmalayici input, aynı specificity'deki
+   ".form-field input" kuralından (yukarıda) sonra tanımlı olduğu için değil,
+   BİLEREK daha yüksek specificity (2 sınıf) ile yazıldı — CSS kaynak sırası
+   değişse/dosya birleştirilse bile padding-right kuralının kazanacağından
+   emin olmak için. */
+.sifre-goster-sarmalayici {
+  position: relative;
+  width: 100%;
+}
+.form-field .sifre-goster-sarmalayici input {
+  width: 100%;
+  padding-right: 40px;
+  box-sizing: border-box;
+}
+.sifre-goster-btn {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sifre-goster-btn:hover { color: var(--text); background: var(--bg); }
+.sifre-goster-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sifre-goster-btn svg { width: 18px; height: 18px; display: block; }
+
+/* 2FA yedek/kurtarma kodları — panel.js "Yedek Kodlar" bölümü ve
+   auth-pages.js girişteki "yedek kod kullan" akışı. */
+.yedek-kod-liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.yedek-kod-liste code {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--tag-bg);
+  text-align: center;
+  font-size: 0.95rem;
+  letter-spacing: 0.03em;
+  user-select: all;
+}
+
+/* ---- Koyu tema: parlak (--accent #6ea8ff) dolgu yüzeyler — kamaştırmasın, okunur kalsın ---- */
+[data-theme="dark"] .chat-mesaj--ben {
+  background: color-mix(in srgb, var(--accent) 24%, var(--card-bg));
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+}
+[data-theme="dark"] .chat-form button,
+[data-theme="dark"] .msg-geri-btn:hover {
+  background: color-mix(in srgb, var(--accent) 85%, #000);
+  color: #0b1220;
+}
+/* okuyucu sayfası: ekler */
+.oz-ekler { margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+.oz-ek-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.oz-ek-liste li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .5rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); overflow-wrap: anywhere; }
+
+/* Şifre kuralı ipucu (Supabase: 8+ karakter, küçük/büyük harf, rakam, özel karakter) */
+.sifre-kural { margin: 8px 0 0; font-size: 0.88rem; line-height: 1.45; opacity: 0.95; }
+.sifre-kural-baslik { margin: 0 0 4px; font-weight: 600; }
+.sifre-kural-liste { list-style: none; margin: 0; padding: 0; }
+.sifre-kural-liste li { padding-left: 1.4em; position: relative; }
+.sifre-kural-liste li::before { content: "•"; position: absolute; left: 0.35em; opacity: 0.7; }
+.sifre-kural-liste li.sifre-kural-tamam { color: #2e9d57; }
+.sifre-kural-liste li.sifre-kural-tamam::before { content: "✓"; left: 0.1em; opacity: 1; font-weight: 700; }
+
+/* ====================================================================== */
+/* HESAP SAYFALARI v2 (giriş / kayıt / şifremi unuttum / hesabı onayla)   */
+/* ---------------------------------------------------------------------- */
+/* TÜM kurallar `.auth-kart` ile kapsamlıdır: panel/admin gibi aynı        */
+/* .btn-primary / .form-field sınıflarını kullanan başka sayfalar         */
+/* ETKİLENMEZ. Renkler site değişkenlerinden gelir (açık/koyu otomatik).  */
+/* Mantık: tek kart · üstte Giriş/Kayıt sekmesi · tek net ana buton ·     */
+/* ikincil seçenekler (Google, demo) ve nadir bağlantılar sessiz/küçük.   */
+/* ====================================================================== */
+.auth-kart {
+  max-width: 440px;
+  margin: 32px auto 48px;
+  padding: 28px 28px 24px;
+  border-radius: var(--radius-lg, 16px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+[data-theme="dark"] .auth-kart { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 30px rgba(0, 0, 0, 0.35); }
+.auth-kart h1 { font-size: 1.55rem; line-height: 1.25; margin: 0 0 6px; }
+.auth-alt-baslik { margin: 0 0 22px; color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
+
+/* Giriş / Kayıt sekmesi */
+.auth-sekmeler {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 0 0 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--tag-bg);
+}
+.auth-sekmeler a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 9px;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-decoration: none;
+}
+.auth-sekmeler a:hover { color: var(--text); }
+.auth-sekmeler a[aria-current="page"] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  cursor: default;
+}
+.auth-sekmeler a:focus-visible,
+.auth-geri:focus-visible,
+.auth-kucuk-link:focus-visible,
+.auth-alt-linkler a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.auth-geri {
+  display: inline-block;
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.auth-geri:hover { color: var(--accent); }
+
+/* Alanlar */
+.auth-kart .form-field { margin-bottom: 18px; gap: 7px; }
+.auth-kart .form-field label { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+.auth-kart .form-field input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md, 12px);
+  font-size: 1rem; /* iOS'ta odakta yakınlaştırmayı önler */
+}
+.auth-kart .form-field input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.auth-etiket-satiri { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.auth-kucuk-link { font-size: 0.85rem; font-weight: 500; text-decoration: none; }
+.auth-kucuk-link:hover { text-decoration: underline; }
+.auth-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 420px) {
+  .auth-kart { padding: 22px 18px 20px; margin-top: 16px; }
+  .auth-grid-2 { grid-template-columns: 1fr; }
+}
+
+/* Onay kutuları: tek satır, geniş dokunma alanı */
+.auth-secenekler { margin: 2px 0 18px; }
+.auth-onay-satiri {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 0.92rem;
+  color: var(--text);
+  cursor: pointer;
+}
+.auth-onay-satiri--ust { align-items: flex-start; line-height: 1.5; }
+.auth-onay-satiri input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.auth-onay-satiri--ust input[type="checkbox"] { margin-top: 3px; }
+.auth-ipucu { margin: 0 0 0 28px; font-size: 0.85rem; color: var(--muted); }
+.auth-ipucu summary { cursor: pointer; width: fit-content; color: var(--accent); }
+.auth-ipucu summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.auth-ipucu p { margin: 6px 0 0; line-height: 1.5; }
+
+/* Kayıt: KVKK onay bloğu */
+.auth-onay-kutusu {
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg);
+}
+.auth-kart #kvkk-aydinlatma-bilgi { margin: 8px 0 0 28px; font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
+
+/* Turnstile: görünmez widget yer kaplamasın; çıkarsa tam genişlikte dursun */
+.auth-turnstile:empty { display: none; }
+.auth-turnstile { margin: 0 0 14px; min-height: 65px; }
+.auth-turnstile-durum { margin: 0 0 12px; font-size: 0.85rem; color: var(--muted); }
+
+/* Butonlar */
+.auth-kart .btn-primary {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md, 12px);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.auth-kart .btn-primary:focus-visible,
+.auth-kart .btn-google:focus-visible,
+.auth-kart .btn-demo:focus-visible,
+.auth-kart .btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.auth-kart .btn-google {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 11px 16px;
+  border-radius: var(--radius-md, 12px);
+  font: inherit;
+  font-size: 0.97rem;
+  font-weight: 600;
+  gap: 10px;
+}
+.auth-kart .btn-google svg { width: 20px; height: 20px; flex-shrink: 0; }
+.auth-kart .btn-google:hover { background: var(--tag-bg); border-color: var(--border); }
+.auth-kart .btn-demo {
+  min-height: 44px;
+  padding: 10px 16px;
+  margin-top: 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.auth-kart .btn-demo:hover { color: var(--text); background: var(--tag-bg); }
+
+/* "veya" ayırıcı: iki yanda ince çizgi */
+.auth-kart .auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.auth-kart .auth-divider::before,
+.auth-kart .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* Nadir bağlantılar: sessiz, ortalı, tek satır */
+.auth-alt-linkler { margin: 22px 0 0; text-align: center; font-size: 0.88rem; color: var(--muted); }
+.auth-alt-linkler a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.auth-alt-linkler a:hover { color: var(--accent); }
+.auth-kart .demo-giris-not { margin: 10px 0 0; font-size: 0.82rem; line-height: 1.5; }
+.auth-kart #kayit-kapali-uyari p { margin: 0; line-height: 1.6; }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-sekmeler a, .auth-kart .btn-google, .auth-kart .btn-demo { transition: background-color 0.15s, color 0.15s; }
+}
+/* Şifre göster/gizle düğmesi (sifre-goster.js) için sağ boşluk: yukarıdaki .auth-kart input kuralından daha özgül. */
+.auth-kart .form-field .sifre-goster-sarmalayici input { padding-right: 46px; }
+
+/* 2FA adımı (giris.md #mfa-adimi) ve metin düğmeleri */
+.auth-adim-baslik { margin: 0 0 6px; font-size: 1.2rem; }
+.auth-link-btn {
+  display: block;
+  width: 100%;
+  margin: 14px 0 0;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-link-btn:hover { color: var(--accent); }
+.auth-link-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm, 8px); }
+#yedek-kod-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.auth-kart > .btn-secondary { display: block; width: 100%; margin: 12px 0 0; }
+/* Doğrulama bittikten sonra site teması değişirse widget yeniden doğrulanmaz; görünüm ters çevrilerek uyarlanır (yeşil onay işareti hue-rotate ile korunur). */
+.auth-turnstile--ters { filter: invert(1) hue-rotate(180deg); }
+
+.auth-kucuk-link--pasif { opacity: .55; cursor: not-allowed; text-decoration: line-through; }

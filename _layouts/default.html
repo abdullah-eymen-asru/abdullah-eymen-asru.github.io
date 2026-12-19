@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="tr" data-baseurl="{{ site.baseurl }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="aea-build" content="{{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <!-- Site adresleri: tek kaynak _config.yml (url, mirror_site_url). JS bunları assets/js/core/site-adresleri.js ile okur. -->
+  <meta name="aea-site-url" content="{{ site.url }}">
+  <meta name="aea-cv-legacy" content="{{ site.cv_url }}">
+  <meta name="aea-mirror-url" content="{{ site.mirror_site_url }}">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!--
+    GÜVENLİK — CLICKJACKING KORUMASI (GitHub Pages telafisi):
+    _headers dosyasındaki "X-Frame-Options: SAMEORIGIN" ve CSP'nin
+    "frame-ancestors" direktifi SADECE gerçek bir HTTP header olarak
+    gönderildiğinde işe yarar (bkz. _headers dosya başı notu) — ama bu
+    header'lar SADECE Cloudflare Pages build'inde uygulanıyor. Bu sitenin
+    KANONİK adresi (_config.yml -> url) GitHub Pages
+    (abdullah-eymen-asru.github.io) olduğu ve GitHub Pages özel HTTP
+    header ayarlamayı DESTEKLEMEDİĞİ için, o adresten gelen ziyaretçiler
+    için X-Frame-Options/frame-ancestors hiç uygulanmıyordu — site,
+    login/2FA/mesajlaşma gibi hassas panelleri olan bir yapıda, başka bir
+    sitenin gizli bir <iframe> içine gömüp tıklama avlaması (clickjacking)
+    riskine GitHub Pages tarafında tamamen açıktı.
+
+    DÜZELTME: klasik "frame-busting" script'i — sayfa bir iframe İÇİNDE
+    render ediliyorsa (window.top !== window.self) üst pencereyi bu
+    sayfanın kendi adresine yönlendirir, böylece saldırganın iframe'i
+    boşalır/geçersiz kalır. Bu teknik HTTP header kadar güçlü değildir
+    (JS engellenirse çalışmaz) ama header'ın hiç var olmadığı GitHub Pages
+    için TEK mümkün olan tarayıcı-taraflı savunma katmanıdır — bu yüzden
+    <head>'in EN BAŞINA, `defer` OLMADAN (senkron, DOM'un geri kalanı
+    render edilmeden HEMEN çalışacak şekilde) konuldu. Cloudflare Pages
+    tarafında (gerçek header zaten SAMEORIGIN dışını en baştan engellediği
+    için) bu script pratikte hiç tetiklenmez, sadece GitHub Pages için bir
+    güvenlik ağıdır.
+  -->
+  <script>
+    try {
+      if (window.top !== window.self) {
+        window.top.location = window.self.location;
+      }
+    } catch (_err) {
+      // Çapraz-origin bir üst pencereden erişim engellenmiş olabilir
+      // (tarayıcının kendi same-origin politikası) — bu durumda üst
+      // pencereye dokunulamaz, ama site zaten hassas formların üstüne
+      // "tıklama kilidi" gerektiren ek bir JS kontrolü YOK; bu script
+      // ekstra bir savunma katmanıdır, tek koruma değildir.
+    }
+  </script>
+
+  <!-- GOOGLE CONSENT MODE v2 — VARSAYILAN DURUM: bu, sayfadaki GA4/AdSense
+       ile ilgili HERHANGİ bir başka script'ten (aşağıdaki ga4-loader.js
+       dahil) ÖNCE, defer/async OLMADAN (senkron) çalışmalıdır — ayrıntılı
+       gerekçe için bkz. assets/js/core/consent-mode.js dosyasının başı. -->
+  <script src="{{ '/assets/js/core/consent-mode.js' | relative_url }}"></script>
+  <script src="{{ '/assets/js/core/null-koruma.js' | relative_url }}"></script>
+
+  <!-- Supabase JS SDK (UMD, YEREL vendor) — WEBVIEW UYUMLULUĞU:
+       Önceden esm.sh CDN'inden modül olarak yükleniyordu; WebView içinde bu
+       istek zaman aşımına uğrayıp/engellenip #loading ekranının sonsuza dek
+       takılı kalmasına yol açabiliyordu (bkz. assets/js/core/
+       supabase-client.js başındaki uzun not). Artık tek dosyalık, harici
+       import zinciri OLMAYAN resmi UMD build'i yerelden (assets/js/vendor/
+       supabase.js) yüklüyoruz. `defer` ile YÜKLENİYOR ama type="module"
+       DEĞİL — bu bilerek böyle: klasik defer scriptler ile modül
+       scriptleri, belge sırasına göre ve DOMContentLoaded'dan önce
+       çalıştığı için, bu <head>'deki script HER ZAMAN daha sonraki
+       type="module" scriptlerinden önce window.supabase'i set etmiş olur.
+       (esm.sh preconnect/dns-prefetch/modulepreload optimizasyonları
+       kaldırıldı — artık dış bir CDN'e hiç istek atılmıyor.) -->
+  <script defer src="{{ '/assets/js/vendor/supabase.js' | relative_url }}"></script>
+
+  <!--
+    SAMSUNG INTERNET / ANDROID CHROME "ZORLA KARARTMA" SORUNU:
+    Bazı mobil tarayıcılarda (özellikle Samsung Internet'in kendi "Gece
+    Modu" / "Karanlık web siteleri" ayarı, ve Chrome Android'in
+    "deneysel" force-dark özelliği) tarayıcı, sitenin CSS'ine hiç
+    bakmadan sayfanın renklerini KENDİ HEURİSTİK algoritmasıyla tersine
+    çevirip zorla karartabiliyor — bu, işletim sistemi koyu moddayken
+    devreye giriyor ve site kendi içinde açık temada olsa bile koyu
+    görünmesine yol açıyor. Bunu önlemenin bilinen yolu, tarayıcıya HEM
+    <meta name="color-scheme"> HEM DE CSS'teki "color-scheme" ile "bu
+    sayfa hangi şemaları destekliyorum, kendi renklerimi BEN kontrol
+    ediyorum" sinyalini açıkça vermek. Sadece CSS'teki color-scheme
+    kuralı (assets/style.css) bazı Samsung Internet sürümlerinde tek
+    başına yeterli gelmiyor; <meta> etiketi ekstra bir garanti katmanı.
+  -->
+  <meta name="color-scheme" content="light dark">
+  <!--
+    theme-color: tarayıcının adres çubuğu/durum çubuğu rengini VE bazı
+    "sayfa aslında koyu mu açık mı" sezgilerini bu değere göre ayarlıyor.
+    Sabit tek bir renk yerine media query ile HEM açık HEM koyu için ayrı
+    değer veriyoruz ki tarayıcı, sitenin o an HANGİ data-theme'de
+    olduğundan bağımsız olarak (bu meta etiketi statik HTML'de, JS
+    çalışmadan önce de okunuyor) en azından OS şemasına uygun bir ilk
+    tahminle başlasın; sayfa yüklenince aşağıdaki inline script zaten
+    gerçek durumu (kullanıcının kayıtlı tercihini) uygulayıp
+    document.documentElement üzerindeki data-theme'i buna göre düzeltiyor.
+  -->
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+  <!--
+    GÜVENLİK: Content-Security-Policy (CSP) — savunma derinliği katmanı.
+    Site zaten kullanıcı girdisini innerHTML'e basmadan önce escape ediyor
+    (bkz. assets/js/koleksiyon-tablo.js), ama CSP; ileride bir yerde bir
+    kaçış hatası olursa bile tarayıcının çalıştırabileceği script/frame/
+    bağlantı kaynaklarını SADECE bu sitenin gerçekten ihtiyaç duyduğu
+    adreslerle sınırlar.
+
+    'unsafe-inline'/'unsafe-eval' KALDIRILDI (önceden buradaydı): sayfada
+    (tema anahtarı, giscus yükleyici, AdSense yükleyici gibi) birkaç sabit inline
+    <script> bloğu kullanılıyor, ama bunların hiçbiri çalışma zamanında
+    kullanıcı/veritabanı verisiyle değişmiyor — tek "değişken" kısımları
+    _config.yml'deki build-time sabitleri, ve onlar da HTML diske
+    yazılmadan önce Liquid tarafından çözülüyor. Bu yüzden artık build
+    sonrası bir adım (bkz. _plugins/csp_hash_enjekte.rb) her sayfanın
+    NİHAİ HTML'indeki inline scriptlerin SHA-256 hash'ini hesaplayıp bu
+    CSP'ye ekliyor ve 'unsafe-inline'/'unsafe-eval'i siliyor — tarayıcı
+    yalnızca tam olarak bu hash'lerle eşleşen scriptleri çalıştırır,
+    ileride bir XSS açığıyla enjekte edilen HİÇBİR inline script çalışmaz.
+    Bu plugin GitHub Pages'in kendi (safe mode) build'inde ÇALIŞMAZ, bu
+    yüzden proje artık GitHub Actions ile build edilip GitHub Pages'e
+    deploy ediliyor (bkz. .github/workflows/github-pages-deploy.yml);
+    Cloudflare Pages zaten tam Jekyll build'i çalıştırdığı için orada da
+    otomatik işler. Aşağıdaki content="" içinde unsafe-inline/unsafe-eval
+    KASITLI OLARAK YOK — build script'i onları arayıp silmeye çalışmaz,
+    kaynağın kendisi zaten temiz; hash'ler SADECE build çıktısına eklenir.
+
+    object-src 'none' ve base-uri 'self' iki ekstra kilit: biri eski
+    plugin/Flash tarzı içerik yüklenmesini, diğeri sayfaya enjekte
+    edilebilecek bir <base> etiketiyle tüm göreli linklerin başka bir
+    siteye yönlendirilmesini engeller.
+
+    connect-src'de wss: ŞEMASI GEREKLİ: Supabase Realtime (canlı
+    bildirimler, admin-guvenlik.js -> wireRealtime gibi) düz https:
+    DEĞİL, wss:// (WebSocket Secure) üzerinden bağlanıyor — CSP'de
+    connect-src sadece https: içerirse tarayıcı bu WebSocket bağlantısını
+    "insecure operation" hatasıyla SESSİZCE REDDEDER (canlı
+    bildirim/senkronizasyon özellikleri sayfa hiç hata vermeden çalışmaz
+    hale gelir). https: ve wss: CSP'de AYRI şemalardır, biri diğerini
+    kapsamaz.
+
+    SCRIPT-SRC DAR LİSTE (v4): script-src artık 'https:' şemasının tamamına DEĞİL, yalnızca sitenin gerçekten kullandığı adreslere
+    izin verir: kendi sitesi, Cloudflare Turnstile (challenges.cloudflare.com), CDN'ler (cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com —
+    PDF.js/pdf-lib/lamejs/Leaflet), Umami, Google Tag (GA4) ve AdSense (yalnızca ilgili kimlik doluysa yüklenir), Cloudflare Web Analytics.
+    Yeni bir harici betik eklenirse BURAYA ve _headers'a da eklenmeli; aksi halde tarayıcı betiği engeller.
+    (Aşağıdaki eski not tarihçe içindir; artık geçerli değildir.)
+
+    UMAMI (cloud.umami.is) İÇİN AYRI BİR DOMAIN EKLENMEDİ: script-src ve
+    connect-src şu an https: şemasının TAMAMINA (belirli domain'lerle
+    sınırlamadan) izin veriyor, bu yüzden cloud.umami.is zaten kapsam
+    içinde — script hem yüklenebilir hem kendi analitik verisini
+    gönderebilir. İLERİDE CSP'yi belirli domain'lerle sınırlamaya
+    (script-src 'self' https://belirli-domain.com gibi) geçirirseniz,
+    cloud.umami.is'i hem script-src'ye (script yüklemek için) hem
+    connect-src'ye (Umami'nin sayfa görüntülenme verisini POST etmesi
+    için) EKLEMEYİ UNUTMAYIN — aksi halde analitik sessizce çalışmaz
+    hale gelir.
+  -->
+<!-- TUR 7 — CSP YEDEĞİ: script-src/style-src'deki 'unsafe-inline' YALNIZCA yedektir. _plugins/csp_hash_enjekte.rb çalıştığında
+     (GitHub Actions veya Cloudflare Pages tam Jekyll build'i) bunları siler ve sayfaya özgü SHA-256 hash'leri ekler; yani sıkı CSP korunur.
+     GitHub Pages "Deploy from a branch" (safe mode) ile derlenirse eklenti ÇALIŞMAZ; yedek olmasaydı tema düğmesi, Listelerim, Blog/Substack,
+     giriş gibi TÜM satır içi betikler engellenirdi (konsoldaki "Refused to execute a script... 'unsafe-inline'" hatası). -->
+<meta http-equiv="Content-Security-Policy" content="
+    default-src 'self' https:;
+    script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cloud.umami.is https://www.googletagmanager.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline';
+    style-src 'self' https: 'unsafe-inline';
+    base-uri 'self';
+    form-action 'self';
+    connect-src 'self' https: https://*.onrender.com https://*.hf.space https://*.workers.dev https://*.pages.dev https://*.supabase.co wss:;
+    img-src 'self' data: https: blob:;
+    media-src 'self' data: https: blob:;
+    font-src 'self' data: https:;
+    frame-src 'self' https: blob:;
+    worker-src 'self' blob:;
+    object-src 'none';
+">
+  <!-- Cloudflare Turnstile Site Key (herkese açık; secret DEĞİL). _config.yml -> turnstile_sitekey. Boşsa bot koruması
+       istemcide kapalıdır. Kullanım: assets/js/auth/turnstile.js (Supabase Auth Captcha'ya token ekler). -->
+  <meta name="turnstile-sitekey" content="{{ site.turnstile_sitekey | escape }}">
+  <meta name="turnstile-worker" content="{{ site.turnstile_worker_url | escape }}">
+  {% comment %} Render servislerinin herkese açık adresleri (İSTEĞE BAĞLI): doluysa Sistem Durumu sınaması önce tarayıcıdan doğrudan dener (CSP connect-src *.onrender.com izinli); boşsa Worker vekili kullanılır. Gizli anahtar DEĞİL. {% endcomment %}
+  {% if site.render_cobalt_url != blank %}<meta name="render-cobalt-url" content="{{ site.render_cobalt_url | escape }}">{% endif %}
+  {% if site.render_ytdlp_url != blank %}<meta name="render-ytdlp-url" content="{{ site.render_ytdlp_url | escape }}">{% endif %}
+  {% if site.render_belge_url != blank %}<meta name="render-belge-url" content="{{ site.render_belge_url | escape }}">{% endif %}
+  <meta name="aea-sb-url" content="{{ site.supabase_url | escape }}">
+  <meta name="aea-sb-key" content="{{ site.supabase_anon_key | escape }}">
+  <!-- BOT KALKANI (Kontrol Merkezi › Turnstile Güvenliği; VARSAYILAN KAPALI). Küçük, engelleyici (senkron) betik: kalkan kapalıyken
+       ve önbellek tazeyken ağ isteği YAPMAZ. Açıksa içerik/veri istekleri doğrulama geçilene dek bekletilir. Bkz. assets/js/core/bot-kalkani.js -->
+  <link rel="stylesheet" href="{{ '/assets/css/bot-kalkani.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <script src="{{ '/assets/js/core/bot-kalkani.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
+  {% if site.turnstile_sitekey and site.turnstile_sitekey != "" %}
+  <!-- Mobil/yavaş ağda Turnstile gecikmesini azaltmak için Cloudflare'e erken bağlan; giriş/kayıt/şifre-sıfırlama sayfalarında
+       api.js de sayfa ayrıştırılırken (modüller yüklenmeden) indirilir. Diğer sayfalarda turnstile.js ihtiyaç olunca yükler. -->
+  <link rel="preconnect" href="https://challenges.cloudflare.com" crossorigin>
+  {% if page.turnstile_onyukle %}
+  <script async defer src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script>
+  {% endif %}
+  {% endif %}
+  <title>{{ page.title | default: site.title }}{% unless page.url == '/' or page.url == '/index.html' %} · {{ site.title }}{% endunless %}</title>
+
+  {% if site.profile_image and site.profile_image != "" %}
+  <link rel="icon" href="{{ site.profile_image | relative_url }}">
+  <link rel="apple-touch-icon" href="{{ site.profile_image | relative_url }}">
+  {% endif %}
+
+  {% assign henuz_yayinlanmadi = false %}
+  {% if page.yayinda == false %}
+    {% assign henuz_yayinlanmadi = true %}
+  {% elsif page.date and page.date > site.time %}
+    {% assign henuz_yayinlanmadi = true %}
+  {% endif %}
+  {% if henuz_yayinlanmadi or page.gizli_sayfa %}
+  <!--
+    ZAMANLANMIŞ/GİZLİ İÇERİK YA DA HESAP/PANEL SAYFASI: Bu sayfa
+    "yayinda: false" olarak işaretli, "date" alanı henüz gelmemiş
+    (ileri tarihli/zamanlanmış) YA DA /panel/ ya da /hesap/ altında
+    ("gizli_sayfa: true" — bkz. _config.yml defaults). Arama
+    motorlarının bu sayfayı indekslememesi için noindex ekleniyor.
+    Sayfanın kendisi yine de build ediliyor (bkz. _config.yml'deki
+    "future: true" notu) — bilinçli bir tercih, çünkü gizli önizleme
+    linkinin çalışabilmesi için sayfanın var olması gerekiyor. Gerçek
+    gizlilik, sayfanın normal listelerden/feed'den/sitemap'ten çıkarılmış
+    olmasından ve URL'in tahmin edilemez olmasından geliyor — bkz.
+    README'deki "Zamanlanmış ve gizli yazılar" bölümü. /panel/ ve
+    /hesap/ sayfalarının GERÇEK korunması zaten RLS + auth-guard.js'te —
+    buradaki noindex sadece gereksiz arama motoru keşfini engelliyor.
+  -->
+  <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+  {% assign _sayfa_ozet = page.summary | default: page.excerpt | strip_html | strip_newlines | normalize_whitespace | truncate: 200 %}
+  {% if _sayfa_ozet == "" or _sayfa_ozet == nil %}{% assign _sayfa_ozet = site.description %}{% endif %}
+  <meta name="description" content="{{ _sayfa_ozet | escape }}">
+  <link rel="canonical" href="{{ page.url | absolute_url }}">
+
+  <meta property="og:title" content="{{ page.title | default: site.title }}">
+  <meta property="og:description" content="{{ _sayfa_ozet | escape }}">
+  <meta property="og:type" content="{% if page.layout == 'post' or page.layout == 'project' %}article{% else %}website{% endif %}">
+  <meta property="og:url" content="{{ page.url | absolute_url }}">
+  {% if site.profile_image and site.profile_image != "" %}
+  <meta property="og:image" content="{{ site.profile_image | absolute_url }}">
+  {% endif %}
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page.title | default: site.title }}">
+  <meta name="twitter:description" content="{{ _sayfa_ozet | escape }}">
+
+  <script>
+    // Sayfa çizilmeden ÖNCE tema kararını veriyoruz ki beyazdan koyuya
+    // "zıplama" (flash) olmasın. Sıra: kullanıcının kayıtlı tercihi >
+    // yoksa cihazın sistem teması > o da yoksa varsayılan (açık).
+    //
+    // DÜZELTME: Önceden "light" durumu için data-theme HİÇ set
+    // edilmiyordu (attribute'un yokluğu = açık tema varsayılıyordu).
+    // Bazı mobil tarayıcılarda (Samsung Internet'in "Gece Modu" gibi
+    // heuristik karartma özellikleri) bu belirsizlik — yani sayfanın
+    // "ben KESİNLİKLE açık temayım" diye açıkça bir işaret vermemesi —
+    // tarayıcının OS koyu modda kendi karartma sezgisini devreye
+    // sokmasına zemin hazırlıyordu. Şimdi HER İKİ durumda da
+    // data-theme'i açıkça yazıyoruz ("light" değeri de dahil), böylece
+    // sayfa "kararsız" bir durumda hiç kalmıyor.
+    (function () {
+      // WEBVIEW UYUMLULUĞU: localStorage, DOM Storage kapalıysa (bkz.
+      // assets/js/core/supabase-client.js başındaki not) SecurityError
+      // fırlatabilir. Bu <head>'deki İLK script olduğu için try/catch'siz
+      // bir hata burada teması hiç ayarlamadan bu scripti keserdi — kritik
+      // değil ama gereksiz, bu yüzden korunuyor.
+      let saved = null;
+      try {
+        saved = localStorage.getItem("theme");
+      } catch {
+        // sessizce geç, sistem tercihine düş
+      }
+      const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const theme = saved || (systemDark ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+
+  <!-- "HESABIM ▾" TİTREMESİ (FOUC/Layout Shift) ÖNLEYİCİ: tema script'iyle
+       AYNI desen — sayfa çizilmeden önce, önceki ziyaretten kalan "muhtemelen
+       giriş yapılmış" ipucunu <html>'e erken yazar. Ayrıntılı gerekçe için
+       bkz. assets/js/auth/nav-auth-hint.js. Bu da senkron (defer YOK)
+       olmalı, aksi halde <body>'deki #auth-nav'dan SONRA çalışıp ilk boyaya
+       yetişemez. -->
+  <script src="{{ '/assets/js/auth/nav-auth-hint.js' | relative_url }}"></script>
+
+  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+  <!-- Site duyuruları (migration 0113): ziyaretçi uyarı penceresi + panel üye şeridi stilleri. Duyuru yoksa hiçbir şey çizilmez. -->
+  <link rel="stylesheet" href="{{ '/assets/css/duyuru.css' | relative_url }}">
+
+  <!-- ALAN ADI & SAYFA ERİŞİM KALKANI (Gatekeeper) — bkz. assets/js/core/gatekeeper.js
+       başındaki tasarım notu. Bilerek: (1) style.css'ten HEMEN SONRA — kilit kartının
+       stilleri hazırken çalışsın; (2) senkron, defer/async YOK — kilitlenirse sonraki
+       <head> scriptleri (GA, Umami, diğer scriptler) ve <body> çalışmasın (uçuştaki
+       istekler iptal edilir), ve içerik ilk boyadan ÖNCE gizlenebilsin; (3) HARİCİ dosya — inline script olmadığı için CSP
+       hash eklentisini (_plugins/csp_hash_enjekte.rb) etkilemez. /hesap/, /panel/ ve
+       gizlilik politikası hiçbir koşulda kilitlenmez. -->
+  <script src="{{ '/assets/js/core/gatekeeper.js' | relative_url }}"></script>
+  <!-- Ziyaretçi duyuru penceresi (panel hariç; defer: ilk boyamayı geciktirmez, harici dosya → CSP hash etkilenmez). -->
+  <script defer src="{{ '/assets/js/duyuru/duyuru-ziyaretci.js' | relative_url }}"></script>
+  <!-- Sürüm kontrolü + güncel kod (assets/js/core/surum-kontrol.js): yeni deploy'u tarayıcı yenilemeden yakalar; oturum açık kalır. -->
+  <script defer src="{{ '/assets/js/core/surum-kontrol.js' | relative_url }}"></script>
+  <script type="module" src="{{ '/assets/js/core/profil-menu.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
+
+  <!-- GÜVENLİK (CSP) + ANDROID WEBVIEW UYUMLULUĞU: bu <style> etiketi
+       ÖNCEDEN JS ile (document.createElement("style")) ÇALIŞMA ZAMANINDA
+       oluşturuluyordu — ama dinamik oluşturulan bir <style> elementinin
+       İÇERİĞİ build zamanında statik HTML'de GÖRÜNMEZ, bu yüzden
+       _plugins/csp_hash_enjekte.rb onu hash'leyip style-src'ye ekleyemez
+       ve tarayıcı CSP'yi ihlal ettiği için elementi SESSİZCE ENGELLERDİ.
+
+       Çözüm: <style> etiketini BAŞTAN statik HTML'e yazıp
+       media="not all" ile devre dışı bırakıyoruz. NOT: <style disabled>
+       HTML ATTRIBUTE'U OLARAK KULLANILMADI çünkü öyle bir attribute
+       HİÇ YOK (MDN: "there is no corresponding disabled attribute on
+       the HTML <style> element" — sadece bir JS PROPERTY'si olarak
+       var) ve WebKit/Safari'de bu property bazı durumlarda tutarsız
+       davranan bilinen bir eski bug'a sahip (bkz. WebKit bug #25287).
+       media="not all" ise CSS spesifikasyonunun resmi, GARANTİLİ
+       desteklenen bir media-query mekanizmasıdır: "not all" hiçbir
+       media türüyle eşleşmez, bu yüzden stil sheet hiçbir cihazda
+       UYGULANMAZ — ama DOM'da/CSSOM'da hazır bekler. JS artık yeni
+       bir eleman OLUŞTURMUYOR, sadece BU statik elementin `media`
+       attribute'unu WebView tespit edilirse KALDIRIYOR (aşağıdaki
+       script'e bakın) — bu, bir HTML attribute'unu SİLME işlemidir,
+       inline style ENJEKTE ETMEK DEĞİLDİR, dolayısıyla CSP'nin
+       kapsamı dışındadır. Elementin İÇERİĞİ ise artık statik olduğu
+       için plugin onu otomatik hash'leyip style-src'ye ekliyor. -->
+  <style id="webview-view-transition-override" media="not all">@view-transition { navigation: none; }</style>
+
+  <script>
+    // ANDROID WEBVIEW TESPİTİ (View Transitions güvenlik ağı):
+    // Android WebView'in User-Agent'ı her zaman ";  wv)" işaretini
+    // içerir (Chrome for Android'de bu işaret YOKTUR, sadece gömülü
+    // WebView'lerde bulunur — bu Google'ın resmi WebView tanımlama
+    // yöntemidir). Bazı WebView/Chromium sürümlerinde CSS
+    // "@view-transition { navigation: auto; }" özelliği native tarafta
+    // düzgün çalışmıyor ("No SurfaceAnimationManager for token" hatası
+    // olarak Logcat'te görülür) ve bu, ::view-transition-old(root)
+    // animasyonunun "opacity: 0" bitiş karesinin (animation: ... both
+    // fill-mode) GERÇEK sayfa içeriğine sızıp sayfanın kalıcı olarak
+    // boş/beyaz kalmasına yol açabiliyor.
+    //
+    // "@view-transition" bir üst-seviye at-rule olduğu için bir
+    // selector içine gömülüp koşullu hale getirilemez; bunun yerine
+    // yukarıdaki (style.css'in <link>'inden SONRA gelen, bu SIRALAMA
+    // ŞARTTIR) statik ama media="not all" ile devre dışı <style>
+    // etiketini, WebView tespit edilirse `media` attribute'unu
+    // KALDIRARAK etkinleştiriyoruz — CSS'te aynı at-rule, DOM'da
+    // SONRADAN etkinleştirilen bildirim tarafından geçersiz kılınır.
+    (function () {
+      if (/;\s*wv\)/.test(navigator.userAgent)) {
+        document.documentElement.classList.add("is-android-webview");
+        document.getElementById("webview-view-transition-override").removeAttribute("media");
+      }
+    })();
+  </script>
+
+  <!-- Çerez onay şeridi/paneli: site genelinde her sayfada yüklenir
+       (bkz. assets/css/cerez-onay.css başındaki not). -->
+  <link rel="stylesheet" href="{{ '/assets/css/cerez-onay.css' | relative_url }}">
+
+  <!-- ŞİFRE/TOKEN GÖSTER-GİZLE: site genelinde HER type="password" alanına
+       (giriş/kayıt/panel şifreleri, panel > GitHub Yönetimi PAT token'ı vb.)
+       otomatik göz ikonu ekler — bkz. assets/js/auth/sifre-goster.js. Sayfa
+       başına ayrı ayrı bağlamaya gerek kalmasın diye <head>'de "defer" ile
+       tek seferde yükleniyor (defer: DOM ayrıştırması bitince, ama
+       DOMContentLoaded'dan hemen önce çalışır). -->
+  <!-- Ortak arayüz: sürgülü anahtar, açılır çekmece, buton yükleniyor durumu, zaman aşımlı fetch yardımcısı. -->
+  <link rel="stylesheet" href="{{ '/assets/css/ortak-arayuz.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <script defer src="{{ '/assets/js/core/ortak-arayuz.js' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}"></script>
+  <link rel="stylesheet" href="{{ '/assets/css/sifre-goster.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <link rel="stylesheet" href="{{ '/assets/css/cihaz-merkezi.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  <script defer src="{{ '/assets/js/auth/sifre-goster.js' | relative_url }}"></script>
+  <!-- Çerez onay şeridi/paneli mantığı — bkz. assets/js/core/site-islemleri.js başındaki tasarım notları. -->
+  <script defer src="{{ '/assets/js/core/site-islemleri.js' | relative_url }}"></script>
+  <!-- Mobil hamburger menü aç/kapa mantığı — bkz. assets/js/core/mobil-nav.js başındaki tasarım notları. -->
+  <script defer src="{{ '/assets/js/core/mobil-nav.js' | relative_url }}"></script>
+  <!-- Anasayfa bağlantıları engelleyici eklenti tarafından gizlenirse yedek panel (yalnızca .baglanti-gruplar varsa çalışır). -->
+  <script defer src="{{ '/assets/js/core/engelleyici-koruma.js' | relative_url }}"></script>
+  <!-- Akıllı (kaydırmaya duyarlı) üst menü — bkz. assets/js/core/akilli-header.js -->
+  <script defer src="{{ '/assets/js/core/akilli-header.js' | relative_url }}"></script>
+  <!-- SEKMELER ARASI HIZLI/MODERN GEÇİŞ (üzerine gelince/dokununca ön-yükleme)
+       — bkz. assets/js/core/on-yukle-prefetch.js başındaki tasarım notları.
+       Görsel geçiş (crossfade) tarafı assets/style.css sonundaki
+       "@view-transition" kuralında. Site genelinde her sayfada yüklenir
+       çünkü panel sekmeleri arasındaki linkler farklı sayfalarda bulunur. -->
+  <script defer src="{{ '/assets/js/core/on-yukle-prefetch.js' | relative_url }}"></script>
+
+  {% if page.auth_css %}
+  <!-- auth.css: giris/kayit/panel/admin sayfalarına özel stiller. Önceden
+        her sayfanın KENDİ içeriğinde (Markdown gövdesinde) inline
+        <link rel="stylesheet"> olarak ekleniyordu — bu, HTML olarak
+        geçersizdi (</head>'ten SONRA, <body> içine düşüyordu, çünkü sayfa
+        gövdesi her zaman <body> içinde render edilir) ve bazı
+        tarayıcılarda/uzantılarda (içerik engelleyiciler, okuyucu modları,
+        bazı Safari/Samsung Internet sürümleri) <body> içindeki <link>
+        etiketleri ya HİÇ YÜKLENMİYOR ya da normalden GEÇ/farklı önellikle
+        yükleniyordu — "buton yazıları görünmüyor", "mesajlaşma modern
+        görünmüyor" gibi tarayıcıya göre değişen görünüm sorunlarının kök
+        nedeni buydu. Şimdi <head> içinde, diğer stillerle aynı güvenilir
+        şekilde yükleniyor. Sayfa bunu front matter'da "auth_css: true" ile
+        ister (bkz. panel/panel.md, panel/admin.md, hesap/giris.md vb.).
+
+        ÖNEMLİ (kendi kendine referans hatasından kaçının): bu yorumun İÇİNDE
+        çift süslü parantez kullanmayın (ör. sayfa gövdesi değişkenini adıyla
+        yazmayın) — Jekyll'in Liquid motoru dosyayı HTML yorumlarını hiç
+        ayırt etmeden düz metin olarak tarar; yorum içine yazılan bir Liquid
+        etiketi yine de ÇALIŞTIRILIR ve buradaki gibi tüm sayfa gövdesini
+        </head> kapanmadan bu satıra basıp sayfayı bozar. -->
+  <link rel="stylesheet" href="{{ '/assets/css/auth.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  {% endif %}
+
+  {% if page.hesap_silme_css %}
+  <link rel="stylesheet" href="{{ '/assets/css/hesap-silme.css' | relative_url }}?v={{ site.time | date: '%Y%m%d%H%M%S' }}">
+  {% endif %}
+  {% if page.uye_ayarlari_css %}
+  <!-- uye-ayarlari.css: SADECE panel/uye-ayarlari.md ister — admin.md'den
+        taşınan "Kullanıcılar & Roller" bölümünün istatistik şeridi/araç
+        çubuğu/kart-ızgarası/sayfalama stilleri. auth.css'in üzerine eklenir
+        (aynı CSS değişkenlerini kullanır), diğer sayfaları etkilemez. -->
+  <link rel="stylesheet" href="{{ '/assets/css/uye-ayarlari.css' | relative_url }}">
+  {% endif %}
+
+  {% if page.mesajlar_css %}
+  <!-- mesajlar.css: SADECE panel/mesajlar.md ister — panel.md/admin.md'den
+        taşınan sohbet sayfasını ".wrap"ın dar sütununun dışına, görünür
+        alanın ortasına ferah şekilde hizalar. Sohbet bileşenlerinin
+        kendisi (.msg-panel vb.) hâlâ auth.css'te. -->
+  <link rel="stylesheet" href="{{ '/assets/css/mesajlar.css' | relative_url }}">
+  {% endif %}
+
+  {% if site.google_analytics_id and site.google_analytics_id != "" %}
+  <!--
+    Google Analytics — ÇEREZ ONAYINA BAĞLI (KVKK/GDPR) + CONSENT MODE v2:
+    bu script artık sayfa yüklenir yüklenmez OTOMATİK ÇALIŞMAZ. Sadece bir
+    FONKSİYON tanımlar; bu fonksiyon yalnızca ziyaretçi "Analitik Çerezler"i
+    onayladığında (ya da daha önce onaylamışsa sayfa açılışında) bkz.
+    assets/js/core/site-islemleri.js tarafından çağrılır. Performans notu
+    (Perf. Opt.) hâlâ geçerli: gerçekten çağrıldığında script yine ana
+    thread'i bloklamadan (async) arka planda yüklenir.
+
+    SIFIR INLINE SCRIPT: ölçüm ID'si artık bir <script> GÖVDESİNE Liquid ile
+    gömülmüyor — aşağıdaki "data-ga-id" niteliği üzerinden, sıradan (ve CSP
+    script-src'nin hiç kapsamadığı) bir HTML attribute değeri olarak
+    assets/js/core/ga4-loader.js'e taşınıyor (bkz. o dosyanın başındaki not).
+    Bu script, sayfadaki gtag('consent','default', ...) çağrısını yapan
+    assets/js/core/consent-mode.js'ten SONRA (defer olduğu ve consent-mode.js
+    senkron/daha erken olduğu için garantili) yüklenir.
+  -->
+  <script
+    defer
+    src="{{ '/assets/js/core/ga4-loader.js' | relative_url }}"
+    data-ga-id="{{ site.google_analytics_id }}"
+  ></script>
+  {% endif %}
+
+  <!--
+    Umami — ÇEREZSİZ/ANONİM ANALİTİK, ONAY GEREKTİRMEZ: Google Analytics'in
+    aksine (bkz. yukarısı) bu script çerez kullanmıyor ve kişisel veri
+    toplamıyor (Umami'nin kendi belgelerine göre), bu yüzden KVKK/GDPR
+    çerez onay akışına BAĞLANMADI — sayfa her yüklendiğinde doğrudan
+    çalışır. data-website-id, Umami Cloud'daki bu site için sabit bir
+    ortak (gizli olmayan) tanımlayıcıdır, secret DEĞİLDİR.
+  -->
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="c3b6124c-704e-47e4-89d4-43daa0e264b9"></script>
+
+  {% comment %}
+    REKLAM (AdSense) sayfa uygunluğu — bkz. assets/js/core/site-islemleri.js
+    reklamUygula() ve panel/github-yonetim.md "Reklam" anahtarı.
+      - /panel/, /hesap/, /onizleme/ SADECE burada, script TANIMI seviyesinde
+        tamamen dışlanır (giriş/admin/önizleme sayfalarında reklam script'i
+        hiç var olmamalı).
+      - page.reklam == false (bir yazı/projenin front-matter'ında) da AYNI
+        şekilde dışlanır.
+      - /icerik/supabase-yazi.html BİLEREK bu listede DEĞİL: o sayfanın
+        front-matter'ı yok (tek bir şablon, hangi içeriğin gösterileceğini
+        ancak ÇALIŞMA ZAMANINDA bir RPC ile öğrenir), bu yüzden script
+        TANIMI burada normal şekilde yüklenir ama OTOMATİK TETİKLENMEZ
+        (bkz. reklamUygula() içindeki window.__reklamOtomatikYuklemeKapali
+        kontrolü, o bayrak icerik/supabase-yazi.md'de set edilir) —
+        assets/js/github-yonetim/supabase-yazi.js kendi çektiği kaydın
+        reklam alanına bakıp uygunsa window.__cerezReklamYukle()'yi
+        KENDİSİ çağırır.
+  {% endcomment %}
+  {% assign reklam_sayfa_haric = false %}
+  {% if page.url contains '/panel/' or page.url contains '/hesap/' or page.url contains '/onizleme/' %}
+    {% assign reklam_sayfa_haric = true %}
+  {% endif %}
+  {% if page.reklam == false %}
+    {% assign reklam_sayfa_haric = true %}
+  {% endif %}
+
+  {% if site.adsense_client_id and site.adsense_client_id != "" and reklam_sayfa_haric == false %}
+  <!--
+    Google AdSense — GA ile AYNI ÇEREZ ONAYI deseni (KVKK/GDPR): sayfa
+    yüklenir yüklenmez OTOMATİK ÇALIŞMAZ, sadece bir FONKSİYON tanımlar;
+    ziyaretçi "Reklam" kategorisini onayladığında (ya da daha önce
+    onaylamışsa sayfa açılışında) assets/js/core/site-islemleri.js
+    tarafından çağrılır. Çağrıldığında hem Otomatik Reklamlar için gereken
+    tek script'i (client id ile) yükler HEM DE sayfadaki (varsa) manuel
+    yazı-içi reklam bloklarını (bkz. _layouts/post.html, .reklam-alani)
+    gösterip AdSense kuyruğuna ekler.
+  -->
+  <script>
+    window.__ADSENSE_CLIENT_ID__ = "{{ site.adsense_client_id }}";
+    window.__cerezReklamYukle = function () {
+      function slotlariGosterVePushEt() {
+        document.querySelectorAll(".reklam-alani[hidden]").forEach(function (el) {
+          el.removeAttribute("hidden");
+          try {
+            (window.adsbygoogle = window.adsbygoogle || []).push({});
+          } catch (e) {
+            // AdSense script'i henüz tam hazır değilse ya da reddederse
+            // (ör. hesap onaylanmamışsa) sessizce geç — sayfanın geri
+            // kalanını bozmasın.
+          }
+        });
+      }
+      if (window.__cerezReklamYuklendi) {
+        slotlariGosterVePushEt();
+        return;
+      }
+      window.__cerezReklamYuklendi = true;
+      var script = document.createElement("script");
+      script.async = true;
+      script.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={{ site.adsense_client_id }}";
+      script.crossOrigin = "anonymous";
+      script.onload = slotlariGosterVePushEt;
+      document.head.appendChild(script);
+    };
+  </script>
+  {% endif %}
+  
+  <!-- Schema.org Verisi (Google / Yandex Doğrulama Kodu) -->
+  <script>
+    fetch("{{ '/assets/data/schema.json' | relative_url }}")
+      .then(function(response) {
+        if (!response.ok) throw new Error("Schema yüklenemedi.");
+        return response.json();
+      })
+      .then(function(data) {
+        var script = document.createElement("script");
+        script.type = "application/ld+json";
+        script.text = JSON.stringify(data);
+        document.head.appendChild(script);
+      })
+      .catch(function(err) {
+        console.error("Schema Hatası:", err);
+      });
+  </script>
+
+  <!-- RSS/ATOM OTOMATİK KEŞİF (AUTO-DISCOVERY):
+       Inoreader, Feedly, tarayıcı RSS eklentileri ve podcast/okuyucu
+       uygulamaları bir siteye girdiğinde önce <head> içindeki bu
+       rel="alternate" etiketlerini arar; bulduklarında kullanıcı feed
+       URL'sini elle yapıştırmak zorunda kalmadan "Abone Ol" butonunu
+       gösterebilir. İki format da (Atom + RSS 2.0) ayrı ayrı ilan
+       ediliyor çünkü bazı istemciler sadece birini destekliyor. -->
+  <link rel="alternate" type="application/atom+xml" title="{{ site.title | xml_escape }} (Atom)" href="{{ '/feed.xml' | absolute_url }}">
+  <link rel="alternate" type="application/rss+xml" title="{{ site.title | xml_escape }} (RSS)" href="{{ '/rss.xml' | absolute_url }}">
+  {% if site.supabase_feed_url and site.supabase_feed_url != "" %}
+  <!-- "GitHub yerine Supabase'te depola" ile yayınlananlar statik feed.xml/rss.xml'e
+       giremediği için ayrı bir Atom feed'de (bkz. supabase/functions/feed-supabase). -->
+  <link rel="alternate" type="application/atom+xml" title="{{ site.title | xml_escape }} (Supabase yayınları)" href="{{ site.supabase_feed_url }}">
+  {% endif %}
+
+  {% include head.html %}
+</head>
+<body>
+  <div id="lang-notice" class="lang-notice">
+    This site is in Turkish. Use your browser's translate feature (usually a
+    globe/translate icon in the address bar, or right-click → Translate) to
+    read it in your language.
+    <button id="lang-notice-close" aria-label="Kapat">&times;</button>
+  </div>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="{{ '/' | relative_url }}">{{ site.title }}</a>
+
+      <!--
+        MOBİL MENÜ DÜĞMESİ (hamburger): SADECE dar ekranlarda görünür
+        (bkz. style.css @media max-width:640px .nav-toggle). Masaüstünde
+        "display:none" ile tamamen devre dışı — nav zaten yatayda tüm
+        linkleri gösterdiği için düğmeye gerek yok.
+
+        Neden artık "tek satır yatay kaydırma" değil de tam bir menü:
+        yatay kaydırmalı bar teknik olarak çalışıyordu ama menünün bir
+        kısmının ekran dışında/kaydırılarak keşfedilmesi gerekmesi
+        erişilebilirlik açısından ideal değildi (görme veya motor
+        güçlüğü olan kullanıcılar için kaydırma ipucuna bağımlıydı, ekran
+        okuyucularda da sırayla "gizli" hissi veriyordu). Aşağıdaki
+        #mobile-nav-panel tüm linkleri TEK SEFERDE, dikey bir listede,
+        kaydırmaya gerek kalmadan gösteriyor.
+      -->
+      <button
+        id="nav-toggle"
+        class="nav-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="mobile-nav-panel"
+        aria-label="Menüyü aç"
+      >
+        <span class="nav-toggle-bar" aria-hidden="true"></span>
+        <span class="nav-toggle-bar" aria-hidden="true"></span>
+        <span class="nav-toggle-bar" aria-hidden="true"></span>
+      </button>
+
+      <nav class="site-nav-desktop" aria-label="Ana menü">
+        <div class="nav-links-scroll">
+          <a href="{{ '/' | relative_url }}" {% if page.url == '/' or page.url == '/index.html' %}class="active"{% endif %}>Anasayfa</a>
+          <a href="{{ '/kurumsal/iletisim.html' | relative_url }}" {% if page.url contains 'iletisim' %}class="active"{% endif %}>İletişim</a>
+          <a href="{{ '/icerik/akademik-projeler.html' | relative_url }}" {% if page.url contains 'akademik-projeler' or page.url contains '/projects/' %}class="active"{% endif %}>Akademik Projeler</a>
+          <a href="{{ '/icerik/blog.html' | relative_url }}" {% if page.url contains 'blog' %}class="active"{% endif %}>Blog</a>
+          <a href="{{ '/icerik/profil.html' | relative_url }}" data-profil-menu {% unless page.url contains 'icerik/profil' %}hidden{% endunless %} {% if page.url contains 'icerik/profil' %}class="active"{% endif %}>Profil</a>
+          <a href="{{ '/icerik/izlediklerim.html' | relative_url }}" {% if page.url contains 'izlediklerim' or page.url contains 'okuduklarim' %}class="active"{% endif %}>Listelerim</a>
+        </div>
+        <!--
+          HESAP MENÜSÜ: Eskiden burada her zaman ayrı ayrı görünen sabit
+          "Giriş" ve "Panelim" linkleri vardı (çıkış yapmışken bile "Panelim"
+          görünüyordu). Artık TEK bir kapsayıcı var; assets/js/auth/nav-auth.js
+          oturum durumuna bakıp içini dolduruyor: çıkış yapmışken "Giriş
+          Yap", giriş yapmışken "Hesabım ▾" (Panelim / Admin / Çıkış Yap)
+          menüsü. nav-auth.js çalışır çalışmaz aşağıdaki YEDEK içeriğin
+          TAMAMININ (ikisi de) yerini gerçek/etkileşimli menüye bırakır.
+
+          İKİ statik yedek elemanı VAR (tek değil), "titreme"yi (FOUC/CLS)
+          önlemek için — bkz. assets/js/auth/nav-auth-hint.js:
+            1) .auth-nav-fallback-giris: normal/varsayılan durum, JS'siz
+               tarayıcılar için de TIKLANABİLİR gerçek bir link.
+            2) .auth-nav-fallback-hesap: sadece <html data-auth-hint="in">
+               iken (önceki ziyarette oturum açık olduğu ipucu varsa)
+               style.css tarafından GÖRÜNÜR kılınan, aynı boyuttaki ama
+               henüz tıklanamaz bir metin — böylece zaten giriş yapmış bir
+               ziyaretçi için ilk boyada DOĞRUDAN "Hesabım ▾" görünür,
+               "Giriş Yap"tan sonradan DÖNÜŞMEZ (bu dönüşüm hem "titreme"
+               hem de yan taraftaki tema düğmesini iten bir Layout Shift'in
+               kök nedeniydi).
+
+          NOT: Bu #auth-nav, masaüstü nav'ının İÇİNDEKİ (orijinal) kopyadır
+          — masaüstünde hâlâ burada, sağda görünür. Mobil panel
+          (#mobile-nav-panel) İÇİNDE de nav-auth.js'in doldurduğu AYRI bir
+          #auth-nav-mobile kopyası var (bkz. aşağıda); ikisi de aynı JS
+          tarafından senkron güncellenir (bkz. assets/js/auth/nav-auth.js
+          başındaki not — querySelectorAll ile TÜM #auth-nav elemanlarını
+          doldurur).
+        -->
+        <div id="auth-nav" class="auth-nav">
+          <a
+            class="auth-nav-fallback-giris{% if page.url contains 'giris' or page.url contains 'kayit' %} active{% endif %}"
+            href="{{ '/hesap/giris.html' | relative_url }}"
+          >Giriş Yap</a>
+          <span class="auth-nav-fallback-hesap" aria-hidden="true">Hesabım</span>
+        </div>
+      </nav>
+
+      <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Koyu temaya geç" title="Koyu / açık tema">
+        <span class="theme-toggle-track">
+          <span class="theme-toggle-icon theme-toggle-icon--sun" aria-hidden="true">☀️</span>
+          <span class="theme-toggle-icon theme-toggle-icon--moon" aria-hidden="true">🌙</span>
+          <span class="theme-toggle-thumb"></span>
+        </span>
+        <span class="theme-toggle-label">Açık mod</span>
+      </button>
+    </div>
+  </header>
+
+  <!--
+    MOBİL AÇILIR MENÜ PANELİ — position:fixed (position:absolute DEĞİL),
+    VE BİLEREK <header>'IN DIŞINDA (bir üstteki </header> kapanışından
+    SONRA, doğrudan <body>'nin altında).
+
+    NEDEN <header>'ın DIŞINDA: position:fixed bir öğenin "containing
+    block"unun viewport olması için, hiçbir atasında containing block'u
+    DEĞİŞTİREN bir CSS özelliği OLMAMASI gerekir. ".site-header" üzerinde
+    "backdrop-filter: blur(10px)" var (bkz. yukarısı) — CSS Filter Effects
+    ve Transforms spesifikasyonlarına göre transform/filter/backdrop-
+    filter/will-change gibi özellikler, üzerlerinde bulunduğu elemanı
+    fixed/absolute çocukları için YENİ bir containing block yapar. Panel
+    ÖNCEDEN <header> İÇİNDE olduğu için, "fixed" viewport'a değil
+    ".site-header"a göre konumlanıyordu — header'ın kendisi sadece
+    ~64px yüksekliğinde (padding: 16px 0) bir şerit olduğundan, panel bu
+    dar şeridin İÇİNE sıkışıp görünmez kalıyordu (kullanıcı "tıklayınca
+    kayboluyor" olarak görüyordu — aslında panel hiç görünür alanda
+    açılmıyordu, header'ın arkasında/içinde gizli kalıyordu).
+
+    ÇÖZÜM: paneli <header>'ın TAMAMEN DIŞINA, doğrudan <body>'nin bir
+    çocuğu olarak taşımak. Artık üzerinde containing-block-değiştiren
+    bir özellik olan hiçbir ataya sahip değil, bu yüzden position:fixed
+    gerçekten VIEWPORT'a göre konumlanıyor ve <html>'in overflow-x:hidden
+    kaynaklı örtük overflow-y:auto sınırlamasından da (bkz. eski not,
+    aynı mantık burada da geçerli) hem de header'ın kendi stacking
+    context'inden de tamamen bağımsız kalıyor.
+
+    BUG FİX — HAMBURGER DÜĞMESİ BAZI MOBİL WEBVIEW'LERDE TIKLANAMIYORDU:
+    Panel <header>'ın DIŞINA taşındıktan sonra, panelin z-index'i (100)
+    artık header'ın z-index'inden (50) BAĞIMSIZ, kendi (body seviyesinde)
+    stacking context'inde değerlendiriliyor — ve panel DOM'da header'dan
+    SONRA geldiği için, panel açıkken görsel olarak header'ın (dolayısıyla
+    içindeki hamburger düğmesinin) TAMAMEN ÜSTÜNDE duruyordu. Masaüstü
+    tarayıcılarda bu genelde sorun çıkarmıyordu (kullanıcı panel dışına
+    tıklayıp kapatabiliyordu ya da Escape basıyordu) ama bazı mobil
+    WebView'lerde (uygulama içi tarayıcılar) "dışarı tıklama" davranışı
+    tutarsız çalışabiliyor, tek güvenilir yol GÖRÜNÜR bir kapatma
+    kontrolüydü — ki o da (hamburger) artık panelin ALTINDA kalmış,
+    dokunulamaz durumdaydı.
+
+    ÇÖZÜM: panelin kendi İÇİNE, sağ üstte her zaman görünür/erişilebilir
+    bir "Kapat" düğmesi eklendi (#mobile-nav-kapat). Artık kullanıcı
+    paneli kapatmak için DIŞARIDAKİ (bazen erişilemez) hamburger'a değil,
+    panelin kendi içindeki bu düğmeye güvenebiliyor — ayrıca geri tuşuna
+    basmadan da (browser history'yi değiştirmeden) mevcut sayfada kalarak
+    paneli kapatabiliyor, ki bu tam olarak istenen davranıştı.
+  -->
+  <div id="mobile-nav-panel" class="mobile-nav-panel" role="dialog" aria-modal="true" aria-label="Mobil menü" tabindex="-1" hidden>
+    <div class="mobile-nav-panel-ust">
+      <span class="mobile-nav-panel-baslik">{{ site.title }}</span>
+      <!--
+        role="dialog" + aria-modal="true": panel açıkken bu artık ekran
+        okuyucu için bağımsız bir "pencere" gibi davranmalı — arkadaki
+        sayfa içeriği geçici olarak "arka planda" sayılmalı. Gerçek odak
+        tuzağı (focus trap) mobil-nav.js'te JS ile sağlanıyor (bkz. o
+        dosyadaki not); buradaki aria-modal bunu ekran okuyuculara da
+        bildiriyor.
+      -->
+      <button
+        id="mobile-nav-kapat"
+        type="button"
+        class="mobile-nav-panel-kapat"
+        aria-label="Menüyü kapat"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+          <path d="M6 6 L18 18 M18 6 L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+        </svg>
+        <span>Kapat</span>
+      </button>
+    </div>
+    <nav>
+      <a href="{{ '/' | relative_url }}" {% if page.url == '/' or page.url == '/index.html' %}class="active"{% endif %}>Anasayfa</a>
+      <a href="{{ '/kurumsal/iletisim.html' | relative_url }}" {% if page.url contains 'iletisim' %}class="active"{% endif %}>İletişim</a>
+      <a href="{{ '/icerik/akademik-projeler.html' | relative_url }}" {% if page.url contains 'akademik-projeler' or page.url contains '/projects/' %}class="active"{% endif %}>Akademik Projeler</a>
+      <a href="{{ '/icerik/blog.html' | relative_url }}" {% if page.url contains 'blog' %}class="active"{% endif %}>Blog</a>
+      <a href="{{ '/icerik/profil.html' | relative_url }}" data-profil-menu {% unless page.url contains 'icerik/profil' %}hidden{% endunless %} {% if page.url contains 'icerik/profil' %}class="active"{% endif %}>Profil</a>
+      <a href="{{ '/icerik/izlediklerim.html' | relative_url }}" {% if page.url contains 'izlediklerim' or page.url contains 'okuduklarim' %}class="active"{% endif %}>Listelerim</a>
+      <div class="mobile-nav-panel-ayirici" role="separator"></div>
+      <!-- nav-auth.js bu ikinci #auth-nav'ı da masaüstündekiyle birebir
+           aynı şekilde dolduruyor (Giriş Yap / Hesabım ▾ + Panelim/
+           Admin/Çıkış Yap). -->
+      <div id="auth-nav-mobile" class="auth-nav auth-nav--mobile">
+        <a
+          class="auth-nav-fallback-giris{% if page.url contains 'giris' or page.url contains 'kayit' %} active{% endif %}"
+          href="{{ '/hesap/giris.html' | relative_url }}"
+        >Giriş Yap</a>
+        <span class="auth-nav-fallback-hesap" aria-hidden="true">Hesabım</span>
+      </div>
+    </nav>
+  </div>
+
+  <!-- PERFORMANS + "GEÇ RENDER" DÜZELTMESİ: eskiden burada, hesap menüsünü
+       window "load" + requestIdleCallback/1sn setTimeout arkasına saklayan
+       INLINE bir <script type="module"> vardı — bkz. assets/js/auth/
+       nav-auth-init.js başındaki not: bu katmanlar GEREKSİZDİ (module
+       script'ler zaten ertelenmiş/non-blocking çalışır) ve "Hesabım"ın
+       olması gerekenden çok geç belirmesine yol açıyordu. Artık sıradan,
+       harici (src=) bir modül script — hem sıfır-inline-script kısıtına
+       uyuyor hem de initAuthNav()'ı gereksiz gecikme olmadan çağırıyor. -->
+  <script type="module" src="{{ '/assets/js/auth/nav-auth-init.js' | relative_url }}"></script>
+  <script type="module" src="{{ '/assets/js/core/cihaz-merkezi.js' | relative_url }}"></script>
+
+  <main class="wrap content{% if page.genis %} wrap--genis{% endif %}">
+    {{ content }}
+  </main>
+
+  {% comment %}
+    OKUMA ARAÇLARI (ilerleme çubuğu + seçim baloncuğu) — sadece "yazı
+    içeriği" gösteren sayfalarda yüklenir: GitHub'a commit edilmiş blog
+    yazıları/projeler (layout: post/project), GitHub'a hiç commit
+    edilmeden Supabase'te yayınlanan yazılar (icerik/supabase-yazi.md) ve
+    gizli ön izleme (onizleme/index.md). Diğer sayfalarda (anasayfa, liste
+    sayfaları, panel vb.) gereksiz yere yüklenmesin diye page.layout VE
+    page.permalink birlikte kontrol ediliyor — supabase-yazi.md ve
+    onizleme/index.md, gövdeyi çalışma zamanında (RPC ile) doldurduğu için
+    layout: default kullanıyor, page.layout ile ayırt edilemiyorlar.
+  {% endcomment %}
+  {% assign _okuma_araclari_sayfasi = false %}
+  {% if page.layout == "post" or page.layout == "project" %}
+    {% assign _okuma_araclari_sayfasi = true %}
+  {% elsif page.permalink == "/icerik/supabase-yazi.html" or page.permalink == "/onizleme/" %}
+    {% assign _okuma_araclari_sayfasi = true %}
+  {% endif %}
+  {% if _okuma_araclari_sayfasi %}
+  <script defer src="{{ '/assets/js/okuma-araclari/okuma-ilerleme-cubugu.js' | relative_url }}"></script>
+  <script defer src="{{ '/assets/js/okuma-araclari/secim-baloncugu.js' | relative_url }}"></script>
+  {% endif %}
+  {% comment %}
+    "Rapor Olarak Yazdır" butonu SADECE layout: post/project sayfalarında
+    var (bkz. o layout dosyaları) — supabase-yazi.md/onizleme gibi diğer
+    "okuma araçları sayfaları"nda bu buton HİÇ render edilmediği için
+    (#rapor-yazdir-btn bulunamaz) script sessizce hiçbir şey yapmadan
+    döner, ekstra bir koşula gerek yok.
+  {% endcomment %}
+  {% if page.layout == "post" or page.layout == "project" %}
+  <script defer src="{{ '/assets/js/okuma-araclari/rapor-yazdir.js' | relative_url }}"></script>
+  {% endif %}
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>
+        &copy; {{ 'now' | date: "%Y" }} {{ site.title }}
+        · <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik Politikası</a>
+        · <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}">KVKK Aydınlatma</a>
+        · <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza</a>
+        · <button type="button" id="cerez-ayarlar-ac-btn" class="link-button">🍪 Çerez Ayarları</button>
+        · <button type="button" id="onbellek-sifirla-ac-btn" class="link-button">🧹 Önbellek ve Cihaz Verileri</button>
+      </p>
+      {%- comment -%} Herkese açık (oturum açmamış / uygulamayı silmiş kullanıcılar dâhil) hesap & veri silme bağlantısı — Google Play "Hesap Silme URL'si" ile aynı sayfa. {%- endcomment %}
+      <p class="footer-alt-satir">
+        <a href="{{ '/hesap/veri-silme.html' | relative_url }}" class="footer-veri-sil">Verilerimi / Hesabımı Sil</a>
+      </p>
+    </div>
+  </footer>
+
+  <!--
+    ÇEREZ ONAY ŞERİDİ — KVKK/GDPR uyumlu açık rıza. Sadece localStorage'da
+    kayıtlı bir tercih YOKSA gösterilir (bkz. assets/js/core/site-islemleri.js).
+    "hidden" JS'siz tarayıcılarda da varsayılan olarak gizli kalır; bu
+    şerit tamamen JS ile açılıp kapatıldığı için, JS çalışmıyorsa hiçbir
+    isteğe bağlı çerez zaten yüklenmez (varsayılan = kapalı ilkesi).
+
+    METİN KISALTMASI: Önceden burada kategorilerin (Analitik/Reklam/Giscus)
+    tek tek sayıldığı 5 cümlelik uzun bir paragraf vardı; mobilde bu tek
+    başına şeridi ekranın ~%30-40'ını kaplayacak kadar uzatıyordu. O
+    ayrıntı hiçbir bilgi kaybı olmadan zaten İKİ yerde duruyor: (1) "Ayarları
+    Yönet" panelindeki her kategorinin kendi açıklaması, (2) Gizlilik
+    Politikası sayfasındaki tablo. Bu yüzden şeritteki metni TEK cümleye
+    indirip ayrıntıyı bu iki yere bırakıyoruz — özellik kaybı yok, sadece
+    varsayılan görünüm çok daha kısa.
+  -->
+  <div id="cerez-bildirim" class="cerez-bildirim" hidden role="region" aria-label="Çerez onayı">
+    <div class="cerez-bildirim-metin">
+      <strong>Çerez Kullanımı</strong>
+      <p>
+        Zorunlu teknik depolamaya ek olarak, açık rızanla istatistik/reklam/
+        yorum çerezleri kullanabiliriz — kategorileri "Ayarları Yönet"den
+        tek tek aç/kapat, ayrıntı için
+        <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik Politikası</a>.
+      </p>
+    </div>
+    <div class="cerez-bildirim-aksiyonlar">
+      <button type="button" id="cerez-sadece-zorunlu" class="cerez-btn-secondary">Sadece Zorunlu</button>
+      <button type="button" id="cerez-ayarlari-yonet" class="cerez-btn-secondary">Ayarları Yönet</button>
+      <button type="button" id="cerez-tumunu-kabul" class="cerez-btn-primary">Tümünü Kabul Et</button>
+    </div>
+  </div>
+
+  <!-- ÇEREZ TERCİH PANELİ — hem ilk ziyarette "Ayarları Yönet" hem de
+       daha sonra her an alt bilgideki "🍪 Çerez Ayarları" ile açılır. -->
+  <div id="cerez-panel-overlay" class="cerez-panel-overlay" hidden>
+    <div class="cerez-panel" role="dialog" aria-modal="true" aria-labelledby="cerez-panel-baslik">
+      <button type="button" id="cerez-panel-kapat-btn" class="cerez-panel-kapat" aria-label="Kapat">&times;</button>
+      <h2 id="cerez-panel-baslik">Çerez Tercihleri</h2>
+      <p class="muted">
+        Aşağıdaki kategorileri aç/kapat, sonra "Tercihleri Kaydet"e bas.
+        Bu paneli istediğin zaman sayfa altındaki "🍪 Çerez Ayarları"
+        bağlantısından yeniden açıp tercihini değiştirebilir, daha önce
+        izin verdiğin bir kategoriyi kapatarak ilgili çerezleri
+        kaldırabilirsin.
+      </p>
+
+      <div class="cerez-kategori">
+        <div class="cerez-kategori-baslik">
+          <label class="ui-surgu-satir"><input type="checkbox" class="ui-surgu" checked disabled aria-readonly="true"> <span>Zorunlu</span></label>
+          <span class="cerez-rozet">Her zaman açık</span>
+        </div>
+        <p class="muted">
+          Oturum açma durumu, tema (açık/koyu) tercihi, site içi temel
+          işlevler ve giriş/kayıt formlarını botlara karşı koruyan Cloudflare
+          Turnstile güvenlik doğrulaması için gereklidir; kapatılamaz çünkü
+          site bunlarsız çalışmaz veya güvenle kullanılamaz.
+        </p>
+      </div>
+
+      {% if site.google_analytics_id and site.google_analytics_id != "" %}
+      <div class="cerez-kategori">
+        <div class="cerez-kategori-baslik">
+          <label class="ui-surgu-satir"><input type="checkbox" class="ui-surgu" data-ui-sessiz id="cerez-analitik-kutu"> <span>Analitik</span></label>
+        </div>
+        <p class="muted">
+          Google Analytics ile anonimleştirilmiş ziyaretçi istatistikleri
+          (ülke, cihaz, genel kullanım davranışı) toplanmasını sağlar.
+          Kapatırsan, tarayıcında zaten kurulmuş olan Analytics
+          çerezleri (_ga, _gid, _gat) hemen silinir.
+        </p>
+      </div>
+      {% endif %}
+
+      {% if site.adsense_client_id and site.adsense_client_id != "" %}
+      <div class="cerez-kategori">
+        <div class="cerez-kategori-baslik">
+          <label class="ui-surgu-satir"><input type="checkbox" class="ui-surgu" data-ui-sessiz id="cerez-reklam-kutu"> <span>Reklam</span></label>
+        </div>
+        <p class="muted">
+          Google AdSense ile reklam gösterilmesini ve reklamların ilgi
+          alanına göre kişiselleştirilmesini sağlar. Kapatırsan sayfadaki
+          reklamlar (otomatik ve yazı-içi) kaldırılır; AdSense'e ait
+          (google.com/googlesyndication.com alan adlarında) hâlihazırda
+          kurulmuş olabilecek çerezler, farklı bir alan adına ait
+          oldukları için bu site tarafından silinemez — bunları kaldırmak
+          istersen tarayıcı ayarlarından temizlemen gerekir (bkz. Gizlilik
+          Politikası).
+        </p>
+      </div>
+      {% endif %}
+
+      {% if site.giscus.repo_id and site.giscus.repo_id != "GISCUS_REPO_ID_BURAYA" %}
+      <div class="cerez-kategori">
+        <div class="cerez-kategori-baslik">
+          <label class="ui-surgu-satir"><input type="checkbox" class="ui-surgu" data-ui-sessiz id="cerez-islevsel-kutu"> <span>İşlevsel / Üçüncü Taraf</span></label>
+        </div>
+        <p class="muted">
+          Blog/proje sayfalarındaki Giscus (GitHub Discussions tabanlı)
+          yorum widget'ının yüklenmesini sağlar. Kapatırsan widget
+          sayfadan kaldırılır; ancak giscus.app/github.com alan
+          adlarında halihazırda oluşmuş çerezler, farklı bir alan adına
+          ait oldukları için bu site tarafından silinemez — bunları
+          kaldırmak istersen tarayıcı ayarlarından temizlemen gerekir
+          (bkz. Gizlilik Politikası).
+        </p>
+      </div>
+      {% endif %}
+
+      <div class="cerez-panel-aksiyonlar">
+        <button type="button" id="cerez-panel-reddet" class="cerez-btn-secondary">Sadece Zorunlu</button>
+        <button type="button" id="cerez-panel-kaydet" class="cerez-btn-primary">Tercihleri Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // WEBVIEW UYUMLULUĞU: localStorage erişimi DOM Storage kapalı
+      // WebView'lerde SecurityError fırlatabilir — try/catch olmadan bu
+      // hata şeridin hiç kontrol edilmemesine yol açardı (kritik değil,
+      // ama sessizce geçmesi daha doğru).
+      let zatenKapatilmis = false;
+      try {
+        zatenKapatilmis = localStorage.getItem("lang-notice-dismissed") === "true";
+      } catch {
+        // storage yoksa her ziyarette tekrar gösterilir — kabul edilebilir.
+      }
+      if (zatenKapatilmis) return;
+
+      // Tarayıcının dil ayarı Türkçe ile başlamıyorsa (örn. "en", "de", "fr") şeridi göster
+      const browserLang = (navigator.language || "").toLowerCase();
+      if (!browserLang.startsWith("tr")) {
+        const notice = document.getElementById("lang-notice");
+        notice.style.display = "block";
+
+        document.getElementById("lang-notice-close").addEventListener("click", () => {
+          notice.style.display = "none";
+          try {
+            localStorage.setItem("lang-notice-dismissed", "true");
+          } catch {
+            // sessizce geç — bir sonraki ziyarette şerit tekrar görünür.
+          }
+        });
+      }
+    })();
+
+    // Tema değiştirme anahtarı (kayan switch)
+    (function () {
+      const toggleBtn = document.getElementById("theme-toggle");
+      const label = toggleBtn.querySelector(".theme-toggle-label");
+
+      function guncelIkon() {
+        const aktifKoyu = document.documentElement.getAttribute("data-theme") === "dark";
+        toggleBtn.setAttribute("aria-checked", aktifKoyu ? "true" : "false");
+        toggleBtn.setAttribute("aria-label", aktifKoyu ? "Açık temaya geç" : "Koyu temaya geç");
+        label.textContent = aktifKoyu ? "Koyu mod" : "Açık mod";
+      }
+
+      // DÜZELTME (Samsung Internet / mobil "zorla karartma" sorunu):
+      // theme-color meta etiketlerini <head>'de "prefers-color-scheme"
+      // media query'sine bağlı statik olarak tanımlamıştık — bu, sayfa
+      // İLK açıldığında iyi bir tahmin sağlıyor ama kullanıcı toggle'a
+      // basıp OS temasından FARKLI bir seçim yaptığında (örn. OS koyu
+      // ama kullanıcı siteyi elle açık moda almışsa) o statik meta
+      // etiketleri artık YANLIŞ kalıyordu. Şimdi tema her değiştiğinde
+      // bu fonksiyon iki meta etiketinin media query'sini geçersiz kılıp
+      // GERÇEK/GÜNCEL rengi zorla yazıyor, böylece tarayıcının UI'ı
+      // (adres çubuğu vs.) VE karartma sezgisi her zaman sitenin kendi
+      // seçtiği temayla senkron kalıyor.
+      function guncelThemeColor(aktifKoyu) {
+        const renk = aktifKoyu ? "#14161a" : "#ffffff";
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (etiket) {
+          etiket.setAttribute("content", renk);
+          etiket.removeAttribute("media");
+        });
+      }
+
+      guncelIkon(); // sayfa açılışında mevcut duruma göre doğru duruma getir
+      guncelThemeColor(document.documentElement.getAttribute("data-theme") === "dark");
+
+      // DÜZELTME (v2): Artık giscus'u tema değişince YOK EDİP YENİDEN
+      // KURMUYORUZ — bu, kullanıcı zaten oturum açmışken kısa süreli boş/
+      // koyu bir dikdörtgen görünmesine yol açıyordu (bkz. kullanıcı
+      // ekran görüntüleri). Bunun yerine iframe hep aynı kalır, sadece
+      // giscus'un resmi postMessage API'siyle temasını GÜNCELLERİZ —
+      // bunu yapan fonksiyon (window.girisusTemaGuncelle)
+      // _includes/comments.html içinde tanımlı. Bu, olabilecek en hızlı
+      // ve en kesintisiz geçişi sağlar: tek bir mesaj, DOM'da hiçbir
+      // yıkım/yeniden kurulum yok.
+      new MutationObserver(() => {
+        if (typeof window.girisusTemaGuncelle === "function") {
+          window.girisusTemaGuncelle();
+        }
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+      toggleBtn.addEventListener("click", () => {
+        const aktifKoyu = document.documentElement.getAttribute("data-theme") === "dark";
+        // DÜZELTME: Açık moda geçerken önceden data-theme attribute'u
+        // TAMAMEN KALDIRILIYORDU (removeAttribute). Artık <head>'deki
+        // ilk yükleme scripti her zaman "light" değerini AÇIKÇA
+        // yazdığı için, burada da tutarlı kalmak adına attribute'u
+        // silmek yerine "light" olarak set ediyoruz — sayfanın hiçbir
+        // anda "temasız/belirsiz" bir durumda kalmaması, bazı mobil
+        // tarayıcıların (Samsung Internet gibi) bu belirsizliği kendi
+        // karartma sezgisiyle doldurmaya çalışmasını önlüyor.
+        // Tüm geçişleri bir kare kapat: renkler aynı anda değişsin (style.css → .tema-anlik).
+        const kok = document.documentElement;
+        kok.classList.add("tema-anlik");
+        requestAnimationFrame(() => requestAnimationFrame(() => kok.classList.remove("tema-anlik")));
+        if (aktifKoyu) {
+          document.documentElement.setAttribute("data-theme", "light");
+        } else {
+          document.documentElement.setAttribute("data-theme", "dark");
+        }
+        // WEBVIEW UYUMLULUĞU: DOM Storage kapalı WebView'lerde
+        // localStorage.setItem SecurityError fırlatabilir — bu durumda
+        // tema bu ziyaret için değişmeye devam eder, sadece bir sonraki
+        // ziyarette hatırlanmaz (kritik değil).
+        try {
+          localStorage.setItem("theme", aktifKoyu ? "light" : "dark");
+        } catch {
+          // sessizce geç
+        }
+        guncelIkon();
+        guncelThemeColor(!aktifKoyu);
+        // data-theme değişimi yukarıdaki MutationObserver tarafından
+        // otomatik yakalanıp giscus'un temasının postMessage ile
+        // güncellenmesini tetikliyor, burada tekrar bir şey yapmaya
+        // gerek yok.
+      });
+    })();
+  </script>
+</body>
+</html>

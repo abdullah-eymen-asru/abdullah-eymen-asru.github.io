@@ -1,0 +1,166 @@
+---
+layout: default
+---
+
+<article class="project-detail">
+  <a href="{{ '/icerik/akademik-projeler.html' | relative_url }}" class="back-link">← Tüm projeler</a>
+
+  {% if page.yayinda == false %}
+  <p class="format-hint">
+    🔒 Bu proje henüz yayında değil, sadece bu özel linke sahip olanlar
+    görebilir. Arama motorları indekslemiyor, proje listesinde görünmüyor.
+  </p>
+  {% elsif page.date and page.date > site.time %}
+  <p class="format-hint">
+    🔒 Bu proje {{ page.date | date: "%d %B %Y" }} tarihine zamanlanmış,
+    o tarihe kadar sadece bu özel linke sahip olanlar görebilir. Arama
+    motorları indekslemiyor, proje listesinde görünmüyor. Tarih gelince
+    otomatik olarak yayına girer.
+  </p>
+  {% endif %}
+
+  <h1>{{ page.title }}</h1>
+
+  {% comment %}
+    OKUMA SÜRESİ: içerik kelime sayısı / dakikada ortalama 200 kelime + 1
+    (küsuratı yukarı yuvarlamaya yakın, en az "1 dk" göstermek için).
+  {% endcomment %}
+  {% assign _okuma_suresi = page.content | number_of_words | divided_by: 200 | plus: 1 %}
+
+  <div class="meta">
+    {% if page.venue %}{{ page.venue }}{% endif %}
+    {% if page.status %} · <span class="tag">{{ page.status }}</span>{% endif %}
+    {% if page.author %} · Yazan: {{ page.author }}{% endif %}
+    · {{ _okuma_suresi }} dk okuma
+  </div>
+
+  {% comment %}
+    TARİH ROZETLERİ: yayın ve (varsa) güncelleme tarihi, yukarıdaki meta
+    satırından ayrı, kendi rozetlerinde gösteriliyor — ikisi aynı satıra
+    "·" ile eklenince (özellikle güncelleme tarihi de varken) satır çok
+    kalabalıklaşıp hangi tarihin ne olduğu okunaklı çıkmıyordu. Ay adı
+    `ay_adi_tr` filtresiyle (bkz. _plugins/turkce_ay_filtresi.rb) Türkçe
+    üretiliyor — Jekyll'in kendi `date: "%B"` filtresi build ortamının
+    locale'i yüzünden hep İngilizce ay adı veriyordu.
+
+    ETİKET "Yayın tarihi" (ESKİDEN "Yayınlandı"): yukarıdaki meta satırında
+    page.status alanı da tam olarak "Yayınlandı" değerini taşıyabildiği için
+    (bkz. icerik/akademik-projeler.md'deki proje kartları), bu rozetin
+    etiketi de "Yayınlandı" olunca aynı sayfada iki farklı "Yayınlandı"
+    ibaresi (biri durum etiketi, biri tarih rozeti) yan yana görünüp
+    karışıyordu. "Yayın tarihi" hem bunu ayırt eder hem de bir tarih
+    değeriyle eşleşen bir alan adı olarak daha doğru okunur.
+  {% endcomment %}
+  {% if page.date or page.guncelleme_tarihi %}
+  <div class="meta-tarihler">
+    {% if page.date %}
+    <span class="tarih-rozeti tarih-rozeti-yayin">
+      <span class="tarih-rozeti-etiket">Yayın tarihi</span>
+      <span class="tarih-rozeti-deger">{{ page.date | date: "%-d" }} {{ page.date | ay_adi_tr }} {{ page.date | date: "%Y" }}</span>
+    </span>
+    {% endif %}
+    {% if page.guncelleme_tarihi %}
+    <span class="tarih-rozeti tarih-rozeti-guncelleme">
+      <span class="tarih-rozeti-etiket">Güncellendi</span>
+      <span class="tarih-rozeti-deger">{{ page.guncelleme_tarihi | date: "%-d" }} {{ page.guncelleme_tarihi | ay_adi_tr }} {{ page.guncelleme_tarihi | date: "%Y" }}</span>
+    </span>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% comment %}
+    KAYNAK BUTONLARI (PDF + Veri Seti): bkz. _layouts/post.html'deki AYNI
+    blok — assets/js/okuma-araclari/okuma-meta-yardimci.js'teki
+    kaynakButonlariHtml() ile GÖRSEL OLARAK AYNI mimari. İkisi de kendi
+    http(s) şema kontrolünden geçer, TEK bir "pdf-indir-alani" kutusunda
+    YAN YANA gösterilir. İkisi de boş/geçersizse kutu hiç render edilmez.
+  {% endcomment %}
+  {% assign _pdf_gecerli = false %}
+  {% if page.pdf_url %}
+    {% assign _pdf_on7 = page.pdf_url | slice: 0, 7 | downcase %}
+    {% assign _pdf_on8 = page.pdf_url | slice: 0, 8 | downcase %}
+    {% if _pdf_on7 == "http://" or _pdf_on8 == "https://" %}
+      {% assign _pdf_gecerli = true %}
+    {% endif %}
+  {% endif %}
+  {% assign _veri_gecerli = false %}
+  {% if page.veri_url %}
+    {% assign _veri_on7 = page.veri_url | slice: 0, 7 | downcase %}
+    {% assign _veri_on8 = page.veri_url | slice: 0, 8 | downcase %}
+    {% if _veri_on7 == "http://" or _veri_on8 == "https://" %}
+      {% assign _veri_gecerli = true %}
+    {% endif %}
+  {% endif %}
+  {% comment %}
+    "RAPOR OLARAK YAZDIR" BUTONU — bkz. _layouts/post.html'deki AYNI blok
+    ve assets/js/okuma-araclari/rapor-yazdir.js için orada yazılan
+    gerekçe. page.pdf_url/veri_url'den BAĞIMSIZ her zaman gösterilir.
+  {% endcomment %}
+  <p class="pdf-indir-alani">
+    {% if _pdf_gecerli %}
+    <a href="{{ page.pdf_url | escape }}" class="pdf-indir-btn" target="_blank" rel="noopener noreferrer">
+      📄 PDF İndir
+    </a>
+    {% endif %}
+    {% if _veri_gecerli %}
+    <a href="{{ page.veri_url | escape }}" class="veri-indir-btn" target="_blank" rel="noopener noreferrer">
+      🗃️ Veri Seti
+    </a>
+    {% endif %}
+    <button type="button" class="rapor-yazdir-btn" id="rapor-yazdir-btn">
+      🖨️ Rapor Olarak Yazdır / PDF Kaydet
+    </button>
+  </p>
+
+  {% if page.toc %}
+  <div id="icindekiler-yeri"></div>
+  {% endif %}
+
+  {% include rapor-yazdirma-basligi.html %}
+
+  <div class="project-body">
+    {{ content }}
+  </div>
+
+  {% comment %}
+    GÜVENLİK: page.link doğrudan href'e basılmadan önce şema kontrolü —
+    "javascript:..." gibi bir URI'nin çalışmaması için sadece http(s)://
+    ile başlayan bağlantılara izin veriyoruz (bkz. assets/js/core/
+    supabase-client.js içindeki guvenliDisUrlMi ile AYNI kural, burada
+    Jekyll/Liquid'de build zamanında uygulanıyor).
+  {% endcomment %}
+  {% if page.link %}
+    {% assign _link_on7 = page.link | slice: 0, 7 | downcase %}
+    {% assign _link_on8 = page.link | slice: 0, 8 | downcase %}
+    {% if _link_on7 == "http://" or _link_on8 == "https://" %}
+    <p class="proje-baglanti-alani">
+      <a href="{{ page.link | escape }}" target="_blank" rel="noopener noreferrer">→ {{ page.link_label | default: "Bağlantıyı görüntüle" | escape }}</a>
+    </p>
+    {% endif %}
+  {% endif %}
+
+  {% include atif-kutusu.html %}
+  {% include share.html %}
+  {% include reklam-yazi-alt.html %}
+  {% include comments.html %}
+</article>
+
+{% if page.toc %}
+{% comment %}
+  İÇİNDEKİLER — bkz. _layouts/post.html'deki AYNI blok ve orada yazılan
+  gerekçe (kramdown'ın "* TOC {:toc}" söz dizimi bu build ortamında
+  <details markdown="1"> içinde bile düz metin olarak kalıyordu; bunun
+  yerine ZATEN Supabase-only sayfalarda güvenilir çalışan tocOlustur()
+  kullanılıyor — kramdown'ın ürettiği gerçek <h2>/<h3>/<h4> etiketlerini
+  tarayarak DOM'da kendi listesini inşa ediyor).
+{% endcomment %}
+<script type="module">
+  import { tocOlustur } from "{{ '/assets/js/okuma-araclari/okuma-meta-yardimci.js' | relative_url }}";
+  const hedef = document.getElementById("icindekiler-yeri");
+  const govdeEl = document.querySelector(".project-body");
+  const toc = tocOlustur(govdeEl, true);
+  if (hedef && toc) hedef.appendChild(toc);
+</script>
+{% endif %}
+<script src="{{ '/assets/js/r2-medya.js' | relative_url }}" defer></script>
+<link rel="stylesheet" href="{{ '/assets/css/yazi-medya.css' | relative_url }}">

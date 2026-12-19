@@ -1,0 +1,202 @@
+title: "Abdullah Eymen Asru"
+description: "Akademik portfolyo ve blog"
+
+# GÜVENLİK/KARARLILIK NOTU: build ortamının sistem locale'i (LANG/LC_ALL)
+# UTF-8 olmayabiliyor (özellikle bazı CI/Cloudflare Pages build imajlarında) —
+# bu durumda Jekyll, Türkçe karakter (ş, ğ, ç, ö, ü, ı, İ) içeren dosya
+# yollarını/permalink'leri işlerken
+# "Encoding::UndefinedConversionError: ... from ASCII-8BIT to UTF-8" hatasıyla
+# çöküyor. Bu satır Jekyll'e dosyaları her koşulda UTF-8 olarak okumasını
+# açıkça söyler — build ortamının locale ayarından bağımsız çalışır. Asıl
+# kalıcı çözüm Cloudflare Pages panelinde LANG/LANGUAGE/LC_ALL=C.UTF-8 ortam
+# değişkenlerini eklemek; bu satır ona ek bir güvence katmanıdır.
+encoding: "UTF-8"
+baseurl: ""
+url: "https://abdullah-eymen-asru.github.io"   # Birincil site - Google bu adresi indeksler
+
+# "GitHub yerine Supabase'te depola" ile yayınlanan içeriklerin tam metinli Atom
+# feed'i (Supabase Edge Function: supabase/functions/feed-supabase). Dolu ise
+# _layouts/default.html <head>'inde otomatik keşif etiketiyle ilan edilir; boş
+# bırakırsan (ya da fonksiyonu deploy etmediysen) hiçbir şey eklenmez.
+supabase_feed_url: "https://eahvcirspmvntffzphye.supabase.co/functions/v1/feed-supabase"
+
+# ---- BURAYI DOLDUR ----
+github_username: "abdullah-eymen-asru"
+kutuphane_repo: "abdullah-eymen-asru/izleme-okuma-listem"   # izlediklerim/okuduklarım issue repo'sun
+izleme_projects_url: "https://github.com/users/abdullah-eymen-asru/projects/2/views/1"
+okuma_projects_url: "https://github.com/users/abdullah-eymen-asru/projects/3/views/1"
+substack_url: "https://abdullaheymenasru.substack.com"
+substack_feed: "https://abdullaheymenasru.substack.com/feed"
+google_analytics_id: "G-DJ4M58RB0P"   # Google Analytics'ten alacağın Measurement ID
+
+# ADSENSE (reklam) — boşsa (varsayılan) reklam sisteminin TAMAMI (Otomatik
+# Reklamlar + manuel yazı-içi blok + çerez onay panelindeki "Reklam"
+# kategorisi) devre dışı kalır, hiçbir yerde görünmez. AdSense hesabın
+# onaylandığında buraya "ca-pub-XXXXXXXXXXXXXXXX" formatındaki yayıncı
+# kimliğini yaz — bkz. rehber/02-supabase-sistemi.md "AdSense hazırlığı"
+# girdisi.
+adsense_client_id: ""
+# Manuel yazı-içi reklam bloğu için AdSense'te oluşturacağın ayrı bir "Görüntülü
+# reklam" (display ad) birimi kimliği (sadece rakam, "data-ad-slot" değeri).
+# Boşsa yazı içine manuel blok eklenmez, sadece Otomatik Reklamlar çalışır
+# (adsense_client_id doluysa).
+adsense_slot_icerik_alt: ""
+profile_image: "/assets/profile.webp"   # örn: "/assets/profil.jpg" - fotoğrafı assets/ klasörüne yükleyip yolunu buraya yaz
+# Boşsa ("") anasayfada "📄 CV Görüntüle" butonu HİÇ görünmez, /cv/ adresi de
+# "CV henüz eklenmedi" mesajı gösterir. Doluysa (panelden "🙋 Hakkımda" ya da
+# elle buradan) hem buton görünür hem /cv/ adresine gidenler otomatik olarak
+# buraya yönlendirilir — panele GitHub'a yüklenmiş bir PDF'in yolu (örn.
+# "/assets/cv/abdullah-eymen-asru-cv.pdf") ya da dış bir URL (örn. Google
+# Drive/Dropbox paylaşım linki, https://... ile başlamalı) olabilir.
+cv_url: ""
+# Panel › CV: birincil kaynak ("github" | "supabase" | "dis") ve dış bağlantı (birincil olmasa da saklanır). cv_url bunlardan hesaplanır; elle değiştirme.
+cv_kaynak: ""
+cv_dis_url: ""
+# Cloudflare Turnstile (bot koruması) — giriş / kayıt / şifre sıfırlama. SADECE herkese açık "Site Key" buraya yazılır.
+# "Secret Key" ASLA buraya yazılmaz: yalnızca Supabase Dashboard > Authentication > Attack Protection > Captcha secret.
+# Boş bırakılırsa istemci tarafı kapalı kalır (Supabase'de captcha AÇIKSA giriş/kayıt reddedilir — bkz. rehber/02-supabase-sistemi.md).
+turnstile_sitekey: "0x4AAAAAAGSRI92tqTkTWYdG"   # herkese açık Site Key (Secret DEĞİL)
+# Turnstile merkezi yönetim (Kontrol Merkezi › Turnstile Güvenliği; migration 0157).
+# turnstile_worker_url: Bot Kalkanı doğrulama Worker'ının adresi (cloudflare worker/turnstile_dogrulama_worker). BOŞSA Bot Kalkanı hata moduna göre davranır.
+# Örnek: turnstile_worker_url: "https://turnstile-dogrulama-worker.<hesap>.workers.dev"  (sonda / yok; kurulum: rehber/04-cloudflare-secretlar.md › 4.15)
+turnstile_worker_url: "https://turnstile-dogrulama-worker.aeymena.workers.dev"
+
+# Render servislerinin herkese açık adresleri (İSTEĞE BAĞLI; gizli değil). Doluysa Sistem Durumu › Render kutucukları önce doğrudan sınar; boşsa
+# Worker vekili (medya-indirici-worker / belge-donusturucu-worker) kullanılır. Örnek: render_ytdlp_url: "https://yt-dlp-servis.onrender.com"
+render_cobalt_url: ""
+render_ytdlp_url: ""
+render_belge_url: ""
+# Supabase herkese açık değerler (assets/js/core/supabase-client.js ile AYNI olmalı): Bot Kalkanı betiği modül yüklemeden durumu okuyabilsin diye.
+supabase_url: "https://eahvcirspmvntffzphye.supabase.co"
+supabase_anon_key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E"
+cloudflare_worker_url: "https://izleme-okuma-api.aeymena.workers.dev"   # Cloudflare Worker'ı deploy edince buraya yapıştır
+mirror_site_url: "https://abdullah-eymen-asru.pages.dev"   # İkincil/yedek kopya   # Aynı sitenin Cloudflare Pages'teki yedek kopyası
+
+# Giscus KALDIRILDI (tur 20): yorumlar Supabase'te yerli tutulur — bkz. _includes/comments.html, migration 0137.
+
+# SOSYAL / AKADEMİK BAĞLANTILAR → _data/sosyal.yml dosyasına TAŞINDI (social_categories + social).
+# Sebep: ileride yüzlerce bağlantı olursa bu yapılandırma dosyası şişmesin. Panelden yönetim aynen sürer (panel yeni dosyaya yazar).
+# ------------------------
+
+markdown: kramdown
+plugins:
+  - jekyll-sitemap
+
+# PERFORMANS OPTİMİZASYONU: CSS dosyalarını derleme sırasında otomatik sıkıştırarak (minify) dosya boyutunu düşürür.
+sass:
+  style: compressed
+
+# Nokta ile başlayan klasörlerin Jekyll derlemesinde silinmesini engeller (Android App Links için zorunlu)
+include:
+  - .well-known
+  - llms.txt
+  - _redirects   # Cloudflare Pages yönlendirmeleri (başında "_" olduğu için Jekyll varsayılanda atlar)
+  - _routes.json # Cloudflare Pages: Gatekeeper Function'ı yalnızca sayfa isteklerinde çalıştırır (CSS/JS/yazı tipi Function kotasını yemez)
+
+# GÜVENLİK: "supabase/" (veritabanı migration'ları + Edge Function kaynak
+# kodu, ör. admin-change-email/index.ts) ve "cloudflare worker/" (Cloudflare
+# Workers'a elle deploy edilen worker.js dosyaları) SADECE geliştirme
+# zamanında kullanılan kaynak kod depolarıdır — ikisi de tarayıcıdan HİÇ
+# çağrılmaz (Supabase migration'ları SQL Editor'e elle yapıştırılır, worker
+# kodu Cloudflare paneline elle deploy edilir), dolayısıyla canlı sitenin
+# ÇALIŞMASI için build çıktısında bulunmaları gerekmiyor. Daha önce bu
+# klasörler exclude edilmediği için Jekyll'in varsayılan davranışıyla
+# (alt çizgiyle başlamayan her klasör statik olarak kopyalanır) build
+# çıktısına AYNEN kopyalanıyor ve URL'i bilen biri için canlı sitede
+# erişilebilir kalıyor olabiliyordu — robots.txt bunu botlardan gizler
+# ama URL'i doğrudan bilen/tahmin eden birini engellemez. "exclude" ile
+# bu iki klasör build'e HİÇ dahil edilmiyor; SQL/worker kaynak kodu artık
+# sadece bu GitHub deposunda (Git geçmişinde) kalıyor, canlı sitede değil.
+# NOT: rehber/ klasöründeki dokümantasyon bu dosya yollarından METİN
+# OLARAK bahsetmeye devam ediyor (kurulum talimatı olarak) — bu sadece
+# düz metin referansı, Jekyll include/link mekanizması DEĞİL, dolayısıyla
+# bu exclude o metinleri bozmaz.
+exclude:
+  - supabase
+  - "cloudflare worker"
+  - tests   # gatekeeper birim testleri (node) — canlı siteye kopyalanmasın
+
+# NOT: jekyll-feed plugin'i BİLEREK kullanılmıyor. Bunun yerine kökte
+# elle yazılmış bir feed.xml var (bkz. o dosyanın başındaki açıklama) —
+# çünkü jekyll-feed'in "published: false" alanı sayfayı build'den TAMAMEN
+# siler ve bu, zamanlanmış/gizli yazılar için gereken önizleme linkini
+# kırar. Kendi feed.xml'imiz bunun yerine "yayinda: false" alanına bakıyor.
+
+# KISA/TEMİZ ADRESLER: yazılar /blog/<slug>/, projeler /projects/<slug>/ (tarihsiz, kalıcı). Eski tarihli adresler
+# (/2026/11/21/slug.html) _plugins/eski_adres_yonlendir.rb ile yeni adrese yönlendirilir (bağlantılar kırılmaz).
+# Supabase'ten senkronlanan yazılar (bkz. .github/scripts/supabase-senkron.mjs) AYNI adres şemasını kullanır.
+permalink: /blog/:title/
+
+collections:
+  projects:
+    output: true
+    sort_by: date
+    permalink: /projects/:name/
+
+# ÖNEMLİ: future: true olmalı. Zamanlanmış/gizli yazılar (bkz. README'deki
+# "Zamanlanmış ve gizli yazılar" bölümü) gelecek tarihli olsa da HTML
+# sayfaları build edilmeye devam etmeli — yoksa gizli önizleme linki hiç
+# çalışmaz, çünkü linkin gideceği sayfa var olmaz. Görünürlük (listede
+# çıkıp çıkmaması, RSS/sitemap'e girip girmemesi) bunun yerine icerik/blog.md,
+# icerik/akademik-projeler.md ve feed/sitemap ayarları tarafında front-matter'daki
+# "yayinda: false" alanına bakılarak ELLE filtreleniyor. Jekyll'in kendi
+# "published: false" alanı KASITLI OLARAK kullanılmıyor — o alan sayfayı
+# build'den TAMAMEN çıkarır, gizli önizleme linkinin çalışması için sayfanın
+# build edilmiş olması (sadece listelerden gizlenmiş olması) gerekiyor.
+future: true
+
+defaults:
+  - scope:
+      path: ""
+      type: "posts"
+    values:
+      layout: "post"
+  - scope:
+      path: ""
+      type: "projects"
+    values:
+      layout: "project"
+  # GÜVENLİK/GİZLİLİK: /panel/ (admin, GitHub içerik yönetimi, mesajlar,
+  # izleme-okuma yönetimi, üye ayarları vb.) ve /hesap/ (giriş, kayıt, şifre
+  # sıfırlama) sayfaları GERÇEK yetkilendirmesini zaten RLS + auth-guard.js
+  # üzerinden alıyor (bkz. o dosyalardaki notlar) — ama bu URL'lerin Google
+  # gibi arama motorlarında indekslenip aratılabilir/keşfedilebilir hale
+  # gelmesinin (ör. "site:... inurl:panel") hiçbir faydası yok, sadece
+  # gereksiz keşif (recon) kolaylığı sağlıyor. Bu yüzden bu iki klasördeki
+  # TÜM sayfalara varsayılan olarak "sitemap: false" (jekyll-sitemap bu
+  # sayfaları sitemap.xml'e hiç eklemez) ve "gizli_sayfa: true" (bkz.
+  # _layouts/default.html — bu sayfalara <meta name="robots" content=
+  # "noindex, nofollow"> ekletir) veriyoruz. Sayfa build edilmeye devam
+  # eder (linkler yine çalışır), sadece arama motorlarına kapatılır.
+  - scope:
+      path: "panel"
+    values:
+      sitemap: false
+      gizli_sayfa: true
+  - scope:
+      path: "hesap"
+    values:
+      sitemap: false
+      gizli_sayfa: true
+  # GÜVENLİK/GİZLİLİK (AYNI GEREKÇE): /onizleme/ (zamanlanmış/gizli
+  # yazıların önizleme sayfası — linki bilenler görsün diye var, herkese
+  # açık aratılsın diye değil) ve /rehber/ (site kurulumu, Supabase
+  # şeması, fork adımları gibi GELİŞTİRİCİYE yönelik iç dokümantasyon —
+  # ziyaretçi/akademik okuyucu için değil) de aynı sebeple arama
+  # motorlarından gizleniyor. bkz. robots.txt'teki karşılık gelen
+  # Disallow satırları — buradaki noindex meta etiketi VE robots.txt
+  # engeli BİRLİKTE çalışıyor: robots.txt bazı botların sayfayı hiç
+  # İNDİRMEMESİNİ sağlıyor, noindex ise (robots.txt'i mecburen okumayan
+  # ya da yanlışlıkla indiren botlara karşı) sayfa indirilse bile
+  # İNDEKSE eklenmemesini garanti ediyor — tek katman diğerinin
+  # atlanması ihtimaline karşı yetersiz kalabilirdi.
+  - scope:
+      path: "onizleme"
+    values:
+      sitemap: false
+      gizli_sayfa: true
+  - scope:
+      path: "rehber"
+    values:
+      sitemap: false
+      gizli_sayfa: true

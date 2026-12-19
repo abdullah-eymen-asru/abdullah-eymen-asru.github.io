@@ -1,0 +1,4 @@
+-- Bu dosya SQL DEĞİL, bir hatırlatmadır (SQL Editor'de çalıştırma).
+-- CRON_SHARED_SECRET Supabase'e şuradan girilir:
+--   Supabase Dashboard › Edge Functions › Secrets › Add new secret › Name: CRON_SHARED_SECRET, Value: <kopyaladığın-değer>
+-- Aynı değer GitHub › repo › Settings › Secrets and variables › Actions içine de CRON_SHARED_SECRET adıyla eklenir.

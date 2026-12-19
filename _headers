@@ -1,0 +1,57 @@
+# GÜVENLİK: Cloudflare Pages, bu dosyadaki kuralları OKUYUP her sayfaya
+# gerçek HTTP response header'ları olarak ekler. Bu, _layouts/default.html
+# içindeki <meta http-equiv="..."> ile ayarlanan CSP'nin TAMAMLAYICISIdır —
+# bazı güvenlik header'ları (özellikle X-Frame-Options ve CSP'nin
+# frame-ancestors direktifi) sadece gerçek bir HTTP header olarak
+# gönderildiğinde tarayıcı tarafından dikkate alınır; <meta> etiketi
+# üzerinden ayarlandığında bu ikisi SESSİZCE YOK SAYILIR. Bu yüzden
+# clickjacking koruması burada, header seviyesinde de tanımlanıyor.
+#
+# NOT: Bu dosya SADECE Cloudflare Pages build'inde okunur — GitHub Pages
+# bu dosyayı hiç işlemez (özel HTTP header ayarlamayı desteklemiyor).
+# _config.yml'deki KANONİK adres (url) GitHub Pages
+# (abdullah-eymen-asru.github.io); mirror_site_url Cloudflare Pages. Bu
+# yüzden GitHub Pages tarafındaki X-Frame-Options/frame-ancestors
+# eksikliğini KISMEN telafi eden bir JS tabanlı frame-busting script'i
+# _layouts/default.html'in <head> başına eklendi (bkz. orada
+# "CLICKJACKING KORUMASI" notu) — bu, gerçek bir HTTP header kadar güçlü
+# değildir (JS devre dışıysa çalışmaz) ama GitHub Pages için mevcut TEK
+# tarayıcı-taraflı savunma katmanıdır.
+#
+# CSP'DEKİ HASH'LER — unsafe-inline/unsafe-eval NEDEN YOK: bu dosyadaki
+# script-src, KAYNAKTA elle yazılmıyor; _plugins/csp_hash_enjekte.rb adlı
+# Jekyll plugin'i, build tamamlandıktan SONRA (:site, :post_write kancası)
+# bu dosyayı ve TÜM render edilmiş HTML sayfalarını tarayıp, sitedeki
+# inline <script> bloklarının SHA-256 hash'lerini otomatik hesaplayıp
+# aşağıdaki satıra ekler (ayrıntılı gerekçe için o dosyanın başındaki
+# yorumlara bakın). Bu satırdaki mevcut script-src/hash listesi son
+# build'in ÇIKTISIDIR — repodaki bu dosyanın KENDİSİNDE (commit edilmiş
+# hâlinde) script-src YOKTUR, sadece default-src vardır; her deploy'da
+# yeniden üretilir. Bu plugin GitHub Pages'in kendi (safe mode) build'inde
+# ÇALIŞMADIĞI için proje artık GitHub Actions ile build edilip GitHub
+# Pages'e deploy ediliyor (bkz. .github/workflows/github-pages-deploy.yml).
+
+# Cloudflare Pages HTTP Header Configuration
+#
+# KRİPTO / PQC NOTU: Tarayıcı ⇄ Cloudflare TLS el sıkışması (TLS 1.3 + hibrit X25519MLKEM768 anahtar anlaşması) Cloudflare tarafından edge'de
+# yönetilir; bu dosyadan açılıp kapatılmaz. Kontrol listesi (Dashboard → SSL/TLS → Edge Certificates): "Minimum TLS Version" = 1.2 (tercihen 1.3),
+# "TLS 1.3" = On, "Automatic HTTPS Rewrites" = On. HSTS burada; 'preload' bilerek EKLENMEDİ (geri alınması aylar sürer; github.io kanonik alanı
+# GitHub'ın kontrolündedir). GitHub Pages (kanonik) kendi TLS yığınını kullanır ve bu başlıkları HİÇ uygulamaz.
+
+/*
+  X-Frame-Options: SAMEORIGIN
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(self), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), xr-spatial-tracking=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  X-Permitted-Cross-Domain-Policies: none
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: default-src 'self' https:; script-src 'self' https://challenges.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://cloud.umami.is https://www.googletagmanager.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://static.cloudflareinsights.com 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' https: 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; connect-src 'self' https: https://*.onrender.com https://*.hf.space https://*.workers.dev https://*.pages.dev https://*.supabase.co wss:; img-src 'self' data: https: blob:; media-src 'self' data: https: blob:; font-src 'self' data: https:; frame-src 'self' https: blob:; worker-src 'self' blob:; object-src 'none';
+
+# JS/CSS/HTML her açılışta SUNUCUYLA DOĞRULANIR (ETag → değişmediyse 304, bedava): "yeni sürüm yayınlandı ama eski kod çalışıyor" sorununu önler.
+/assets/*
+  Cache-Control: public, max-age=0, must-revalidate
+/surum.json
+  Cache-Control: no-store
+/onbellek-listesi.json
+  Cache-Control: no-store

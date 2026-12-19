@@ -1,0 +1,395 @@
+{% comment %}
+  _includes/atif-kutusu.html
+  ---------------------------------------------------------------
+  Bu yazıya/projeye APA 7, Chicago (CMS 17), MLA 9 VE BibTeX formatında,
+  Türkçe VE İngilizce seçenekli akademik atıf üreten sekmeli kutu.
+  Yazar/başlık/site adı/yayın tarihi Jekyll Liquid ile build-time'da
+  üretilir — harici bir API veya kütüphane YOK.
+
+  AKADEMİK MOD (page.akademik): Bu kutu ARTIK HER sayfada değil, SADECE
+  panelde "Akademik Yazı / Atıf Kutusu Göster" onay kutusu işaretlenip
+  front-matter'a `akademik: true` yazıldığında render edilir (bkz.
+  panel/github-yonetim.md, assets/js/github-yonetim/github-yonetim.js).
+  `akademik` alanı hiç yoksa veya `false` ise bu include HİÇBİR ŞEY
+  üretmez — include'un TAMAMI aşağıdaki tek "if" bloğunun içinde.
+
+  DİL VARSAYILANI (site.lang / page.lang -> TR / EN): kutu açıldığında
+  hangi dilin (TR/EN) sekmesinin başta seçili göründüğü artık sayfanın
+  kendi diline göre belirlenir — önce `page.lang`, o yoksa `site.lang`,
+  o da yoksa "tr" varsayılır. Kullanıcı yine de TR/EN sekmesini elle
+  değiştirebilir, bu sadece İLK açılışın varsayılanıdır.
+
+  TASARIM: sekmeler (dil VE format), sitede zaten var olan
+  _includes/hakkimda-icerik.md ".lang-tabs/.lang-tab-btn" ile AYNI
+  görsel dili kullanır (bkz. assets/style.css .atif-dil-secici/
+  .atif-format-sekmeleri altındaki paylaşılan .lang-tab-btn kuralları) —
+  kullanıcı isteği: "anasayfada yer alan hakkımda kutusu gibi" olsun.
+  BibTeX'in kendi entry tipi (@misc) olduğu ve tek satırlık düz yazı
+  DEĞİL çok satırlı/girintili bir blok olduğu için, onun paneli normal
+  <p class="atif-metin"> yerine <pre class="atif-metin atif-metin-kod">
+  içinde gösteriliyor — diğer üçü GİBİ görsel çerçeveyi (kutu, kopyala
+  butonu) paylaşır, sadece yazı tipi monospace olur.
+
+  İKİ İSTİSNA, ikisi de gerçek zamanlı olmak ZORUNDA olduğu için
+  aşağıdaki inline <script> bloğunda tarayıcıda hesaplanıyor:
+    1) "Erişim tarihi" — ziyaretçinin O ANKİ gerçek tarihi (build
+       tarihi değil).
+    2) Atıf URL'i — bu site AYNI ANDA hem github.io hem de Cloudflare
+       Pages ayna kopyası (pages.dev) üzerinden yayınlanıyor. Build
+       tek bir site.url'e göre üretildiği için hangi domain'in doğru
+       olduğu build-time'da BİLİNEMEZ; bu yüzden URL, ziyaretçinin
+       o an bulunduğu gerçek adresten (window.location) çalışma
+       zamanında otomatik okunuyor.
+
+  Bu script hiçbir kullanıcı/veritabanı verisi TAŞIMIYOR (share.html'
+  deki "linki kopyala" scriptiyle aynı sınıf) — bu yüzden
+  _plugins/csp_hash_enjekte.rb tarafından build sırasında otomatik
+  SHA-256 hash'lenip CSP'ye eklenir, 'unsafe-inline' gerekmez. İçeride
+  SADECE addEventListener kullanılıyor, hiçbir inline onclick/style YOK.
+{% endcomment %}
+
+{% if page.akademik == true %}
+
+{% assign atif_yazar = page.author | default: site.title | escape %}
+{% assign atif_baslik = page.title | escape %}
+{% assign atif_site = site.title | escape %}
+{% assign atif_url_yedek = site.url | append: page.url | escape %}
+
+{% comment %}
+  DİL VARSAYILANI: page.lang > site.lang > "tr". "en" ile BAŞLAYAN her
+  değer ("en", "en-US", "en_GB" ...) İngilizce sayılır, gerisi TR kabul
+  edilir — bu, kutunun İLK açıldığında hangi sekmenin görüneceğini
+  belirler, ikisi arasında geçiş yine kullanıcı elindedir.
+{% endcomment %}
+{% assign atif_dil_kaynagi = page.lang | default: site.lang | default: "tr" | downcase %}
+{% assign atif_dil_varsayilan = "tr" %}
+{% if atif_dil_kaynagi contains "en" %}
+  {% assign atif_dil_varsayilan = "en" %}
+{% endif %}
+
+{% assign aylar_tr = "Ocak,Şubat,Mart,Nisan,Mayıs,Haziran,Temmuz,Ağustos,Eylül,Ekim,Kasım,Aralık" | split: "," %}
+{% comment %}
+  MLA 9, İngilizcede ayları KISALTARAK yazar (ör. "Aug."); ancak
+  Mayıs/Haziran/Temmuz (May/June/July) MLA kuralına göre HİÇ
+  kısaltılmaz — bu üç ay listede tam adıyla, noktasız duruyor.
+{% endcomment %}
+{% assign aylar_en_kisa_mla = "Jan.,Feb.,Mar.,Apr.,May,June,July,Aug.,Sept.,Oct.,Nov.,Dec." | split: "," %}
+
+{% assign atif_ay_index = page.date | date: "%-m" | minus: 1 %}
+{% assign atif_ay_adi = aylar_tr[atif_ay_index] %}
+{% assign atif_ay_adi_en = page.date | date: "%B" %}
+{% assign atif_gun = page.date | date: "%-d" %}
+{% assign atif_yil = page.date | date: "%Y" %}
+{% assign atif_yayin_tarihi_tr = atif_gun | append: " " | append: atif_ay_adi | append: " " | append: atif_yil %}
+{% assign atif_yayin_tarihi_en = page.date | date: "%B %-d, %Y" %}
+
+{% comment %}
+  GÜNCELLEME / VERSİYON TARİHİ (opsiyonel): page.last_modified_at
+  (panelin yeni "Güncelleme Tarihi" alanı) VARSA öncelik ondadır;
+  yoksa geriye dönük uyumluluk için page.guncelleme_tarihi'ne bakılır.
+  İkisi de yoksa atif_revizyon_tarihi tanımsız kalır ve APA/Chicago/MLA/
+  BibTeX panellerindeki TÜM "güncellendi/son güncelleme/versiyon" ekleri
+  otomatik olarak hiç görünmez — sadece orijinal yayın tarihi kalır.
+{% endcomment %}
+{% assign atif_revizyon_tarihi = page.last_modified_at | default: page.guncelleme_tarihi %}
+{% if atif_revizyon_tarihi %}
+  {% assign atif_rev_ay_index = atif_revizyon_tarihi | date: "%-m" | minus: 1 %}
+  {% assign atif_rev_ay_adi = aylar_tr[atif_rev_ay_index] %}
+  {% assign atif_rev_ay_adi_en = atif_revizyon_tarihi | date: "%B" %}
+  {% assign atif_rev_ay_adi_en_kisa = aylar_en_kisa_mla[atif_rev_ay_index] %}
+  {% assign atif_rev_gun = atif_revizyon_tarihi | date: "%-d" %}
+  {% assign atif_rev_yil = atif_revizyon_tarihi | date: "%Y" %}
+{% endif %}
+
+{% comment %}
+  BibTeX citekey: "SoyadYıl-ilkKelime" biçiminde, ör. "asru2026video".
+  page.author "Ad Soyad" formatında olduğu için son kelimeyi (soyadı)
+  alıyoruz; yazar yoksa site sahibinin adından türetiyoruz. Kramdown'ın
+  slug'ı zaten harf/rakam/tire'ye indirgediği için page.slug'dan (varsa)
+  ya da başlıktan ilk kelimeyi kullanıyoruz.
+{% endcomment %}
+{% assign atif_yazar_soyadi = atif_yazar | split: " " | last | slugify %}
+{% assign atif_baslik_ilk_kelime = page.slug | default: page.title | slugify | split: "-" | first %}
+{% assign atif_bibtex_anahtar = atif_yazar_soyadi | append: atif_yil | append: atif_baslik_ilk_kelime %}
+{% assign atif_bibtex_tur = "misc" %}
+
+<section class="atif-kutusu" aria-label="Bu içeriğe atıf verme / Cite this content" data-atif-dil-varsayilan="{{ atif_dil_varsayilan }}">
+  <h2 class="atif-baslik" data-atif-metin-tr="Bu İçeriğe Atıf Verin" data-atif-metin-en="Cite This Content">{% if atif_dil_varsayilan == "en" %}Cite This Content{% else %}Bu İçeriğe Atıf Verin{% endif %}</h2>
+
+  <div class="atif-dil-secici lang-tabs" role="tablist">
+    <button type="button" class="lang-tab-btn atif-dil-buton{% if atif_dil_varsayilan == "tr" %} active{% endif %}" data-atif-dil="tr" aria-selected="{% if atif_dil_varsayilan == "tr" %}true{% else %}false{% endif %}">🇹🇷 Türkçe</button>
+    <button type="button" class="lang-tab-btn atif-dil-buton{% if atif_dil_varsayilan == "en" %} active{% endif %}" data-atif-dil="en" aria-selected="{% if atif_dil_varsayilan == "en" %}true{% else %}false{% endif %}">🇬🇧 English</button>
+  </div>
+
+  <div class="atif-format-sekmeleri lang-tabs" role="tablist">
+    <button type="button" class="lang-tab-btn atif-sekme-buton active" data-atif-sekme="apa" role="tab" aria-selected="true">APA 7</button>
+    <button type="button" class="lang-tab-btn atif-sekme-buton" data-atif-sekme="chicago" role="tab" aria-selected="false">Chicago</button>
+    <button type="button" class="lang-tab-btn atif-sekme-buton" data-atif-sekme="mla" role="tab" aria-selected="false">MLA 9</button>
+    <button type="button" class="lang-tab-btn atif-sekme-buton" data-atif-sekme="bibtex" role="tab" aria-selected="false">BibTeX</button>
+  </div>
+
+  {% comment %}
+    APA 7 — güncelleme varsa parantez içine ", ... ; güncellendi/updated ..."
+    eklenir (bkz. görev tanımındaki örnek: "(2026, 22 Haziran; güncellendi
+    2026, 15 Ağustos)" / "(2026, June 22; updated 2026, August 15)").
+  {% endcomment %}
+  <div class="atif-metin-alani" data-atif-panel="apa" data-atif-dil="tr" role="tabpanel"{% unless atif_dil_varsayilan == "tr" %} hidden{% endunless %}>
+    <p class="atif-metin">{{ atif_yazar }}. ({{ atif_yil }}, {{ atif_gun }} {{ atif_ay_adi }}{% if atif_revizyon_tarihi %}; güncellendi {{ atif_rev_yil }}, {{ atif_rev_gun }} {{ atif_rev_ay_adi }}{% endif %}). <em>{{ atif_baslik }}</em>. {{ atif_site }}. <span data-atif-erisim>Erişim tarihi hesaplanıyor…</span> tarihinde <a href="{{ atif_url_yedek }}" data-atif-url>{{ atif_url_yedek }}</a> adresinden erişildi.</p>
+  </div>
+  <div class="atif-metin-alani" data-atif-panel="apa" data-atif-dil="en" role="tabpanel"{% unless atif_dil_varsayilan == "en" %} hidden{% endunless %}>
+    <p class="atif-metin">{{ atif_yazar }} ({{ atif_yil }}, {{ atif_ay_adi_en }} {{ atif_gun }}{% if atif_revizyon_tarihi %}; updated {{ atif_rev_yil }}, {{ atif_rev_ay_adi_en }} {{ atif_rev_gun }}{% endif %}). <em>{{ atif_baslik }}</em>. {{ atif_site }}. Retrieved <span data-atif-erisim>calculating…</span>, from <a href="{{ atif_url_yedek }}" data-atif-url>{{ atif_url_yedek }}</a></p>
+  </div>
+
+  {% comment %}
+    Chicago 17 — ARTIK yayın tarihi ile son güncelleme tarihi BİRLİKTE
+    gösteriliyor (önceki sürümde ikisinden sadece biri görünüyordu):
+    "Yayımlanma 22 Haziran 2026, son güncelleme 15 Ağustos 2026." /
+    "Published June 22, 2026, last modified August 15, 2026."
+  {% endcomment %}
+  <div class="atif-metin-alani" data-atif-panel="chicago" data-atif-dil="tr" role="tabpanel" hidden>
+    <p class="atif-metin">{{ atif_yazar }}. "{{ atif_baslik }}." {{ atif_site }}. Yayımlanma {{ atif_yayin_tarihi_tr }}{% if atif_revizyon_tarihi %}, son güncelleme {{ atif_rev_gun }} {{ atif_rev_ay_adi }} {{ atif_rev_yil }}{% endif %}. Erişim tarihi <span data-atif-erisim>hesaplanıyor…</span>. <span data-atif-url>{{ atif_url_yedek }}</span>.</p>
+  </div>
+  <div class="atif-metin-alani" data-atif-panel="chicago" data-atif-dil="en" role="tabpanel" hidden>
+    <p class="atif-metin">{{ atif_yazar }}. "{{ atif_baslik }}." {{ atif_site }}. Published {{ atif_yayin_tarihi_en }}{% if atif_revizyon_tarihi %}, last modified {{ atif_rev_ay_adi_en }} {{ atif_rev_gun }}, {{ atif_rev_yil }}{% endif %}. Accessed <span data-atif-erisim>calculating…</span>. <span data-atif-url>{{ atif_url_yedek }}</span>.</p>
+  </div>
+
+  {% comment %}
+    MLA 9 — güncelleme VARSA tarih alanı TAMAMEN "versiyon ..." /
+    "version ..." ibaresiyle DEĞİŞTİRİLİR (orijinal yayın tarihi o zaman
+    hiç yazılmaz — görev tanımındaki örnek budur: "versiyon 15 Ağustos
+    2026" / "version 15 Aug. 2026"); güncelleme YOKSA eskisi gibi
+    orijinal yayın tarihi kullanılır.
+  {% endcomment %}
+  <div class="atif-metin-alani" data-atif-panel="mla" data-atif-dil="tr" role="tabpanel" hidden>
+    <p class="atif-metin">{{ atif_yazar }}. "{{ atif_baslik }}." <em>{{ atif_site }}</em>, {% if atif_revizyon_tarihi %}versiyon {{ atif_rev_gun }} {{ atif_rev_ay_adi }} {{ atif_rev_yil }}{% else %}{{ atif_yayin_tarihi_tr }}{% endif %}, <span data-atif-url>{{ atif_url_yedek }}</span>. Erişim tarihi <span data-atif-erisim>hesaplanıyor…</span>.</p>
+  </div>
+  <div class="atif-metin-alani" data-atif-panel="mla" data-atif-dil="en" role="tabpanel" hidden>
+    <p class="atif-metin">{{ atif_yazar }}. "{{ atif_baslik }}." <em>{{ atif_site }}</em>, {% if atif_revizyon_tarihi %}version {{ atif_rev_gun }} {{ atif_rev_ay_adi_en_kisa }} {{ atif_rev_yil }}{% else %}{{ atif_yayin_tarihi_en }}{% endif %}, <span data-atif-url>{{ atif_url_yedek }}</span>. Accessed <span data-atif-erisim>calculating…</span>.</p>
+  </div>
+
+  {% comment %}
+    BibTeX/BibLaTeX: dilden BAĞIMSIZ tek bir gerçek format olduğu için
+    hem tr hem en dil sekmesinde AYNI YAPI gösteriliyor (alan adları
+    @misc standardına göre İngilizce kalıyor — bu, BibTeX'in evrensel
+    biçimidir, Türkçeye çevrilmez). "howpublished" ise SADECE "Kişisel
+    Web Sitesi" (site adı EKLENMEDEN) ibaresini taşıyor; bu alan tek
+    serbest-metin içerik olduğu için dile göre değişir.
+
+    AY FORMATI: "month" alanı metin adı (Haziran/June) DEĞİL, TR/EN
+    hiçbir derleyiciye bağlı olmayan evrensel SAYISAL biçimde üretiliyor
+    — bu, gerçek bir BibTeX/biblatex derleyicisinin (biber vb.)
+    ayrıştırabileceği tek dilden-bağımsız biçimdir.
+
+    ERİŞİM TARİHİ (urldate): resmi BibLaTeX standardı olan "urldate"
+    alanı, ISO 8601 (YYYY-MM-DD, saat bilgisi YOK) biçiminde kullanılıyor.
+    Bu alan, ziyaretçinin butona tıkladığı ANIN tarayıcı tarihiyle
+    aşağıdaki <script> bloğunda ([data-atif-urldate] seçicisiyle) dinamik
+    olarak doldurulur — build tarihi DEĞİL.
+
+    VERSİON (revizyon) BİLGİSİ: page.last_modified_at VEYA
+    page.guncelleme_tarihi front-matter alanlarından biri tanımlıysa,
+    ISO (YYYY-MM-DD) biçiminde bir "version" alanı ekleniyor. Hiçbiri
+    tanımlı değilse alan tamamen ATLANIYOR (boş/placeholder alan
+    bırakılmıyor).
+
+    HİBRİT year/month + date ALANLARI (Zotero UYUMLULUĞU): Zotero'nun
+    BibTeX içe aktarıcısı tarihi öncelikle biblatex'in tek parça ISO 8601
+    "date" alanından (page.date, "%Y-%m-%d" biçiminde) okur; bu alan
+    yoksa veya ayrıştıramazsa "year"/"month" ikilisine döner. Eski
+    (yalnızca klasik BibTeX anlayan, biblatex'siz) derleyiciler ise
+    "date" alanını tanımadığından onlar için yayın tarihinin YINE de
+    ayrı "year" (YYYY) ve "month" (sayısal, dilden bağımsız 1-12)
+    alanlarında durması ZORUNLUDUR. Bu yüzden üç alan da BİRLİKTE,
+    birbirini DIŞLAMADAN üretiliyor: "year" + "month" (klasik derleyici
+    ve Zotero'nun geri düşme yolu için) VE "date" (biblatex/Zotero'nun
+    öncelikli okuduğu tek parça ISO alan). "day" alanı klasik BibTeX'te
+    zaten tanınmadığı ve artık "date" alanı aynı bilgiyi taşıdığı için
+    kaldırıldı — bu, tekrarı önler ve Zotero'nun date/year/month'tan
+    çelişkili gün bilgisi okumasını engeller.
+  {% endcomment %}
+  <div class="atif-metin-alani" data-atif-panel="bibtex" data-atif-dil="tr" role="tabpanel" hidden>
+    <pre class="atif-metin atif-metin-kod">@{{ atif_bibtex_tur }}{ {{ atif_bibtex_anahtar }},
+  author       = { {{ atif_yazar }} },
+  title        = { {{ atif_baslik }} },
+  howpublished = { Kişisel Web Sitesi },
+  year         = { {{ page.date | date: "%Y" }} },
+  month        = { {{ page.date | date: "%-m" }} },
+  date         = { {{ page.date | date: "%Y-%m-%d" }} },
+  url          = { <span data-atif-url>{{ atif_url_yedek }}</span> },
+  urldate      = { <span data-atif-urldate>hesaplanıyor…</span> }{% if atif_revizyon_tarihi %},
+  version      = { {{ atif_revizyon_tarihi | date: "%Y-%m-%d" }} }{% endif %}
+}</pre>
+  </div>
+  <div class="atif-metin-alani" data-atif-panel="bibtex" data-atif-dil="en" role="tabpanel" hidden>
+    <pre class="atif-metin atif-metin-kod">@{{ atif_bibtex_tur }}{ {{ atif_bibtex_anahtar }},
+  author       = { {{ atif_yazar }} },
+  title        = { {{ atif_baslik }} },
+  howpublished = { Personal Website },
+  year         = { {{ page.date | date: "%Y" }} },
+  month        = { {{ page.date | date: "%-m" }} },
+  date         = { {{ page.date | date: "%Y-%m-%d" }} },
+  url          = { <span data-atif-url>{{ atif_url_yedek }}</span> },
+  urldate      = { <span data-atif-urldate>calculating…</span> }{% if atif_revizyon_tarihi %},
+  version      = { {{ atif_revizyon_tarihi | date: "%Y-%m-%d" }} }{% endif %}
+}</pre>
+  </div>
+
+  <div class="atif-alt-satir">
+    <button type="button" class="atif-kopyala-buton" data-atif-kopyala>Atıfı Kopyala</button>
+    <span class="atif-kopyalandi-bildirim" data-atif-bildirim hidden>Kopyalandı ✓</span>
+  </div>
+
+  <p class="atif-not" data-atif-metin-tr="Format otomatik oluşturulmuştur; gerektiğinde elle düzenleyebilirsiniz." data-atif-metin-en="This format was generated automatically; edit it if needed.">{% if atif_dil_varsayilan == "en" %}This format was generated automatically; edit it if needed.{% else %}Format otomatik oluşturulmuştur; gerektiğinde elle düzenleyebilirsiniz.{% endif %}</p>
+</section>
+
+<script>
+  (function () {
+    var kutu = document.currentScript.previousElementSibling;
+    if (!kutu || !kutu.classList.contains("atif-kutusu")) {
+      kutu = document.querySelector(".atif-kutusu");
+    }
+    if (!kutu) return;
+
+    var aylarTr = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+      "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    var aylarEn = ["January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"];
+
+    var secilenFormat = "apa";
+    // Dil varsayılanı ARTIK sabit "tr" değil — Liquid'in build-time'da
+    // page.lang/site.lang'e göre yazdığı data-atif-dil-varsayilan
+    // özniteliğinden okunuyor (bkz. yukarıdaki <section> etiketi), böylece
+    // JS'in dahili durumu (secilenDil) sayfada İLK GÖRÜNEN panelle her
+    // zaman tutarlı kalır.
+    var secilenDil = kutu.getAttribute("data-atif-dil-varsayilan") === "en" ? "en" : "tr";
+
+    // GERÇEK URL: bu site hem github.io hem pages.dev üzerinden aynı anda
+    // yayınlandığı için, hangisinin "doğru" adres olduğu build-time'da
+    // bilinemez. window.location.origin, ziyaretçinin O AN hangi domain'de
+    // olduğunu (github.io mu, pages.dev mi) otomatik verir — elle bir seçim
+    // yapmaya GEREK YOK. Sorgu string'i/hash atılır, adres temiz görünsün diye.
+    var gercekUrl = window.location.origin + window.location.pathname;
+    var urlElemanlari = kutu.querySelectorAll("[data-atif-url]");
+    for (var i = 0; i < urlElemanlari.length; i++) {
+      urlElemanlari[i].textContent = gercekUrl;
+      if (urlElemanlari[i].tagName === "A") urlElemanlari[i].href = gercekUrl;
+    }
+
+    // Erişim tarihi (ziyaretçinin O ANKİ tarayıcı tarihi) — build tarihi DEĞİL.
+    var bugun = new Date();
+    var erisimTr = bugun.getDate() + " " + aylarTr[bugun.getMonth()] + " " + bugun.getFullYear();
+    var erisimEn = aylarEn[bugun.getMonth()] + " " + bugun.getDate() + ", " + bugun.getFullYear();
+    var erisimSpanlari = kutu.querySelectorAll("[data-atif-erisim]");
+    for (var j = 0; j < erisimSpanlari.length; j++) {
+      var span = erisimSpanlari[j];
+      var panel = span.closest("[data-atif-panel]");
+      var dil = panel ? panel.getAttribute("data-atif-dil") : "tr";
+      span.textContent = dil === "en" ? erisimEn : erisimTr;
+    }
+
+    // BibTeX "urldate" alanı — resmi BibLaTeX standardına uygun ISO 8601
+    // (YYYY-MM-DD, saat bilgisi YOK) biçiminde, ziyaretçinin O ANKİ
+    // tarayıcı tarihinden üretilir (build tarihi DEĞİL). İki haneli
+    // ay/gün için sıfır dolgusu uygulanır. Kopyalama butonu, panelin
+    // güncel textContent'ini okuduğu için bu span'lar sayfa yüklenir
+    // yüklenmez doldurulduğunda kopyalanan metin de otomatik doğru olur
+    // — ayrı bir inline onclick/script GEREKMEZ.
+    function ikiHaneDoldur(sayi) {
+      return sayi < 10 ? "0" + sayi : "" + sayi;
+    }
+    var erisimIso = bugun.getFullYear() + "-" +
+      ikiHaneDoldur(bugun.getMonth() + 1) + "-" +
+      ikiHaneDoldur(bugun.getDate());
+    var urldateSpanlari = kutu.querySelectorAll("[data-atif-urldate]");
+    for (var u = 0; u < urldateSpanlari.length; u++) {
+      urldateSpanlari[u].textContent = erisimIso;
+    }
+
+    function panelleriGuncelle() {
+      var paneller = kutu.querySelectorAll("[data-atif-panel]");
+      paneller.forEach(function (p) {
+        var eslesiyor = p.getAttribute("data-atif-panel") === secilenFormat &&
+          p.getAttribute("data-atif-dil") === secilenDil;
+        p.hidden = !eslesiyor;
+      });
+    }
+
+    // Format sekmeleri (APA / Chicago / MLA / BibTeX)
+    var sekmeButonlari = kutu.querySelectorAll("[data-atif-sekme]");
+    sekmeButonlari.forEach(function (buton) {
+      buton.addEventListener("click", function () {
+        secilenFormat = buton.getAttribute("data-atif-sekme");
+        sekmeButonlari.forEach(function (b) {
+          var aktifMi = b === buton;
+          b.classList.toggle("active", aktifMi);
+          b.setAttribute("aria-selected", aktifMi ? "true" : "false");
+        });
+        panelleriGuncelle();
+      });
+    });
+
+    // Dil seçici (Türkçe / English)
+    var dilButonlari = kutu.querySelectorAll(".atif-dil-buton");
+    var dilMetinElemanlari = kutu.querySelectorAll("[data-atif-metin-tr]");
+    dilButonlari.forEach(function (buton) {
+      buton.addEventListener("click", function () {
+        secilenDil = buton.getAttribute("data-atif-dil");
+        dilButonlari.forEach(function (b) {
+          var aktifMi = b === buton;
+          b.classList.toggle("active", aktifMi);
+          b.setAttribute("aria-selected", aktifMi ? "true" : "false");
+        });
+        dilMetinElemanlari.forEach(function (el) {
+          el.textContent = secilenDil === "en"
+            ? el.getAttribute("data-atif-metin-en")
+            : el.getAttribute("data-atif-metin-tr");
+        });
+        panelleriGuncelle();
+      });
+    });
+
+    // Kopyalama — o an EKRANDA GÖRÜNEN paneli (hangi format+dil seçiliyse) kopyalar.
+    // BibTeX paneli <pre> olduğu için boşluk/satır sonları KORUNARAK kopyalanır
+    // (diğer üç format tek satır düz metin olduğu için oradaki gibi \s+ -> " "
+    // sadeleştirmesi BibTeX'in çok satırlı yapısını bozar, bu yüzden panele
+    // göre ayrı okunuyor).
+    var kopyalaButon = kutu.querySelector("[data-atif-kopyala]");
+    var bildirim = kutu.querySelector("[data-atif-bildirim]");
+    if (kopyalaButon) {
+      kopyalaButon.addEventListener("click", function () {
+        var aktifPanel = kutu.querySelector("[data-atif-panel]:not([hidden])");
+        if (!aktifPanel) return;
+        var metinEl = aktifPanel.querySelector(".atif-metin");
+        var metin = aktifPanel.getAttribute("data-atif-panel") === "bibtex"
+          ? metinEl.textContent.trim()
+          : metinEl.textContent.replace(/\s+/g, " ").trim();
+
+        // WEBVIEW UYUMLULUĞU: share.html'deki "linki kopyala" ile aynı desen.
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+          if (bildirim) {
+            bildirim.textContent = "Kopyalanamadı";
+            bildirim.hidden = false;
+            setTimeout(function () { bildirim.hidden = true; }, 1800);
+          }
+          return;
+        }
+
+        navigator.clipboard.writeText(metin).then(function () {
+          if (bildirim) {
+            bildirim.textContent = "Kopyalandı ✓";
+            bildirim.hidden = false;
+            setTimeout(function () { bildirim.hidden = true; }, 1800);
+          }
+        }).catch(function () {
+          if (bildirim) {
+            bildirim.textContent = "Kopyalanamadı";
+            bildirim.hidden = false;
+            setTimeout(function () { bildirim.hidden = true; }, 1800);
+          }
+        });
+      });
+    }
+  })();
+</script>
+
+{% endif %}

@@ -1,0 +1,321 @@
+<div class="paylas-alani" id="paylas-alani">
+  <span class="paylas-etiket">Paylaş:</span>
+  {% comment %}
+    RESMİ MARKA İKONLARI (Simple Icons CDN): her platform linkinin
+    başına, o markanın resmi renk/logosunu barındıran Simple Icons
+    projesinin CDN'inden (cdn.simpleicons.org) bir <img> ekleniyor.
+    Bu servis marka SVG'lerini simpleicons.org'daki (markaların kendi
+    resmi stil kılavuzlarından derlenen) kaynaktan, marka renginin
+    VARSAYILAN olarak kullanıldığı biçimde sunar — renk parametresi
+    HİÇ verilmediği için her ikon kendi resmi rengiyle gelir.
+
+    GERİ DÜŞME (fallback) DAVRANIŞI: bu ikon isteği build-time'da DEĞİL,
+    ziyaretçinin tarayıcısında, sayfa yüklenirken ağ üzerinden yapılır.
+    Gerçek bir ağ hatasında ("error" event) İKON DOM'DAN KALDIRILIR. AMA
+    bazı reklam/izleme engelleyicileri (özellikle "linkedin" gibi bilinen
+    marka isimlerini içeren istekleri) ağ hatası DÖNDÜRMadEN, gövdesi boş
+    ya da bozuk sahte bir "200 OK" yanıtıyla engeller — bu durumda "error"
+    olayı HİÇ tetiklenmez (tarayıcı isteği teknik olarak "başarılı" sayar),
+    görüntü sadece boş/bozuk kalır. Bunu YAKALAMAK için artık sadece
+    "onerror" değil, HTMLImageElement.decode() de kullanılıyor (bkz.
+    aşağıdaki <script> — decode() gerçekten geçerli bir görsel verisi
+    olmadığında da reddeder, gövdesi boş/bozuk sahte yanıtları da yakalar).
+    Her iki yol da aynı sonuca çıkar: ikon <img> DOM'dan tamamen kaldırılır,
+    placeholder/kırık-resim simgesi asla görünmez, buton SADECE ESKİ
+    (ikonsuz, salt metin) hâline geri döner.
+  {% endcomment %}
+  <a class="paylas-dugme" data-paylas="whatsapp" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/whatsapp?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">WhatsApp</a>
+  <a class="paylas-dugme" data-paylas="x" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/x?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">X</a>
+  <a class="paylas-dugme" data-paylas="linkedin" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/linkedin?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">LinkedIn</a>
+  <a class="paylas-dugme" data-paylas="telegram" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/telegram?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">Telegram</a>
+  <a class="paylas-dugme" data-paylas="facebook" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/facebook?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">Facebook</a>
+  <a class="paylas-dugme" data-paylas="reddit" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/reddit?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">Reddit</a>
+  <a class="paylas-dugme" data-paylas="pinterest" target="_blank" rel="noopener noreferrer" href="#"><img class="paylas-dugme-ikon" src="https://cdn.simpleicons.org/pinterest?viewbox=auto" width="16" height="16" alt="" aria-hidden="true" loading="lazy">Pinterest</a>
+  <button class="paylas-dugme" id="yerel-paylas-btn" type="button" hidden>📤 Paylaş</button>
+  <button class="paylas-dugme" id="link-kopyala-btn" type="button">Linki Kopyala</button>
+</div>
+<p class="paylas-alinti-notu" id="paylas-alinti-notu" hidden>
+  Seçtiğin alıntıyla paylaşılacak: <span id="paylas-alinti-onizleme"></span>
+  <button type="button" class="paylas-alinti-iptal-btn" id="paylas-alinti-iptal-btn">Vazgeç, normal paylaş</button>
+</p>
+
+<script>
+  (function () {
+    const wrap = document.getElementById("paylas-alani");
+    if (!wrap) return;
+
+    // İKON GERİ DÜŞMESİ (fallback) — bkz. yukarıdaki <img> etiketlerinin
+    // üzerindeki Liquid yorum bloğundaki açıklama. "error" event'i GERÇEK ağ
+    // hatalarını (404, CDN kesintisi, DNS engeli vb.) yakalar. decode()
+    // ise bazı reklam/izleme engelleyicilerinin (özellikle "linkedin" gibi
+    // marka adı geçen istekleri) "200 OK" ama boş/bozuk bir gövdeyle
+    // engellediği durumları da yakalar — bu durumda "error" event'i HİÇ
+    // tetiklenmeyebilir, ama decode() geçerli bir görsel olmadığında
+    // reddeder. İkisi birlikte, ikonun her türlü başarısızlık senaryosunda
+    // (gerçek hata VEYA sahte-başarılı-ama-boş yanıt) DOM'dan kaldırılıp
+    // butonun eski (ikonsuz) görünümüne dönmesini garantiler.
+    wrap.querySelectorAll(".paylas-dugme-ikon").forEach((img) => {
+      const kaldir = () => img.remove();
+      img.addEventListener("error", kaldir);
+      if (img.decode) {
+        img.decode().catch(kaldir);
+      }
+    });
+
+    const sayfaBasligi = {{ page.title | jsonify }};
+    const sayfaUrlYedek = {{ page.url | absolute_url | jsonify }};
+
+    /*
+     * ALINTI PAYLAŞIMI (bkz. assets/js/okuma-araclari/secim-baloncugu.js):
+     * yazı gövdesinde bir metin seçilip "❝ Kopyala" baloncuğundan
+     * kopyalandığında, o alıntı burada (sessionStorage üzerinden, SADECE bu
+     * sekme/sayfa için) hatırlanır. Bu paylaş kutusundaki linkler o an
+     * SAYFAYA GİRİLDİĞİNDE ve her tıklamadan HEMEN ÖNCE yeniden üretilir —
+     * "alıntı" varsa metne tırnak içinde eklenir, yoksa (ya da sayfa
+     * değiştiyse / süresi geçtiyse) sade sayfa başlığı+linki kullanılır.
+     * Gerçek URL, atif-kutusu.html'deki AYNI gerekçeyle (site aynı anda
+     * github.io + pages.dev üzerinden yayınlandığı için) window.location'dan
+     * okunuyor, build-time site.url'e GÜVENİLMİYOR.
+     */
+    const ALINTI_ANAHTARI = "paylas-alinti:" + window.location.pathname;
+    // İPTAL DURUMU: kullanıcı "Vazgeç, normal paylaş" butonuna basarsa, bu
+    // BAYRAK true olur — aktifAlintiyiOku() bundan sonra alıntı hâlâ
+    // sessionStorage'da dursa BİLE boş döner, ta ki YENİ bir alıntı
+    // kopyalanana (secim-alinti-guncellendi event'i) kadar. Sayfa
+    // yenilenince bu bayrak da sıfırlanır (sadece bellekte tutuluyor,
+    // sessionStorage'a YAZILMIYOR) — bu bilinçli bir tercih: "vazgeçme"
+    // sadece o an açık olan sayfa görüntüleme oturumu için geçerli olsun,
+    // kullanıcı sayfayı yenileyip yeniden gelirse alıntı notu (hâlâ 10
+    // dakika içindeyse) tekrar görünsün.
+    let alintiIptalEdildi = false;
+
+    function aktifAlintiyiOku() {
+      if (alintiIptalEdildi) return "";
+      try {
+        const ham = sessionStorage.getItem(ALINTI_ANAHTARI);
+        if (!ham) return "";
+        const kayit = JSON.parse(ham);
+        // 10 dakikadan eski bir alıntı "bayat" sayılır — kullanıcı çoktan
+        // başka bir cümle seçmiş/vazgeçmiş olabilir, sonsuza kadar
+        // yapışık kalmasın.
+        if (!kayit || typeof kayit.metin !== "string" || Date.now() - kayit.zaman > 10 * 60 * 1000) return "";
+        return kayit.metin;
+      } catch (e) {
+        return "";
+      }
+    }
+
+    const gercekUrl = window.location.origin + window.location.pathname;
+    const notuEl = document.getElementById("paylas-alinti-notu");
+    const onizlemeEl = document.getElementById("paylas-alinti-onizleme");
+
+    function paylasimMetniUret() {
+      const alinti = aktifAlintiyiOku();
+      if (alinti) {
+        return `"${alinti}" — ${sayfaBasligi}`;
+      }
+      return sayfaBasligi;
+    }
+
+    function notuGuncelle() {
+      const alinti = aktifAlintiyiOku();
+      if (alinti) {
+        onizlemeEl.textContent = alinti.length > 90 ? `${alinti.slice(0, 89)}…` : alinti;
+        notuEl.hidden = false;
+      } else {
+        notuEl.hidden = true;
+      }
+    }
+
+    // Sayfa açıldığında ve her "storage"/odak değişiminde notu güncelle —
+    // kullanıcı bir alıntı kopyaladıktan sonra tekrar bu bölüme
+    // kaydırdığında (ya da sekmeye geri döndüğünde) not güncel kalsın.
+    notuGuncelle();
+    window.addEventListener("focus", notuGuncelle);
+    document.addEventListener("secim-alinti-guncellendi", () => {
+      // YENİ bir alıntı kopyalandı — önceki "vazgeç" tercihi artık
+      // geçersiz, yeni alıntı normal şekilde gösterilsin.
+      alintiIptalEdildi = false;
+      notuGuncelle();
+    });
+
+    const iptalBtn = document.getElementById("paylas-alinti-iptal-btn");
+    if (iptalBtn) {
+      iptalBtn.addEventListener("click", () => {
+        alintiIptalEdildi = true;
+        notuGuncelle();
+      });
+    }
+
+    const LINK_URETICI = {
+      whatsapp: (metin, url) => `https://wa.me/?text=${encodeURIComponent(metin + " " + url)}`,
+      x: (metin, url) => `https://twitter.com/intent/tweet?text=${encodeURIComponent(metin)}&url=${encodeURIComponent(url)}`,
+      linkedin: (_metin, url) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+      telegram: (metin, url) => `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(metin)}`,
+      facebook: (_metin, url) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+      reddit: (metin, url) => `https://www.reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(metin)}`,
+      pinterest: (metin, url) => `https://pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&description=${encodeURIComponent(metin)}`,
+    };
+
+    // Her linkin href'i TIKLAMADAN HEMEN ÖNCE (click sırasında) yeniden
+    // hesaplanır — statik bir href yerine bu yöntem tercih edildi çünkü
+    // kullanıcı sayfayı açık tutup FARKLI cümleler seçtikçe (veya seçimi
+    // kaldırdıkça) her linkin hedefi güncel kalmalı, sayfayı yenilemesi
+    // gerekmemeli.
+    wrap.querySelectorAll("[data-paylas]").forEach((a) => {
+      a.addEventListener("click", () => {
+        const uretici = LINK_URETICI[a.dataset.paylas];
+        if (!uretici) return;
+        a.href = uretici(paylasimMetniUret(), gercekUrl || sayfaUrlYedek);
+      });
+    });
+
+    // NATIVE PAYLAŞIM (Web Share API) — SADECE gerçekten mobil bir
+    // tarayıcı/işletim sisteminde gösterilir.
+    //
+    // ÖNCEDEN (1. deneme): sadece `navigator.share` var mı diye
+    // bakılıyordu — Windows'ta Chrome/Edge gibi MASAÜSTÜ tarayıcılar da
+    // bunu desteklediği için masaüstünde de görünüyordu.
+    //
+    // ÖNCEDEN (2. deneme): buna ek olarak "dokunmatik ekran var mı"
+    // (navigator.maxTouchPoints > 0) kontrolü eklenmişti — AMA bu da
+    // YANLIŞ POZİTİF veriyordu: dokunmatik ekranlı Windows dizüstü/2-in-1
+    // bilgisayarlar (Surface vb.) GERÇEKTEN masaüstü/laptop olduğu hâlde
+    // bu kontrolden "mobil" gibi geçiyordu — sorun bu yüzden hâlâ devam
+    // ediyordu (kullanıcı gerçekte masaüstünde olsa da buton görünmeye ve
+    // navigator.share()'in tıklanınca askıda kalan Promise'i yüzünden
+    // "ekran donuyor" hissi vermeye devam ediyordu).
+    //
+    // ARTIK: dokunmatik kontrolü TAMAMEN kaldırıldı, yerine tarayıcının
+    // KENDİ bildirdiği mobil/masaüstü bilgisi kullanılıyor —
+    // navigator.userAgentData.mobile (Chrome/Edge'in User-Agent Client
+    // Hints API'si, gerçek işletim sistemine göre doğru rapor eder,
+    // donanımdaki bir özelliğe değil) mevcutsa ONA güveniliyor; bu API'yi
+    // desteklemeyen tarayıcılarda (Safari, Firefox) User-Agent metnine
+    // bakılıyor. Sonuç: dokunmatik ekranlı bir Windows masaüstünde bu
+    // buton artık KESİN olarak gizli kalıyor.
+    //
+    // BUG FİX ("iOS Safari'de buton çalışmıyor"): iPadOS 13'ten beri
+    // Safari, "Masaüstü Web Sitesi İste" AÇIK OLMASA BİLE varsayılan
+    // olarak User-Agent'ında "iPad"/"Mobi" GEÇİRMİYOR — kendini doğrudan
+    // masaüstü Mac Safari'siymiş gibi tanıtıyor ("Macintosh; Intel Mac OS
+    // X ..."). Bu yüzden yukarıdaki User-Agent regex'i GERÇEK bir iPad'i
+    // "masaüstü" sanıp butonu (aşağıdaki CSS düzeltmesinden ÖNCE görünür
+    // kalsa bile) tıklama dinleyicisiz, yani "çalışmayan" bir buton olarak
+    // bırakıyordu. navigator.userAgentData da Safari'de HİÇ yok, o yüzden
+    // ilk dal da devreye girmiyordu. Çözüm: gerçek Mac'lerde ASLA
+    // dokunmatik ekran OLMADIĞI (maxTouchPoints hep 0'dır) için, "platform
+    // Mac'i bildiriyor AMA dokunmatik ekranı var" kombinasyonu SADECE
+    // iPad'de mümkündür — bu, önceki denemedeki genel "dokunmatik var mı"
+    // kontrolünün AKSİNE, Windows dokunmatik dizüstülerinde YANLIŞ POZİTİF
+    // ÜRETMEZ (onlar "MacIntel" platformunu hiç bildirmez).
+    const ipadMacGibiGorunuyor =
+      typeof navigator.platform === "string" &&
+      navigator.platform === "MacIntel" &&
+      navigator.maxTouchPoints > 1;
+
+    const uaMobilBilgisi =
+      navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean"
+        ? navigator.userAgentData.mobile
+        : null;
+    const muhtemelenMobil =
+      ipadMacGibiGorunuyor ||
+      (uaMobilBilgisi !== null
+        ? uaMobilBilgisi
+        : /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+
+    const nativeBtn = document.getElementById("yerel-paylas-btn");
+    if (nativeBtn && navigator.share && muhtemelenMobil) {
+      nativeBtn.hidden = false;
+
+      // BUG FİX ("tuşa basınca/paylaşımdan dönünce ekran donuyor/kasıyor"):
+      // ÖNCEDEN her tıklamada KOŞULSUZ yeni bir navigator.share() çağrısı
+      // yapılıyordu. iOS/iPadOS Safari'de (WebKit), BİR paylaşım sayfası
+      // (share sheet) hâlâ açıkken/kapanış animasyonu SÜRERKEN ikinci bir
+      // navigator.share() çağrısı yapılırsa (ör. kullanıcı iki kez art
+      // arda dokunursa — dokunmatik ekranlarda "çift dokunma" alışılmadık
+      // değildir, özellikle animasyon süresince buton hâlâ tıklanabilir
+      // GÖRÜNÜYORSA) WebKit bu ikinci isteği düzgün reddetmek yerine
+      // sayfayı/animasyonu askıda bırakabiliyor — kullanıcı bunu "ekran
+      // donuyor" olarak görüyor. Kullanıcı paylaşım panelinden bir uygulama
+      // seçip GERİ DÖNDÜĞÜNDE de aynı risk var: sekme odağı geri gelirken
+      // (focus/pageshow) buton hâlâ "aktif" durumdaysa ve bu sırada tekrar
+      // dokunulursa aynı askıda kalma oluşabiliyor.
+      //
+      // ÇÖZÜM: basit bir "meşgul" bayrağıyla YENİDEN GİRİŞ (re-entrancy)
+      // engelleniyor — bir paylaşım isteği SÜRERKEN (kullanıcı panelde bir
+      // uygulama seçene, iptal edene ya da geri dönene KADAR) buton
+      // devre dışı bırakılıyor, ikinci bir navigator.share() çağrısı asla
+      // yapılmıyor. `.finally()` ile de İSTEĞİN SONUCU NE OLURSA OLSUN
+      // (başarılı, iptal edilmiş ya da hata) buton HER ZAMAN yeniden
+      // etkinleştiriliyor — kullanıcı panelden döndüğünde buton "takılı"
+      // kalmıyor. Senkron bir hata ihtimaline karşı (bazı eski WebKit
+      // sürümleri navigator.share()'i reddetmek yerine SENKRON olarak
+      // fırlatabiliyor) çağrı try/catch içine de alınıyor, aksi hâlde
+      // "meşgul" bayrağı hiç sıfırlanmadan sonsuza kadar takılı kalırdı.
+      let paylasimSuruyor = false;
+      nativeBtn.addEventListener("click", () => {
+        if (paylasimSuruyor) return;
+        paylasimSuruyor = true;
+        nativeBtn.disabled = true;
+
+        const bitir = () => {
+          paylasimSuruyor = false;
+          nativeBtn.disabled = false;
+        };
+
+        try {
+          navigator
+            .share({
+              title: sayfaBasligi,
+              text: paylasimMetniUret(),
+              url: gercekUrl || sayfaUrlYedek,
+            })
+            .catch(() => {
+              // Kullanıcı paylaşım panelini iptal etti ya da tarayıcı
+              // reddetti — sessizce yok say, bir hata değil.
+            })
+            .finally(bitir);
+        } catch (e) {
+          // Bazı eski WebKit sürümlerinde navigator.share() Promise
+          // reddetmek yerine SENKRON fırlatabiliyor — bu durumda da
+          // "meşgul" bayrağının takılı kalmaması için burada temizleniyor.
+          bitir();
+        }
+      });
+    }
+
+    const copyBtn = document.getElementById("link-kopyala-btn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", () => {
+        const hedefUrl = gercekUrl || sayfaUrlYedek;
+        // DİĞER PLATFORM LİNKLERİYLE TUTARLI: aktif bir alıntı varsa, o da
+        // (tırnak içinde) linkle birlikte kopyalanır — "Linki Kopyala"
+        // artık sadece çıplak URL değil, WhatsApp/X/Telegram vb. ile AYNI
+        // "alıntı + link" metnini panoya yazıyor.
+        const alinti = aktifAlintiyiOku();
+        const kopyalanacakMetin = alinti ? `${paylasimMetniUret()}\n${hedefUrl}` : hedefUrl;
+
+        // WEBVIEW UYUMLULUĞU: navigator.clipboard bazı WebView'lerde hiç
+        // tanımlı olmayabilir (izin verilmemiş) ya da writeText() reddedilebilir
+        // — bu durumda kullanıcıya bir mesaj gösteriyoruz, sessizce
+        // başarısız olmuyoruz.
+        if (!navigator.clipboard || !navigator.clipboard.writeText) {
+          const original = copyBtn.textContent;
+          copyBtn.textContent = "Kopyalanamadı";
+          setTimeout(() => { copyBtn.textContent = original; }, 1800);
+          return;
+        }
+        navigator.clipboard.writeText(kopyalanacakMetin).then(() => {
+          const original = copyBtn.textContent;
+          copyBtn.textContent = "Kopyalandı ✓";
+          setTimeout(() => { copyBtn.textContent = original; }, 1800);
+        }).catch(() => {
+          const original = copyBtn.textContent;
+          copyBtn.textContent = "Kopyalanamadı";
+          setTimeout(() => { copyBtn.textContent = original; }, 1800);
+        });
+      });
+    }
+  })();
+</script>

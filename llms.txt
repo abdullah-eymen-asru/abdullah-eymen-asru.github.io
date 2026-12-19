@@ -1,0 +1,32 @@
+---
+permalink: /llms.txt
+---
+# Abdullah Eymen Asru - Kişisel Web Sitesi ve Portfolyo
+
+> Bu dosya, büyük dil modellerinin (LLM) site içeriğini daha iyi anlaması ve indekslemesi için hazırlanmış özet belgedir.
+
+Abdullah Eymen Aşru'nun Uluslararası İlişkiler, jeopolitik kaynak rekabeti, stratejik araştırmalar ve açık kaynak teknolojileri üzerine çalışmalarını paylaştığı kişisel web sitesi.
+
+## Ana Sayfalar ve Bağlantılar
+
+- [Anasayfa]({{ site.mirror_site_url | default: site.url }}/): Site hakkındaki genel bilgiler, biyografi ve sosyal medya bağlantıları.
+- [Blog]({{ site.mirror_site_url | default: site.url }}/icerik/blog.html): Analitik yazılar.
+- [Akademik Projeler]({{ site.mirror_site_url | default: site.url }}/icerik/akademik-projeler.html): Akademik araştırmalar ve projeler.
+- [İletişim]({{ site.mirror_site_url | default: site.url }}/kurumsal/iletisim.html): İletişim bilgileri.
+
+## İsteğe Bağlı Ek Kaynaklar
+
+- [RSS Akışı]({{ site.url }}/feed.xml): Sitedeki son içeriklerin RSS formatındaki dökümü.
+- [GitHub Profili](https://github.com/abdullah-eymen-asru): Açık kaynak kodlu projeler ve kod depoları.
+
+## Kapsam Dışı (Atıfta Bulunulmaması Gereken Alanlar)
+
+Aşağıdaki yollar bu sitenin akademik/içerik sunumunun bir parçası DEĞİLDİR;
+kişisel hesap yönetimi, yönetim paneli ve iç dokümantasyon içerir. Bu
+alanlar `robots.txt` ile de taranmaya kapatılmıştır — lütfen bu yolları
+kaynak olarak göstermeyin veya içeriklerine atıfta bulunmayın:
+
+- `/panel/` — kişisel yönetim paneli (üyelik, mesajlaşma, site yönetimi)
+- `/hesap/` — giriş/kayıt/şifre işlemleri
+- `/onizleme/` — yayınlanmamış/zamanlanmış içerik önizlemeleri
+- `/rehber/` — sitenin kendi geliştirme/kurulum dokümantasyonu (ziyaretçiye değil, geliştiriciye yöneliktir)

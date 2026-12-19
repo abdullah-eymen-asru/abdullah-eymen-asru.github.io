@@ -1,0 +1,1028 @@
+/*
+ * assets/css/dashboard.css
+ * panel/dashboard.html için sidebar + grid mimarisi.
+ * Mevcut :root / [data-theme="dark"] değişkenleriyle (assets/style.css)
+ * uyumlu çalışır — yeni renk tanımlamaz, sadece var(--bg), var(--text),
+ * var(--border), var(--accent) kullanır.
+ *
+ * ==========================================================================
+ * BU SÜRÜMDE DÜZELTİLEN 5 SORUN
+ * --------------------------------------------------------------------------
+ * 1) MOBİLDE İKİ HAMBURGER ÜST ÜSTE: panelin kendi düğmesi
+ *    "position: fixed; top:12px; left:12px; z-index:50" idi — sitenin
+ *    header'ı da (.site-header) sticky ve z-index:50 olduğu için panel
+ *    düğmesi TAM OLARAK header'daki site hamburger'ının (#nav-toggle)
+ *    üstüne oturuyordu: iki ayrı menü tek bir düğme gibi görünüyor, site
+ *    menüsüne (sekmeler arası geçiş) dokunmak imkânsız hale geliyordu.
+ *    ÇÖZÜM: panel düğmesi artık "fixed" DEĞİL — içerik akışının içinde,
+ *    header'ın ALTINDA duran kendi şeridinde (.dash-topbar). Şerit sticky
+ *    ama z-index'i (30) header'ınkinden (50) DÜŞÜK, yani hiçbir zaman
+ *    onun üstüne binmez; header yüksekliği JS'ten gelen
+ *    --dash-header-h değişkeniyle hesaba katılır.
+ *
+ * 2) DAR SÜTUN: dashboard, layout'taki "main.wrap" (max-width: 860px)
+ *    içinde çiziliyordu; 260px sidebar düşünce içeriğe ~560px kalıyordu.
+ *    ÇÖZÜM: .dash-shell negatif margin ("full-bleed") ile .wrap'ın
+ *    dışına taşar ve min(1460px, 100vw - 40px) genişliğe oturur.
+ *    Transform DEĞİL margin kullanılıyor — çünkü transform, içerideki
+ *    "position: fixed" elemanlar (mobil sidebar, sohbet modal'ları) için
+ *    yeni bir containing block yaratıp onları bozardı.
+ *
+ * 3) SOHBET/MESAJLAR BOZUK AÇILIYORDU: assets/css/mesajlar.css içindeki
+ *    ".mesajlar-sayfa { left:50%; transform:translateX(-50%) }" kuralı
+ *    bağımsız sayfa için yazılmıştı; dashboard'un grid'i içinde kutuyu
+ *    sidebar'ın ÜSTÜNE kaydırıp taşırıyordu. O dosyaya dokunmadan burada
+ *    etkisiz kılınıyor (aşağıdaki "viewport-ortalama kuralını iptal et").
+ *
+ * 4/5) BÖLÜM ARASI BOŞLUK: bir görünümde birden fazla .panel-section
+ *    yan yana/bitişik duruyordu. Artık .dash-view doğrudan bir flex
+ *    kolon: tüm alt bloklar arasında 24px nefes payı var.
+ * ========================================================================== */
+
+/*
+ * STICKY GÜVENCESİ (tarayıcı uyumu): assets/style.css içinde <html> ve
+ * <body> için "overflow-x: hidden" var (mobil yatay taşmayı kesmek için,
+ * bilinçli). Ama CSS spesifikasyonu gereği bir eksende "hidden",
+ * diğer ekseni örtük olarak "auto"ya çevirir — yani <html> bir kaydırma
+ * kabı haline gelir. Bu, bazı tarayıcılarda (özellikle eski Safari)
+ * içerideki "position: sticky" elemanların (bizim sol menümüz ve mobil
+ * üst şeridimiz) yapışmayı bırakıp sayfayla birlikte kaybolmasına yol
+ * açıyor. "overflow-x: clip" AYNI kırpmayı yapar ama kaydırma kabı
+ * YARATMAZ, dolayısıyla sticky her yerde çalışır. Desteklemeyen
+ * tarayıcılar (Safari 15 ve öncesi) ikinci satırı yok sayıp bir
+ * üstteki hidden davranışında kalır — yani hiçbir şey bozulmaz.
+ * Bu kural SADECE dashboard.css yüklenen sayfada geçerli.
+ */
+html,
+body {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+.dash-shell {
+  /* Header yüksekliği JS'te ölçülüp buraya yazılır (dashboard.js ->
+     olcuHeaderYuksekligi). JS çalışmazsa 72px makul bir varsayılan. */
+  --dash-header-h: 72px;
+  --dash-sidebar-w: 268px;
+  --dash-max-w: 1680px;
+
+  /* "Full-bleed": .wrap'ın (860px) dışına taşıp gerçek genişliğe otur.
+     Ebeveyn ortalı olduğu için margin = 50% - hedef/2 formülü tam
+     ortalar; hedef ebeveynden darsa margin pozitif olur ve düzen yine
+     bozulmaz. 100vw yerine "100vw - 40px" kullanmak dikey kaydırma
+     çubuğunun yol açabileceği yatay taşmayı da önler. */
+  /* TARAYICI UYUMU: "margin-inline" Safari 14.1 / Firefox 66 öncesinde
+     yoktur, "min()" ise Safari 13.4 öncesinde. Bu yüzden önce klasik
+     margin-left/right, sonra modern kısayol yazılıyor: destekleyen
+     tarayıcı ikincisini kullanır, desteklemeyen ilkini — ikisi de
+     anlaşılmazsa panel sadece .wrap genişliğinde (860px) kalır, yani
+     BOZULMAZ, sadece darlaşır (graceful degradation). */
+  margin-left: calc(50% - min(var(--dash-max-w), 100vw - 32px) / 2);
+  margin-right: calc(50% - min(var(--dash-max-w), 100vw - 32px) / 2);
+  margin-inline: calc(50% - min(var(--dash-max-w), 100vw - 32px) / 2);
+
+  display: grid;
+  grid-template-columns: var(--dash-sidebar-w) minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+  min-height: 70vh;
+}
+
+/* ---------- Sidebar ---------- */
+
+.dash-sidebar {
+  position: sticky;
+  top: calc(var(--dash-header-h) + 8px);
+  /* dvh: mobil tarayıcılarda adres çubuğu açılıp kapanırken 100vh
+     "zıplar" ve panelin altı ekran dışında kalırdı. dvh bunu çözüyor;
+     desteklemeyen tarayıcı bir üstteki vh satırında kalır. */
+  max-height: calc(100vh - var(--dash-header-h) - 16px);
+  max-height: calc(100dvh - var(--dash-header-h) - 16px);
+  overflow-y: auto;
+  /* 2026-10 SIDEBAR "TAKILMA" DÜZELTMESİ: eskiden burada "overscroll-behavior: contain" vardı. Masaüstünde imleç kenar çubuğunun üstündeyken
+     tekerlek, çubuk sonuna gelince SAYFAYA GEÇMİYOR (scroll chaining kapalı) → sayfa "kilitleniyor/takılıyor" hissi. Artık "auto":
+     iç kaydırma bitince tekerlek sayfayı kaydırır. "contain" yalnızca mobil çekmecede (aşağıda) kalır. */
+  overscroll-behavior: auto;
+  align-self: start;        /* grid'de uzayıp sticky'yi bozmasın */
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg, var(--bg));
+  padding: 14px 0 18px;
+}
+
+.dash-sidebar-head {
+  padding: 0 16px 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-sidebar-head strong {
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.dash-sidebar-head .muted {
+  font-size: 0.8rem;
+}
+
+#dash-nav {
+  display: flex;
+  flex-direction: column;
+  /* BUG FİX: style.css'teki genel `nav { align-items:center; flex-wrap:wrap }` kuralı burayı da etkiliyordu;
+     alt menü kutuları içeriği kadar daralıp ORTALANIYOR, her grupta satırlar farklı hizada/genişlikte görünüyordu. */
+  align-items: stretch;
+  flex-wrap: nowrap;
+  flex-grow: 0;
+  gap: 2px;
+  padding: 0 8px;
+}
+.dash-nav-group-items { width: 100%; min-width: 0; }
+#dash-nav a { min-width: 0; overflow-wrap: anywhere; }
+
+/*
+ * ANA SEKME (GRUP) BAŞLIĞI — artık düz bir yazı değil, AÇILIR/KAPANIR bir
+ * düğme (accordion). Sol menüde aynı anda onlarca satır yazı durduğu için
+ * odak dağılıyordu; şimdi 4 ana sekme görünüyor, sadece içinde bulunduğun
+ * grup açık kalıyor (dashboard.js -> buildSidebar/accordion mantığı).
+ */
+.dash-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 10px;
+  border: none;
+  border-radius: var(--radius-md, 12px);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dash-nav-group:hover {
+  background: var(--tag-bg); /* color-mix desteklemeyen tarayıcılar için */
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.dash-nav-group-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Sağdaki ok: kapalıyken sağa, açıkken aşağı bakar. */
+.dash-nav-group-ok {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  opacity: 0.6;
+  transition: transform 0.18s ease;
+}
+
+.dash-nav-group[aria-expanded="true"] .dash-nav-group-ok {
+  transform: rotate(90deg);
+}
+
+/* İçinde AKTİF sekme olan grup, kapalıyken bile belli olsun. */
+.dash-nav-group[data-aktif-icerir="true"] .dash-nav-group-label {
+  color: var(--accent);
+}
+
+.dash-nav-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 6px;
+}
+
+.dash-nav-group-items[hidden] {
+  display: none;
+}
+
+#dash-nav a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px 9px 12px;
+  border-radius: var(--radius-md, 12px);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.9rem;
+  line-height: 1.3;
+}
+
+#dash-nav a .dash-nav-ikon {
+  flex: 0 0 auto;
+  width: 1.15em;
+  text-align: center;
+}
+
+#dash-nav a:hover {
+  background: var(--tag-bg);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+#dash-nav a.active {
+  background: var(--tag-bg);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- Üst şerit (mobilde hamburger + bulunduğun sekme) ---------- */
+
+.dash-topbar {
+  display: none; /* sadece dar ekranda görünür */
+  position: sticky;
+  top: var(--dash-header-h);
+  z-index: 30; /* .site-header (50) ALTINDA kalmalı — bkz. yukarıdaki not */
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--bg);
+}
+
+.dash-nav-toggle {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg, var(--bg));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dash-nav-toggle-bar {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.dash-topbar-baslik {
+  min-width: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Ana içerik ---------- */
+
+.dash-main {
+  padding: 4px 0 64px 28px;
+  min-width: 0;
+}
+
+.dash-view {
+  /* MADDE 5: bir görünümdeki bloklar (ör. "GitHub Bağlantısı" +
+     "Yetki Ayarları") bitişikti. Artık her alt blok arasında sabit
+     24px boşluk var — ayrıca .panel-grid kullanan görünümler de
+     kendi 24px'ini koruyor. */
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1280px;
+}
+
+.dash-view[hidden] {
+  display: none;
+}
+
+.dash-view > h1 {
+  margin: 0;
+}
+
+.dash-view > .muted {
+  margin: -12px 0 0;
+}
+
+.dash-slot:empty::before {
+  content: "Yükleniyor...";
+  color: var(--text);
+  opacity: 0.6;
+}
+
+/* Bir görünümün içinde arka arkaya gelen bölümler (ör. iç içe
+   <section class="panel-section">) — flex gap'in ulaşamadığı iç
+   seviyeler için ek güvence. */
+.dash-view .panel-section + .panel-section,
+.dash-view .panel-grid + .panel-section,
+.dash-view .panel-section + .panel-grid {
+  margin-top: 24px;
+}
+
+/* MADDE 3: mesajlar.css / auth.css içindeki "viewport'a göre ortala"
+   kuralını dashboard'un içinde iptal et — burada kutu zaten kendi
+   sütununun tamamını kullanıyor. */
+.dash-main .mesajlar-sayfa,
+.dash-main .panel-section--wide {
+  position: static;
+  left: auto;
+  width: auto;
+  max-width: none;
+  transform: none;
+}
+
+.dash-main .msg-panel {
+  height: min(640px, 72vh);
+  max-height: none;
+}
+
+/* MADDE 6: masaüstü mesajlaşma paneli sidebar'la SIKIŞIYORDU. auth.css'teki
+   ".msg-panel" iki-sütun/tek-sütun eşiği (max-width: 760px) VIEWPORT
+   genişliğine göre hesaplanıyor — bu, panelin neredeyse tüm viewport
+   genişliğini kullandığı BAĞIMSIZ /panel/mesajlar.html sayfası için
+   doğruydu (nitekim chat.js'in başındaki not, bu arayüzün GEÇMİŞTE tam da
+   bu yüzden — başka bir sayfaya gömülüyken "ortalanmış/düzgün durmadığı"
+   için — ayrı bir sayfaya taşındığını anlatıyor). Ama dashboard'da sabit
+   ~268px'lik sidebar (+ 28px iç boşluk) her zaman yer kapladığından, aynı
+   viewport genişliğinde panelin GERÇEK kullanılabilir genişliği çok daha
+   dar: örn. 900px'lik bir viewport'ta bağımsız sayfada panel ~860px
+   genişlik kullanırken, dashboard içinde sidebar yüzünden ~560px'e
+   düşüyor — iki panel (liste + mesaj akışı) bu dar alanda sıkışık/oransız
+   görünüyordu. ÇÖZÜM: dashboard içindeyken tek-panel (mobil tarzı,
+   "← Geri" ile geçişli) görünümün eşiğini daha yüksek bir viewport
+   genişliğine taşı — sidebar'ın kapladığı alanı telafi eder. JS tarafı
+   zaten viewport'tan bağımsız, aynı ".msg-panel--thread-aktif" sınıfını/
+   "← Geri" butonunu kullanıyor (bkz. chat.js), o yüzden ek bir JS
+   değişikliği gerekmiyor — sadece auth.css'in 760px'lik mobil kurallarını
+   dashboard'a özel daha geniş bir aralıkta tekrarlıyoruz. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .dash-main .msg-panel {
+    grid-template-columns: 1fr;
+    height: 78vh;
+    max-height: none;
+  }
+  .dash-main .msg-list-pane { display: flex; border-right: none; }
+  .dash-main .msg-thread-pane { display: none; }
+  .dash-main .msg-panel--thread-aktif .msg-list-pane { display: none; }
+  .dash-main .msg-panel--thread-aktif .msg-thread-pane { display: flex; }
+  .dash-main .msg-geri-btn { display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* ---------- Mobil ---------- */
+
+.dash-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 39;
+}
+
+.dash-overlay[hidden] {
+  display: none;
+}
+
+@media (max-width: 980px) {
+  /*
+ * STICKY GÜVENCESİ (tarayıcı uyumu): assets/style.css içinde <html> ve
+ * <body> için "overflow-x: hidden" var (mobil yatay taşmayı kesmek için,
+ * bilinçli). Ama CSS spesifikasyonu gereği bir eksende "hidden",
+ * diğer ekseni örtük olarak "auto"ya çevirir — yani <html> bir kaydırma
+ * kabı haline gelir. Bu, bazı tarayıcılarda (özellikle eski Safari)
+ * içerideki "position: sticky" elemanların (bizim sol menümüz ve mobil
+ * üst şeridimiz) yapışmayı bırakıp sayfayla birlikte kaybolmasına yol
+ * açıyor. "overflow-x: clip" AYNI kırpmayı yapar ama kaydırma kabı
+ * YARATMAZ, dolayısıyla sticky her yerde çalışır. Desteklemeyen
+ * tarayıcılar (Safari 15 ve öncesi) ikinci satırı yok sayıp bir
+ * üstteki hidden davranışında kalır — yani hiçbir şey bozulmaz.
+ * Bu kural SADECE dashboard.css yüklenen sayfada geçerli.
+ */
+html,
+body {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+.dash-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dash-topbar {
+    display: flex;
+  }
+
+  .dash-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 280px;
+    max-width: 84vw;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    overscroll-behavior: contain; /* çekmece açıkken kaydırma arkadaki sayfaya sızmasın (masaüstünde "auto") */
+    /* iOS'ta çentik/ev çubuğu altında kalmasın */
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    -webkit-overflow-scrolling: touch;
+    z-index: 40; /* header'ın (50) altında; panel açıkken overlay 39 */
+    border-radius: 0;
+    border-right: 1px solid var(--border);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.25);
+    padding-top: calc(var(--dash-header-h) + 8px);
+  }
+
+  .dash-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .dash-main {
+    padding: 0 0 48px;
+  }
+
+  .dash-view {
+    max-width: none;
+  }
+}
+
+/* Mobilde sidebar açıkken arkadaki sayfanın kaymasını engelle.
+   Sadece "overflow: hidden" iOS Safari'de YETMİYOR (elastic scroll),
+   bu yüzden position:fixed + kaydırma konumunu JS saklıyor — bkz.
+   assets/js/core/mobil-nav.js'teki aynı desen. */
+body.dash-nav-acik {
+  position: fixed;
+  width: 100%;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-sidebar,
+  .dash-nav-group-ok {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------------
+ * "GELİŞMİŞ AYARLAR" (<details>) — dashboard'un genel kart hissiyle uyum
+ * ------------------------------------------------------------------------
+ * Temel görünüm assets/css/github-yonetim.css içinde (.gy-gelismis-ayarlar);
+ * bu birkaç satır SADECE dashboard bağlamında (daha geniş, "premium" bir
+ * yerleşimde) ekstra bir ayrım katıyor — github-yonetim.css'in kendi
+ * sayfasındaki (varsa) tek sütunlu dar görünümü etkilemez.
+ * ---------------------------------------------------------------------- */
+.dash-main .gy-gelismis-ayarlar {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.dash-main .gy-gelismis-ayarlar[open] {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+/* ------------------------------------------------------------------------
+ * CSP UYUMLULUĞU — satır içi (inline) style'ların kaldırılması
+ * ------------------------------------------------------------------------
+ * _plugins/csp_hash_enjekte.rb, sayfanın STATİK HTML'indeki <style>
+ * ELEMENT bloklarının SHA-256 hash'ini hesaplayıp CSP'nin style-src'sine
+ * ekliyor — ama bu, style="..." ATTRIBUTE'ları için GEÇERLİ DEĞİL (onlar
+ * ayrı bir CSP alt-mekanizması olan 'unsafe-hashes'i gerektirir, ki bu
+ * sitede bilinçli olarak YOK, bkz. o plugin'in başındaki not). Üstelik bu
+ * üç script (admin.js, chat.js/mesajlar.js, github-yonetim.js) içeriği
+ * innerHTML ile ÇALIŞMA ZAMANINDA ekliyor — yani bu içerik Jekyll build'i
+ * sırasında diske YAZILAN statik HTML'in bir parçası bile değil, plugin
+ * onu hiçbir şekilde GÖREMEZ. Sonuç: bu script'lerdeki her style="..."
+ * attribute'u tarayıcı tarafından SESSİZCE reddediliyordu (konsolda
+ * "Refused to apply a stylesheet..." uyarısı). Aşağıdaki sınıflar, o
+ * satır içi stillerin YERİNE geçiyor — sadece bu dashboard'da (bu
+ * sayfada, panel/dashboard.html) kullanılan, admin.js'in "Özel / Gizli
+ * Makaleler" listesinde ürettiği kart/tablo butonları için.
+ * ---------------------------------------------------------------------- */
+
+/* admin.js -> loadContents(): her özel içerik kartının altındaki
+   "Düzenle / Erişim & Okundu Detayları / Sil" buton satırı. */
+.dash-btn-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* admin.js -> loadContents(): kart içindeki "Düzenle"/"Sil" butonları —
+   .btn-primary/.btn-danger'ın varsayılan width:100%'ünü, formlardaki gibi
+   tam satır değil, kompakt bir aksiyon butonu olacak şekilde ezer. */
+.dash-card-btn {
+  width: auto;
+  padding: 8px 14px;
+}
+
+/* admin.js -> erisimDetaylariniGoster(): "Erişim & Okundu Detayları"
+   tablosundaki satır başına "Erişimi Kaldır" butonu — tablo hücresine
+   sığacak kadar küçük, kompakt bir varyant. */
+.dash-table-btn {
+  width: auto;
+  padding: 4px 8px;
+  font-size: 0.76rem;
+}
+
+/* panel.js ("Panelim" sekmesi) -> AYNI CSP sorunu. Burada id'si zaten
+   benzersiz olan elemanlar için (buton/kutu id'leri) doğrudan id
+   seçiciyle hedefliyoruz — JS şablonuna ayrıca bir class eklemeye gerek
+   kalmıyor, sadece style="..." attribute'u siliniyor. */
+#kvkk-aydinlatma-onayla-btn,
+#yurtdisi-onayla-btn,
+#mfa-kaldir-btn,
+#mfa-baslat-btn,
+#mfa-dogrula-btn,
+#yedek-kod-olustur-btn,
+#yedek-kod-indir-link,
+#yedek-kod-kopyala-btn,
+#yedek-kod-devam-btn {
+  width: auto;
+}
+#yurtdisi-checkbox { margin-top: 3px; }
+#yedek-kod-alani { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 16px; }
+#mfa-kurulum-alani { margin-top: 16px; }
+#mfa-qr-wrap { margin-bottom: 12px; }
+#mfa-secret { user-select: all; }
+#yedek-kod-goster-alani { margin-top: 12px; }
+#yedek-kod-indir-durum { font-size: 0.85rem; margin-top: 8px; }
+
+/* panel.js: id'si olmayan (veya paylaşılan/tekrar kullanılan) elemanlar
+   için küçük, betimleyici sınıflar. */
+.panel-muted-sm-mt { font-size: 0.85rem; margin-top: 8px; }
+.panel-muted-sm { font-size: 0.85rem; }
+.panel-muted-notop { margin-top: 0; }
+.panel-onay-satiri {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 10px 0;
+}
+.panel-yedek-baslik { margin: 0 0 6px; font-size: 1rem; }
+.panel-yedek-btn-satiri {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* admin.js -> wireManagerGorunumu(): "İçerik Sorumlusu" rolündeki
+   kullanıcıya gösterilen bilgi notu (bkz. .cssText BUG FİX notu orada). */
+.admin-manager-notu {
+  margin: 8px 0 16px;
+  font-size: 0.85rem;
+}
+
+/* Yetki Ayarları > Alan Adı & Sayfa Erişim Kalkanı (assets/js/gatekeeper/kalkan-paneli.js).
+   Matris ve anahtarlar github-yonetim.css'teki .ya-tablo / .ya-mini-toggle'ı yeniden kullanır;
+   üye izni listesi notlar.css'teki .nt-ya-* sınıflarını. Burada sadece yerleşim. */
+.gk-p-anahtarlar { display: grid; gap: 12px; margin: 12px 0 8px; }
+.gk-p-anahtar { display: flex; align-items: center; gap: 12px; }
+.gk-p-anahtar > label:last-child { cursor: pointer; }
+.gk-p-tablo-sarmal { overflow-x: auto; }
+.gk-p-kucuk { font-size: 0.82rem; margin: 8px 0 0; }
+#gk-bakim-mesaji { width: 100%; box-sizing: border-box; resize: vertical; }
+#gk-kalkan-bolumu .nt-ya-bolum { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); }
+
+/* Erişim Kalkanı > "Son değişiklik" kutusu + geçmiş (assets/js/gatekeeper/degisiklik-kaydi.js).
+   Native <details>: tıklayınca üye bilgileri ve eski -> yeni değerler açılır. */
+.gk-log-kok { margin-bottom: 8px; }
+.gk-log-kutu-alani, .gk-log-liste { display: grid; gap: 8px; margin-top: 8px; }
+.gk-log { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md, 12px); }
+.gk-log-vurgulu { border-left: 3px solid var(--accent, #6f9bff); }
+.gk-log-ozet { display: grid; gap: 2px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.gk-log-ozet::-webkit-details-marker { display: none; }
+.gk-log-ozet:focus-visible { outline: 2px solid var(--accent, #6f9bff); outline-offset: 2px; border-radius: var(--radius-md, 12px); }
+.gk-log-baslik { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.gk-log-etiket { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; color: var(--accent, #6f9bff); }
+.gk-log-zaman { font-size: 0.8rem; }
+.gk-log-metin { font-size: 0.92rem; overflow-wrap: anywhere; }
+.gk-log-ipucu { font-size: 0.75rem; }
+.gk-log[open] .gk-log-ipucu { display: none; }
+.gk-log-ayrinti { display: grid; gap: 14px; padding: 4px 14px 14px; border-top: 1px dashed var(--border); }
+.gk-log-blok h5 { margin: 12px 0 6px; font-size: 0.85rem; }
+.gk-log-dl { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 0.85rem; }
+.gk-log-dl dt { color: var(--muted); }
+.gk-log-dl dd { margin: 0; overflow-wrap: anywhere; }
+.gk-log-degisiklikler { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 0.88rem; }
+.gk-log-degisiklikler li { display: grid; gap: 2px; }
+.gk-log-fark { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.gk-log-eski { color: #b3261e; text-decoration: line-through; }
+.gk-log-yeni { color: var(--ok, #1e6b3a); }
+.gk-log-durum-ok { color: var(--ok, #1e6b3a); font-size: 0.8rem; }
+.gk-log-durum-red { color: #b3261e; font-size: 0.8rem; }
+#ag-denetim-son { margin: 12px 0; }
+.gk-log-gecmis { margin-top: 12px; }
+.gk-log-gecmis > summary { cursor: pointer; font-size: 0.9rem; padding: 4px 0; }
+@media (max-width: 600px) {
+  .gk-log-dl { grid-template-columns: minmax(0, 1fr); }
+  .gk-log-dl dt { margin-top: 6px; }
+}
+
+/* ==========================================================================
+   YETKİ AYARLARI — alt sekmeler ("sayfa içinde sayfa") + dar alanda kart düzeni
+   Renkler yalnızca mevcut değişkenlerden (--bg/--text/--border/--accent/--card-bg/
+   --tag-bg); inline style yok (CSP).
+   ========================================================================== */
+
+/* Akış içindeki tüm çocuklar daralabilsin: geniş bir tablo/satır, kendi kutusunu
+   (ve sayfayı) yana taşırmasın — mobildeki "ekran kesiliyor" sorununun ilk sebebi. */
+.dash-view > * { min-width: 0; }
+
+/* hidden niteliği, .panel-section'ın display kuralına yenilmesin */
+.ya-pane[hidden] { display: none !important; }
+/* Gizli kardeşten dolayı çifte boşluk olmasın (flex gap zaten 24px) */
+.dash-view .ya-pane.panel-section + .ya-pane.panel-section { margin-top: 0; }
+/* Kendi sekmesinde tek başına duran içeriklerin üstündeki ayraç/boşluk gereksiz */
+.ya-pane .nt-ya-kok { margin-top: 0; padding-top: 0; border-top: 0; }
+.ya-pane .nt-ya-bolum:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Alt sekme şeridi: dar ekranda yatay kaydırılır (parmakla), taşma yapmaz */
+.ya-altsekmeler {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: var(--card-bg);
+}
+.ya-altsekmeler::-webkit-scrollbar { display: none; }
+.ya-altsekme {
+  flex: 0 0 auto;
+  scroll-snap-align: center;
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: var(--radius-md, 12px);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ya-altsekme:hover { background: var(--tag-bg); }
+.ya-altsekme[aria-selected="true"] { background: var(--accent); color: #fff; }
+.ya-altsekme:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Uzun açıklamalar katlanır: sayfa kısa, bilgi bir dokunuş uzakta */
+.ya-detay { margin: 0 0 16px; }
+.ya-detay summary { cursor: pointer; padding: 6px 0; font-weight: 600; color: var(--accent); }
+.ya-detay summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ya-detay[open] summary { margin-bottom: 6px; }
+
+/* Matris / rota tablosu: kapsayıcı genişliğine göre (viewport'a değil) davranır.
+   Dar: her satır bir kart, her rol "etiket ........ anahtar" satırı (yatay kaydırma YOK).
+   Container query desteklemeyen eski tarayıcıda tablo kalır ve sarmalayıcı kaydırılır. */
+.ya-tablo-sarmal {
+  max-width: 100%;
+  overflow-x: auto;
+  container-type: inline-size;
+  container-name: ya-tablo;
+}
+.ya-ozellik-adi, .ya-ozellik-aciklama { overflow-wrap: anywhere; }
+
+@container ya-tablo (max-width: 720px) {
+  .ya-tablo, .ya-tablo tbody, .ya-tablo tr, .ya-tablo td { display: block; width: 100%; box-sizing: border-box; }
+  /* Başlık satırı görsel olarak gizli ama ekran okuyucuya açık */
+  .ya-tablo thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ya-tablo tr { margin: 0 0 12px; padding: 12px 14px 4px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); }
+  .ya-tablo td { padding: 0; border: 0; text-align: left; }
+  .ya-tablo td.ya-ozellik-hucre { padding-bottom: 8px; }
+  .ya-tablo td[data-label] {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 46px; padding: 8px 0; border-top: 1px solid var(--border);
+  }
+  .ya-tablo td[data-label]::before { content: attr(data-label); font-size: 0.9rem; font-weight: 500; color: var(--text); }
+  .ya-tablo td[data-label="Tüm roller"]::before { font-weight: 700; }
+  .ya-tablo td.ya-hucre-yok { display: none; }
+}
+
+@media (max-width: 480px) {
+  .ya-altsekme { padding: 9px 12px; font-size: 0.88rem; }
+}
+
+/* ---- KVKK paneli: hukuki paket eşgüdüm göstergesi (migration 0073) ---- */
+.kvkk-esgudum { margin: 8px 0 0; padding: 8px 12px; font-size: 0.86rem; border-radius: var(--radius-md, 12px); border: 1px solid var(--border); }
+.kvkk-esgudum--tamam { color: var(--ok, #1e6b3a); background: #eaf7ee; border-color: #b7e3c4; }
+.kvkk-esgudum--uyari { color: #7a5b06; background: #fff8e6; border-color: #f0dfa3; }
+[data-theme="dark"] .kvkk-esgudum--tamam { color: #8fe0a8; background: #16301f; border-color: #25513a; }
+[data-theme="dark"] .kvkk-esgudum--uyari { color: #f0d27a; background: #3a2f0f; border-color: #5a4a1a; }
+.kvkk-paket-secenek { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; font-size: 0.88rem; cursor: pointer; }
+.kvkk-paket-secenek input { margin-top: 3px; accent-color: var(--accent); }
+.kvkk-gelismis { border: 1px dashed var(--border); border-radius: var(--radius-md, 12px); padding: 8px 12px; }
+.kvkk-gelismis > summary { cursor: pointer; font-size: 0.88rem; color: var(--muted); }
+.kvkk-gelismis[open] > summary { margin-bottom: 8px; }
+
+/* ==========================================================================
+   GENİŞ GÖRÜNÜMLER + MOBİL UYUM (bu tur)
+   Notlar, Akademik Kütüphane, Dosya Yöneticisi, Sistem Yedekleme, Hukuki Metinler gibi çok sütunlu / yoğun
+   sekmeler 1280px'lik okuma genişliğine sıkışmasın: sütunun tamamını kullanır. Dar ekranda kenar boşlukları
+   küçülür (ekran kenarına yakın, taşma yok).
+   ========================================================================== */
+#view-content-notlar,
+#view-lib-kutuphane,
+#view-lib-tum,
+#view-media-arsiv,
+#view-media-r2,
+#view-media-izleme,
+#view-users-uye,
+#view-users-mesajlar,
+#view-sys-yedek,
+#view-sys-kvkk,
+#view-sys-yetki,
+#view-sys-uye-aktarim {
+  max-width: none;
+}
+.dash-main { padding-left: clamp(14px, 2vw, 32px); }
+
+@media (max-width: 980px) {
+  .dash-main { padding-left: 0; }
+  .dash-topbar { margin-left: 0; margin-right: 0; }
+}
+@media (max-width: 640px) {
+  .dash-shell {
+    margin-left: calc(50% - (100vw - 16px) / 2);
+    margin-right: calc(50% - (100vw - 16px) / 2);
+  }
+  .dash-view { gap: 18px; }
+  .dash-view h1 { font-size: 1.35rem; line-height: 1.25; }
+  .dash-view .panel-section { padding-left: 14px; padding-right: 14px; }
+  /* Dokunma hedefleri */
+  #dash-nav a { min-height: 44px; }
+  .dash-nav-group { min-height: 44px; }
+}
+
+/* Yetki Ayarları › Özellikler: arama kutusu + ek ayar; Erişim Kalkanı altındaki Kilit İzinleri bölümü */
+.ya-arama { display: grid; gap: 6px; margin: 0 0 16px; max-width: 100%; }
+.ya-arama-etiket { font-size: 0.85rem; font-weight: 600; }
+.ya-arama-girdi { width: 100%; max-width: 520px; box-sizing: border-box; min-height: 46px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); font: inherit; }
+.ya-arama-girdi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ya-arama-sonuc { margin: 0; min-height: 1.2em; font-size: 0.85rem; }
+.ya-tablo tr[hidden] { display: none !important; }
+.ya-ek-ayar { display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); min-width: 0; }
+.ya-ek-ayar-metin { display: grid; gap: 4px; flex: 1 1 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; cursor: pointer; }
+/* Anahtar, uzun açıklama yüzünden daralıp daireye dönmesin (flex-shrink) */
+.ya-ek-ayar .ya-mini-toggle { flex: none; margin-top: 2px; }
+.ya-ek-ayar { box-sizing: border-box; max-width: 100%; }
+.gk-alt-bolum { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--border); min-width: 0; max-width: 100%; }
+.gk-alt-baslik { margin: 0 0 6px; font-size: 1.1rem; }
+.gk-alt-bolum > * { min-width: 0; max-width: 100%; }
+#gk-kalkan-bolumu, #gk-izin-kok { overflow-wrap: anywhere; }
+
+/* Silinen Hesap Verileri (migration 0078) */
+.so-ust { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 14px; }
+.so-hepsi { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
+.so-kart { display: grid; gap: 12px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg); min-width: 0; }
+.so-baslik { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; min-width: 0; }
+.so-kimlik { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.so-rozet { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.8rem; background: var(--bg); }
+.so-rozet-oneri { border-color: var(--accent); color: var(--accent); }
+.so-secimler { display: grid; gap: 8px; }
+.so-secim { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); min-width: 0; }
+.so-secim input { margin-top: 4px; flex: none; width: 20px; height: 20px; }
+.so-secim span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.so-eylem { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.so-btn { min-height: 44px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.so-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.so-btn-birincil { background: var(--accent); border-color: var(--accent); color: #fff; }
+.so-btn-tehlike { border-color: #c62828; color: #c62828; }
+.so-kart-mesaj { margin: 0; min-height: 1.2em; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .so-btn { flex: 1 1 100%; } }
+
+/* Silinen Hesap Verileri: sıkışık, açılır satırlar + arama (çok üyede sayfa uzamasın) */
+.so-arama { width: 100%; max-width: 520px; box-sizing: border-box; min-height: 46px; margin: 0 0 6px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); font: inherit; }
+.so-arama:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.so-sayac { margin: 0 0 10px; min-height: 1.2em; font-size: 0.85rem; }
+.so-liste { display: grid; gap: 8px; max-height: min(60vh, 560px); overflow-y: auto; overscroll-behavior: auto; scrollbar-gutter: stable; align-content: start; grid-auto-rows: max-content; min-width: 0; }
+.so-kart { display: block; margin: 0; padding: 0; overflow: hidden; }
+.so-ozet { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; min-height: 48px; cursor: pointer; list-style: none; }
+.so-ozet::-webkit-details-marker { display: none; }
+.so-ozet::before { content: "▸"; flex: none; color: var(--muted); transition: transform 0.15s ease; }
+.so-kart[open] > .so-ozet::before { transform: rotate(90deg); }
+.so-ozet .so-kimlik { flex: 1 1 180px; }
+.so-ozet input[type="checkbox"] { flex: none; width: 20px; height: 20px; }
+.so-tarih { font-size: 0.8rem; white-space: nowrap; }
+.so-detay { display: grid; gap: 12px; padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+.so-bilgi { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 16px; margin: 10px 0 0; }
+.so-bilgi dt { font-size: 0.78rem; color: var(--muted); }
+.so-bilgi dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+@media (max-width: 600px) { .so-ozet .so-tarih { flex: 1 0 100%; padding-left: 32px; } }
+
+/* ===== Ana Ekran (Hub) ===== */
+.hub-kok { display: grid; gap: 16px; min-width: 0; }
+.hub-selam { margin: 0; }
+.hub-arama { width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 14px; font: inherit; color: var(--text); background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md, 12px); }
+.hub-arama:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hub-cipler { display: flex; gap: 8px; flex-wrap: wrap; }
+.hub-cip { min-height: 40px; padding: 6px 12px; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; }
+.hub-cip[aria-pressed="true"] { color: #fff; background: var(--accent); border-color: var(--accent); }
+.hub-icerik { display: grid; gap: 22px; min-width: 0; }
+.hub-bolum h2 { margin: 0 0 10px; font-size: 1rem; }
+.hub-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.hub-kart { display: flex; align-items: flex-start; gap: 12px; min-height: 64px; padding: 12px 14px; color: var(--text); text-decoration: none; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md, 12px); min-width: 0; }
+.hub-kart:hover, .hub-kart:focus-visible { border-color: var(--accent); outline: none; }
+.hub-kart-ikon { font-size: 1.5rem; line-height: 1.2; flex: none; }
+.hub-kart-govde { display: grid; gap: 2px; min-width: 0; }
+.hub-kart-govde small { color: var(--muted); overflow-wrap: anywhere; }
+
+
+/* ===== Panel sayfası üst şeridi (BUG FİX) =====
+   Site başlığı 860px'lik .wrap içinde olduğundan marka + 5 bağlantı + "Koyu mod" anahtarı geniş ekranda bile
+   İKİ SATIRA kırılıyor, başlık ~95px yer kaplıyor ve altından geçen içerik yarı saydam şeritte (mavi lekeler) görünüyordu.
+   Panelde başlık, panelle aynı genişlikte tek satır olur; opak zemin + blur yok (kaydırmada GPU yükü de azalır). */
+body.dash-sayfa .site-header { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; padding: 10px 0; }
+body.dash-sayfa .site-header .wrap { max-width: min(1680px, 100vw - 32px); padding: 0; flex-wrap: nowrap; }
+body.dash-sayfa .site-header nav { min-width: 0; }
+@media (max-width: 640px) { body.dash-sayfa .site-header .wrap { max-width: none; padding: 0 16px; } }
+
+/* --- Hızlı erişim: Hemen Çıkış Yap + okunmamış rozeti (assets/js/dashboard-hizli.js) --- */
+.dash-hizli-cikis { margin-top: 10px; width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: var(--radius-md, 12px); border: 1px solid var(--danger, #c0392b); background: transparent; color: var(--danger, #c0392b); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.dash-hizli-cikis:hover, .dash-hizli-cikis:focus-visible { background: var(--danger, #c0392b); color: #fff; outline: none; }
+.dash-hizli-cikis[disabled] { opacity: .6; cursor: wait; }
+.dash-hizli-cikis--bar { margin: 0 0 0 auto; width: auto; padding: 6px 10px; font-size: .85rem; }
+.dash-nav-toggle--rozetli { position: relative; }
+.dash-nav-group-label { display: inline-flex; align-items: center; }
+#dash-nav a { display: flex; align-items: center; }
+#dash-nav a .dash-rozet { margin-left: auto; }
+.hub-kart .dash-rozet { margin-left: 8px; vertical-align: middle; }
+
+/* --- Yetki Ayarları: ⓘ bilgi düğmesi + bilgilendirme kartı (assets/js/github-yonetim/yetki-bilgi.js) --- */
+.ya-bilgi-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: 6px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--tag-bg); color: var(--accent); font: inherit; font-size: .85rem; line-height: 1; cursor: pointer; vertical-align: middle; }
+.ya-bilgi-btn:hover, .ya-bilgi-btn:focus-visible, .ya-bilgi-btn[aria-expanded="true"] { border-color: var(--accent); outline: none; background: var(--accent); color: #fff; }
+.ya-bilgi-karti { position: fixed; z-index: 10000; max-width: calc(100vw - 24px); box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg); color: var(--text); box-shadow: 0 16px 48px rgba(0, 0, 0, .35); font-size: .88rem; line-height: 1.5; }
+.ya-bilgi-karti h4 { margin: 0 0 8px; font-size: 1rem; }
+.ya-bilgi-karti p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.ya-bilgi-kapat { margin-top: 2px; padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--tag-bg); color: var(--text); font: inherit; cursor: pointer; }
+
+/* ------------------------------------------------------------------------
+ * 2026-10 SIDEBAR KAYDIRMA/TAKILMA — ek güvenceler
+ * ------------------------------------------------------------------------
+ * 1) "overflow-x: clip" desteklemeyen eski tarayıcılar (Safari ≤15) body'ye "hidden" uygular; bu body'yi bir kaydırma kabına çevirir ve
+ *    "position: sticky" kenar çubuğu artık sayfa kaydırmasını izlemez (yukarıda/aşağıda kilitli görünür). Bu tarayıcılarda body'deki
+ *    yatay kırpmayı kaldırıp taşmayı ana içerik kabına (.dash-main) kısıtlıyoruz → sticky çalışır.
+ * 2) Kısa ekranda genişletilmiş grup + uzun menü: sidebar kendi içinde kaydırılır (max-height + overflow-y: auto); sayfa gövdesi etkilenmez.
+ */
+@supports not (overflow-x: clip) {
+  html,
+  body {
+    overflow-x: visible;
+  }
+  .dash-main {
+    overflow-x: auto;
+  }
+}
+@media (min-width: 981px) {
+  .dash-sidebar { z-index: 2; } /* içerik kartlarının (transform/position) kenar çubuğunu örtmesini önler */
+}
+
+
+/* AKILLI ÜST MENÜ gizliyken yapışkan yan menü / üst şerit, boşalan yeri kullanır (assets/js/core/akilli-header.js). */
+html.header-gizli .dash-shell { --dash-header-h: 0px !important; }   /* .dash-shell değişkeni JS ile satır içi yazar: !important şart */
+/* Panelde üst menü sabit kaldığı için yan menü/üst şerit konumu değişmez; 'top' geçişi kaldırıldı (kaydırmada titreme/kayma yapıyordu). */
+.dash-sidebar, .dash-topbar { transition: none; }
+
+/* Bağlantı kategorileri yönetimi (github-yonetim.js › kategoriPaneliniCiz) */
+.bg-kat-kutu { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); }
+.bg-kat-kutu h3 { margin: 0 0 6px; }
+.bg-kat-liste { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+.bg-kat-satir, .bg-kat-yeni { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bg-kat-satir input, .bg-kat-yeni input { flex: 1 1 220px; min-height: 44px; padding: 8px 12px; font: inherit; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--card-bg, var(--bg)); color: var(--text); box-sizing: border-box; }
+.bg-kat-sayi { white-space: nowrap; font-size: .85rem; }
+.bg-kat-sil, .bg-kat-yeni button { min-height: 44px; }
+@media (max-width: 480px) { .bg-kat-satir input, .bg-kat-yeni input { flex-basis: 100%; } .bg-kat-sil, .bg-kat-yeni button { flex: 1; } }
+
+/* v114 — yeni sürüm bulununca kısa bilgi notu (panel kendini yeniler; oturum korunur) */
+.aea-guncelleme-notu { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 2000; max-width: calc(100vw - 2rem); padding: .7rem 1.1rem; border-radius: 999px; background: var(--card-bg, #222); color: var(--text, #fff); border: 1px solid var(--accent, #4aa3ff); box-shadow: 0 8px 30px rgba(0, 0, 0, .35); font-size: .9rem; }
+
+/* Hakkımda / SEO sekmeleri */
+.hk-sekmeler { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; }
+.seo-alan { display: grid; gap: .3rem; margin: 0 0 1.1rem; }
+.seo-alan textarea, .seo-alan input { width: 100%; box-sizing: border-box; font: inherit; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg); color: var(--text); }
+.seo-eylem { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+
+/* Admin Güvenliği → "Adminler ve Yöneticiler": yönetici sayısı artsa da sayfa taşmaz.
+   Sabit yükseklik + iç kaydırma (diğer listelerdeki .scroll-list mantığıyla aynı). */
+.ag-admin-filtre { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+.ag-admin-filtre .search-box { flex: 1 1 220px; min-width: 0; }
+.ag-admin-filtre .tur-select { flex: 0 1 190px; min-width: 0; }
+.ag-admin-sayac { margin: 0 0 8px; font-size: 0.85rem; }
+.ag-admin-kaydirma {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  display: grid;
+  gap: 10px;
+}
+.ag-admin-kaydirma:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ag-admin-kaydirma .uya-kart { margin: 0; min-width: 0; }
+.ag-admin-kaydirma .uya-kart-kimlik { min-width: 0; overflow-wrap: anywhere; }
+
+/* İçerik yönetimi › Klasör görünümü */
+.gy-gorunum-bar { display: flex; justify-content: flex-end; margin: 0 0 .6rem; }
+.gy-klasor-agaci { display: grid; gap: .5rem; }
+.gy-klasor-grup { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .4rem .7rem; background: var(--card-bg, transparent); min-width: 0; }
+.gy-klasor-grup > summary { cursor: pointer; font-weight: 600; padding: .35rem 0; overflow-wrap: anywhere; }
+.gy-klasor-icerik { display: grid; gap: .5rem; padding: .3rem 0 .4rem .6rem; border-left: 2px solid var(--border); margin-left: .3rem; min-width: 0; }
+
+/* Kullanıcı Davet Et: mektup simgesi (satır içi SVG — emoji/✉ yazı tipi bağımlılığı yok, masaüstünde de görünür) + SMTP bilgi kutusu */
+.dv-ikon { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; flex: 0 0 auto; }
+.dv-smtp { margin-top: 10px; }
+.dv-smtp > summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+.dv-smtp-liste { margin: 6px 0 6px 1.1rem; padding: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+
+
+/* MASAÜSTÜ YAN MENÜ: iç kaydırma YOK (dashboard.js › yanMenuKonumla). Menü uzunsa sayfayla akar, alt kenarı görünümün altına gelince yapışır;
+   kısaysa üstte yapışır. Böylece "sayfa kaydırılırken menü de ayrıca kayıyor" çift kaydırma sorunu biter. Mobil çekmece değişmez. */
+@media (min-width: 981px) {
+  .dash-sidebar[data-yapisik="1"] {
+    top: var(--dash-yan-ust, calc(var(--dash-header-h) + 8px));
+    max-height: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+}
+
+
+/* SAYI KUTULARI DAYANIKLILIĞI (panel geneli): büyük sayılar (yüz binlerce/milyonlarca) kutudan taşmasın, rakamlar sabit genişlikte hizalansın.
+   Sayılar ayrıca assets/js/core/sayi-bicim.js ile "125 bin / 2,3 milyon" biçiminde kısaltılır; tam değer title'dadır. */
+.uya-stat-sayi, .ts-istatistik-sayi, .hv-hk-k-buyuk, .sd-deger, .kp-sayi {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+}
+.ts-istatistik-sayi { text-align: left; }
+.uya-stat-kart { max-width: 100%; min-width: min(108px, 100%); flex: 1 1 108px; }
+
+/* KAYDIRMA AKIŞI (panel): sayfa kaydırılırken gereksiz yeniden boyama/yerleşim işi yapılmasın. */
+html { scroll-behavior: auto; overflow-anchor: auto; }
+.dash-main, .dash-view { overflow-anchor: none; }
+
+/* ORTAK SÜRE GİRİŞİ (assets/js/core/sure-girdi.js): sayı + birim (dakika/saat/gün), okunaklı özet, izin verilen aralık. */
+.sg-kok { display: grid; gap: .3rem; min-width: 0; }
+.sg-satir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 11rem); gap: .5rem; align-items: center; }
+.sg-satir > * { min-width: 0; width: 100%; box-sizing: border-box; }
+.sg-ozet { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.sg-ozet.hata { color: var(--danger, #c0392b); }
+.sg-aralik, .sg-aciklama { color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 420px) { .sg-satir { grid-template-columns: minmax(0, 1fr); } }
+
+/* Alan bilgisi (core/sure-girdi.js alanBilgi): Ne işe yarar / Girebileceğin değer / Önerilen */
+.sg-bilgi { list-style: none; margin: .35rem 0 0; padding: .6rem .8rem; display: grid; gap: .35rem; border-left: 3px solid var(--accent, #2563eb); border-radius: 0 10px 10px 0; background: color-mix(in srgb, var(--accent, #2563eb) 6%, transparent); font-size: .84rem; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.sg-bilgi strong { color: var(--text); font-weight: 600; }
+.sg-bilgi:empty { display: none; }
+
+/* MOBİL ÇEKMECE: dikey kaydırma dışındaki hareketler (yatay sürükleme, çift dokunuş yakınlaştırma) menüyü oynatmasın; odak çerçevesi çekmecede çizilmesin */
+@media (max-width: 980px) {
+  .dash-sidebar { touch-action: pan-y; overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; outline: none; }
+  .dash-sidebar a, .dash-sidebar button, .dash-nav-group { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  #dash-overlay { touch-action: none; }
+}
+
+/* Açılır örnekler (alanBilgi → ornek) */
+.sg-bilgi-kap { display: grid; gap: .35rem; min-width: 0; }
+.sg-ornek { margin: 0; border: 1px dashed var(--border, rgba(127,127,127,.4)); border-radius: 10px; padding: .1rem .8rem; font-size: .84rem; line-height: 1.5; color: var(--muted); }
+.sg-ornek > summary { cursor: pointer; min-height: 2.25rem; display: flex; align-items: center; gap: .4rem; color: var(--accent, #2563eb); font-weight: 600; list-style: none; }
+.sg-ornek > summary::-webkit-details-marker { display: none; }
+.sg-ornek > summary::before { content: "▸"; display: inline-block; transition: transform .15s; }
+.sg-ornek[open] > summary::before { transform: rotate(90deg); }
+.sg-ornek ul { margin: 0 0 .6rem; padding-left: 1.1rem; display: grid; gap: .4rem; }
+.sg-ornek strong { color: var(--text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .sg-ornek > summary::before { transition: none; } }
+
+/* ---------- Mobil çekmece: yanlışlıkla seçimi önleme (dokunmatik cihazlar) ---------- */
+#dash-sidebar, #dash-nav a, .dash-nav-group, .dash-overlay, #dash-nav-toggle { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#dash-sidebar { -webkit-touch-callout: none; }
+#dash-nav a, .dash-nav-group { -webkit-user-select: none; user-select: none; min-height: 44px; }   /* parmak için yeterince büyük, komşuya taşmayan hedef */
+#dash-nav a + a { margin-top: 2px; }
+/* Dokunmatikte :hover "yapışır" ve en son dokunulan öğe seçili görünürdü → yalnızca gerçek fareli cihazlarda hover; dokunmatikte :active geri bildirimi */
+@media (hover: none) {
+  #dash-nav a:hover { background: none; }
+  .dash-nav-group:hover { background: none; }
+  #dash-nav a.active:hover { background: var(--tag-bg); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  #dash-nav a:active, .dash-nav-group:active { background: var(--tag-bg); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+}

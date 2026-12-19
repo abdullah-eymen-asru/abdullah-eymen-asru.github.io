@@ -1,0 +1,10 @@
+{%- comment -%}
+  Yerli (Supabase) yorum sistemi — Giscus kaldırıldı (migration 0137, assets/js/yorumlar/yorumlar.js).
+  Üçüncü taraf iframe/çerez yok. Yorum anahtarı sayfa adresidir.
+{%- endcomment -%}
+<div class="comments-section" id="yorumlar-kok" data-anahtar="{{ page.url | default: page.permalink }}">
+  <h2>Yorumlar</h2>
+  <p class="muted">Yorumlar yükleniyor…</p>
+</div>
+<link rel="stylesheet" href="{{ '/assets/css/yorumlar.css' | relative_url }}">
+<script type="module" src="{{ '/assets/js/yorumlar/yorumlar.js' | relative_url }}"></script>
