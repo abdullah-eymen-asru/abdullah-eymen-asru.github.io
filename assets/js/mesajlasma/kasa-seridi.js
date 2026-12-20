@@ -12,7 +12,7 @@ import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
 import { kitKartiAc } from "./kurtarma.js";
 import { tekSifreyleKur, TEK_SIFRE_NOTU } from "../notlar/tek-sifre.js";
-import { sifreKuraliHatasi } from "../core/supabase-client.js";
+import { sifreKuraliHatasi, sifreKuraliKutusuEkle } from "../core/supabase-client.js";
 
 /** { el, guncelle } — kilitliMi(): arayüzün kilit ekranında olup olmadığı; kilitle(): kilit sonrası ekran; ac(): kilit panelini göster/odakla. */
 export function kasaSeridiKur({ kilitliMi, kilitle, ac }) {
@@ -65,6 +65,7 @@ export function kasaKurulumKarti({ duyur, onBitti }) {
     h("label", { class: "msj-kilit-alan" }, h("span", { text: "Tekrar" }), tekrar),
     h("label", { class: "msj-kilit-alan" }, kurtarma, h("span", { text: " Yedek Kurtarma Kodu oluşturulacak (zorunlu; parolayı unutursan tek çare — indir ya da kopyala)" })),
     hata, h("div", { class: "msj-modal-eylem" }, sonra, tamam));
+  sifreKuraliKutusuEkle(yeni);   // "Şifre şunları içermeli:" canlı kural listesi (Panelim ile aynı)
   const yaz = (m) => { hata.textContent = m; hata.hidden = !m; };
   sonra.addEventListener("click", () => onBitti(false));
   form.addEventListener("submit", async (e) => {

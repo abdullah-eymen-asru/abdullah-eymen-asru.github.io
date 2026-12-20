@@ -950,7 +950,13 @@ async function wireMfa() {
   const box = document.getElementById("mfa-alani");
   if (!box) return;
 
-  await renderMfaDurumu(box);
+  try {
+    const { mfaPaneliKur } = await import("./auth/mfa-panel.js");
+    await mfaPaneliKur(box, { supabase, showMessage });
+  } catch (h) {
+    console.warn("Yeni 2FA paneli yüklenemedi, eski görünüme dönülüyor:", h);
+    await renderMfaDurumu(box);
+  }
 }
 
 async function renderMfaDurumu(box) {

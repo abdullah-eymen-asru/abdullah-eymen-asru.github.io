@@ -71,8 +71,10 @@ function bolumArayuzu(bolum, model, siralamaVarsayilan) {
 }
 
 /* ------------------------------ ana akış ------------------------------ */
-function kapaliGoster() {
-  document.getElementById("profil-kapali")?.removeAttribute("hidden");
+function kapaliGoster(metin) {
+  const k = document.getElementById("profil-kapali");
+  if (k && metin) k.textContent = metin;
+  k?.removeAttribute("hidden");
   document.querySelector(".pf-ust")?.setAttribute("hidden", "");
   kok.replaceChildren();
 }
@@ -85,7 +87,10 @@ async function basla() {
   const yetkili = v.yetkili, sayfaAcik = AYAR.sayfa_acik !== false;
   const h1 = document.querySelector(".pf-ust h1"); if (h1 && sayfaAcik) h1.textContent = AYAR.baslik || "Profil";
   if (!sayfaAcik && !yetkili) {                       // KAPALI: ziyaretçi hiçbir veri görmez; ana sayfaya yönlendirilir (noindex zaten sayfada)
-    kapaliGoster(); setTimeout(() => location.replace(kok.dataset.ana || "/"), 1500); return;
+    kapaliGoster("Bu sayfa şu an yayında değil. Ana sayfaya yönlendiriliyorsunuz…");
+    const ana = kok.dataset.ana || "/";
+    setTimeout(() => location.replace(ana), 1200);
+    return;
   }
   if (sayfaAcik && AYAR.aciklama) document.querySelector(".pf-ust")?.append(el("p", { class: "pf-giris", text: AYAR.aciklama }));
   const bolumler = ["belgeler", "baglantilar"].map((b) => ({ id: b, acik: sayfaAcik && AYAR[`${b}_acik`] !== false, model: bolumModeli(v.kayitlar, b) }));
@@ -96,7 +101,13 @@ async function basla() {
   let cvVar = false;
   if (AYAR.cv_goster !== false) { try { const { cvDurumu } = await import("../core/cv-durum.js"); cvVar = (await cvDurumu()).var; } catch { cvVar = false; } }
 
-  if (!gorunenler.length) { kapaliGoster(); return; }
+  if (!gorunenler.length) {
+    // Yetkili (sen) için yönlendirme YAPILMAZ: ayarı yönetebilesin diye sayfa açık kalır; ziyaretçiler zaten yukarıda yönlendirilir.
+    if (!yetkili) { kapaliGoster("Bu sayfa şu an yayında değil. Ana sayfaya yönlendiriliyorsunuz…"); setTimeout(() => location.replace(kok.dataset.ana || "/"), 1200); return; }
+    kapaliGoster(sayfaAcik ? "Profil sayfası açık ama gösterilecek herkese açık kayıt yok. Panel › İçerik Yönetimi › Profil'den kayıt ekle ya da gizli kayıtları herkese aç." : "Profil sayfası KAPALI: ziyaretçiler ana sayfaya yönlendirilir. Bu mesajı yalnızca sen (yetkili) görüyorsun.");
+    document.querySelector(".pf-ust")?.removeAttribute("hidden");
+    return;
+  }
   const govde = [];
   if (bildirim.length) govde.push(el("div", { class: "pf-bildirim", role: "note" }, bildirim.map((m) => el("p", { text: `🔒 ${m}` }))));
   if (cvVar) govde.push(el("p", { class: "pf-cv" }, el("a", { class: "pf-btn", href: kok.dataset.cv || "/cv/", text: "📄 CV’mi görüntüle" })));

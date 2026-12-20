@@ -539,12 +539,19 @@ function derlemeKimligi() { try { return document.querySelector('meta[name="aea-
  * (Tarayıcılar başarısız bir import'u adres bazında hatırlar; aynı adresi tekrar denemek işe yaramaz.) Kod hatalarında yeniden DENEMEZ:
  * modül kısmen çalışmış olabilir ve ikinci çalıştırma olayları/dinleyicileri çiftlerdi.
  */
+const IMPORT_ZAMAN_ASIMI_MS = 25000;
+function importZamanAsimli(adres) {
+  return new Promise((coz, red) => {
+    const z = setTimeout(() => red(new Error("Failed to fetch dynamically imported module (zaman aşımı)")), IMPORT_ZAMAN_ASIMI_MS);
+    import(adres).then((m) => { clearTimeout(z); coz(m); }, (h) => { clearTimeout(z); red(h); });
+  });
+}
 async function modulIceAktar(src, bastanDene = false) {
   let son;
   for (let deneme = bastanDene ? 1 : 0; deneme < 3; deneme++) {
     try {
-      if (deneme === 0) return await import(src);
-      return await import(`${src}${src.includes("?") ? "&" : "?"}r=${derlemeKimligi() || "0"}-${deneme}-${Date.now()}`);
+      if (deneme === 0) return await importZamanAsimli(src);
+      return await importZamanAsimli(`${src}${src.includes("?") ? "&" : "?"}r=${derlemeKimligi() || "0"}-${deneme}-${Date.now()}`);
     } catch (err) {
       son = err;
       if (!IMPORT_AG_HATASI.test(String(err?.message || ""))) throw err;
@@ -583,11 +590,27 @@ function modulHatasiGoster(key, err, viewId, hedefEl) {
 document.addEventListener("pointerdown", (o) => { const a = o.target?.closest?.("#dash-nav a[data-module]"); if (a && MODULES[a.dataset.module]?.src && !loadedModules.has(a.dataset.module)) ensureModuleLoaded(a.dataset.module, a.dataset.viewId).catch(() => {}); }, { passive: true, capture: true });
 document.addEventListener("mouseover", (o) => { const a = o.target?.closest?.("#dash-nav a[data-module]"); if (a && MODULES[a.dataset.module]?.src && !loadedModules.has(a.dataset.module)) ensureModuleLoaded(a.dataset.module, a.dataset.viewId).catch(() => {}); }, { passive: true });
 
+/** Modül inerken (yavaş ağ) görünümün boş/siyah kalmaması için 400 ms sonra küçük "Yükleniyor…" göstergesi; bitince kaldırılır. */
+function yukleniyorYerTutucu(hedef) {
+  if (!hedef) return () => {};
+  let kutu = null;
+  const z = setTimeout(() => {
+    if (hedef.querySelector(":scope > .dash-modul-yukleniyor")) return;
+    kutu = document.createElement("div"); kutu.className = "dash-modul-yukleniyor"; kutu.setAttribute("role", "status");
+    const h = document.createElement("span"); h.className = "dash-modul-halka"; h.setAttribute("aria-hidden", "true");
+    const t = document.createElement("span"); t.textContent = "Bölüm yükleniyor…";
+    kutu.append(h, t); hedef.prepend(kutu);
+  }, 400);
+  return () => { clearTimeout(z); kutu?.remove(); };
+}
+
 function ensureModuleLoaded(key, viewId, hedefEl) {
   if (!MODULES[key]?.src) return Promise.resolve(); // yerleşik görünüm (hub): yüklenecek script yok
   if (loadedModules.has(key)) return Promise.resolve();
   if (yuklemeSozleri.has(key)) return yuklemeSozleri.get(key);
   const soz = (async () => {
+    const yerTutucuHedef = hedefEl || (viewId && document.getElementById(viewId));
+    const yerTutucu = yukleniyorYerTutucu(yerTutucuHedef);
     try {
       await modulIceAktar(MODULES[key].src);
       loadedModules.add(key);
@@ -596,7 +619,7 @@ function ensureModuleLoaded(key, viewId, hedefEl) {
       console.error(`dashboard.js: "${key}" modülü yüklenemedi:`, err);
       // Sessizce "Yükleniyor..." ekranında kalma: nedeni ve yeniden deneme düğmesini görünür yap.
       modulHatasiGoster(key, err, viewId, hedefEl);
-    } finally { yuklemeSozleri.delete(key); }
+    } finally { yuklemeSozleri.delete(key); yerTutucu(); }
   })();
   yuklemeSozleri.set(key, soz);
   return soz;

@@ -7,6 +7,7 @@
 import { h } from "../mesajlasma/dom.js";
 import * as Kit from "./kit.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { sifreKuraliKutusuEkle } from "../core/supabase-client.js";
 
 let cssYuklendi = false;
 export function cssYukle() {
@@ -113,6 +114,7 @@ export function kodSor({ baslik = "Yedek Kurtarma Kodu", aciklama = "", tamamMet
       h("label", { class: "kk-alan" }, h("span", { text: "Kurtarma kodu" }), kod),
       parola ? h("label", { class: "kk-alan" }, h("span", { text: parolaAlani.etiket }), parola) : null,
       hata, h("div", { class: "kk-eylem" }, vazgec, tamam));
+    if (parola && parolaAlani.kuralListesi) sifreKuraliKutusuEkle(parola);   // canlı "Şifre şunları içermeli:" (Panelim ile aynı)
     const p = pencere(baslik, form, (v) => coz(v));
     vazgec.addEventListener("click", () => p.kapat(null));
     form.addEventListener("submit", async (e) => {

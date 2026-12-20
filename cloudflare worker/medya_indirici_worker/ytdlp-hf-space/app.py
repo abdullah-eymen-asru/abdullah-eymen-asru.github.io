@@ -235,6 +235,28 @@ def _lo_calistir(girdi: str, klasor: str, filtre: str, giris_filtre: str | None)
     cmd += ["--convert-to", filtre, "--outdir", klasor, girdi]
     return subprocess.run(cmd, capture_output=True, timeout=170, cwd=klasor)
 
+
+GORSEL_MAX = 60 * 1024 * 1024
+try:
+    import pillow_heif; pillow_heif.register_heif_opener()
+except Exception: pass
+from PIL import Image, ImageOps
+Image.MAX_IMAGE_PIXELS = 200_000_000   # patlama (decompression bomb) koruması
+
+def gorsel_donustur(girdi, cikti, hedef, klasor):
+    """Önce Pillow(+HEIF); olmazsa ImageMagick (RAW/PSD/JP2…). Dönen: Content-Type."""
+    try:
+        im = Image.open(girdi); im = ImageOps.exif_transpose(im)
+    except Exception:
+        ara = os.path.join(klasor, "ara.png")
+        subprocess.run(["convert", girdi + "[0]", ara], check=True, timeout=120, capture_output=True)
+        im = Image.open(ara)
+    if hedef == "jpg":
+        im.convert("RGB").save(cikti, "JPEG", quality=95, subsampling=0); return "image/jpeg"
+    if hedef == "webp":
+        im.save(cikti, "WEBP", quality=92); return "image/webp"
+    im.save(cikti, "PNG"); return "image/png"
+
 @app.get("/saglik")
 def saglik():
     ver = getattr(yt_dlp.version, "__version__", None)
@@ -282,6 +304,32 @@ async def belge(istek: Request, hedef: str = "pdf", ad: str = "belge.docx", isle
             return FileResponse(cikti, media_type=SES_KODEK[hedef][2], background=BackgroundTask(temizle_fn), headers={"Cache-Control": "no-store"})
         except Exception:
             temizle_fn(); return hata(500, "Ses işlenirken hata oluştu.")
+    gorsel = islem == "gorsel"
+    if gorsel:
+        # HEIC/HEIF, TIFF, AVIF, BMP, ICO, PSD, RAW… → png | jpg | webp. Dosya yalnızca geçici klasörde tutulur; iş bitince (başarılı ya da hatalı) SİLİNİR.
+        if hedef not in ("png", "jpg", "webp"): return hata(400, "Hedef png, jpg ya da webp olmalı.")
+        if not re.fullmatch(r"[a-z0-9]{1,6}", uz or "x"): uz = "bin"
+        try:
+            if int(istek.headers.get("content-length", "0")) > GORSEL_MAX: return hata(413, f"Dosya çok büyük (en fazla {GORSEL_MAX // (1024 * 1024)} MB).")
+        except ValueError: return hata(400, "Geçersiz istek.")
+        eski_temizle(); klasor = tempfile.mkdtemp(prefix=TEMP_ONEK); temizle_fn = lambda: shutil.rmtree(klasor, ignore_errors=True)
+        try:
+            girdi = os.path.join(klasor, f"{uuid.uuid4().hex}.{uz}"); boyut = 0
+            with open(girdi, "wb") as f:
+                async for parca in istek.stream():
+                    boyut += len(parca)
+                    if boyut > GORSEL_MAX: temizle_fn(); return hata(413, f"Dosya çok büyük (en fazla {GORSEL_MAX // (1024 * 1024)} MB).")
+                    f.write(parca)
+            if boyut < 16: temizle_fn(); return hata(400, "Dosya boş ya da bozuk.")
+            cikti = os.path.join(klasor, f"cikti.{'jpg' if hedef == 'jpg' else hedef}")
+            async with BELGE_SIRA:
+                try: tur = await asyncio.to_thread(gorsel_donustur, girdi, cikti, hedef, klasor)
+                except subprocess.TimeoutExpired: temizle_fn(); return hata(504, "Görsel dönüştürme zaman aşımına uğradı.")
+                except Exception: temizle_fn(); return hata(422, "Görsel dönüştürülemedi (bozuk ya da desteklenmeyen biçim olabilir).")
+            if not os.path.exists(cikti) or os.path.getsize(cikti) < 16: temizle_fn(); return hata(422, "Görsel dönüştürülemedi.")
+            return FileResponse(cikti, media_type=tur, background=BackgroundTask(temizle_fn), headers={"Cache-Control": "no-store"})
+        except Exception:
+            temizle_fn(); return hata(500, "Görsel işlenirken hata oluştu.")
     sikistir = islem == "sikistir"
     bol = islem == "bol"
     meta = islem == "metadata"

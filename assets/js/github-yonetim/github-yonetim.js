@@ -5082,7 +5082,7 @@ function wireSeoAyarlari() {
   yenile.addEventListener("click", yukle);
   // üst sekmeler: SEO · Hakkımda · Sosyal bağlantılar
   const sekmeler = [...document.querySelectorAll("#hk-sekmeler [data-hk]")];
-  const goster = (hedef) => { for (const b of sekmeler) { const id = b.dataset.hk === "seo" ? "seo-ayarlari" : b.dataset.hk; const sec = document.getElementById(id); if (sec) sec.hidden = id !== (hedef === "seo" ? "seo-ayarlari" : hedef); b.setAttribute("aria-selected", String(b.dataset.hk === hedef)); } };
+  const goster = (hedef) => { if (hedef === "cv") CV_PANEL?.yukle?.().catch(() => {}); for (const b of sekmeler) { const id = b.dataset.hk === "seo" ? "seo-ayarlari" : b.dataset.hk; const sec = document.getElementById(id); if (sec) sec.hidden = id !== (hedef === "seo" ? "seo-ayarlari" : hedef); b.setAttribute("aria-selected", String(b.dataset.hk === hedef)); } };
   sekmeler.forEach((b) => b.addEventListener("click", () => goster(b.dataset.hk)));
   goster("seo"); yukle();
 }
@@ -5884,6 +5884,7 @@ function wireCv() {
   }
 
   CV_PANEL = cvPaneliKur({ ghGetContents, ghPutFile, ghDeleteFile, b64Encode, b64Decode, CONFIG_YOLU, supabase, showMessage, trHata, panelListeleriniTazele });
+  CV_PANEL.yukle().catch((h) => console.warn("CV paneli yüklenemedi:", h));
 }
 let CV_PANEL = null;
 
@@ -5949,36 +5950,11 @@ function cvUrlSupabaseYoluMu(deger) {
 }
 
 async function cvDurumYukle() {
-  const el = document.getElementById("cv-mevcut");
-  if (!el || (GIRIS_YAPAN_PROFIL?.role !== "admin" && GIRIS_YAPAN_PROFIL?.role !== "owner")) return;
-  if (CV_PANEL) { await CV_PANEL.yukle(); return; }       // [0194] R2 + Supabase: GitHub bağlantısı şart değil
-  if (!GH_BAGLI) {
-    el.innerHTML = '<p class="muted">Önce "GitHub Bağlantısı" sekmesinden bağlantını doğrula.</p>';
-    return;
-  }
-  try {
-    const { deger } = await cvYapilandirmasiniOku();
-    if (!deger) {
-      el.innerHTML =
-        '<p class="muted">CV eklenmemiş — anasayfada "CV Görüntüle" butonu görünmüyor, <code>/cv/</code> adresi de "henüz eklenmedi" mesajı gösteriyor.</p>';
-      return;
-    }
-    const repoYolu = cvUrlRepoYoluMu(deger);
-    const supabaseYolu = cvUrlSupabaseYoluMu(deger);
-    el.innerHTML = `
-      <p><strong>Mevcut CV:</strong> <a href="${escapeHtml(deger)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
-      deger
-    )}</a></p>
-      <p class="muted">${
-        repoYolu
-          ? "Bu, GitHub'a yüklenmiş bir PDF dosyasıdır."
-          : supabaseYolu
-          ? "Bu, Supabase Storage'a (GitHub'a commit edilmeden) yüklenmiş bir PDF dosyasıdır."
-          : "Bu, dış bir bağlantıdır (GitHub'a/Supabase'e bir dosya yüklenmedi)."
-      }</p>`;
-  } catch (err) {
-    el.innerHTML = `<p class="muted">Durum okunamadı: ${escapeHtml(trHata(err))}</p>`;
-  }
+  // [0194] Tek kaynak: CV_PANEL (R2 + Supabase + dış bağlantı). Eski GitHub-only gösterim kaldırıldı; panel henüz kurulmadıysa
+  // wireCv() bittiğinde kendisi yükler (eski kod burada "CV eklenmemiş" yazıp yeni paneli eziyordu).
+  if (!CV_PANEL) return;
+  if (GIRIS_YAPAN_PROFIL?.role !== "admin" && GIRIS_YAPAN_PROFIL?.role !== "owner") return;
+  await CV_PANEL.yukle();
 }
 
 async function cvPdfYukle() {

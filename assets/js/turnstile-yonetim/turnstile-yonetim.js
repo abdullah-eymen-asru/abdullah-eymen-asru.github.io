@@ -14,7 +14,7 @@ const MODULLER = [
   ["mod_kayit", "Kayıt ol"],
   ["mod_sifre_sifirlama", "Şifre sıfırlama"],
   ["mod_dogrulama", "Doğrulama kodu / maili"],
-  ["mod_diger", "Diğer (ör. Notlar parolası)"],
+  ["mod_diger", "Diğer (Notlarım parola sınaması — görünmez; kapatırsan Notlarım kilidi açılamaz)"],
 ];
 const ALAN_ADI = { kalkan: "Bot Kalkanı", giris: "Giriş", kayit: "Kayıt", sifre_sifirlama: "Şifre sıfırlama", dogrulama: "Doğrulama", diger: "Diğer", hesap_sorgu: "Hesabım var mı? (Veri sorgu)" };
 const SONUC_ADI = { gecti: "geçti", engellendi: "engellendi", hata: "hata" };

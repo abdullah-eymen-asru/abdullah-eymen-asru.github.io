@@ -4,12 +4,43 @@
  * bu ikinci, derinlemesine savunma katmanıdır). Gerçek sınır: RLS + havastil-worker (ikisi de aynı fonksiyonu sorar).
  */
 import { supabase } from "../core/supabase-client.js";
-import { havastilKur } from "./arayuz.js";
 import { demoModuAktifMi } from "../demo/demo-durum.js";
 
 const kok = document.getElementById("hv-kok");
+/* Siyah ekran olmasın: arayüz modülleri (≈50 dosya) inerken anında iskelet + zaman aşımı + "Tekrar Dene". */
+const iskeletGoster = (metin) => {
+  const sar = document.createElement("div");
+  sar.className = "hv-yukleme-iskelet";
+  sar.setAttribute("role", "status");
+  const d = document.createElement("span"); d.className = "hv-yukleme-halka"; d.setAttribute("aria-hidden", "true");
+  const t = document.createElement("span"); t.textContent = metin || "HavaStil yükleniyor…";
+  sar.append(d, t);
+  kok.replaceChildren(sar);
+};
+const hataGoster = (metin) => {
+  const sar = document.createElement("div");
+  sar.className = "hv-yukleme-iskelet";
+  const t = document.createElement("p"); t.className = "muted"; t.textContent = metin;
+  const b = document.createElement("button"); b.type = "button"; b.className = "hv-btn"; b.textContent = "Tekrar Dene";
+  b.addEventListener("click", () => { baslat(); });
+  sar.append(t, b);
+  kok.replaceChildren(sar);
+};
+const zamanAsimi = (p, ms) => new Promise((coz, red) => {
+  const z = setTimeout(() => red(new Error("zaman asimi")), ms);
+  p.then((v) => { clearTimeout(z); coz(v); }, (h) => { clearTimeout(z); red(h); });
+});
+let arayuzSozu = null;
+const arayuzYukle = () => {
+  if (!arayuzSozu) arayuzSozu = import("./arayuz.js").catch((h) => { arayuzSozu = null; throw h; });
+  return arayuzSozu;
+};
 const hazirla = async () => {
   if (!kok) return;
+  iskeletGoster();
+  const yuk = arayuzYukle();
+  yuk.catch(() => {});
+  const { havastilKur } = await zamanAsimi(yuk, 30000);
   // VİTRİN (demo/misafir): RPC sorulmaz (demo rolü zaten yetkisizdir); İstanbul vitrini, kayıt ve Mod B kapalı.
   if (demoModuAktifMi()) { await havastilKur(kok, { vitrin: true }); return; }
   let yetkili = false;
@@ -28,7 +59,8 @@ const hazirla = async () => {
   await havastilKur(kok);
   kok.prepend(ac);
 };
-hazirla().catch((h) => {
+const baslat = () => hazirla().catch((h) => {
   console.warn("HavaStil yüklenemedi:", h);
-  if (kok) { const p = document.createElement("p"); p.className = "muted"; p.textContent = "HavaStil yüklenemedi. Sayfayı yenile."; kok.replaceChildren(p); }
+  if (kok) hataGoster("HavaStil yüklenemedi (ağ yavaş olabilir).");
 });
+baslat();

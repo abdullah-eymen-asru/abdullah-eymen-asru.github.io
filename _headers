@@ -55,3 +55,8 @@
   Cache-Control: no-store
 /onbellek-listesi.json
   Cache-Control: no-store
+# [0194] Profil sayfası dinamik ve gizlilik gerektirir: arama motorları indekslemesin (sayfada ayrıca <meta robots noindex> var).
+/icerik/profil.html
+  X-Robots-Tag: noindex, nofollow, noarchive
+/profil/*
+  X-Robots-Tag: noindex, nofollow, noarchive

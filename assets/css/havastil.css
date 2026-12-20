@@ -1092,3 +1092,9 @@ details.hv-uye-kart[open] > summary { margin-bottom: .5rem; }
 .hv-ayar-govde .hv-onay > span, .hv-ayar-govde label.ui-surgu-satir > span { line-height: 1.45; }
 .hv-ayar-govde .hv-onay > input.ui-surgu::after, .hv-ayar-govde label.ui-surgu-satir > input.ui-surgu::after { content: none; }
 .hv-ayar-govde .hv-yardim, .hv-ayar-govde .hv-not { margin: .35rem 0 .75rem; line-height: 1.5; }
+
+/* Yükleme iskeleti (panel.js): siyah ekran yerine anında geri bildirim */
+.hv-yukleme-iskelet{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.75rem;min-height:40vh;padding:2rem 1rem;color:var(--muted,#94a3b8);text-align:center}
+.hv-yukleme-halka{width:2rem;height:2rem;border-radius:50%;border:3px solid rgba(148,163,184,.3);border-top-color:var(--accent,#38bdf8);animation:hv-don .8s linear infinite}
+@keyframes hv-don{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.hv-yukleme-halka{animation-duration:2.4s}}

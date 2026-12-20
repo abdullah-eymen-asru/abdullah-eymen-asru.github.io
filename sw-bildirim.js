@@ -7,7 +7,7 @@
  * Web Push (uygulama kapalıyken) için push olayı da dinlenir; gönderici sunucu kurulmadıkça tetiklenmez.
  */
 // SÜRÜM: bu dosya her değiştiğinde tarayıcı Service Worker'ı yeniler (skipWaiting + clients.claim → bir sonraki sayfa açılışında yeni kural devrede).
-const SW_SURUM = "2026-12-tur7";
+const SW_SURUM = "2026-12-tur8";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -34,9 +34,11 @@ self.addEventListener("fetch", (e) => {
       () => fetch(navigasyon ? r : new Request(r, { cache: "reload" }), navigasyon ? { cache: "reload" } : undefined),
       () => fetch(r),
     ];
+    // TAKILMA KORUMASI: yanıtı hiç gelmeyen tek bir istek tüm modül zincirini (ve sayfayı) sonsuza dek bekletmesin → deneme başına 12 sn.
+    const zamanli = (dene) => Promise.race([dene(), new Promise((_, red) => setTimeout(() => red(new Error("sw zaman asimi")), 12000))]);
     let son;
     for (const dene of denemeler) {
-      try { return await dene(); } catch (h) { son = h; await new Promise((c) => setTimeout(c, 250)); }
+      try { return await zamanli(dene); } catch (h) { son = h; await new Promise((c) => setTimeout(c, 120)); }
     }
     void son;
     return Response.error();

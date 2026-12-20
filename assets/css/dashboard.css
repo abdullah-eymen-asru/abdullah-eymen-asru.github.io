@@ -1026,3 +1026,8 @@ html { scroll-behavior: auto; overflow-anchor: auto; }
   #dash-nav a.active:hover { background: var(--tag-bg); background: color-mix(in srgb, var(--accent) 16%, transparent); }
   #dash-nav a:active, .dash-nav-group:active { background: var(--tag-bg); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 }
+
+/* Modül yüklenirken görünüm boş kalmasın (dashboard.js › yukleniyorYerTutucu) */
+.dash-modul-yukleniyor{display:flex;align-items:center;gap:.6rem;padding:.9rem 1rem;margin:.5rem 0;border-radius:.75rem;background:rgba(148,163,184,.1);color:var(--muted,#94a3b8);font-size:.95rem}
+.dash-modul-halka{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid rgba(148,163,184,.35);border-top-color:var(--accent,#38bdf8);animation:dash-don .8s linear infinite}
+@keyframes dash-don{to{transform:rotate(360deg)}}

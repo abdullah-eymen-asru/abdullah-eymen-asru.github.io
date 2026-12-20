@@ -766,3 +766,23 @@
 @media (prefers-reduced-motion: reduce) {
   .gy-gelismis-ayarlar summary::after { transition: none; }
 }
+
+/* Klasör Yönetimi: kompakt, modern "yeni klasör" satırı */
+.gy-klasor-olustur {
+  align-items: stretch;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  background: rgba(148, 163, 184, 0.06);
+}
+.gy-klasor-olustur input {
+  flex: 1 1 260px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 14px;
+  font-size: 0.95rem;
+  border-radius: 10px;
+}
+.gy-klasor-olustur .btn-primary { height: 42px; padding: 0 18px; white-space: nowrap; }
+@media (max-width: 520px) { .gy-klasor-olustur .btn-primary { flex: 1 1 100%; } }

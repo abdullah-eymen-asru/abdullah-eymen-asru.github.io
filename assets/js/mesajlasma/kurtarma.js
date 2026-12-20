@@ -12,7 +12,7 @@ import * as E from "../r2-arsiv/e2ee.js";
 import * as Kasa from "../notlar/kasa.js";
 import * as Kit from "../kurtarma-kiti/kit.js";
 import { kitKartiAc, cssYukle } from "../kurtarma-kiti/kit-arayuz.js";
-import { supabase, sifreKuraliHatasi } from "../core/supabase-client.js";
+import { supabase, sifreKuraliHatasi, sifreKuraliKutusuEkle } from "../core/supabase-client.js";
 import { girisSifresiniAyarla } from "../notlar/tek-sifre.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -110,6 +110,7 @@ export function kilitPaneli({ durum = {}, onAcildi }) {
     h("label", { class: "msj-kilit-alan" }, h("span", { text: "Yedek Kurtarma Kodu" }), kod),
     h("label", { class: "msj-kilit-alan" }, h("span", { text: "Yeni şifre (giriş + kasa) — şifreni unuttuysan zorunlu" }), yeniParola),
     h("label", { class: "msj-kilit-onay" }, hatirla, h("span", { text: "Bu cihazda hatırla (yalnızca kendi cihazında)" })), kodBtn);
+  sifreKuraliKutusuEkle(yeniParola);   // canlı "Şifre şunları içermeli:" listesi
   kodForm.addEventListener("submit", async (e) => {
     e.preventDefault(); if (!kod.value) return kod.focus();
     kodBtn.disabled = true; hataYaz("");

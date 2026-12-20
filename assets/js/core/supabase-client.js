@@ -324,30 +324,38 @@ export function sifreKuraliHatasi(sifre) {
  * Sayfadaki [data-sifre-kural="<input id>"] kutularını kurar: kural listesini yazar
  * ve kullanıcı yazdıkça her maddeyi ✓ / • olarak işaretler (CSP uyumlu, innerHTML yok).
  */
-function sifreKuraliKutulariniKur() {
-  document.querySelectorAll("[data-sifre-kural]").forEach((kutu) => {
-    if (kutu.dataset.kurulu) return;
-    kutu.dataset.kurulu = "1";
-    const girdi = document.getElementById(kutu.dataset.sifreKural);
-    const baslik = document.createElement("p");
-    baslik.className = "sifre-kural-baslik";
-    baslik.textContent = "Şifre şunları içermeli:";
-    const liste = document.createElement("ul");
-    liste.className = "sifre-kural-liste";
-    const ogeler = SIFRE_KURALLARI.map((k) => {
-      const li = document.createElement("li");
-      li.textContent = k.metin;
-      liste.append(li);
-      return [k, li];
-    });
-    kutu.append(baslik, liste);
-    const guncelle = () => {
-      const deger = girdi ? girdi.value : "";
-      for (const [k, li] of ogeler) li.classList.toggle("sifre-kural-tamam", !!deger && k.sinama(deger));
-    };
-    girdi?.addEventListener("input", guncelle);
-    guncelle();
+export function sifreKuraliKutusuBagla(kutu, girdi) {
+  if (!kutu || kutu.dataset.kurulu) return kutu;
+  kutu.dataset.kurulu = "1";
+  kutu.classList.add("sifre-kural");
+  const baslik = document.createElement("p");
+  baslik.className = "sifre-kural-baslik";
+  baslik.textContent = "Şifre şunları içermeli:";
+  const liste = document.createElement("ul");
+  liste.className = "sifre-kural-liste";
+  const ogeler = SIFRE_KURALLARI.map((k) => {
+    const li = document.createElement("li");
+    li.textContent = k.metin;
+    liste.append(li);
+    return [k, li];
   });
+  kutu.append(baslik, liste);
+  const guncelle = () => {
+    const deger = girdi ? girdi.value : "";
+    for (const [k, li] of ogeler) li.classList.toggle("sifre-kural-tamam", !!deger && k.sinama(deger));
+  };
+  girdi?.addEventListener("input", guncelle);
+  guncelle();
+  return kutu;
+}
+/** Programla kurulan formlar için: girdinin hemen ALTINA canlı kural kutusu ekler (innerHTML yok). */
+export function sifreKuraliKutusuEkle(girdi) {
+  const kutu = document.createElement("div");
+  (girdi.closest("label") || girdi).after(kutu);
+  return sifreKuraliKutusuBagla(kutu, girdi);
+}
+function sifreKuraliKutulariniKur() {
+  document.querySelectorAll("[data-sifre-kural]").forEach((kutu) => sifreKuraliKutusuBagla(kutu, document.getElementById(kutu.dataset.sifreKural)));
 }
 if (typeof document !== "undefined") {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sifreKuraliKutulariniKur);

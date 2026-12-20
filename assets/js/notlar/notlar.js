@@ -3146,7 +3146,7 @@ async function kitIleAcDiyalogu() {
     aciklama: "Yedek Kurtarma Kodunu yaz ve YENİ şifreni belirle. Bu şifre hem site girişin hem Notlarım + Mesajlar kasan için tek şifre olur; notların korunur. " +
       "Kurallar: en az 12 karakter, büyük + küçük harf, rakam ve özel karakter.",
     tamamMetin: "Kasayı aç ve şifreyi ayarla",
-    parolaAlani: { etiket: "Yeni şifre (giriş + kasa)", ipucu: "12+ karakter, büyük/küçük harf, rakam, özel karakter", zorunlu: true },
+    parolaAlani: { etiket: "Yeni şifre (giriş + kasa)", ipucu: "12+ karakter, büyük/küçük harf, rakam, özel karakter", zorunlu: true, kuralListesi: true },
     dogrula: async (kod, parola) => {
       const kural = sifreKuraliHatasi(parola);
       if (kural) throw new Error(kural);
