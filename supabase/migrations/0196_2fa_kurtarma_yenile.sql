@@ -1,28 +1,48 @@
--- 0196: 2FA yedek kodları 128 bit'e yükseltilir (eski: 80 bit). Idempotent; mevcut tablo/RPC imzaları değişmez.
--- Doğrulama (yedek_kod_ile_2fa_kaldir) kodu uzunluktan bağımsız normalize ettiği için eski kodlar çalışmaya devam eder
--- ta ki kullanıcı "yeni kod üret" diyene kadar (üretimde eskiler silinir).
+-- 0196: 2FA yedek kodları 80 bit → 128 bit (32 hane, 8×4 blok). Mevcut imza (returns text[]) AYNEN korunur; 0171 gövdesinin tek farkı kod uzunluğudur.
+-- Doğrulama kodu uzunluktan bağımsız normalize eder; eski 80 bit kodlar kullanıcı "yeni kod üret" diyene kadar çalışmaya devam eder.
 create or replace function public.yedek_kodlar_olustur()
-returns setof text
+returns text[]
 language plpgsql
 security definer
-set search_path = public, extensions
+set search_path = public, extensions, auth
 as $$
 declare
-  v_uid uuid := auth.uid();
-  v_ham text; v_kod text; v_tuz text; i int;
+  v_kodlar text[] := '{}';
+  v_kod    text;
+  v_ham    text;
+  v_tuz    text;
+  i        int;
 begin
-  if v_uid is null then raise exception 'Oturum gerekli' using errcode = '28000'; end if;
-  delete from public.mfa_yedek_kodlar where user_id = v_uid;
-  update public.profiles set yedek_kod_basarisiz_sayisi = 0, yedek_kod_kilit_bitis = null where id = v_uid;
+  if auth.uid() is null then
+    raise exception 'Bu işlem için giriş yapmış olman gerekiyor.';
+  end if;
+
+  if not exists (
+    select 1 from auth.mfa_factors
+    where user_id = auth.uid() and factor_type = 'totp' and status = 'verified'
+  ) then
+    raise exception 'Yedek kod oluşturmak için önce 2FA''yı etkinleştirmelisin.';
+  end if;
+
+  delete from public.mfa_yedek_kodlar where user_id = auth.uid();
+
+  update public.profiles
+  set yedek_kod_basarisiz_sayisi = 0, yedek_kod_kilit_bitis = null
+  where id = auth.uid();
+
   for i in 1..8 loop
-    v_ham := encode(extensions.gen_random_bytes(16), 'hex');           -- 128 bit
-    v_tuz := encode(extensions.gen_random_bytes(16), 'hex');
-    v_kod := upper(regexp_replace(v_ham, '(.{4})', '\1-', 'g'));
-    v_kod := rtrim(v_kod, '-');
-    insert into public.mfa_yedek_kodlar (user_id, kod_hash, hash_alg, kod_tuz, kullanildi_mi)
-      values (v_uid, encode(extensions.digest(v_tuz || upper(v_ham), 'sha384'), 'hex'), 'sha384', v_tuz, false);
-    return next v_kod;
+    v_ham := upper(encode(gen_random_bytes(16), 'hex'));   -- 128 bit
+    v_kod := substr(v_ham, 1, 4) || '-' || substr(v_ham, 5, 4) || '-' || substr(v_ham, 9, 4) || '-' || substr(v_ham, 13, 4) || '-'
+          || substr(v_ham, 17, 4) || '-' || substr(v_ham, 21, 4) || '-' || substr(v_ham, 25, 4) || '-' || substr(v_ham, 29, 4);
+    v_kodlar := array_append(v_kodlar, v_kod);
+
+    v_tuz := encode(gen_random_bytes(16), 'hex');
+    insert into public.mfa_yedek_kodlar (user_id, kod_hash, hash_alg, kod_tuz)
+    values (auth.uid(), encode(digest(v_tuz || ':' || v_ham, 'sha384'), 'hex'), 'sha384', v_tuz);
   end loop;
-end $$;
+
+  return v_kodlar;
+end;
+$$;
 revoke all on function public.yedek_kodlar_olustur() from public, anon;
 grant execute on function public.yedek_kodlar_olustur() to authenticated;
