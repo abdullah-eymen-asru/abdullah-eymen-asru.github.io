@@ -27,8 +27,8 @@ html.pf-modal-acik, body.pf-modal-acik { overflow: hidden; }
 .pf-mini { font-size: .78rem; padding: .1rem .5rem; border: 1px solid var(--pf-cizgi); border-radius: 8px; background: transparent; color: var(--pf-vurgu); cursor: pointer; text-decoration: none; }
 
 /* sekmeler · arama · süzgeçler */
-.pf-sekmeler { display: flex; gap: .4rem; flex-wrap: wrap; margin: 1rem 0; }
-.pf-sekme { padding: .5rem 1rem; border: 1px solid var(--pf-cizgi); border-radius: 999px; background: var(--pf-kart); color: var(--pf-yazi); font: inherit; cursor: pointer; }
+.pf-sekmeler { display: flex; gap: .6rem; flex-wrap: wrap; margin: 1.2rem 0; }
+.pf-sekme { padding: .8rem 1.4rem; min-height: 3rem; font-size: 1.05rem; font-weight: 600; border: 1px solid var(--pf-cizgi); border-radius: 999px; background: var(--pf-kart); color: var(--pf-yazi); font: inherit; cursor: pointer; }
 .pf-sekme[aria-selected="true"] { background: var(--pf-vurgu); border-color: var(--pf-vurgu); color: #fff; }
 .pf-arac { display: grid; gap: .5rem; grid-template-columns: 1fr; margin-bottom: .6rem; }
 .pf-arama, .pf-sec { width: 100%; min-height: 2.6rem; padding: .45rem .8rem; border: 1px solid var(--pf-cizgi); border-radius: 10px; background: var(--pf-kart); color: var(--pf-yazi); font: inherit; }
@@ -155,3 +155,7 @@ textarea.pf-y-girdi { resize: vertical; }
   .pf-y-izgara { grid-template-columns: repeat(3, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .profil-sayfa *, .pf-y-arka * { transition: none !important; animation: none !important; } }
+
+.pf-tur-yonetici { display: grid; gap: .5rem; margin-top: 1rem; }
+.pf-tur-satir { display: flex; gap: .5rem; align-items: center; }
+.pf-tur-ikon { width: 4rem; text-align: center; }

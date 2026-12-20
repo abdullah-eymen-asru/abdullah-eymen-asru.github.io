@@ -14,6 +14,14 @@ export const BELGE_TURLERI = {
   etkinlik: { ad: "Etkinlik / Fuar / Program", ikon: "🎟️" },
   diger: { ad: "Diğer", ikon: "📎" },
 };
+/** Panelde yeniden adlandırılan/eklenen türleri (profil_ayar.belge_turleri) AYNI nesneye işler. Yerleşik türler silinmez; yalnızca ad/ikon değişir. */
+export function belgeTurleriUygula(ozel) {
+  if (!ozel || typeof ozel !== "object") return;
+  for (const [k, v] of Object.entries(ozel)) {
+    if (!/^[a-z0-9_]{1,24}$/.test(k) || !v || typeof v.ad !== "string") continue;
+    BELGE_TURLERI[k] = { ad: v.ad.slice(0, 40) || BELGE_TURLERI[k]?.ad || k, ikon: String(v.ikon || BELGE_TURLERI[k]?.ikon || "📎").slice(0, 4) };
+  }
+}
 export const BOLUMLER = {
   belgeler: { ad: "Belgeler & Etkinlikler", kisa: "Belgeler", dosya: "_data/profil/belgeler.json", ikon: "🎓" },
   baglantilar: { ad: "Bağlantılar", kisa: "Bağlantılar", dosya: "_data/profil/baglantilar.json", ikon: "🔗" },

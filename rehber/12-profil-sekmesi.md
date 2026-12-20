@@ -32,3 +32,10 @@ GitHub'a **hiçbir** profil/CV commit'i yazılmaz. (Tek istisna: CV panelindeki 
 
 ## CV — kaynak yoksa eski CV kaybolmaz
 Yeni tabloda satır yoksa panel ve `/cv/`, `_config.yml › cv_url` (eski GitHub dosyası) bilgisini okur. Panelde "Yeni sisteme al" ile R2'ye taşıyabilirsin; önce bu yapılmadan başka işlem yapılamaz (veri kaybını önlemek için).
+
+---
+## Tur 9 eklemeleri (migration 0195)
+- **Herkese açma ön onayı:** "Profil sayfası herkese açık" anahtarı açılırken önce özet + onay, sonra "Arama motorlarında da görünsün mü?" sorulur. Kapatınca arama motoru görünürlüğü otomatik kapanır; menü önbelleği (45 sn, `aea_profil_menu`) silinir.
+- **İndeks mantığı:** Sayfada statik noindex YOK (`profil_indeks_kontrol`). `assets/js/profil/sayfa.js` çalışma zamanında `<meta robots>` ayarlar: kapalı ya da `arama_motoru_acik=false` → noindex; ikisi de açık → index. `_headers`'tan `/icerik/profil.html` kuralı kaldırıldı. Sitemap dışı kalır (`sitemap:false`).
+- **Belge türleri:** Ayarlar sekmesinde ad/simge düzenlenir, yeni tür eklenir (`profil_ayar.belge_turleri`).
+- **R2 yerleşimi:** `public|private/profil/belgeler/<kayit>/<ad>`; eski `profil/<kayit>/<ad>` okunmaya devam eder. Worker uçları: `/profil/klasorler`, `/profil/alt-klasor`, `/profil/anahtar-sil`.

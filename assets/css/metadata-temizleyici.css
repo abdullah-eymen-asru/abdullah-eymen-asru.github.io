@@ -76,4 +76,4 @@
 .mt-girdi-gizli{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mt-birak{position:relative;cursor:pointer}
 .mt-birak:focus-within{outline:3px solid var(--primary,#2563eb);outline-offset:2px}
-.mt-sec-dugme{margin-top:.4rem;pointer-events:none}
+.mt-sec-dugme{margin-top:.4rem;min-height:2.75rem;padding:.55rem 1.4rem;font-size:1rem;cursor:pointer}

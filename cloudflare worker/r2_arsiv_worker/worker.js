@@ -15,7 +15,7 @@
  *   GET  /m/<yazi>/<dosya> -> (0128) yazı medyası: ayar açıksa imzalı R2 adresine 302; GET /medya-durum -> {acik, gorsel_otomatik}
  *   POST /sil             -> yetki + R2 toplu silme (binding) + DB kaydı silme
  *   GET  /p/<kayit>/<ad>, GET /cv -> (0194) Profil/CV dosyası: DB doğrular, R2'den akıtır (inline PDF, no-store); sayfa kapalı/gizli ise 404
- *   POST /profil/yukle-baslat | /profil/tasi | /profil/sil | /profil/indir -> (0194) public/ ve private/ önekleri (yetki: profil_yetkili_uid / cv_yetkili_uid)
+ *   POST /profil/yukle-baslat | /profil/tasi | /profil/sil | /profil/indir | /profil/klasorler | /profil/alt-klasor | /profil/anahtar-sil -> (0194/0195) public/ ve private/ önekleri (yetki: profil_yetkili_uid / cv_yetkili_uid)
  *
  * Gerekli Secret/Var (wrangler secret put ...):
  *   ACCOUNT_ID, BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
@@ -445,7 +445,8 @@ async function medyaIstegi(env, istek) {
 
 
 /* ------------------- PROFİL + CV DOSYALARI (0194): public/ ve private/ önekleri, GitHub'a/Supabase Storage'a hiçbir şey yazılmaz -------------------
- * R2 anahtarları: public/profil/<kayit>/<ad> · private/profil/<kayit>/<ad> · public/cv/<ad> · private/cv/<ad>.
+ * R2 anahtarları (Tur 8 klasör yapısı): public/profil/belgeler/<kayit>/<ad> · private/profil/belgeler/<kayit>/<ad> · public/cv/<ad> · private/cv/<ad>.
+ * (Eski düzen public|private/profil/<kayit>/<ad> okuma/taşıma/silmede GERİYE DÖNÜK desteklenir; dosyalar dokunulunca yeni klasöre taşınır.)
  * Herkese açık okuma (GET /p/<kayit>/<ad>, GET /cv) her istekte DB'den doğrulanır: sayfa açık + bölüm açık + klasör açık + kayıt is_public (profil_dosya_coz)
  * ya da cv_ayar.kaynak='r2' ve r2_durum='public' (cv_dosya_coz). Yanıtlar önbelleğe alınmaz (no-store). Yönetim uçları /profil/* JWT + yetki ister. */
 const PF_ID_RE = /^[a-z0-9]{6,40}$/;
@@ -459,8 +460,9 @@ function pfAnahtar(alan, kayit, ad, gor) {
   if (!PF_AD_RE.test(ad || "")) throw new HttpHata(400, "Geçersiz dosya adı.");
   if (alan === "cv") return `${gor}/cv/${ad}`;
   if (alan !== "profil" || !PF_ID_RE.test(kayit || "")) throw new HttpHata(400, "Geçersiz kayıt.");
-  return `${gor}/profil/${kayit}/${ad}`;
+  return `${gor}/profil/belgeler/${kayit}/${ad}`;
 }
+const pfEskiAnahtar = (gor, kayit, ad) => `${gor}/profil/${kayit}/${ad}`;   // Tur 8 öncesi düzen (yalnızca geriye dönük okuma/taşıma/silme)
 async function pfYetki(env, uid, alan) {
   const ok = await rpc(env, alan === "cv" ? "cv_yetkili_uid" : "profil_yetkili_uid", { p_uid: uid });
   if (ok !== true) throw new HttpHata(403, "Bu işlem için yetkin yok.");
@@ -480,7 +482,8 @@ async function pfHerkeseAcik(env, istek, yol) {
   } catch { return yok(502, "Geçici sorun."); }
   if (!anahtar) return yok(404, "Bulunamadı.");
   try { await kotaRezerve(env, "B", 1); } catch { return yok(429, "Kota dolu."); }
-  const nesne = await env.MY_R2_BUCKET.get(anahtar);
+  let nesne = await env.MY_R2_BUCKET.get(anahtar);
+  if (!nesne && anahtar.startsWith("public/profil/belgeler/")) nesne = await env.MY_R2_BUCKET.get(anahtar.replace("public/profil/belgeler/", "public/profil/"));   // eski düzen
   if (!nesne) return yok(404, "Bulunamadı.");
   const tur = pfTur(ad), gomulebilir = tur !== "application/octet-stream" && u.searchParams.get("indir") !== "1";
   return new Response(nesne.body, { status: 200, headers: {
@@ -503,21 +506,23 @@ async function pfTasi(env, uid, g) {
   const hedef = g.hedef === "public" ? "public" : "private", kaynak = hedef === "public" ? "private" : "public";
   const k = pfAnahtar(g.alan, g.kayit, g.ad, kaynak), h = pfAnahtar(g.alan, g.kayit, g.ad, hedef);
   await kotaRezerve(env, "B", 1); await kotaRezerve(env, "A", 1);
-  const nesne = await env.MY_R2_BUCKET.get(k);
+  let kAktif = k, nesne = await env.MY_R2_BUCKET.get(k);
+  if (!nesne && g.alan === "profil") { kAktif = pfEskiAnahtar(kaynak, g.kayit, g.ad); nesne = await env.MY_R2_BUCKET.get(kAktif); }
   if (!nesne) { if (await env.MY_R2_BUCKET.head(h)) return { tamam: true, tasindi: false }; throw new HttpHata(404, "Dosya bulunamadı."); }
   await env.MY_R2_BUCKET.put(h, nesne.body, { httpMetadata: { contentType: pfTur(g.ad) } });
-  await env.MY_R2_BUCKET.delete(k);                       // eski önek ANINDA silinir → eski herkese açık adres 404 verir
+  await env.MY_R2_BUCKET.delete(kAktif);                       // eski önek ANINDA silinir → eski herkese açık adres 404 verir
   return { tamam: true, tasindi: true };
 }
 async function pfSil(env, uid, g) {
   await pfYetki(env, uid, g.alan);
   const anahtarlar = [];
-  if (g.ad) for (const gor of ["public", "private"]) anahtarlar.push(pfAnahtar(g.alan, g.kayit, g.ad, gor));
+  if (g.ad) for (const gor of ["public", "private"]) { anahtarlar.push(pfAnahtar(g.alan, g.kayit, g.ad, gor)); if (g.alan === "profil") anahtarlar.push(pfEskiAnahtar(gor, g.kayit, g.ad)); }
   else {
     if (g.alan === "profil" && !PF_ID_RE.test(g.kayit || "")) throw new HttpHata(400, "Geçersiz kayıt.");
     for (const gor of ["public", "private"]) {
-      const onek = g.alan === "cv" ? `${gor}/cv/` : `${gor}/profil/${g.kayit}/`;
-      let imlec; do { const l = await env.MY_R2_BUCKET.list({ prefix: onek, cursor: imlec, limit: 1000 }); l.objects.forEach((o) => anahtarlar.push(o.key)); imlec = l.truncated ? l.cursor : undefined; } while (imlec);
+      for (const onek of g.alan === "cv" ? [`${gor}/cv/`] : [`${gor}/profil/belgeler/${g.kayit}/`, `${gor}/profil/${g.kayit}/`]) {   // yeni + eski düzen: belge silinince KLASÖRÜ de gider
+        let imlec; do { const l = await env.MY_R2_BUCKET.list({ prefix: onek, cursor: imlec, limit: 1000 }); l.objects.forEach((o) => anahtarlar.push(o.key)); imlec = l.truncated ? l.cursor : undefined; } while (imlec);
+      }
     }
   }
   for (let i = 0; i < anahtarlar.length; i += 1000) await env.MY_R2_BUCKET.delete(anahtarlar.slice(i, i + 1000));
@@ -526,12 +531,56 @@ async function pfSil(env, uid, g) {
 async function pfIndir(env, uid, g) {
   await pfYetki(env, uid, g.alan);
   let key = null, ad = g.ad;
-  for (const gor of ["private", "public"]) { const k = pfAnahtar(g.alan, g.kayit, g.ad, gor); if (await env.MY_R2_BUCKET.head(k)) { key = k; break; } }
+  for (const gor of ["private", "public"]) {
+    const adaylar = [pfAnahtar(g.alan, g.kayit, g.ad, gor), ...(g.alan === "profil" ? [pfEskiAnahtar(gor, g.kayit, g.ad)] : [])];
+    for (const k of adaylar) if (await env.MY_R2_BUCKET.head(k)) { key = k; break; }
+    if (key) break;
+  }
   if (!key) throw new HttpHata(404, "Dosya bulunamadı.");
   await kotaRezerve(env, "B", 1);
   const url = await presign(env, { method: "GET", key, saniye: 120, ekSorgu: {
     "response-content-disposition": `${g.satir_ici === false ? "attachment" : "inline"}; filename*=UTF-8''${rfc3986(ad)}`, "response-content-type": pfTur(ad) } });
   return { url };
+}
+
+/** Yönetim: R2'deki profil klasör ağacı (public/private › profil › belgeler › <kayıt> › dosyalar). Yalnızca yetkili. */
+async function pfKlasorler(env, uid) {
+  await pfYetki(env, uid, "profil");
+  await kotaRezerve(env, "B", 1);
+  const kayitlar = new Map();
+  for (const gor of ["public", "private"]) {
+    for (const onek of [`${gor}/profil/belgeler/`, `${gor}/profil/`]) {
+      let imlec; do {
+        const l = await env.MY_R2_BUCKET.list({ prefix: onek, cursor: imlec, limit: 1000 });
+        for (const o of l.objects) {
+          const parca = o.key.slice(onek.length).split("/");
+          if (onek === `${gor}/profil/` && (parca[0] === "belgeler" || parca.length < 2)) continue;     // eski düzen: <kayıt>/<ad>
+          const [kayit, ...gerisi] = parca; if (!kayit || !gerisi.length) continue;
+          const ad = gerisi.join("/");
+          if (!kayitlar.has(kayit)) kayitlar.set(kayit, { kayit, dosyalar: [] });
+          kayitlar.get(kayit).dosyalar.push({ ad, boyut: o.size, gorunurluk: gor, anahtar: o.key, eski_duzen: onek === `${gor}/profil/` });
+        }
+        imlec = l.truncated ? l.cursor : undefined;
+      } while (imlec);
+    }
+  }
+  return { kok: "profil/belgeler/", klasorler: [...kayitlar.values()] };
+}
+/** Yönetim: belge klasörü içinde boş ALT KLASÖR oluşturur (R2'de gerçek klasör yoktur; .klasor işaret nesnesi konur, listede görünür). */
+async function pfAltKlasor(env, uid, g) {
+  await pfYetki(env, uid, "profil");
+  if (!PF_ID_RE.test(g.kayit || "") || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/.test(g.alt || "")) throw new HttpHata(400, "Geçersiz kayıt ya da alt klasör adı (harf, rakam, - _).");
+  await kotaRezerve(env, "A", 1);
+  await env.MY_R2_BUCKET.put(`private/profil/belgeler/${g.kayit}/${g.alt}/.klasor`, new Uint8Array(0), { httpMetadata: { contentType: "application/octet-stream" } });
+  return { tamam: true };
+}
+/** Yönetim: tek bir R2 anahtarını (yalnızca profil/ altında) sil — klasör yöneticisinden. */
+async function pfAnahtarSil(env, uid, g) {
+  await pfYetki(env, uid, "profil");
+  const k = String(g.anahtar || "");
+  if (!/^(public|private)\/profil\/(belgeler\/)?[a-z0-9]{6,40}\/[A-Za-z0-9._\/-]{1,200}$/.test(k) || k.includes("..")) throw new HttpHata(400, "Geçersiz anahtar.");
+  await env.MY_R2_BUCKET.delete(k);
+  return { tamam: true };
 }
 
 /* --------------------------------- giriş --------------------------------- */
@@ -571,6 +620,9 @@ const ASIL_ISLEYICI = {
         case "/profil/tasi":  return json(await pfTasi(env, uid, govde), 200, origin);
         case "/profil/sil":   return json(await pfSil(env, uid, govde), 200, origin);
         case "/profil/indir": return json(await pfIndir(env, uid, govde), 200, origin);
+        case "/profil/klasorler": return json(await pfKlasorler(env, uid), 200, origin);
+        case "/profil/alt-klasor": return json(await pfAltKlasor(env, uid, govde), 200, origin);
+        case "/profil/anahtar-sil": return json(await pfAnahtarSil(env, uid, govde), 200, origin);
         default: throw new HttpHata(404, "Bulunamadı.");
       }
     } catch (e) {

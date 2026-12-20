@@ -849,3 +849,10 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 
 ---
 
+
+---
+## Tur 9: Acil Kilit, Yönetici şalteri, Supabase Kotaları (migration 0195)
+- **Yetki Ayarları › Özellikler** altında (yalnız Site Sahibi) iki yeşil sürgü: **ACİL KİLİT** (Site Sahibi dışı herkes kapanır; yalnız Ana Ekran, Panelim, Yedekleme, Yorumlarım kalır) ve **Yönetici sistem erişimi** (kapalıyken yöneticiler üye gibi). İkisinde de onay penceresi; kilitte doğrulama (özellik×rol taraması).
+- **Sistem Durumu › Supabase Kotaları:** DB/depolama boyutu, aylık aktif kullanıcı, bağlantılar, en büyük tablolar (canlı) + egress/edge/realtime (elle). Yalnız Site Sahibi; Yönetici için "Sistem Durumu: Supabase Kotaları" sürgüsü.
+- **Yeni özellik sürgüleri:** onay_kutusu, admin_guvenligi, uye_ayarlari, github_baglantisi, mesajlar_modulu, yorumlarim_sekmesi, hesap_tehlikeli_bolge. Worker sınaması artık Admin için de sürgü.
+- Sınır: kilit, 0195'te yamalanan fonksiyonlar ve menü üzerinden uygulanır; `profiles.role`'ü doğrudan okuyan başka SQL varsa kapsanmaz.

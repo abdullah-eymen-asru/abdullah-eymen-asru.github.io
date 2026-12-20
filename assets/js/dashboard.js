@@ -157,7 +157,7 @@ const NAV = [
       // budur (bkz. firstAvailableView).
       // Ana Ekran: rol/yetkiye göre erişilebilen TÜM modüller tek ekranda (kartlar + arama). Varsayılan açılış.
       { id: "me-hub", icon: "🧭", label: "Ana Ekran", module: "hub", role: null },
-      { id: "me-yorumlarim", icon: "💬", label: "Yorumlarım", module: "yorumlarim", role: null, defaultAcilis: false },
+      { id: "me-yorumlarim", icon: "💬", label: "Yorumlarım", module: "yorumlarim", role: null, defaultAcilis: false , ozellik: "yorumlarim_sekmesi" },
       // Her üye kendi verisini yedekler/geri yükler (KVKK taşınabilirlik); Site Sahibi aynı ekranda tam sistem araçlarını da görür.
       { id: "sys-yedek", icon: "📦", label: "Yedekleme & Verilerim", module: "sistemYedek", role: null, izin: "sistemyedek", defaultAcilis: false },
       { id: "me-panel", icon: "🙍", label: "Panelim", module: "panelim", role: null, defaultAcilis: false },
@@ -170,7 +170,7 @@ const NAV = [
       { id: "content-all", icon: "📚", label: "Tüm Yazılar & Projeler", module: "gy" },
       { id: "content-new", icon: "➕", label: "Yeni İçerik Ekle", module: "gy" },
       // Onay Kutusu: onaya gönderilen taslakları inceleme (onayla / düzeltme iste / iptal / sil) + yazara düzeltme notu. Yazar da kendi taslaklarının durumunu ve notlarını burada görür.
-      { id: "content-onay", icon: "✅", label: "Onay Kutusu", module: "onay", role: ["admin", "manager", "editor"] },
+      { id: "content-onay", icon: "✅", label: "Onay Kutusu", module: "onay", role: ["admin", "manager", "editor"] , ozellik: "onay_kutusu" },
       // role override: admin modülü (MODULES.admin) editor'e AÇILMAZ (sys-hesabim gibi sekmeler admin/manager
       // kalsın); bu iki sekme ise Yetki Ayarları'nda editor için de açılıp kapanır (migration 0066).
       // ozellik: owner kapattıysa (admin/manager/editor fark etmez) sekme hiç çizilmez; gerçek sınır RLS + worker.
@@ -205,8 +205,8 @@ const NAV = [
     group: "Kullanıcı & İletişim",
     icon: "👥",
     items: [
-      { id: "users-uye", icon: "👤", label: "Üye Ayarları", module: "uye" },
-      { id: "users-mesajlar", icon: "💬", label: "Sohbet / Mesajlar", module: "mesajlar" },
+      { id: "users-uye", icon: "👤", label: "Üye Ayarları", module: "uye" , ozellik: "uye_ayarlari" },
+      { id: "users-mesajlar", icon: "💬", label: "Sohbet / Mesajlar", module: "mesajlar" , ozellik: "mesajlar_modulu" },
     ],
   },
   {
@@ -230,7 +230,7 @@ const NAV = [
     icon: "⚙️",
     items: [
       { id: "sys-durum", icon: "🩺", label: "Sistem Durumu", module: "sistemDurumu", role: null, ozellik: "sistem_durumu", defaultAcilis: false },
-      { id: "sys-guvenlik", icon: "🛡️", label: "Admin Güvenliği", module: "guvenlik" },
+      { id: "sys-guvenlik", icon: "🛡️", label: "Admin Güvenliği", module: "guvenlik" , ozellik: "admin_guvenligi" },
       // MADDE 4: "Yetki Ayarları" eskiden "GitHub / Worker Bağlantı Durumu"
       // görünümünün ALTINDA, ikinci bir blok olarak duruyordu — aslında
       // bambaşka bir konu olduğu için artık KENDİ sekmesi. Script'i (gy)
@@ -249,9 +249,9 @@ const NAV = [
       // Demo Yetki & Görünürlük Paneli: owner her zaman; admin (rol:"admin" kapısı) salt-okunur görür, yazma DB'de.
       // Demo modunda görünen statik "Sistem / Metrikler" sayfası (gerçek R2/Supabase metriği DEĞİL).
       { id: "sys-metrik", icon: "📊", label: "Sistem / Metrikler", module: "demoMetrik", role: null, demoOnly: true, defaultAcilis: false },
-      { id: "sys-github", icon: "🔑", label: "GitHub / Worker Bağlantısı", module: "gy" },
+      { id: "sys-github", icon: "🔑", label: "GitHub / Worker Bağlantısı", module: "gy" , ozellik: "github_baglantisi" },
       { id: "sys-hakkimda", icon: "🙋", label: "Hakkımda & Sosyal Linkler", module: "gy" },
-      { id: "sys-hesabim", icon: "⚠️", label: "Hesabım (Tehlikeli Bölge)", module: "admin" },
+      { id: "sys-hesabim", icon: "⚠️", label: "Hesabım (Tehlikeli Bölge)", module: "admin" , ozellik: "hesap_tehlikeli_bolge" },
       // Grubun EN ALTI: Kriptografi & PQC (owner; admin yalnızca owner anahtarını açtıysa). Fail-closed: RPC hata verirse görünmez.
       { id: "sys-kripto", icon: "🔐", label: "Kriptografi & PQC", module: "kriptoPqc", role: "admin", izin: "kriptopqc", defaultAcilis: false },
     ],
@@ -282,7 +282,13 @@ function roleAllowed(required, profile) {
 
 // Rol kuralı + (varsa) dinamik izin kuralı. izin:"arsiv" -> r2_arsiv_yetkilerim()
 // sonucundan en az biri true (ya da kendisine şifreli dosya paylaşılmış) olmalı.
+const KILIT_ACIK_SEKMELER = new Set(["me-hub", "me-panel", "sys-yedek", "me-yorumlarim"]);   // ACİL KİLİT: owner dışında yalnız bunlar
 function gorunurMu(item, profile) {
+  if (!isDemoMode && profile.role !== "owner") {
+    const kl = profile.izinler?.kilit;
+    if (kl?.acil) return KILIT_ACIK_SEKMELER.has(item.id);
+    if (profile.role === "admin" && kl && kl.adminSistem === false) profile = { ...profile, role: "user" };   // yönetici ana şalteri kapalı: normal üye gibi
+  }
   // DEMO: yalnızca izinli demo sekmeleri ve yalnızca yapılandırmada açıksa; rol/izin RPC'leri hiç sorulmaz.
   if (isDemoMode) return demoSekmeAcikMi(item.id);
   if (item.demoOnly) return false; // demo'ya özel sekme, gerçek hesaplarda yok
@@ -391,7 +397,18 @@ async function izinleriYukle(rol) {
     // Profil: belgeler & bağlantılar (migration 0193): varsayılan KAPALI (yalnızca Site Sahibi) → hata/migration yoksa false (fail-closed).
     supabase.rpc("profil_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
   ]);
+  // Yetki Ayarları › Özellikler'e sonradan eklenen sekme sürgüleri (varsayılan AÇIK; hata/ağda açık) + sistem kilidi + Supabase Kotaları yetkisi.
+  // (Uzun sıralı Promise.all'a dokunmamak için ayrı sorgulanır.)
+  const EK_OZELLIKLER = ["onay_kutusu", "admin_guvenligi", "uye_ayarlari", "github_baglantisi", "mesajlar_modulu", "yorumlarim_sekmesi", "hesap_tehlikeli_bolge"];
+  const [ekDegerler, kilitDurumu, sistemKotalari] = await Promise.all([
+    Promise.all(EK_OZELLIKLER.map(ozellikSor)),
+    supabase.rpc("sistem_kilit_durumu").then((r) => (r.error ? null : r.data)).catch(() => null),
+    supabase.rpc("sistem_kota_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
+  ]);
+  const ekOzellik = Object.fromEntries(EK_OZELLIKLER.map((k, i) => [k, ekDegerler[i]]));
   return {
+    kilit: { acil: kilitDurumu?.acil_kilit === true, adminSistem: kilitDurumu?.admin_sistem_erisimi !== false },
+    sistemKotalari,
     arsiv,
     kvkk,
     sistemYedek,
@@ -409,7 +426,7 @@ async function izinleriYukle(rol) {
     hesapSorguYonetim,
     profil,
     araclar: { transkript: aracTranskript, medya_donustur: aracMedyaDonustur, medya_indir: aracMedyaIndir },
-    ozellikler: { ozel_icerik_yonetimi: ozelIcerik, dosya_paylasimi_yonetimi: dosyaPaylasimi, akademik_kutuphane: akademikKutuphane, sistem_durumu: sistemDurumuAcik, pdf_bol: pdfBolAcik, pdf_duzenle: pdfDuzenleAcik, arac_belge_goruntule: aracBelgeG, arac_belge_tarayici: aracBelgeT, arac_metadata: aracMeta, arac_donusturucu_editor: aracDonEd },
+    ozellikler: { ...ekOzellik, ozel_icerik_yonetimi: ozelIcerik, dosya_paylasimi_yonetimi: dosyaPaylasimi, akademik_kutuphane: akademikKutuphane, sistem_durumu: sistemDurumuAcik, pdf_bol: pdfBolAcik, pdf_duzenle: pdfDuzenleAcik, arac_belge_goruntule: aracBelgeG, arac_belge_tarayici: aracBelgeT, arac_metadata: aracMeta, arac_donusturucu_editor: aracDonEd },
   };
 }
 
@@ -587,22 +604,23 @@ function modulHatasiGoster(key, err, viewId, hedefEl) {
 
 /* HIZ: menüye dokunur dokunmaz (parmak basıldığında / fare üzerine gelince / odaklanınca) o sekmenin kodu ARKA PLANDA önceden yüklenir;
  * tıklama tamamlandığında modül çoğunlukla hazırdır (özellikle mobilde "Hesabım" gibi sekmelerin geç açılması azalır). Yetki/ağ hatası sessizce yok sayılır. */
-document.addEventListener("pointerdown", (o) => { const a = o.target?.closest?.("#dash-nav a[data-module]"); if (a && MODULES[a.dataset.module]?.src && !loadedModules.has(a.dataset.module)) ensureModuleLoaded(a.dataset.module, a.dataset.viewId).catch(() => {}); }, { passive: true, capture: true });
-document.addEventListener("mouseover", (o) => { const a = o.target?.closest?.("#dash-nav a[data-module]"); if (a && MODULES[a.dataset.module]?.src && !loadedModules.has(a.dataset.module)) ensureModuleLoaded(a.dataset.module, a.dataset.viewId).catch(() => {}); }, { passive: true });
-
-/** Modül inerken (yavaş ağ) görünümün boş/siyah kalmaması için 400 ms sonra küçük "Yükleniyor…" göstergesi; bitince kaldırılır. */
-function yukleniyorYerTutucu(hedef) {
-  if (!hedef) return () => {};
-  let kutu = null;
-  const z = setTimeout(() => {
-    if (hedef.querySelector(":scope > .dash-modul-yukleniyor")) return;
-    kutu = document.createElement("div"); kutu.className = "dash-modul-yukleniyor"; kutu.setAttribute("role", "status");
-    const h = document.createElement("span"); h.className = "dash-modul-halka"; h.setAttribute("aria-hidden", "true");
-    const t = document.createElement("span"); t.textContent = "Bölüm yükleniyor…";
-    kutu.append(h, t); hedef.prepend(kutu);
-  }, 400);
-  return () => { clearTimeout(z); kutu?.remove(); };
+/* KÖK NEDEN DÜZELTMESİ (Notlarım "boş açılıyor, yenileyince geliyor"): eski kod menüye dokununca modülü ÇALIŞTIRIYORDU (import = kendi kendini başlatan modül).
+ * Notlarım gibi şablonlu sekmelerin içeriği (slot) ancak tıklanınca showView'da oluşturulduğundan, modül "DOM yok" diye hiçbir şey çizmeden çalışıp
+ * "yüklendi" sayılıyordu → boş sayfa. Sayfa yenilenince slot önce kurulduğu için çalışıyordu. Artık ön yükleme YALNIZCA dosyayı indirir
+ * (<link rel="modulepreload">: çalıştırmaz); modül her zaman showView'da, slot kurulduktan sonra çalışır. */
+const onYuklenenler = new Set();
+function modulOnYukle(a) {
+  const key = a?.dataset?.module, ham = key && MODULES[key]?.src;
+  if (!ham) return;
+  let src; try { src = new URL(ham, import.meta.url).href; } catch { return; }
+  if (!src || loadedModules.has(key) || onYuklenenler.has(src)) return;
+  try { if (navigator.connection?.saveData) return; } catch { /* yok say */ }
+  onYuklenenler.add(src);
+  const l = document.createElement("link"); l.rel = "modulepreload"; l.href = src; document.head.append(l);
 }
+document.addEventListener("pointerdown", (o) => modulOnYukle(o.target?.closest?.("#dash-nav a[data-module]")), { passive: true, capture: true });
+document.addEventListener("mouseover", (o) => modulOnYukle(o.target?.closest?.("#dash-nav a[data-module]")), { passive: true });
+document.addEventListener("focusin", (o) => modulOnYukle(o.target?.closest?.("#dash-nav a[data-module]")), { passive: true });
 
 function ensureModuleLoaded(key, viewId, hedefEl) {
   if (!MODULES[key]?.src) return Promise.resolve(); // yerleşik görünüm (hub): yüklenecek script yok
@@ -1052,6 +1070,7 @@ async function showView(viewId, moduleKey, altArac = null) {
   if (viewId === "me-hub") hubuCiz();
 
   await ensureModuleLoaded(moduleKey, viewId);
+  bosGorunumBekcisi(viewId, moduleKey, target);
   if (ALT_KABUKLAR[viewId]) await altKabukAc(viewId, altArac);
   else if (!altArac) altSekmeleriBasaAl(target);
   // Yetki Ayarları: owner için "R2 Erişim İzni" bölümü (ayrı modül; gy modülüne dokunmaz)
@@ -1063,6 +1082,17 @@ async function showView(viewId, moduleKey, altArac = null) {
     }
   }
   if (viewId === "sys-yetki" && !altArac) altSekmeleriBasaAl(target);
+}
+
+/** Son güvenlik ağı: modül yüklendi ama 2,5 sn sonra görünümde hiçbir içerik yoksa (olası başlatma yarışı) sessizce boş kalmak yerine "Yeniden dene" gösterir. */
+function bosGorunumBekcisi(viewId, moduleKey, target) {
+  if (!MODULES[moduleKey]?.src || viewId === "me-hub") return;
+  setTimeout(() => {
+    if (activeViewId !== viewId || target.hidden) return;
+    const icerikVar = [...target.children].some((c) => !c.hidden && !c.classList.contains("dash-modul-yukleniyor") && (c.children.length || c.textContent.trim()));
+    if (icerikVar || target.querySelector(":scope > .dash-modul-hata")) return;
+    modulHatasiGoster(moduleKey, new Error("Bölüm içeriği oluşmadı (başlatma)"), viewId, target);
+  }, 2500);
 }
 
 function hubuCiz() {

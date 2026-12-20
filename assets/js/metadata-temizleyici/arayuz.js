@@ -52,11 +52,13 @@ export function metadataKartiYap() {
   let kayitlar = [];                                  // { dosya, durum, mesaj, rapor, sonuc }
   /* Safari/iOS dostu seçici: input display:none/hidden DEĞİL (görsel olarak gizli, klavyeyle odaklanır); bırakma alanı gerçek <label> olduğundan tıklama tarayıcıca doğrudan seçiciyi açar. */
   const girdi = el("input", { type: "file", multiple: true, class: "mt-girdi-gizli", "aria-label": "Metadata temizlenecek dosyalar" });
+  const secDugme = el("button", { type: "button", class: "md-btn mt-sec-dugme", text: "Dosya seç" });
+  secDugme.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); girdi.click(); });   // etiket bağlantısı bozulsa bile (Safari dâhil) seçici HER ZAMAN açılır
   const birak = el("label", { class: "dn-dropzone mt-birak" }, girdi,
     el("span", { class: "mt-birak-ikon", "aria-hidden": "true", text: "📥" }),
     el("strong", { text: "Dosyaları buraya sürükle ya da dokunup seç" }),
     el("span", { class: "dn-muted", text: "ZIP dâhil her tür dosya, birden çok dosya aynı anda eklenebilir. Dosyalar cihazından çıkmaz; orijinaller değişmez." }),
-    el("span", { class: "md-btn mt-sec-dugme", "aria-hidden": "true", text: "Dosya seç" }));
+    secDugme);
   /* ---- Temizlik modu: standart (tarayıcı) | sunucuda derin (yetkili) | rasterize PDF (sıfır sunucu) ---- */
   let mod = "otomatik", ekdosya = false, dpi = 150, sunucuYetkili = false;
   const gizlilik = el("p", { class: "mt-gizlilik", role: "status" });
@@ -237,7 +239,7 @@ export function metadataKartiYap() {
   return el("section", { class: "dn-kart mt-kart", "aria-label": "Evrensel Metadata Temizleyici" },
     el("h2", { text: "🧼 Evrensel Metadata Temizleyici" }),
     el("p", { class: "dn-muted", text: "Konum (GPS), cihaz modeli, yazar, yazılım, tarih, yorum ve gizli katmanları siler; temiz dosyayı bağımsız olarak yeniden tarayıp gerçek sonucu gösterir. Orijinal dosyaya dokunulmaz." }),
-    birak, girdi,
+    birak,
     el("div", { class: "mt-araclar mt-ana-eylem" }, hepsi), anaGizlilik, durum, ip.kok, liste, ozetKutu, gelismis,
     el("details", { class: "dn-muted mt-bilgi-kutu" }, el("summary", { text: "Metadata nedir? Ne siler, neyi silmez, yüzde ne demek?" }), el("p", { text: META_ACIKLAMA }),
       el("ul", {}, ...META_GRUPLARI.map((g) => el("li", {}, el("strong", { text: `${g.ad}: ` }), `${g.siler} Vazgeçtiğin şey: ${g.feragat}`))),

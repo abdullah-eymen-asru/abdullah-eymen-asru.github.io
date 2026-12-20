@@ -1196,3 +1196,7 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 | `github-icerik-yonetim` (`GITHUB_PAT`) | — | Contents: Read and write (yalnız site reposu) |
 
 Notlar: (1) GitHub yetkisiz token'a "403" yerine **"404 Not Found"** döner; Projects izni olsa bile repo izni yoksa 404 görürsün. (2) Classic token'da issue için ayrı bir okuma/yazma kapsamı yoktur, `repo` tek seçenektir. (3) Fine-grained token'da "Issues" izni vardır (Read/Write); Projects v2 resmî belgelerde yalnızca Classic token ve GitHub App ile anlatılır. (4) Token'ı güncelledikten sonra ilgili Worker'ın Secret'ını da değiştirip **Deploy** et; iki Worker'ın secret'ı ayrıdır. Sistem Durumu › Anahtarlar ve Bağlantılar › GitHub denetimi bu eksikleri gösterir.
+
+---
+## Tur 9: r2-arsiv-worker yeniden dağıtılmalı
+Profil dosya yerleşimi `profil/belgeler/<kayit>/…` oldu (eski yol okunur). Yeni uçlar: `/profil/klasorler`, `/profil/alt-klasor`, `/profil/anahtar-sil`. Yeni secret gerekmez.

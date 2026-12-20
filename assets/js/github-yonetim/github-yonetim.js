@@ -375,7 +375,7 @@ const OZELLIK_KATALOGU = [
     anahtar: "sistem_durumu_worker",
     baslik: "Sistem Durumu: Worker sınaması",
     aciklama: "Sistem Durumu sekmesindeki “Worker'ları sına” düğmesi. Cloudflare Worker kotasından düşer (her sınama Worker başına 1 istek); bu yüzden varsayılan KAPALI. Admin ve Site Sahibi her zaman kullanır.",
-    rolSutunlari: ["user", "special_user", "editor", "manager"],
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
   },
   {
     // tur 19 — PDF Düzenleyici (Araçlar altında ayrı sekme). Dönüştürücü yetkisi OLAN roller için ayrıca kapatılabilir; %100 tarayıcıda, veri sunucuya gitmez.
@@ -453,6 +453,40 @@ const OZELLIK_KATALOGU = [
     aciklama: "Dünya haber ajansları, ekonomi, teknoloji ve think-tank yayınlarından kişiselleştirilebilir okuma paneli (Araçlar › Gündem 360). Varsayılan KAPALI; her rol için ayrı açılır. Okuma listesi, yer imleri ve seçimler üyenin Supabase hesabındadır. Açıldığında üye, kaynak RSS adreslerine Cloudflare Worker üzerinden (günlük kota korumalı; bir çekim = 1 kota) erişir. Kişi bazlı erişim ve KİŞİ BAZLI GÜNLÜK KOTA burada değil: Sistem Yedeği › Depolama Durumu › 👥 Gündem 360 kullanıcı verileri.",
     rolSutunlari: ["admin", "manager", "editor", "special_user", "user", "owner"],
     kaynak: "kapali",
+  },
+  {
+    // Tur 9 — sonradan eklenen sekme sürgüleri (varsayılan AÇIK; owner her zaman görür). Menü: dashboard.js NAV `ozellik`.
+    anahtar: "onay_kutusu", baslik: "Onay Kutusu sekmesi", aciklama: "İçerik Yönetimi › Onay Kutusu (bekleyen içerik/talep onayları). Site Sahibi her zaman görür.",
+    rolSutunlari: ["editor", "manager", "admin"],
+  },
+  {
+    anahtar: "admin_guvenligi", baslik: "Admin Güvenliği sekmesi", aciklama: "Sistem › Admin Güvenliği (2FA, oturumlar, güvenlik ayarları). Site Sahibi her zaman görür.",
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
+  },
+  {
+    anahtar: "uye_ayarlari", baslik: "Üye Ayarları sekmesi", aciklama: "Kullanıcılar › Üye Ayarları. Site Sahibi her zaman görür.",
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
+  },
+  {
+    anahtar: "github_baglantisi", baslik: "GitHub / Worker Bağlantısı sekmesi", aciklama: "Sistem › GitHub / Worker Bağlantısı. Kapatılırsa sekme gizlenir; asıl yetki worker'da ayrıca denetlenir.",
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
+  },
+  {
+    anahtar: "mesajlar_modulu", baslik: "Sohbet / Mesajlar sekmesi", aciklama: "Kullanıcılar › Sohbet / Mesajlar.",
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
+  },
+  {
+    anahtar: "yorumlarim_sekmesi", baslik: "Yorumlarım sekmesi", aciklama: "Hesabım › Yorumlarım.",
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
+  },
+  {
+    anahtar: "hesap_tehlikeli_bolge", baslik: "Hesabım (Tehlikeli Bölge) sekmesi", aciklama: "Hesap silme/dondurma gibi geri alınamaz işlemlerin bulunduğu sekme. Kapatılırsa rol için menüden kalkar.",
+    rolSutunlari: ["user", "special_user", "editor", "manager", "admin"],
+  },
+  {
+    // bkz. migration 0195 — Supabase Kotaları alt sekmesi (Sistem Durumu). VARSAYILAN KAPALI: yalnızca Site Sahibi; Yönetici için bu sürgü açılır.
+    anahtar: "sistem_kotalari", baslik: "Sistem Durumu: Supabase Kotaları", aciklama: "Sistem Durumu › Supabase Kotaları (veritabanı/depolama boyutu, aylık aktif kullanıcı, bağlantılar, en büyük tablolar, elle girilen egress/edge/realtime). Varsayılan KAPALI; Site Sahibi her zaman görür.",
+    rolSutunlari: ["admin"], kaynak: "kapali",
   },
   {
     // bkz. migration 0193 — Profil sekmesi (belgeler/sertifikalar/etkinlikler + bağlantılar) yönetimi. VARSAYILAN KAPALI: yalnızca Site Sahibi; Yönetici için bu sürgü açılır.
@@ -6427,6 +6461,7 @@ async function yetkiAyarlariTablosunuYukle() {
     });
     yetkiBilgiKur(alan, OZELLIK_KATALOGU);
     yaAramaUygula();
+    if (sahipMi) { try { const m = await import("./sistem-kilitleri.js"); await m.sistemKilitleriKur(alan, { supabase, katalog: OZELLIK_KATALOGU, bildir: (t, k) => showMessage(msgEl, t, k) }); } catch (h) { console.error("Sistem kilitleri kurulamadı:", h); } }
 
     alan.querySelectorAll('input[data-ya-ozellik]').forEach((input) => {
       input.addEventListener("change", async () => {

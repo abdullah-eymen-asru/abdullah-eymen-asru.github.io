@@ -676,3 +676,14 @@
 .nt-yazi a, .nt-ozet a, .nt-kok .nt-yazi a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: text; overflow-wrap: anywhere; }
 .nt-yazi a:hover { text-decoration-thickness: 2px; }
 .nt-yazi a::after { content: "↗"; font-size: .72em; margin-left: 2px; opacity: .7; text-decoration: none; display: inline-block; }
+
+/* --- Tur 9: imleç/odak görünürlüğü, boş alana tıklayınca yazma, ana klasöre bırakma alanı --- */
+.nt-yazi, .nt-baslik-girdi { caret-color: var(--accent); cursor: text; }
+.nt-yazi { min-height: max(320px, 50vh); -webkit-user-modify: read-write; border-left: 0 !important; border-right: 0 !important; box-shadow: none; }
+.nt-yazi-kolon { cursor: text; }
+.nt-yazi-kolon :where(button, a, summary, select, label) { cursor: pointer; }
+.nt-yazi-kolon:focus-within { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 70%, transparent); }
+.nt-yazi:focus-visible, .nt-yazi:focus { outline: 0; }
+.nt-baslik-girdi:focus, .nt-yazi:focus { background: color-mix(in srgb, var(--accent) 5%, transparent); border-radius: 6px; }
+.nt-kok-birak { display: none; align-items: center; gap: 8px; margin: 4px 6px 8px; padding: 12px 10px; font-size: .86rem; font-weight: 600; color: var(--accent); border: 2px dashed var(--accent); border-radius: 10px; }
+.nt-surukleniyor > .nt-kok-birak { display: flex; }

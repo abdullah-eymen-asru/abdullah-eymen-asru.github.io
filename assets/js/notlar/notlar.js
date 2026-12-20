@@ -938,10 +938,12 @@ function suruklenebilirYap(dugum, tur, id) {
     o.dataTransfer.setData("text/plain", id);
     o.dataTransfer.effectAllowed = "move";
     dugum.classList.add("nt-suruklenen");
+    $("nt-agac")?.classList.add("nt-surukleniyor");                 // "Ana klasöre taşı" bırakma alanı görünür olur
   });
   dugum.addEventListener("dragend", () => {
     S.surukle = null;
     dugum.classList.remove("nt-suruklenen");
+    $("nt-agac")?.classList.remove("nt-surukleniyor");
   });
 }
 
@@ -949,6 +951,10 @@ function agacCiz() {
   const kap = $("nt-agac");
   const sayim = sayimlariHesapla();
   kap.replaceChildren();
+  // Sürükleme sırasında görünen "Ana klasöre taşı" alanı (alt klasörü + içindekileri en üste çıkarır)
+  const kokAlan = el("div", { class: "nt-kok-birak", role: "presentation" }, ikon("folder"), el("span", { text: "Ana klasöre taşı (buraya bırak)" }));
+  birakHedefiYap(kokAlan, null);
+  kap.append(kokAlan);
 
   const yurut = (ustId, derinlik) => {
     for (const k of altKlasorler(ustId)) {
@@ -1450,10 +1456,11 @@ function birakHedefiYap(dugum, hedefId) {
     o.preventDefault();
     dugum.classList.add("nt-birak-hedef");
   });
-  dugum.addEventListener("dragleave", () => dugum.classList.remove("nt-birak-hedef"));
+  dugum.addEventListener("dragleave", (o) => { if (!o.relatedTarget || !dugum.contains(o.relatedTarget)) dugum.classList.remove("nt-birak-hedef"); });
   dugum.addEventListener("drop", async (o) => {
     o.preventDefault();
     dugum.classList.remove("nt-birak-hedef");
+    $("nt-agac")?.classList.remove("nt-surukleniyor");
     const s = S.surukle;
     S.surukle = null;
     if (!s || s.id === hedefId) return;
@@ -3776,6 +3783,13 @@ function baglantilariKur() {
     /* eski tarayıcı */
   }
   yazi().addEventListener("keydown", yaziTusu);
+  // Yazı sütununun boş yerine (metnin altına/yanına) tıklayınca doğrudan yazı alanına odaklan: fare, trackpad ve dokunma
+  $("nt-govde").closest(".nt-yazi-kolon")?.addEventListener("pointerup", (o) => {
+    if (o.button > 0 || o.target.closest("input,textarea,select,button,a,summary,details,[contenteditable],label")) return;
+    if (window.getSelection()?.toString()) return;                   // kullanıcı metin seçiyorsa dokunma
+    yazi().focus({ preventScroll: true });
+    if (!imlecEditordeMi()) imleciSonaTasi();
+  });
   yazi().addEventListener("input", () => {
     yaziyiKontrolEt();
     sozcukGuncelle();

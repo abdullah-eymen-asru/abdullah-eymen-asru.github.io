@@ -6,8 +6,9 @@
  * Kendi kendini başlatır (dashboard bu modülü sekme ilk açıldığında import eder). CSP: innerHTML yok, satır içi stil/olay yok.
  */
 import { supabase } from "../core/supabase-client.js";
+import { onayIste } from "../github-yonetim/onay-penceresi.js";
 import { hata as trHata } from "../core/hata-metni.js";
-import { el, BELGE_TURLERI, BOLUMLER, aramaMetni, aramaEslesir, sirala, yeniId, dosyaAdiYap, dosyaIkon, boyutYaz, guvenliUrl, mdYerlestir } from "./ortak.js";
+import { belgeTurleriUygula, el, BELGE_TURLERI, BOLUMLER, aramaMetni, aramaEslesir, sirala, yeniId, dosyaAdiYap, dosyaIkon, boyutYaz, guvenliUrl, mdYerlestir } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 import * as depo from "./depo.js";
 
@@ -292,21 +293,50 @@ function bolumPaneli() {
   return bolge;
 }
 
+/* ------------------------------ belge türleri (ad/ikon düzenle, yeni ekle) ------------------------------ */
+function turYoneticisi() {
+  const kap = el("div", { class: "pf-tur-yonetici" }, el("h4", { text: "Belge türleri" }), el("p", { class: "pf-not", text: "Adı ve simgeyi değiştirebilir, yeni tür ekleyebilirsin. Yerleşik türler silinmez (kayıtların bozulmaması için)." }));
+  const satirlar = [];
+  const satirEkle = (k, v) => {
+    const ad = girdi(v.ad, { maxlength: "40", "aria-label": "Tür adı" }), ikon = girdi(v.ikon, { maxlength: "4", "aria-label": "Simge", class: "pf-y-girdi pf-tur-ikon" });
+    const satir = el("div", { class: "pf-tur-satir" }, ikon, ad);
+    satirlar.push({ k, ad, ikon }); kap.append(satir);
+  };
+  Object.entries(BELGE_TURLERI).forEach(([k, v]) => satirEkle(k, v));
+  const yeniAd = girdi("", { maxlength: "40", placeholder: "Yeni tür adı", "aria-label": "Yeni tür adı" }), yeniIkon = girdi("📌", { maxlength: "4", "aria-label": "Yeni tür simgesi", class: "pf-y-girdi pf-tur-ikon" });
+  kap.append(el("div", { class: "pf-tur-satir" }, yeniIkon, yeniAd, btn("＋ Ekle", "", () => {
+    const ad = yeniAd.value.trim(); if (!ad) { yeniAd.focus(); return; }
+    const k = `t_${Math.random().toString(36).slice(2, 8)}`; BELGE_TURLERI[k] = { ad, ikon: yeniIkon.value || "📌" };
+    satirEkle(k, BELGE_TURLERI[k]); yeniAd.value = "";
+  })));
+  kap.append(btn("💾 Türleri kaydet", "pf-btn-birincil", async () => {
+    const ozel = {}; satirlar.forEach((s) => { const ad = s.ad.value.trim(); if (ad) ozel[s.k] = { ad, ikon: s.ikon.value.trim() || "📎" }; });
+    if (await islem(() => depo.ayarKaydet(durum, { belge_turleri: ozel }), "Türler kaydedildi.")) { belgeTurleriUygula(ozel); ciz(); }
+  }));
+  return kap;
+}
+
 /* ------------------------------ ayarlar sekmesi ------------------------------ */
 function ayarPaneli() {
   const a = durum.ayar, kap = el("div", { class: "pf-y-ayar" });
   const anahtar = (etiket, ipucu, deger, degisince) => { const c = el("input", { type: "checkbox", role: "switch" }); c.checked = deger; c.addEventListener("change", () => degisince(c)); return el("label", { class: "pf-y-ayar-satir" }, c, el("span", {}, el("strong", { text: etiket }), el("small", { class: "pf-not", text: ipucu }))); };
   const kapat = async (c, adlar, mesajKapat, anahtarAdi) => {
     const acik = c.checked, n = adlar.reduce((t, b) => t + durum.bolumler[b].ogeler.filter((o) => !o.gizli).length + durum.bolumler[b].klasorler.filter((k) => !k.gizli).length, 0);
-    if (!acik && !confirm(`${mesajKapat}\n\nZiyaretçiler (${n} herkese açık kayıt/klasör dahil) hiçbir veriye ve PDF’e ulaşamaz; eski adresler 404 verir. Kayıtların silinmez; yeniden açınca aynen geri gelir. GitHub’a hiçbir şey yazılmaz.`)) { c.checked = true; return; }
+    let indeks = false;
+    if (!acik) {
+      if (!(await onayIste({ baslik: "Kapatılsın mı?", tehlikeli: true, onayMetin: "Evet, kapat", ozet: `${mesajKapat} Ziyaretçiler (${n} herkese açık kayıt/klasör dahil) hiçbir veriye ve PDF’e ulaşamaz; eski adresler 404 verir.`, not: "Kayıtların silinmez; yeniden açınca aynen geri gelir. Arama motoru görünürlüğü de otomatik kapanır." }))) { c.checked = true; return; }
+    } else if (anahtarAdi === "sayfa_acik") {
+      // Herkese açmadan ÖN ONAY (son kez): ziyaretçilerin neyi göreceği açıkça yazılır; ardından arama motoru tercihi sorulur.
+      if (!(await onayIste({ baslik: "Profil sayfası HERKESE açılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese aç", vazgecMetin: "Vazgeç", ozet: `Sayfa yayına girer: ${durum.bolumler.belgeler.ogeler.filter((o) => !o.gizli).length} herkese açık belge/etkinlik ve ${durum.bolumler.baglantilar.ogeler.filter((o) => !o.gizli).length} bağlantı ziyaretçilere görünür; PDF’ler indirilebilir.`, not: "“Gizli” işaretli kayıtlar görünmez. İstediğin an tekrar kapatabilirsin." }))) { c.checked = false; return; }
+      indeks = await onayIste({ baslik: "Arama motorlarında da görünsün mü?", onayMetin: "Evet, indekslensin", vazgecMetin: "Hayır, yalnızca adresi bilenler", ozet: "Evet dersen Google gibi arama motorları sayfayı indeksleyebilir. Hayır dersen sayfa açık olur ama aramalarda çıkmaz (noindex).", not: "Bunu daha sonra “Arama motorlarında görünsün” anahtarından değiştirebilirsin." });
+    }
     const s = await islem(async () => {
-      if (!acik) { await depo.ayarKaydet(durum, { [anahtarAdi]: false }); return 0; }
-      await depo.ayarKaydet(durum, { [anahtarAdi]: true });
-      let geri = 0; for (const b of Object.keys(BOLUMLER)) { const g = depo.geriYayinlanabilirler(durum, b); geri += g.ogeler.length + g.klasorler.length; }
-      return geri;
+      if (!acik) { await depo.ayarKaydet(durum, { [anahtarAdi]: false, ...(anahtarAdi === "sayfa_acik" ? { arama_motoru_acik: false } : {}) }); return 0; }
+      await depo.ayarKaydet(durum, { [anahtarAdi]: true, ...(anahtarAdi === "sayfa_acik" ? { arama_motoru_acik: indeks } : {}) });
+      return 0;
     }, acik ? "Açıldı." : "Kapatıldı.");
     if (s === null) c.checked = !acik;
-    else if (acik && s > 0 && confirm(`Kapatılmadan önce herkese açık olan ${s} kayıt/klasör gizlide bekliyor. Şimdi geri yayınlansın mı?`)) await islem(async () => { for (const b of Object.keys(BOLUMLER)) await depo.geriYayinla(durum, b); }, "Geri yayınlandı.");
+    else { try { sessionStorage.removeItem("aea_profil_menu"); } catch { /* yok say */ } }   // menü bağlantısı hemen güncellensin
     ciz();
   };
   const baslik = girdi(a.baslik, { maxlength: "60" }), bBaslik = girdi(a.belgeler_baslik, { maxlength: "60" }), lBaslik = girdi(a.baglantilar_baslik, { maxlength: "60" }), aciklama = girdi(a.aciklama, { maxlength: "300" });
@@ -319,12 +349,14 @@ function ayarPaneli() {
   kap.append(
     el("div", { class: "pf-bildirim", role: "note" }, el("p", { text: "🔒 Tüm Profil verisi Supabase’te, dosyalar Cloudflare R2’dedir; GitHub’a hiçbir şey yazılmaz. Kapalı sayfa/bölümde ziyaretçiler hiçbir veri/PDF alamaz; yalnızca sen ve yetkilendirdiğin yönetici görür." })),
     anahtar("Profil sayfası herkese açık", "Kapalıyken menüde görünmez; adres açılırsa “yayında değil” yazar; sitemap ve indeksten çıkar.", a.sayfa_acik !== false, (c) => kapat(c, Object.keys(BOLUMLER), "Profil sayfası tamamen kapatılacak.", "sayfa_acik")),
+    anahtar("🔎 Arama motorlarında görünsün", "Yalnızca sayfa açıkken etkilidir. Kapalıyken sayfa noindex olur (Google vb. listelemez).", a.arama_motoru_acik === true, (c) => islem(async () => { if (c.checked && a.sayfa_acik === false) throw new Error("Önce Profil sayfasını herkese aç."); await depo.ayarKaydet(durum, { arama_motoru_acik: c.checked }); }, "Kaydedildi.").then((r) => { if (r === null) c.checked = !c.checked; })),
     anahtar("🎓 Belgeler & Etkinlikler bölümü açık", "Kapatınca yalnızca bu bölüm gizlenir.", a.belgeler_acik !== false, (c) => kapat(c, ["belgeler"], "Belgeler bölümü kapatılacak.", "belgeler_acik")),
     anahtar("🔗 Bağlantılar bölümü açık", "Kapatınca yalnızca bu bölüm gizlenir.", a.baglantilar_acik !== false, (c) => kapat(c, ["baglantilar"], "Bağlantılar bölümü kapatılacak.", "baglantilar_acik")),
     cv,
     bekleyen ? el("div", { class: "pf-bildirim" }, el("p", { text: `${bekleyen} kayıt/klasör, kapatma sırasında gizlendi ve geri yayınlanmayı bekliyor.` }), btn("↩ Hepsini geri yayınla", "", async () => { if (await islem(async () => { for (const b of Object.keys(BOLUMLER)) await depo.geriYayinla(durum, b); }, "Geri yayınlandı (kapalı bölüm/klasördekiler gizli kalır).")) ciz(); })) : null,
     el("div", { class: "pf-y-izgara" }, alan("Sayfa başlığı", baslik), alan("Sayfa açıklaması", aciklama), alan("Belgeler sekme adı", bBaslik), alan("Bağlantılar sekme adı", lBaslik), alan("Belgeler varsayılan sırası", bSira), alan("Bağlantılar varsayılan sırası", lSira)),
     kaydetMetin,
+    turYoneticisi(),
     el("p", { class: "pf-not" }, "Değişiklikler anında yansır (derleme beklenmez). ", el("a", { href: "../icerik/profil.html", target: "_blank", rel: "noopener", text: "Profil sayfasını aç ↗" })),
     el("p", { class: "pf-not", text: "Dosyalar arama motorlarına kapalıdır (noindex); sayfadaki metinler ise sayfa açıkken indekslenebilir. Gizli kayıtlar hiçbir yerde indekslenmez." }),
   );
@@ -348,6 +380,7 @@ async function basla() {
     const { data: yetki, error } = await supabase.rpc("profil_yetkili");
     if (error || yetki !== true) { kok.replaceChildren(el("p", { class: "auth-message error", text: "Bu bölüm yalnızca Site Sahibi ve yetkilendirilmiş yöneticiler içindir (Yetki Ayarları › Özellikler › Profil)." })); return; }
     durum = await depo.yukle();
+    belgeTurleriUygula(durum.ayar?.belge_turleri);
     ciz();
   } catch (h) {
     kok.replaceChildren(el("p", { class: "auth-message error", role: "alert", text: `Profil verisi yüklenemedi: ${trHata(h)}` }), btn("Yeniden dene", "", basla));

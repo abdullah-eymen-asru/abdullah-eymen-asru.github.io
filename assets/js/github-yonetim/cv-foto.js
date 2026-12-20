@@ -282,7 +282,7 @@ export function fotoPaneliKur(ctx) {
 const CV_AD = "ozgecmis.pdf", CV_MAX = 25 * 1024 * 1024, R2_URL = "https://r2-arsiv-worker.aeymena.workers.dev";
 
 export function cvPaneliKur(ctx) {
-  const { ghGetContents, ghDeleteFile, b64Decode, CONFIG_YOLU, supabase, showMessage, trHata, panelListeleriniTazele } = ctx;
+  const { ghGetContents, ghPutFile, ghDeleteFile, b64Decode, CONFIG_YOLU, supabase, showMessage, trHata, panelListeleriniTazele } = ctx;
   const kok = document.getElementById("cv-kaynaklar"), ayarKok = document.getElementById("cv-ayarlar"), mesaj = document.getElementById("cv-message"), ozetEl = document.getElementById("cv-mevcut");
   if (!kok) return { yukle: async () => {} };
   const rapor = (m, tur = "success") => showMessage(mesaj, m, tur);
@@ -392,15 +392,48 @@ export function cvPaneliKur(ctx) {
   }
 
   /* ---- arayüz ---- */
-  function onizleKur(kap, kaynak, adres, d) {
+  /** BÜYÜK ÖNİZLEME PENCERESİ: dosya istek üzerine (düğmeyle) açılır; sayfa açılırken hiçbir PDF indirilmez/çözülmez (eski sürümde 15 MB / 380 sayfalık PDF
+   *  panel açılır açılmaz PDF.js ile çözülüp arayüzü donduruyordu). Gösterim tarayıcının yerleşik okuyucusuyla (blob:) yapılır: akıcı, kasmaz. */
+  function onizlemePenceresi(baslik, adresGetir, indirAdres, dogrudan = false) {
+    const onceki = document.activeElement;
+    const kapat = () => { arka.remove(); document.body.classList.remove("pnl-cv-modal-acik"); document.removeEventListener("keydown", tus, true); if (blobUrl) URL.revokeObjectURL(blobUrl); onceki?.focus?.(); };
+    const tus = (ev) => { if (ev.key === "Escape") { ev.stopPropagation(); kapat(); } };
+    let blobUrl = null;
+    const govde = e("div", "pnl-cv-modal-govde"), durum = e("p", "pnl-cv-modal-durum", "Yükleniyor…");
+    govde.append(durum);
+    const kapatD = e("button", "pnl-cv-modal-kapat", "✕ Kapat"); kapatD.type = "button"; kapatD.addEventListener("click", kapat);
+    const ust = e("div", "pnl-cv-modal-ust", null); ust.append(e("strong", null, baslik));
+    const sag = e("div", "pnl-cv-modal-sag");
+    if (indirAdres) { const a = e("a", "pnl-btn", "⬇ İndir"); a.href = indirAdres; a.target = "_blank"; a.rel = "noopener noreferrer"; sag.append(a); }
+    sag.append(kapatD); ust.append(sag);
+    const kutu = e("div", "pnl-cv-modal"); kutu.setAttribute("role", "dialog"); kutu.setAttribute("aria-modal", "true"); kutu.setAttribute("aria-label", baslik);
+    kutu.append(ust, govde);
+    const arka = e("div", "pnl-cv-modal-arka"); arka.append(kutu);
+    arka.addEventListener("mousedown", (ev) => { if (ev.target === arka) kapat(); });
+    document.addEventListener("keydown", tus, true); document.body.classList.add("pnl-cv-modal-acik"); document.body.append(arka); kapatD.focus();
     (async () => {
       try {
-        if (kaynak === "dis") { const f = document.createElement("iframe"); f.className = "pnl-cv-onizleme"; f.src = adres; f.title = "Dış CV önizlemesi"; f.setAttribute("referrerpolicy", "no-referrer"); f.setAttribute("sandbox", "allow-scripts allow-same-origin"); kap.replaceWith(f); return; }
-        if (d.ayar.r2_durum === "public") { const m = await import("../pdf-okuyucu/evrensel-pdf.js"); await m.evrenselPdfGoster(kap, { url: adres }, { baslik: "R2 CV", yukseklik: 240 }); return; }
-        const r = await workerCagir("/profil/indir", { ad: CV_AD, satir_ici: true });         // pasif (private/): yalnızca yetkili, kısa ömürlü imzalı adres
-        const f = document.createElement("iframe"); f.className = "pnl-cv-onizleme"; f.src = r.url; f.title = "R2 CV önizlemesi (pasif)"; f.setAttribute("referrerpolicy", "no-referrer"); kap.replaceWith(f);
-      } catch { kap.replaceChildren(e("p", "muted", "Önizleme açılamadı; “Aç” bağlantısını kullan.")); }
+        const adres = await adresGetir();
+        if (dogrudan) { const f0 = e("iframe", "pnl-cv-modal-cerceve"); f0.title = baslik; f0.src = adres; f0.referrerPolicy = "no-referrer"; govde.replaceChildren(f0); return; }
+        const r = await fetch(adres, { credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!r.ok) throw new Error(`Dosya alınamadı (HTTP ${r.status}).`);
+        const blob = new Blob([await r.arrayBuffer()], { type: "application/pdf" });
+        blobUrl = URL.createObjectURL(blob);
+        const f = e("iframe", "pnl-cv-modal-cerceve"); f.title = baslik; f.src = blobUrl; f.referrerPolicy = "no-referrer";
+        govde.replaceChildren(f);
+      } catch (h) {
+        govde.replaceChildren(e("p", "pnl-cv-modal-durum", `Önizleme açılamadı (${trHata(h)}). ${indirAdres ? "“İndir” ile dosyayı açabilirsin." : ""}`));
+      }
     })();
+  }
+  function onizleDugmesi(kaynak, adres, d) {
+    const b = e("button", "pnl-btn pnl-btn-birincil", "👁 Önizle (büyük pencere)"); b.type = "button";
+    b.addEventListener("click", () => {
+      if (kaynak === "dis") return onizlemePenceresi("Dış CV bağlantısı", async () => adres, adres, true);
+      if (d.ayar.r2_durum === "public") return onizlemePenceresi("R2 CV", async () => adres, adres);
+      onizlemePenceresi("R2 CV (pasif · yalnızca sen)", async () => (await workerCagir("/profil/indir", { ad: CV_AD, satir_ici: true })).url, null);
+    });
+    return b;
   }
   function kart(d, kaynak) {
     const r2 = kaynak === "r2", var_ = r2 ? d.ayar.r2_durum !== "yok" : !!d.ayar.dis_url, birincil = d.ayar.kaynak === kaynak;
@@ -412,8 +445,9 @@ export function cvPaneliKur(ctx) {
     ust.append(sur); k.append(ust);
     const adres = r2 ? `${R2_URL}/cv` : d.ayar.dis_url;
     k.append(e("p", "pnl-cv-adres", var_ ? `${r2 ? `${CV_AD} · ${boyut(d.ayar.r2_boyut || 0)} · ${d.ayar.r2_durum === "public" ? "public/cv" : "private/cv"}` : adres}` : "Bu kaynakta CV yok."));
+    if (r2) k.append(e("p", "pnl-cv-yol", `📂 R2 konumu: kova › ${d.ayar.r2_durum === "private" ? "private" : "public"}/cv/${CV_AD} — Yeni yüklemede dosya BU klasöre (cv/) kaydedilir; Profil belgeleri ise profil/belgeler/<belge-kimliği>/ altına gider. Klasörleri “Medya & Takip › R2 Arşiv”den de görebilirsin.`));
     const eylem = e("div", "pnl-cv-eylem");
-    if (var_) { const onizle = e("div", "pnl-cv-onizleme"); k.append(onizle); onizleKur(onizle, kaynak, adres, d); if (!r2 || d.ayar.r2_durum === "public") { const a = e("a", "btn-secondary csp-w-auto", "Aç ↗"); a.href = adres; a.target = "_blank"; a.rel = "noopener noreferrer"; eylem.append(a); } }
+    if (var_) { eylem.append(onizleDugmesi(kaynak, adres, d)); if (!r2 || d.ayar.r2_durum === "public") { const a = e("a", "btn-secondary csp-w-auto", "Aç ↗"); a.href = adres; a.target = "_blank"; a.rel = "noopener noreferrer"; eylem.append(a); } }
     if (r2) {
       const f = document.createElement("input"); f.type = "file"; f.accept = "application/pdf,.pdf"; f.setAttribute("aria-label", "R2 için PDF seç");
       const y = e("button", "btn-primary csp-w-auto", var_ ? "Değiştir…" : "Yükle…"); y.type = "button"; y.addEventListener("click", () => (f.files[0] ? yukleR2(d, f.files[0]) : rapor("Önce bir PDF seç.", "error")));
@@ -425,6 +459,44 @@ export function cvPaneliKur(ctx) {
     }
     if (var_) { const sb = e("button", "btn-danger csp-w-auto", "Sil…"); sb.type = "button"; sb.addEventListener("click", () => silKaynak(d, kaynak)); eylem.append(sb); }
     k.append(eylem); return k;
+  }
+  /* ---- GitHub deposuna kopya (isteğe bağlı): seçilen klasöre commit ---- */
+  const GH_KLASOR_ANAHTAR = "aea_cv_gh_klasor";
+  const ghKlasor = () => { try { return localStorage.getItem(GH_KLASOR_ANAHTAR) || "assets/cv"; } catch { return "assets/cv"; } };
+  const klasorGecerli = (k) => /^[A-Za-z0-9][A-Za-z0-9._\-\/]{0,100}$/.test(k) && !k.includes("..") && !k.endsWith("/");
+  async function githubKart() {
+    const k = e("div", "pnl-cv-kart"), ust = e("div", "pnl-cv-ust");
+    ust.append(e("strong", null, "🐙 GitHub deposuna da ekle (isteğe bağlı kopya)"));
+    k.append(ust, e("p", "pnl-cv-yol", "Seçtiğin repo klasörüne PDF’in bir kopyası commit edilir (ör. yedek ya da sabit adres için). Sitede görünen CV’yi etkilemez; birincil kaynak yukarıdaki R2/dış bağlantıdır. İşlem GitHub’a 1 commit atar."));
+    const klasor = document.createElement("input"); klasor.type = "text"; klasor.className = "pnl-cv-girdi"; klasor.value = ghKlasor(); klasor.placeholder = "Repo klasörü (ör. assets/cv)"; klasor.setAttribute("aria-label", "GitHub klasörü"); klasor.spellcheck = false;
+    const dosya = document.createElement("input"); dosya.type = "file"; dosya.accept = "application/pdf,.pdf"; dosya.className = "pnl-cv-dosya"; dosya.setAttribute("aria-label", "GitHub için PDF seç");
+    const durum = e("p", "pnl-cv-adres", "Kontrol ediliyor…");
+    const eylem = e("div", "pnl-cv-eylem"), ekle = e("button", "pnl-btn pnl-btn-birincil", "⬆ GitHub’a ekle…"); ekle.type = "button";
+    const sil = e("button", "pnl-btn pnl-btn-tehlike", "Kopyayı sil…"); sil.type = "button"; sil.hidden = true;
+    const yolu = () => `${klasor.value.trim().replace(/^\/+/, "")}/${CV_AD}`;
+    let mevcutSha = null;
+    const kontrol = async () => {
+      if (!klasorGecerli(klasor.value.trim())) { durum.textContent = "Geçerli bir klasör yolu yaz (harf, rakam, . _ - /)."; sil.hidden = true; return; }
+      try { const f = await ghGetContents(yolu()); mevcutSha = f?.sha || null; durum.textContent = f ? `Bu klasörde kopya var: ${yolu()} (${boyut(f.size || 0)})` : `Bu klasörde kopya yok → eklenecek yol: ${yolu()}`; sil.hidden = !f; }
+      catch (h) { durum.textContent = `GitHub okunamadı: ${trHata(h)}`; sil.hidden = true; }
+    };
+    klasor.addEventListener("change", kontrol);
+    ekle.addEventListener("click", async () => {
+      const kl = klasor.value.trim().replace(/^\/+/, ""); const f = dosya.files[0];
+      if (!klasorGecerli(kl)) return rapor("Klasör yolu geçersiz.", "error");
+      if (!f) return rapor("Önce bir PDF seç.", "error");
+      try { await pdfDogrula(f); } catch (h) { return hataGoster(h, "Dosya reddedildi"); }
+      if (!(await onayIste({ baslik: "CV GitHub deposuna eklensin mi?", ozet: [`+ Dosya: ${kl}/${CV_AD} (${boyut(f.size)})`, mevcutSha ? "~ Aynı yoldaki kopyanın üzerine yazılır" : "+ Yeni dosya", "~ GitHub’a 1 commit atılır; site birkaç dakika içinde yeniden derlenir", "+ Sitede görünen CV değişmez"], onayMetin: "Evet, ekle" }))) return;
+      try { rapor("GitHub’a yükleniyor…"); await ghPutFile(`${kl}/${CV_AD}`, await blobB64(f), "CV kopyası eklendi/güncellendi", mevcutSha); try { localStorage.setItem(GH_KLASOR_ANAHTAR, kl); } catch { /* yok say */ } rapor(`✔ GitHub’a eklendi: ${kl}/${CV_AD}`); dosya.value = ""; await kontrol(); } catch (h) { hataGoster(h, "GitHub’a eklenemedi"); }
+    });
+    sil.addEventListener("click", async () => {
+      if (!mevcutSha || !(await onayIste({ baslik: "GitHub’daki CV kopyası silinsin mi?", tehlikeli: true, ozet: [`− Silinir: ${yolu()}`, "~ GitHub’a 1 commit atılır", "+ Sitede görünen CV etkilenmez"], onayMetin: "Evet, sil" }))) return;
+      try { await ghDeleteFile(yolu(), mevcutSha, "CV kopyası silindi"); rapor("✔ GitHub kopyası silindi."); mevcutSha = null; await kontrol(); } catch (h) { hataGoster(h, "Silinemedi"); }
+    });
+    eylem.append(ekle, sil);
+    k.append(e("label", "pnl-cv-alan", "Repo klasörü"), klasor, e("label", "pnl-cv-alan", "PDF dosyası"), dosya, durum, eylem);
+    kontrol();
+    return k;
   }
   function eskiKart(d) {
     const k = e("div", "pnl-cv-kart pnl-birincil"), ust = e("div", "pnl-cv-ust");
@@ -460,7 +532,7 @@ export function cvPaneliKur(ctx) {
       const d = await durumOku();
       const kartlar = [];
       if (!d.yeniSistem && d.eski) kartlar.push(eskiKart(d));
-      kartlar.push(kart(d, "r2"), kart(d, "dis"));
+      kartlar.push(kart(d, "r2"), kart(d, "dis"), await githubKart());
       kok.replaceChildren(...kartlar); ayarKarti(d);
       const goren = d.yeniSistem ? ({ r2: "Cloudflare R2 dosyası", dis: "Dış bağlantı", yok: null })[d.ayar.kaynak] : (d.eski ? "Eski sistem CV'si" : null);
       if (ozetEl) ozetEl.replaceChildren(e("p", null, goren ? `Sitede görünen CV: ${goren}` : "Sitede görünen CV yok: anasayfada düğme görünmez, /cv/ “henüz eklenmedi” der."));

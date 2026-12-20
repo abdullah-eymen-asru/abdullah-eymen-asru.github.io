@@ -4,7 +4,7 @@
  * kayıt herkese açık" olanı görür; yetkili oturum gizlileri de 🔒 rozetiyle görür. Sayfa KAPALIysa ziyaretçi hiçbir veri almaz ve ana sayfaya yönlendirilir (sayfa noindex,nofollow).
  * CSP: innerHTML yok, satır içi stil/olay yok.
  */
-import { el, BOLUMLER, BELGE_TURLERI, VARSAYILAN_AYAR, aramaMetni, aramaEslesir, sirala } from "./ortak.js";
+import { belgeTurleriUygula, el, BOLUMLER, BELGE_TURLERI, VARSAYILAN_AYAR, aramaMetni, aramaEslesir, sirala } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 
 const kok = document.getElementById("profil-uygulama");
@@ -78,13 +78,21 @@ function kapaliGoster(metin) {
   document.querySelector(".pf-ust")?.setAttribute("hidden", "");
   kok.replaceChildren();
 }
+function robotsMetasi(indekslenebilir) {
+  let m = document.querySelector('meta[name="robots"]');
+  if (!m) { m = document.createElement("meta"); m.setAttribute("name", "robots"); document.head.append(m); }
+  m.setAttribute("content", indekslenebilir ? "index, follow" : "noindex, nofollow, noarchive");
+}
+robotsMetasi(false);   // veri gelene kadar ve hata durumunda güvenli taraf: noindex
 async function basla() {
   if (!kok) return;
   let v;
   try { v = await veriGetir(); }
   catch { kok.replaceChildren(el("p", { class: "pf-bos", role: "alert", text: "Profil şu an yüklenemedi. Biraz sonra tekrar dene." })); return; }
   AYAR = { ...VARSAYILAN_AYAR, sayfa_acik: false, ...(v.ayar || {}) };
+  belgeTurleriUygula(AYAR.belge_turleri);
   const yetkili = v.yetkili, sayfaAcik = AYAR.sayfa_acik !== false;
+  robotsMetasi(sayfaAcik && AYAR.arama_motoru_acik === true);   // kapalı ya da "arama motorlarına açık" kapalıysa noindex; ikisi de açıksa indekslenebilir
   const h1 = document.querySelector(".pf-ust h1"); if (h1 && sayfaAcik) h1.textContent = AYAR.baslik || "Profil";
   if (!sayfaAcik && !yetkili) {                       // KAPALI: ziyaretçi hiçbir veri görmez; ana sayfaya yönlendirilir (noindex zaten sayfada)
     kapaliGoster("Bu sayfa şu an yayında değil. Ana sayfaya yönlendiriliyorsunuz…");

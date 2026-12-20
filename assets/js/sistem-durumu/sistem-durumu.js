@@ -88,11 +88,15 @@ async function kaliciKur(oturum) {
   let rol = null;
   try { const uid = oturum?.user?.id; if (uid) rol = (await supabase.from("profiles").select("role").eq("id", uid).maybeSingle()).data?.role || null; } catch { /* yok say */ }
   const yonetici = rol === "admin" || rol === "owner";
-  const workerIzin = yonetici;   // Worker/kota harcayan her sınama YALNIZCA Site Sahibi ve Admin (üyelere özellik anahtarıyla bile açılmaz)
+  // Worker sınaması: Site Sahibi her zaman; Admin için Yetki Ayarları › "Sistem Durumu: Worker sınaması" sürgüsü (varsayılan AÇIK). Üyelere asla açılmaz.
+  let workerAdminAcik = true;
+  if (rol === "admin") { try { const { data, error } = await supabase.rpc("ozellik_erisimi_var_mi", { p_ozellik: "sistem_durumu_worker", p_rol: "admin" }); if (!error) workerAdminAcik = data !== false; } catch { /* eski davranış: açık */ } }
+  const workerYonetici = rol === "owner" || (rol === "admin" && workerAdminAcik);
+  const workerIzin = workerYonetici;
 
   /* ---- Cloudflare Worker'lar: merkezi envanterden ızgara kartları (worker-bolumu.js) ---- */
   let workerKutu;
-  try { workerKutu = workerModul ? workerModul.workerBolumu({ supabase, workerJson, yonetici }) : kart("Cloudflare Worker'lar", "yok", "Bu bölüm yüklenemedi", "worker-bolumu.js yüklenemedi; sayfayı sert yenile."); }
+  try { workerKutu = workerModul ? workerModul.workerBolumu({ supabase, workerJson, yonetici: workerYonetici }) : kart("Cloudflare Worker'lar", "yok", "Bu bölüm yüklenemedi", "worker-bolumu.js yüklenemedi; sayfayı sert yenile."); }
   catch (h) { console.error("Worker bölümü çizilemedi:", h); workerKutu = kart("Cloudflare Worker'lar", "hata", "Bu bölüm çizilemedi", String(h?.message || "").slice(0, 160)); }
   let turnstileKutu;
   try { turnstileKutu = turnstileModul ? turnstileModul.turnstileSinamaKutusu({ yonetici }) : kart("Cloudflare Turnstile sınaması", "yok", "Bu kart yüklenemedi", "Sınama modülü (turnstile-sinama.js) yüklenemedi; sayfayı yenileyip tekrar dene. Diğer kartlar etkilenmez."); }
@@ -292,6 +296,11 @@ async function ciz() {
   if (gundem) genel.push(el("h3", { class: "sd-bolum-baslik", text: "Gündem 360" }), gundem);
   if (yonetici) genel.push(kesintiRehberi);
   const sekmeler = [{ k: "genel", ad: "Genel Bakış & Servisler", icerik: genel }];
+  // Supabase Kotaları: yalnızca Site Sahibi; Yönetici ise Yetki Ayarları › "Sistem Durumu: Supabase Kotaları" sürgüsü açıksa (karar sunucuda: sistem_kota_yetkili).
+  if (!isDemoMode && (rol === "owner" || rol === "admin")) {
+    kotaYetki ??= rol === "owner" ? true : await supabase.rpc("sistem_kota_yetkili").then((r) => !r.error && r.data === true).catch(() => false);
+    if (kotaYetki) { try { kotaKutu ||= (await import("./kota-supabase.js")).supabaseKotaKutusu({ supabase }); sekmeler.push({ k: "supabase-kota", ad: "Supabase Kotaları", icerik: [kotaKutu] }); } catch (h) { console.error("Supabase Kotaları yüklenemedi:", h); } }
+  }
   if (yonetici || workerIzin) sekmeler.push(
     { k: "workerlar", ad: "Cloudflare Worker'lar", icerik: [workerKutu] },
     { k: "anahtarlar", ad: "Anahtarlar & Bağlantılar", icerik: kimlikKutu ? [kimlikKutu] : [el("p", { class: "muted", text: "Anahtar denetimi yüklenemedi." })] },
@@ -316,7 +325,7 @@ async function ciz() {
   kok.replaceChildren(ozet, ...(sekmeler.length > 1 ? [sekmeSatiri] : []), ...paneller, alt);
 }
 
-let aktifSekme = null, hashDinleyici = false, sekmeGecKur = null;
+let aktifSekme = null, hashDinleyici = false, sekmeGecKur = null, kotaYetki = null, kotaKutu = null;
 let zaman = null;
 function planla() { clearTimeout(zaman); zaman = setTimeout(async () => { if (!document.hidden && kok && kok.offsetParent !== null) { window.__aeaArkaplan = true; try { await ciz(); } catch { /* yok say */ } finally { window.__aeaArkaplan = false; } } planla(); }, 60000); }
 if (isDemoMode) {
