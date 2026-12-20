@@ -1,6 +1,8 @@
 -- 0196: 2FA yedek kodları 80 bit → 128 bit (32 hane, 8×4 blok). Mevcut imza (returns text[]) AYNEN korunur; 0171 gövdesinin tek farkı kod uzunluğudur.
 -- Doğrulama kodu uzunluktan bağımsız normalize eder; eski 80 bit kodlar kullanıcı "yeni kod üret" diyene kadar çalışmaya devam eder.
-create or replace function public.yedek_kodlar_olustur()
+-- Veritabanındaki mevcut sürümün dönüş tipi farklı olabilir (42P13) → önce güvenle düşürülür; aşağıda aynı imzayla yeniden oluşturulup yetkiler verilir.
+drop function if exists public.yedek_kodlar_olustur();
+create function public.yedek_kodlar_olustur()
 returns text[]
 language plpgsql
 security definer
