@@ -8,6 +8,8 @@
 const olustur = (etiket, sinif, metin) => { const e = document.createElement(etiket); if (sinif) e.className = sinif; if (metin != null) e.textContent = metin; return e; };
 
 export function onayIste({ baslik = "Emin misin?", ozet = [], onayMetin = "Onayla", vazgecMetin = "Vazgeç", tehlikeli = false, not = "", onizleme = null } = {}) {
+  // ozet: dizi, tek metin ya da Node olabilir (düz metin verilirse harf harf satıra bölünmesin).
+  ozet = Array.isArray(ozet) ? ozet : (ozet == null || ozet === "" ? [] : [ozet]);
   return new Promise((coz) => {
     const onceki = document.activeElement;
     const kutu = olustur("div", `pnl-onay-kutu${tehlikeli ? " pnl-onay-tehlike" : ""}`);

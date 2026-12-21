@@ -368,6 +368,11 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
       "AllowedHeaders": [
         "Content-Type"
       ],
+      "ExposeHeaders": [
+        "Content-Length",
+        "Content-Type",
+        "ETag"
+      ],
       "MaxAgeSeconds": 3600
     }
   ]
@@ -376,6 +381,7 @@ Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden 
   **Neden bu ayarlar?**
   - `PUT` → yükleme, `GET` → indirme/önizleme. `HEAD` gerekmez: yükleme sonrası boyut doğrulamasını Worker, R2 binding'i üzerinden kendisi yapar (tarayıcı yapmaz).
   - `AllowedHeaders: Content-Type` → tarayıcının imzalı `PUT` isteğinde gönderdiği tek header bu. `*` yazmaya gerek yok; daha dar olan daha güvenlidir.
+  - `ExposeHeaders` (Tur 9) → Profil › Belgeler'deki **toplu ZIP / birleşik PDF / profil yedeği (ZIP)** indirmeleri dosyaları tarayıcıdan `GET` ile okur; `Content-Length` ilerleme çubuğu içindir. Zaten kural varsa yalnızca bu bloğu ekleyip kaydet; mevcut `AllowedMethods` (`GET`,`PUT`) ve `AllowedOrigins` aynen kalır. `HEAD`/`DELETE` yine gerekmez (silme Worker üzerinden).
   - `MaxAgeSeconds: 3600` → tarayıcı CORS ön kontrolünü 1 saat önbelleğe alır, her yüklemede tekrar sormaz.
   - `AllowedOrigins` → sadece kendi site adreslerin; sonunda `/` olmadan, `https://` ile. **Fork edenler:** bu iki adresi kendi `github.io` ve `pages.dev` adresinle değiştir.
   - Bu kural **kova bazlıdır**: 4.4'teki `r2-imza-worker` ile 4.5'teki `r2-arsiv-worker` aynı kovayı kullanıyorsa tek kural ikisine de yeter. Not ekleri için ayrı bir kova (`NOT_EK_BUCKET`) kullanıyorsan ona CORS **gerekmez**; o kovaya tarayıcı doğrudan değil, Worker üzerinden erişir.

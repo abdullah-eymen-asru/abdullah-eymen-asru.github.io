@@ -6440,28 +6440,11 @@ async function yetkiAyarlariTablosunuYukle() {
           <tbody role="rowgroup">${satirlarHtml}</tbody>
         </table>
       </div>
-      <p id="ya-arama-bos" class="muted" hidden>Aramayla eşleşen özellik yok.</p>
-      ${sahipMi ? `<div class="ya-ek-ayar" id="ya-ek-ayar">
-        <label class="ya-mini-toggle">
-          <input type="checkbox" id="ya-admin-erisim" ${adminErisimi ? "checked" : ""}>
-          <span class="ya-mini-track"><span class="ya-mini-thumb"></span></span>
-        </label>
-        <label for="ya-admin-erisim" class="ya-ek-ayar-metin">
-          <strong>Adminler Yetki Ayarları'na erişebilsin</strong>
-          <span class="muted">Açıkken tüm yöneticiler bu Özellikler tablosunu görür ve admin DIŞI roller (içerik sorumlusu, yazar, özel üye, üye) için özellikleri açıp kapatabilir. Admin rolünün kendi anahtarlarını ve diğer izin sekmelerini (Erişim Kalkanı, Kilit İzinleri, Dosya Yöneticisi, Tezgâh) yalnızca sen yönetirsin.</span>
-        </label>
-      </div>` : ""}`;
+      <p id="ya-arama-bos" class="muted" hidden>Aramayla eşleşen özellik yok.</p>`;
 
-    document.getElementById("ya-admin-erisim")?.addEventListener("change", async (e) => {
-      const k = e.target; k.disabled = true;
-      const { error } = await supabase.rpc("owner_kapali_ozellik_ayarla", { p_ozellik: "yetki_ayarlari", p_rol: "admin", p_acik: k.checked });
-      k.disabled = false;
-      if (error) { k.checked = !k.checked; showMessage(msgEl, `Kaydedilemedi: ${trHata(error)}`, "error"); return; }
-      showMessage(msgEl, `Adminlerin Yetki Ayarları'na erişimi: ${k.checked ? "AÇIK" : "kapalı"}.`, "success");
-    });
     yetkiBilgiKur(alan, OZELLIK_KATALOGU);
     yaAramaUygula();
-    if (sahipMi) { try { const m = await import("./sistem-kilitleri.js"); await m.sistemKilitleriKur(alan, { supabase, katalog: OZELLIK_KATALOGU, bildir: (t, k) => showMessage(msgEl, t, k) }); } catch (h) { console.error("Sistem kilitleri kurulamadı:", h); } }
+    if (sahipMi) { try { const m = await import("./sistem-kilitleri.js"); await m.sistemKilitleriKur(alan, { supabase, adminYetkiAyari: adminErisimi, katalog: OZELLIK_KATALOGU, bildir: (t, k) => showMessage(msgEl, t, k) }); } catch (h) { console.error("Sistem kilitleri kurulamadı:", h); } }
 
     alan.querySelectorAll('input[data-ya-ozellik]').forEach((input) => {
       input.addEventListener("change", async () => {

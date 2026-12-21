@@ -856,3 +856,11 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 - **Sistem Durumu › Supabase Kotaları:** DB/depolama boyutu, aylık aktif kullanıcı, bağlantılar, en büyük tablolar (canlı) + egress/edge/realtime (elle). Yalnız Site Sahibi; Yönetici için "Sistem Durumu: Supabase Kotaları" sürgüsü.
 - **Yeni özellik sürgüleri:** onay_kutusu, admin_guvenligi, uye_ayarlari, github_baglantisi, mesajlar_modulu, yorumlarim_sekmesi, hesap_tehlikeli_bolge. Worker sınaması artık Admin için de sürgü.
 - Sınır: kilit, 0195'te yamalanan fonksiyonlar ve menü üzerinden uygulanır; `profiles.role`'ü doğrudan okuyan başka SQL varsa kapsanmaz.
+
+## Tur 9 (son): Yetki Ayarları üst şalter kartı, kota sınırları (migration 0198)
+- **Yetki Ayarları'nın EN ÜSTÜNDE** (yalnız Site Sahibi) tek kompakt kart, 3 kademe: **1 · ACİL KİLİT** (Site Sahibi dışı herkes) › **2 · Yöneticiler (ana şalter)** (yalnız Yöneticiler üye gibi olur) › **└ Yetki Ayarları sayfasını kullanabilsinler** (eski "Adminler Yetki Ayarları'na erişebilsin"; yalnızca bu sayfa; ana şalter kapalı/acil kilit açıkken soluk ve etkisiz). Eski sayfa-altı kopyalar kaldırıldı; artık iki ayrı belirsiz düğme yok.
+- **Onay pencereleri:** metin artık harf harf alt alta dizilmiyor (`onayIste` tek metin veya liste kabul eder).
+- **Supabase Kotaları › "Plan ve sınırlar":** plan adı + 7 sınır (DB, depolama, MAU, egress, edge, realtime mesaj, eşzamanlı) düzenlenip kaydedilir; "Ücretsiz plana dön" ile sıfırlanır. Egress/edge/realtime kullanım değerleri yine elle girilir. (`0198`)
+- **Açılış hızı:** `izinleriYukle` ikinci RPC turu birinci turla aynı anda başlatılıyor (ardışık bekleme kalktı).
+- **Sistem yedeği:** TÜM SİSTEM kapsamında `profil_ayar` + `profil_kayitlari` (veritabanı) ve profil belge dosyaları (R2) pakete girer (`0198`, yalnız Profil yetkilisi). Geri yükleme tarafı bu tabloları henüz otomatik yazmaz; paket içeriğinden elle/SQL ile dönülür.
+

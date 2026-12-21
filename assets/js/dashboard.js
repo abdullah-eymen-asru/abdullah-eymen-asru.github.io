@@ -355,6 +355,14 @@ async function izinleriYukle(rol) {
       .rpc("ozellik_erisimi_var_mi", { p_ozellik: anahtar, p_rol: rol })
       .then((r) => (r.error ? true : r.data !== false))
       .catch(() => true);
+  // Yetki Ayarları › Özellikler'e sonradan eklenen sekme sürgüleri (varsayılan AÇIK; hata/ağda açık) + sistem kilidi + Supabase Kotaları yetkisi.
+  // Ana dalgayla AYNI ANDA başlar (ardışık iki tur beklemek açılışı yavaşlatıyordu).
+  const EK_OZELLIKLER = ["onay_kutusu", "admin_guvenligi", "uye_ayarlari", "github_baglantisi", "mesajlar_modulu", "yorumlarim_sekmesi", "hesap_tehlikeli_bolge"];
+  const ekDalga = Promise.all([
+    Promise.all(EK_OZELLIKLER.map(ozellikSor)),
+    supabase.rpc("sistem_kilit_durumu").then((r) => (r.error ? null : r.data)).catch(() => null),
+    supabase.rpc("sistem_kota_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
+  ]);
   const [arsiv, kvkk, ozelIcerik, dosyaPaylasimi, akademikKutuphane, sistemDurumuAcik, pdfBolAcik, pdfDuzenleAcik, aracBelgeG, aracBelgeT, aracMeta, aracDonEd, sistemYedek, donusturucu, silmeOnayi, yetkiAyarlari, havastil, izleme, duyuru, aracTranskript, aracMedyaDonustur, aracMedyaIndir, kotaYonetim, turnstileSekme, silmeMakbuzSekme, kriptoPqcSekme, gundem360, hesapSorguYonetim, profil] = await Promise.all([
     supabase.rpc("r2_arsiv_yetkilerim").then((r) => (r.error ? undefined : r.data)).catch(() => undefined),
     supabase.rpc("hukuki_metin_yetkisi_var_mi").then((r) => (r.error ? false : !!r.data)).catch(() => false),
@@ -397,14 +405,7 @@ async function izinleriYukle(rol) {
     // Profil: belgeler & bağlantılar (migration 0193): varsayılan KAPALI (yalnızca Site Sahibi) → hata/migration yoksa false (fail-closed).
     supabase.rpc("profil_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
   ]);
-  // Yetki Ayarları › Özellikler'e sonradan eklenen sekme sürgüleri (varsayılan AÇIK; hata/ağda açık) + sistem kilidi + Supabase Kotaları yetkisi.
-  // (Uzun sıralı Promise.all'a dokunmamak için ayrı sorgulanır.)
-  const EK_OZELLIKLER = ["onay_kutusu", "admin_guvenligi", "uye_ayarlari", "github_baglantisi", "mesajlar_modulu", "yorumlarim_sekmesi", "hesap_tehlikeli_bolge"];
-  const [ekDegerler, kilitDurumu, sistemKotalari] = await Promise.all([
-    Promise.all(EK_OZELLIKLER.map(ozellikSor)),
-    supabase.rpc("sistem_kilit_durumu").then((r) => (r.error ? null : r.data)).catch(() => null),
-    supabase.rpc("sistem_kota_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
-  ]);
+  const [ekDegerler, kilitDurumu, sistemKotalari] = await ekDalga;
   const ekOzellik = Object.fromEntries(EK_OZELLIKLER.map((k, i) => [k, ekDegerler[i]]));
   return {
     kilit: { acil: kilitDurumu?.acil_kilit === true, adminSistem: kilitDurumu?.admin_sistem_erisimi !== false },

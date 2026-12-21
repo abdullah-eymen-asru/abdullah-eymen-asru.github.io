@@ -39,3 +39,8 @@ Yeni tabloda satır yoksa panel ve `/cv/`, `_config.yml › cv_url` (eski GitHub
 - **İndeks mantığı:** Sayfada statik noindex YOK (`profil_indeks_kontrol`). `assets/js/profil/sayfa.js` çalışma zamanında `<meta robots>` ayarlar: kapalı ya da `arama_motoru_acik=false` → noindex; ikisi de açık → index. `_headers`'tan `/icerik/profil.html` kuralı kaldırıldı. Sitemap dışı kalır (`sitemap:false`).
 - **Belge türleri:** Ayarlar sekmesinde ad/simge düzenlenir, yeni tür eklenir (`profil_ayar.belge_turleri`).
 - **R2 yerleşimi:** `public|private/profil/belgeler/<kayit>/<ad>`; eski `profil/<kayit>/<ad>` okunmaya devam eder. Worker uçları: `/profil/klasorler`, `/profil/alt-klasor`, `/profil/anahtar-sil`.
+
+## Tur 9 (son)
+- Sistem yedeğinin TÜM SİSTEM kapsamına Profil eklendi (migration 0198): `profil_ayar`, `profil_kayitlari` ve R2'deki `public|private/profil/belgeler/...` dosyaları. Geri yüklemede bu tabloları içe aktarma ekranı otomatik yazmaz (paketten elle).
+- R2 CORS kuralına `ExposeHeaders` eklendi (rehber/04, Bölüm 4.5): toplu ZIP / birleşik PDF / profil yedeği indirmeleri için.
+

@@ -6,7 +6,14 @@ const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (con
 
 // Supabase ÜCRETSİZ plan varsayılan sınırları (plan yükseltildiyse çubuklar yanıltıcı olabilir; gerçek kaynak: Dashboard › Usage).
 const MB = 1024 * 1024, GB = 1024 * MB;
-const SINIRLAR = { db: 500 * MB, depo: 1 * GB, mau: 50000, egress: 5 * GB, edge: 500000, realtimeMesaj: 2000000, realtimeEsZamanli: 200 };
+const VARSAYILAN = { db: 500 * MB, depo: 1 * GB, mau: 50000, egress: 5 * GB, edge: 500000, realtimeMesaj: 2000000, realtimeEsZamanli: 200 };
+let SINIRLAR = { ...VARSAYILAN };
+// Düzenlenebilir sınır tanımları: [anahtar(SQL), SINIRLAR alanı, başlık, birim]. Birim GB ise bayt cinsinden saklanır.
+const SINIR_TANIMLARI = [
+  ["db_bayt", "db", "Veritabanı boyutu", "GB"], ["depo_bayt", "depo", "Depolama (Storage)", "GB"], ["mau", "mau", "Aylık aktif kullanıcı", "adet"],
+  ["egress_bayt", "egress", "Çıkış trafiği (egress, ay)", "GB"], ["edge_cagri", "edge", "Edge Function çağrıları (ay)", "adet"],
+  ["realtime_mesaj", "realtimeMesaj", "Realtime mesajları (ay)", "adet"], ["realtime_es_zamanli", "realtimeEsZamanli", "Realtime eşzamanlı bağlantı", "adet"],
+];
 
 function bayt(b) { if (b == null) return "—"; const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0, v = Number(b); while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v.toFixed(i ? 1 : 0)} ${u[i]}`; }
 const sayi = (n) => (n == null ? "—" : Number(n).toLocaleString("tr-TR"));
@@ -40,6 +47,13 @@ export function supabaseKotaKutusu({ supabase }) {
       govde.replaceChildren(el("p", { class: "kt-hata", text: `Kotalar okunamadı: ${error?.message || "boş yanıt"}. 0195 migration'ı çalıştırıldı mı?` }));
       return;
     }
+    let planAdi = "Ücretsiz (varsayılan)";
+    try {
+      const { data: lim } = await supabase.rpc("sistem_kota_limitleri_oku");
+      SINIRLAR = { ...VARSAYILAN };
+      for (const [k, alan] of SINIR_TANIMLARI) if (lim?.[k]?.deger != null && Number(lim[k].deger) > 0) SINIRLAR[alan] = Number(lim[k].deger);
+      if (lim?.plan_adi?.metin) planAdi = lim.plan_adi.metin;
+    } catch { /* 0198 çalışmadıysa varsayılan sınırlar */ }
     const m = data.manuel || {};
     const mv = (k) => (m[k]?.deger != null ? Number(m[k].deger) : null);
     const kartlar = [
@@ -63,7 +77,44 @@ export function supabaseKotaKutusu({ supabase }) {
       });
       return el("div", { class: "kt-manuel" }, satir(baslik, mv(anahtar) == null ? "girilmedi" : (birim === "GB" ? bayt(mv(anahtar)) : sayi(mv(anahtar))), mv(anahtar), sinir, birim === "GB" ? bayt(sinir) : sayi(sinir), not), el("div", { class: "kt-form" }, girdi, kaydet));
     };
+    const sinirPaneli = () => {
+      const plan = el("input", { type: "text", class: "kt-girdi", maxlength: "40", "aria-label": "Plan adı", placeholder: "Pro, Team…" });
+      plan.value = planAdi.startsWith("Ücretsiz (") ? "" : planAdi;
+      const alanlar = SINIR_TANIMLARI.map(([k, alan, baslik, birim]) => {
+        const g = el("input", { type: "number", min: "0", step: "any", class: "kt-girdi", "aria-label": `${baslik} sınırı (${birim})` });
+        g.value = String(birim === "GB" ? +(SINIRLAR[alan] / GB).toFixed(3) : SINIRLAR[alan]);
+        return { k, alan, birim, g, etiket: el("label", { class: "kt-sinir-satir" }, el("span", { text: `${baslik} (${birim})` }), g) };
+      });
+      const durum = el("span", { class: "muted kt-not", role: "status" });
+      const kaydet = el("button", { type: "button", class: "sd-btn" }, "Sınırları kaydet");
+      const sifirla = el("button", { type: "button", class: "sd-btn" }, "Ücretsiz plana dön");
+      kaydet.addEventListener("click", async () => {
+        kaydet.disabled = sifirla.disabled = true; durum.textContent = "Kaydediliyor…";
+        try {
+          for (const a of alanlar) {
+            const v = Number(a.g.value);
+            if (!Number.isFinite(v) || v <= 0) throw new Error(`${a.k}: geçerli, sıfırdan büyük bir sayı gir.`);
+            const { error: e } = await supabase.rpc("sistem_kota_limiti_yaz", { p_anahtar: a.k, p_deger: a.birim === "GB" ? Math.round(v * GB) : v, p_metin: null });
+            if (e) throw e;
+          }
+          const { error: e2 } = await supabase.rpc("sistem_kota_limiti_yaz", { p_anahtar: "plan_adi", p_deger: null, p_metin: plan.value.trim() || null });
+          if (e2) throw e2;
+          await ciz();
+        } catch (h) { durum.textContent = `Kaydedilemedi: ${h?.message || h} (0198 migration çalıştı mı?)`; kaydet.disabled = sifirla.disabled = false; }
+      });
+      sifirla.addEventListener("click", async () => {
+        kaydet.disabled = sifirla.disabled = true;
+        try { for (const [k] of [...SINIR_TANIMLARI, ["plan_adi"]]) { const { error: e } = await supabase.rpc("sistem_kota_limiti_yaz", { p_anahtar: k, p_deger: null, p_metin: null }); if (e) throw e; } await ciz(); }
+        catch (h) { durum.textContent = `Sıfırlanamadı: ${h?.message || h}`; kaydet.disabled = sifirla.disabled = false; }
+      });
+      return el("details", { class: "kt-sinirlar" },
+        el("summary", { text: `Plan ve sınırlar: ${planAdi} — düzenle` }),
+        el("p", { class: "muted kt-not", text: "Ücretli plana geçince Supabase Dashboard › Usage'daki sınırları buraya gir; çubuklar bunlara göre hesaplanır." }),
+        el("label", { class: "kt-sinir-satir" }, el("span", { text: "Plan adı" }), plan), ...alanlar.map((a) => a.etiket),
+        el("div", { class: "kt-form" }, kaydet, sifirla, durum));
+    };
     govde.replaceChildren(
+      sinirPaneli(),
       ...kartlar,
       el("h4", { class: "kt-alt-baslik", text: "Elle girilenler (SQL'den ölçülemez)" }),
       el("p", { class: "muted", text: "Supabase Dashboard › Project Settings › Usage sayfasındaki güncel değeri gir; burada çubuk olarak izlenir." }),
@@ -73,7 +124,7 @@ export function supabaseKotaKutusu({ supabase }) {
       manuelSatir("realtime_es_zamanli", "Realtime eşzamanlı bağlantı (anlık tepe)", SINIRLAR.realtimeEsZamanli, "adet", "Ücretsiz planda 200."),
       el("h4", { class: "kt-alt-baslik", text: "En büyük tablolar" }),
       el("ul", { class: "kt-liste" }, ...(data.tablolar || []).map((t) => el("li", { text: `${t.ad} — ${bayt(t.bayt)}` }))),
-      el("p", { class: "muted kt-not", text: `Ölçüm zamanı: ${new Date(data.zaman).toLocaleString("tr-TR")}. Sınırlar Ücretsiz plan varsayılanıdır; planın farklıysa resmî değerler için Dashboard › Usage'a bak.` }));
+      el("p", { class: "muted kt-not", text: `Ölçüm zamanı: ${new Date(data.zaman).toLocaleString("tr-TR")}. Sınırlar yukarıdaki «Plan ve sınırlar» bölümündeki değerlerdir (kaydedilmediyse Ücretsiz plan varsayılanı).` }));
   }
   yenile.addEventListener("click", ciz);
   ciz().catch((h) => govde.replaceChildren(el("p", { class: "kt-hata", text: String(h?.message || h) })));
