@@ -622,6 +622,17 @@ document.addEventListener("pointerdown", (o) => modulOnYukle(o.target?.closest?.
 document.addEventListener("mouseover", (o) => modulOnYukle(o.target?.closest?.("#dash-nav a[data-module]")), { passive: true });
 document.addEventListener("focusin", (o) => modulOnYukle(o.target?.closest?.("#dash-nav a[data-module]")), { passive: true });
 
+/** Modül yüklenirken görünür "Yükleniyor…" satırı; dönen işlev satırı kaldırır (başarıda da hatada da çağrılır). */
+function yukleniyorYerTutucu(hedef) {
+  if (!hedef || hedef.querySelector?.(":scope > .dash-modul-yukleniyor")) return () => {};
+  const satir = document.createElement("div");
+  satir.className = "dash-modul-yukleniyor";
+  satir.setAttribute("role", "status");
+  satir.textContent = "Yükleniyor…";
+  hedef.prepend(satir);
+  return () => satir.remove();
+}
+
 function ensureModuleLoaded(key, viewId, hedefEl) {
   if (!MODULES[key]?.src) return Promise.resolve(); // yerleşik görünüm (hub): yüklenecek script yok
   if (loadedModules.has(key)) return Promise.resolve();

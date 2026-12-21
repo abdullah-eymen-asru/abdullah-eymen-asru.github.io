@@ -8,6 +8,7 @@
  */
 import { el, olay } from "./ui-temel.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { omJson } from "./openmeteo.js";
 
 const MODELLER = [["ecmwf_ifs025", "ECMWF IFS"], ["icon_seamless", "DWD ICON"], ["gfs_seamless", "NOAA GFS"]];
 const KAYNAKLAR = [

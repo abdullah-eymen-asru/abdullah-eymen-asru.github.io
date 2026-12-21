@@ -105,6 +105,25 @@ async function profilRolAcikMi(env, rol) {
 }
 
 /**
+ * SİSTEM KİLİDİ (migration 0195): ACİL KİLİT açıksa owner dışı herkes, "yönetici sistem erişimi" kapalıysa admin reddedilir.
+ * Fail-closed DEĞİL, bilinçli fail-open: RPC yoksa/hata verirse (0195 henüz çalışmadıysa) eski davranış korunur; asıl kapı Supabase'tedir.
+ */
+async function rolKilitliMi(env, rol) {
+  if (!rol || rol === "owner") return false;
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/rol_kilitli`, {
+      method: "POST",
+      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_rol: rol }),
+    });
+    if (!res.ok) return false;
+    return (await res.json()) === true;
+  } catch (_err) {
+    return false;
+  }
+}
+
+/**
  * DENETİM KAYDI (Audit Log) — migration 0052'deki public.denetim_kayitlari
  * tablosuna service_role ile TEK bir satır ekler. Bilerek "fire and forget"
  * DEĞİL — ama başarısız olsa bile (ör. migration henüz çalıştırılmadıysa,
@@ -846,6 +865,9 @@ const ASIL_ISLEYICI = {
     // eski JWT'siyle) blog/proje içeriğini yazmaya/silmeye/yönetmeye devam
     // edebiliyordu — migration 0021'in "askıya almak TÜM admin yetkili
     // noktaları anında kapatır" garantisini bu TEK Worker baştan aşıyordu.
+    if (await rolKilitliMi(env, rol)) {
+      return jsonHata("Sistem kilitli: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", 403);
+    }
     if (askidaMi && rol === "admin") {
       return jsonHata("Hesabın askıya alındı, bu işlemi yapamazsın.", 403);
     }

@@ -11,6 +11,7 @@ import { hata as trHata } from "../core/hata-metni.js";
 import { belgeTurleriUygula, el, BELGE_TURLERI, BOLUMLER, aramaMetni, aramaEslesir, sirala, yeniId, dosyaAdiYap, dosyaIkon, boyutYaz, guvenliUrl, mdYerlestir } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 import * as depo from "./depo.js";
+import { belgeAraclariPaneli, kayitIndirMenusu } from "./belge-araclari.js";
 
 const kok = document.getElementById("profil-yonetim-kok");
 let durum = null;
@@ -141,7 +142,7 @@ function duzenleyici(eski) {
   const durumNesne = {};
   const mesaj = el("p", { class: "pf-y-mesaj", role: "status", hidden: true });
   const ana = el("div", { class: "pf-y-form-govde" });
-  const gizli = el("input", { type: "checkbox" }); gizli.checked = eski ? !!eski.gizli : false;
+  const gizli = el("input", { type: "checkbox", class: "ui-surgu", role: "switch", "aria-label": "Gizli (yalnızca ben)" }); gizli.checked = eski ? !!eski.gizli : false;
   const kisa = el("textarea", { class: "pf-y-girdi", rows: "2", maxlength: "300", placeholder: "Bir iki cümle (isteğe bağlı)" }); kisa.value = oge.kisa || "";
   const klasor = klasorSecimi(oge.klasor), etiket = etiketGirdisi(oge);
   const gizliNot = el("p", { class: "pf-not" });
@@ -150,14 +151,19 @@ function duzenleyici(eski) {
     if (z) gizli.checked = true; gizli.disabled = z;
     gizliNot.textContent = z ? "Bu klasör ya da bölüm gizli/kapalı olduğu için kayıt gizli kalır." : gizli.checked ? "Yalnızca sen görürsün (metin Supabase’te, dosya R2 private/ önekinde; GitHub’a hiçbir şey yazılmaz)." : "Herkese açık: sayfada görünür (metin Supabase’te, dosya R2 public/ önekinde; GitHub’a hiçbir şey yazılmaz).";
   };
-  klasor.addEventListener("change", gizliGuncelle); gizli.addEventListener("change", gizliGuncelle);
+  klasor.addEventListener("change", gizliGuncelle);
+  gizli.addEventListener("change", async () => {   // gizli → herkese açık geçişi onaylı; gizlemek serbest
+    if (!gizli.checked && !(await onayIste({ baslik: "Herkese açık yapılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese açık", ozet: "Kaydedince bu kayıt (ve dosyaları) sayfada herkese görünür olur.", not: "Kaydetmeden vazgeçersen değişmez." }))) { gizli.checked = true; }
+    gizliGuncelle();
+  });
   let form, alanlar;
 
   if (bol === "belgeler") {
     const tur = el("select", { class: "pf-y-girdi" }, ...Object.entries(BELGE_TURLERI).map(([k, v]) => el("option", { value: k, text: `${v.ikon} ${v.ad}` }))); tur.value = oge.tur || "sertifika";
     const baslik = girdi(oge.baslik, { maxlength: "160", placeholder: "Belge / etkinlik adı" }), kurum = girdi(oge.kurum, { maxlength: "160", placeholder: "Veren kurum / düzenleyen" });
     const tarih = girdi(oge.tarih, { placeholder: "2024-05-12 · 2024-05 · 2024", maxlength: "10" }), bitis = girdi(oge.bitis, { placeholder: "Bitiş (isteğe bağlı)", maxlength: "10" });
-    const dolmaz = el("input", { type: "checkbox" }); dolmaz.checked = !!oge.sure_dolmaz;
+    const dolmaz = el("input", { type: "checkbox", class: "ui-surgu", role: "switch", "aria-label": "Süresi dolmaz" }); dolmaz.checked = !!oge.sure_dolmaz;
+    const dolmazGuncelle = () => { bitis.disabled = dolmaz.checked; if (dolmaz.checked) bitis.value = ""; }; dolmaz.addEventListener("change", dolmazGuncelle); dolmazGuncelle();
     const yer = girdi(oge.yer, { maxlength: "120", placeholder: "Yer (etkinlik/fuar için)" }), rol = girdi(oge.rol, { maxlength: "80", placeholder: "Rolün (katılımcı, konuşmacı, gönüllü…)" });
     const kimlikler = (oge.kimlikler || []).map((k) => ({ ...k })), kimlikKap = el("div", { class: "pf-y-kimlikler" });
     kimlikler.forEach((k) => kimlikKap.append(kimlikSatiri(k, kimlikler)));
@@ -169,7 +175,10 @@ function duzenleyici(eski) {
     alanlar = { tur, baslik, kurum, tarih, bitis, dolmaz, yer, rol, baglanti, baglantiAd, detay, kimlikler };
     ana.append(
       el("div", { class: "pf-y-izgara" }, alan("Tür", tur), alan("Başlık", baslik), alan("Kurum", kurum), alan("Klasör", klasor)),
-      el("div", { class: "pf-y-izgara" }, alan("Tarih", tarih, "Yıl, yıl-ay ya da tam tarih"), alan("Bitiş", bitis), el("label", { class: "pf-y-onay" }, dolmaz, " Süresi dolmaz"), alan("Yer", yer), alan("Rol", rol)),
+      el("fieldset", { class: "pf-y-grup pf-tarih-kutu" }, el("legend", { text: "📅 Tarih ayarları" }),
+        el("div", { class: "pf-y-izgara" }, alan("Başlangıç / veriliş", tarih, "2024 · 2024-05 · 2024-05-12"), alan("Geçerlilik sonu", bitis, "Boş bırakılabilir")),
+        el("div", { class: "pf-surgu-satir" }, dolmaz, el("span", { text: "Süresi dolmaz" }))),
+      el("div", { class: "pf-y-izgara" }, alan("Yer", yer), alan("Rol", rol)),
       alan("Kısa açıklama", kisa),
       el("fieldset", { class: "pf-y-grup" }, el("legend", { text: "Kimlik / sicil numaraları" }), kimlikKap, kimlikEkle),
       el("div", { class: "pf-y-izgara" }, alan("Doğrulama bağlantısı", baglanti), alan("Düğme yazısı", baglantiAd)),
@@ -183,7 +192,7 @@ function duzenleyici(eski) {
     alanlar = { baslik, url, ikon };
     ana.append(el("div", { class: "pf-y-izgara" }, alan("Başlık", baslik), alan("Adres (URL)", url), alan("Klasör", klasor), alan("Simge", ikon)), alan("Kısa açıklama", kisa), alan("Etiketler", etiket.g), etiket.liste);
   }
-  ana.append(el("label", { class: "pf-y-onay pf-y-gizli" }, gizli, " 🔒 Gizli (yalnızca ben)"), gizliNot);
+  ana.append(el("div", { class: "pf-y-onay pf-y-gizli pf-surgu-satir" }, gizli, el("span", { text: "🔒 Gizli (yalnızca ben)" })), gizliNot);
   gizliGuncelle();
   const kaydet = el("button", { type: "submit", class: "pf-btn pf-btn-birincil", text: "💾 Kaydet" });
   form = el("form", { class: "pf-y-form", novalidate: true }, ana, mesaj, el("div", { class: "pf-y-eylem" }, btn("Vazgeç", "", () => p.kapat()), kaydet));
@@ -225,6 +234,7 @@ function eylemler(o) {
   const manuel = ui.sira === "manuel";
   return [
     btn("✏️ Düzenle", "pf-btn-kucuk", () => duzenleyici(o)),
+    ui.sekme === "belgeler" ? kayitIndirMenusu(o, durum, (m, h) => bildir(m, h)) : null,
     btn(o.gizli ? "🌐 Yayınla" : "🔒 Gizle", "pf-btn-kucuk", async () => { if (await islem(() => depo.gizlilikDegistir(durum, ui.sekme, o.id, !o.gizli), o.gizli ? "Yayınlandı." : "Gizlendi.")) ciz(); }),
     manuel ? btn("↑", "pf-btn-kucuk", () => tasi(o.id, -1), { "aria-label": "Yukarı taşı" }) : null,
     manuel ? btn("↓", "pf-btn-kucuk", () => tasi(o.id, 1), { "aria-label": "Aşağı taşı" }) : null,
@@ -322,16 +332,19 @@ function ayarPaneli() {
   const anahtar = (etiket, ipucu, deger, degisince) => { const c = el("input", { type: "checkbox", role: "switch" }); c.checked = deger; c.addEventListener("change", () => degisince(c)); return el("label", { class: "pf-y-ayar-satir" }, c, el("span", {}, el("strong", { text: etiket }), el("small", { class: "pf-not", text: ipucu }))); };
   const kapat = async (c, adlar, mesajKapat, anahtarAdi) => {
     const acik = c.checked, n = adlar.reduce((t, b) => t + durum.bolumler[b].ogeler.filter((o) => !o.gizli).length + durum.bolumler[b].klasorler.filter((k) => !k.gizli).length, 0);
-    let indeks = false;
+    let indeks = false, indeksKapat = true;
     if (!acik) {
       if (!(await onayIste({ baslik: "Kapatılsın mı?", tehlikeli: true, onayMetin: "Evet, kapat", ozet: `${mesajKapat} Ziyaretçiler (${n} herkese açık kayıt/klasör dahil) hiçbir veriye ve PDF’e ulaşamaz; eski adresler 404 verir.`, not: "Kayıtların silinmez; yeniden açınca aynen geri gelir. Arama motoru görünürlüğü de otomatik kapanır." }))) { c.checked = true; return; }
+      if (anahtarAdi === "sayfa_acik" && a.arama_motoru_acik === true) {
+        indeksKapat = await onayIste({ baslik: "Arama motorlarından da çıkarılsın mı?", onayMetin: "Evet, indeksten çıkar", vazgecMetin: "Hayır, tercih kalsın", ozet: "Evet dersen “Arama motorlarında görünsün” de kapanır. Hayır dersen sayfa kapalı kalır (zaten noindex olur) ama tercih saklanır; sayfayı yeniden açarken sorulur.", not: "Google gibi motorların önbelleğinden kalkması günler sürebilir." });
+      }
     } else if (anahtarAdi === "sayfa_acik") {
       // Herkese açmadan ÖN ONAY (son kez): ziyaretçilerin neyi göreceği açıkça yazılır; ardından arama motoru tercihi sorulur.
       if (!(await onayIste({ baslik: "Profil sayfası HERKESE açılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese aç", vazgecMetin: "Vazgeç", ozet: `Sayfa yayına girer: ${durum.bolumler.belgeler.ogeler.filter((o) => !o.gizli).length} herkese açık belge/etkinlik ve ${durum.bolumler.baglantilar.ogeler.filter((o) => !o.gizli).length} bağlantı ziyaretçilere görünür; PDF’ler indirilebilir.`, not: "“Gizli” işaretli kayıtlar görünmez. İstediğin an tekrar kapatabilirsin." }))) { c.checked = false; return; }
       indeks = await onayIste({ baslik: "Arama motorlarında da görünsün mü?", onayMetin: "Evet, indekslensin", vazgecMetin: "Hayır, yalnızca adresi bilenler", ozet: "Evet dersen Google gibi arama motorları sayfayı indeksleyebilir. Hayır dersen sayfa açık olur ama aramalarda çıkmaz (noindex).", not: "Bunu daha sonra “Arama motorlarında görünsün” anahtarından değiştirebilirsin." });
     }
     const s = await islem(async () => {
-      if (!acik) { await depo.ayarKaydet(durum, { [anahtarAdi]: false, ...(anahtarAdi === "sayfa_acik" ? { arama_motoru_acik: false } : {}) }); return 0; }
+      if (!acik) { await depo.ayarKaydet(durum, { [anahtarAdi]: false, ...(anahtarAdi === "sayfa_acik" && indeksKapat ? { arama_motoru_acik: false } : {}) }); return 0; }
       await depo.ayarKaydet(durum, { [anahtarAdi]: true, ...(anahtarAdi === "sayfa_acik" ? { arama_motoru_acik: indeks } : {}) });
       return 0;
     }, acik ? "Açıldı." : "Kapatıldı.");
@@ -357,6 +370,7 @@ function ayarPaneli() {
     el("div", { class: "pf-y-izgara" }, alan("Sayfa başlığı", baslik), alan("Sayfa açıklaması", aciklama), alan("Belgeler sekme adı", bBaslik), alan("Bağlantılar sekme adı", lBaslik), alan("Belgeler varsayılan sırası", bSira), alan("Bağlantılar varsayılan sırası", lSira)),
     kaydetMetin,
     turYoneticisi(),
+    belgeAraclariPaneli(durum, (m, h) => bildir(m, h), ciz),
     el("p", { class: "pf-not" }, "Değişiklikler anında yansır (derleme beklenmez). ", el("a", { href: "../icerik/profil.html", target: "_blank", rel: "noopener", text: "Profil sayfasını aç ↗" })),
     el("p", { class: "pf-not", text: "Dosyalar arama motorlarına kapalıdır (noindex); sayfadaki metinler ise sayfa açıkken indekslenebilir. Gizli kayıtlar hiçbir yerde indekslenmez." }),
   );
