@@ -7,41 +7,10 @@ import { supabase } from "../core/supabase-client.js";
 import { kutuphaneYukle } from "../donusturucu/cdn.js";
 import { pdfLibAl } from "../donusturucu/pdf-yukle.js";
 import { onayIste } from "../github-yonetim/onay-penceresi.js";
-import { BELGE_TURLERI, boyutYaz, tarihYaz } from "./ortak.js";
+import { boyutYaz } from "./ortak.js";
+import { guvenliAd, indirYap, mdMetni, txtMetni, yazdirSayfasi } from "./belge-disa-aktar.js";
 
 const btn = (metin, sinif, tikla, oz = {}) => { const b = el("button", `pf-btn ${sinif || ""}`.trim(), metin); b.type = "button"; for (const [k, v] of Object.entries(oz)) b.setAttribute(k, v); b.addEventListener("click", tikla); return b; };
-const guvenliAd = (s) => String(s || "adsiz").normalize("NFKD").replace(/[^\p{L}\p{N}._ -]+/gu, "").trim().slice(0, 80) || "adsiz";
-const indirYap = (blob, ad) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = ad; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); };
-
-/* ------------------------------ kayıt → metin biçimleri ------------------------------ */
-function kayitSatirlari(o, klasorAd) {
-  const tur = BELGE_TURLERI[o.tur] || BELGE_TURLERI.diger || { ad: "", ikon: "" };
-  const s = [["Başlık", o.baslik], ["Tür", tur.ad], ["Kurum", o.kurum], ["Klasör", klasorAd], ["Tarih", o.tarih ? tarihYaz(o.tarih) : ""],
-    ["Geçerlilik sonu", o.sure_dolmaz ? "Süresi dolmaz" : (o.bitis ? tarihYaz(o.bitis) : "")], ["Yer", o.yer], ["Rol", o.rol], ["Doğrulama bağlantısı", o.baglanti],
-    ["Görünürlük", o.gizli ? "Gizli (yalnızca ben)" : "Herkese açık"]];
-  for (const k of o.kimlikler || []) s.push([k.ad || "Kimlik", k.deger]);
-  if (o.kisa) s.push(["Kısa açıklama", o.kisa]);
-  if (o.detay) s.push(["Açıklama", o.detay]);
-  if ((o.dosyalar || []).length) s.push(["Dosyalar", o.dosyalar.map((d) => d.orijinal || d.ad).join(", ")]);
-  return s.filter(([, v]) => v);
-}
-const mdMetni = (o, kAd) => `# ${o.baslik || "Başlıksız"}\n\n${kayitSatirlari(o, kAd).filter(([a]) => a !== "Başlık").map(([a, v]) => (a === "Açıklama" ? `## ${a}\n\n${v}\n` : `- **${a}:** ${v}`)).join("\n")}\n`;
-const txtMetni = (o, kAd) => kayitSatirlari(o, kAd).map(([a, v]) => `${a}: ${v}`).join("\n") + "\n";
-
-/** Yazdırılabilir sayfa (tarayıcının "PDF olarak kaydet"i): Türkçe karakter sorunu olmaz. */
-function yazdirSayfasi(kayitlar, klasorAdi) {
-  const w = window.open("", "_blank");
-  if (!w) throw new Error("Açılır pencere engellendi; bu site için izin ver ve tekrar dene.");
-  const d = w.document; d.title = kayitlar.length === 1 ? (kayitlar[0].baslik || "Belge") : "Profil belgeleri";
-  const st = d.createElement("style"); st.textContent = "body{font:14px/1.5 system-ui,sans-serif;margin:24px;color:#111}h1{font-size:20px;margin:0 0 6px}article{page-break-inside:avoid;border-bottom:1px solid #ccc;padding:14px 0}dl{display:grid;grid-template-columns:11rem 1fr;gap:4px 12px;margin:8px 0}dt{font-weight:600}dd{margin:0;white-space:pre-wrap}"; d.head.append(st);
-  for (const o of kayitlar) {
-    const a = d.createElement("article"), h = d.createElement("h1"); h.textContent = o.baslik || "Başlıksız"; a.append(h);
-    const dl = d.createElement("dl");
-    for (const [ad, v] of kayitSatirlari(o, klasorAdi(o.klasor)).filter(([x]) => x !== "Başlık")) { const dt = d.createElement("dt"); dt.textContent = ad; const dd = d.createElement("dd"); dd.textContent = v; dl.append(dt, dd); }
-    a.append(dl); d.body.append(a);
-  }
-  setTimeout(() => { try { w.focus(); w.print(); } catch { /* kullanıcı elle yazdırır */ } }, 400);
-}
 
 /* ------------------------------ dosya alma ------------------------------ */
 async function dosyaBlob(kayit, d) {
@@ -71,15 +40,41 @@ export function kayitIndirMenusu(o, durum, bildir) {
   kap.append(sat); return kap;
 }
 
+/** Tek dosyayı doğrudan indirir (R2 → imzalı adres → tarayıcı). */
+export async function dosyaIndir(kayit, d) { indirYap(await dosyaBlob(kayit, d), guvenliAd(d.orijinal || d.ad)); }
+
 /* ------------------------------ toplu indirme + klasör yöneticisi paneli ------------------------------ */
 export function belgeAraclariPaneli(durum, bildir, yenile) {
-  const kap = el("section", "pf-y-grup pf-araclar"); kap.append(el("h4", "", "📦 İndirme ve R2 klasörleri"));
+  const kap = el("section", "pf-ar");
   const ogeler = () => durum.bolumler.belgeler.ogeler, kAd = (id) => durum.bolumler.belgeler.klasorler.find((k) => k.id === id)?.ad || "";
-  const calis = (is) => async () => { try { bildir("Hazırlanıyor… (dosya sayısına göre sürebilir)"); await is(); bildir("Hazır."); } catch (h) { bildir(`⚠ ${h.message || h}`, true); } };
-  kap.append(el("p", "pf-not", "Yalnızca Site Sahibi ve yetkili yönetici görür. Tüm indirmeler tarayıcıda hazırlanır."));
-  const sat = el("div", "pf-y-eylem");
-  sat.append(
-    btn("🗂 Hepsi ZIP (klasörlere göre)", "", calis(async () => {
+  const toplamDosya = () => ogeler().reduce((n, o) => n + (o.dosyalar || []).length, 0);
+  const pdfSayisi = () => ogeler().reduce((n, o) => n + (o.dosyalar || []).filter((d) => /\.pdf$/i.test(d.ad)).length, 0);
+  const durumSatiri = el("p", "pf-ar-durum", "");
+  durumSatiri.setAttribute("role", "status"); durumSatiri.hidden = true;
+  const yaz = (m, hata) => { durumSatiri.hidden = !m; durumSatiri.textContent = m || ""; durumSatiri.classList.toggle("pf-ar-hata", !!hata); };
+  // Tek seferde bir indirme: çift tıklamada iki kez ZIP üretilmesin.
+  let mesgul = false;
+  const calis = (is, dugme) => async () => {
+    if (mesgul) return; mesgul = true; kap.classList.add("pf-ar-mesgul"); dugme?.setAttribute("aria-busy", "true");
+    try { yaz("Hazırlanıyor… (dosya sayısına göre sürebilir)"); await is(); yaz("✔ Hazır — indirme başladı."); bildir("Hazır."); }
+    catch (h) { yaz(`⚠ ${h.message || h}`, true); bildir(`⚠ ${h.message || h}`, true); }
+    finally { mesgul = false; kap.classList.remove("pf-ar-mesgul"); dugme?.removeAttribute("aria-busy"); }
+  };
+  const kutucuk = (ikon, baslik, alt, is, ek = "") => {
+    const b = el("button", `pf-ar-kutucuk ${ek}`.trim()); b.type = "button";
+    b.append(el("span", "pf-ar-ikon", ikon), el("span", "pf-ar-metin", ""));
+    b.lastChild.append(el("strong", "", baslik), el("small", "", alt));
+    b.addEventListener("click", calis(is, b)); return b;
+  };
+
+  const ust = el("div", "pf-ar-ust");
+  ust.append(el("h4", "", "İndir ve yedekle"), el("span", "pf-ar-rozet", `${ogeler().length} kayıt · ${toplamDosya()} dosya`));
+  kap.append(ust, el("p", "pf-not pf-ar-aciklama", "Yalnızca Site Sahibi ve yetkili yönetici görür. Her şey tarayıcında hazırlanır; sunucuya ek yük binmez."));
+
+  const izgara = el("div", "pf-ar-izgara");
+  izgara.append(
+    kutucuk("🗂", "ZIP — klasörlere göre", "Her belge: bilgi.md + bilgi.json + dosyaları", async () => {
+      if (!ogeler().length) throw new Error("İndirilecek kayıt yok.");
       const JSZip = await kutuphaneYukle("jszip"), z = new JSZip();
       for (const o of ogeler()) {
         const yol = `${guvenliAd(kAd(o.klasor) || "Klasörsüz")}/${guvenliAd(o.baslik)}-${o.id.slice(-4)}`;
@@ -87,63 +82,73 @@ export function belgeAraclariPaneli(durum, bildir, yenile) {
         for (const d of o.dosyalar || []) z.file(`${yol}/${guvenliAd(d.orijinal || d.ad)}`, await dosyaBlob(o.id, d));
       }
       indirYap(await z.generateAsync({ type: "blob", compression: "DEFLATE" }), `profil-belgeleri-${new Date().toISOString().slice(0, 10)}.zip`);
-    })),
-    btn("💾 Profil yedeği (veri + dosyalar, ZIP)", "pf-btn-birincil", calis(async () => {
+    }),
+    kutucuk("💾", "Tam yedek", "Veritabanı dökümü + tüm R2 dosyaları (ZIP)", async () => {
       const JSZip = await kutuphaneYukle("jszip"), z = new JSZip();
       const [a, k] = await Promise.all([supabase.from("profil_ayar").select("*").eq("id", 1).maybeSingle(), supabase.from("profil_kayitlari").select("*").limit(5000)]);
       if (a.error || k.error) throw new Error((a.error || k.error).message);
       z.file("_veri/profil_ayar.json", JSON.stringify(a.data, null, 2)); z.file("_veri/profil_kayitlari.json", JSON.stringify(k.data, null, 2));
+      z.file("_veri/herkese_acik_kayitlar.json", JSON.stringify(ogeler(), null, 2));
       z.file("OKU-BENI.txt", "Profil yedeği: _veri/ Supabase tablolarının dökümüdür (profil_ayar, profil_kayitlari); dosyalar/ R2'deki belge dosyalarıdır.\n");
       for (const o of ogeler()) for (const d of o.dosyalar || []) z.file(`dosyalar/${o.id}/${guvenliAd(d.orijinal || d.ad)}`, await dosyaBlob(o.id, d));
       indirYap(await z.generateAsync({ type: "blob", compression: "DEFLATE" }), `profil-yedegi-${new Date().toISOString().slice(0, 10)}.zip`);
-    })),
-    btn("📄 Hepsi tek PDF (açıklamalar)", "", calis(async () => yazdirSayfasi(ogeler(), kAd))),
-    btn("📚 Tüm PDF dosyalarını birleştir", "", calis(async () => {
+    }, "pf-ar-vurgulu"),
+    kutucuk("📄", "Tek PDF — açıklamalar", "Tüm kayıtların bilgi sayfası (yazdır → PDF)", async () => { if (!ogeler().length) throw new Error("İndirilecek kayıt yok."); yazdirSayfasi(ogeler(), kAd); }),
+    kutucuk("📚", "PDF dosyalarını birleştir", `${pdfSayisi()} PDF dosyası tek PDF'e`, async () => {
       const { PDFDocument } = await pdfLibAl(), son = await PDFDocument.create({ updateMetadata: false });
       let n = 0;
       for (const o of ogeler()) for (const d of o.dosyalar || []) {
         if (!/\.pdf$/i.test(d.ad)) continue;
         const kaynak = await PDFDocument.load(await (await dosyaBlob(o.id, d)).arrayBuffer(), { ignoreEncryption: true });
-        (await son.copyPages(kaynak, kaynak.getPageIndices())).forEach((s) => son.addPage(s)); n++;
+        (await son.copyPages(kaynak, kaynak.getPageIndices())).forEach((sf) => son.addPage(sf)); n++;
       }
       if (!n) throw new Error("Birleştirilecek PDF dosyası yok.");
       indirYap(new Blob([await son.save()], { type: "application/pdf" }), "profil-belgeleri-birlesik.pdf");
-    })),
+    }),
   );
-  kap.append(sat);
+  kap.append(izgara, durumSatiri);
 
-  /* R2 klasör yöneticisi */
-  const liste = el("div", "pf-r2-liste"), yukleBtn = btn("🔄 R2 klasörlerini yükle", "", async () => {
+  /* R2 klasör yöneticisi: açılınca otomatik yüklenir; dosya başına indir/sil, klasör başına ZIP */
+  const liste = el("div", "pf-r2-liste");
+  const detay = el("details", "pf-ar-detay"), ozet = el("summary", "", "R2 klasör yöneticisi");
+  const konum = el("p", "pf-not", "Konum: kova › public|private › profil › belgeler › <kayıt> › dosyalar. Belge silinince klasörü de otomatik silinir.");
+  const yenileBtn = btn("🔄 Yenile", "pf-btn-kucuk", () => yukle());
+  detay.append(ozet, konum, yenileBtn, liste);
+  let yuklendi = false;
+  async function yukle() {
     liste.replaceChildren(el("p", "pf-not", "Yükleniyor…"));
-    try { ciz((await worker("/profil/klasorler", {})).klasorler || []); } catch (h) { liste.replaceChildren(el("p", "pf-not", `⚠ ${h.message || h}`)); }
-  });
+    try { ciz((await worker("/profil/klasorler", {})).klasorler || []); yuklendi = true; } catch (h) { liste.replaceChildren(el("p", "pf-not pf-ar-hata", `⚠ ${h.message || h}`)); }
+  }
+  detay.addEventListener("toggle", () => { if (detay.open && !yuklendi) yukle(); });
   const ciz = (klasorler) => {
     liste.replaceChildren();
     if (!klasorler.length) { liste.append(el("p", "pf-not", "R2'de profil belge klasörü yok.")); return; }
     for (const k of klasorler.sort((a, b) => a.kayit.localeCompare(b.kayit))) {
       const oge = ogeler().find((o) => o.id === k.kayit), yetim = !oge;
-      const kutu = el("details", "pf-r2-klasor"), ozet = el("summary", "", `${yetim ? "⚠ Yetim klasör" : "📁"} ${oge?.baslik || k.kayit} · ${k.dosyalar.length} dosya`);
-      kutu.append(ozet);
+      const kutu = el("details", "pf-r2-klasor"), ozt = el("summary", "", `${yetim ? "⚠ Yetim klasör" : "📁"} ${oge?.baslik || k.kayit} · ${k.dosyalar.length} dosya`);
+      kutu.append(ozt);
       for (const d of k.dosyalar) {
-        const s = el("div", "pf-r2-dosya", `${d.gorunurluk === "public" ? "🌐" : "🔒"} ${d.ad} · ${boyutYaz(d.boyut)}${d.eski_duzen ? " · eski düzen" : ""}`);
+        const s = el("div", "pf-r2-dosya"); s.append(el("span", "pf-r2-ad", `${d.gorunurluk === "public" ? "🌐" : "🔒"} ${d.ad}`), el("small", "pf-not", `${boyutYaz(d.boyut)}${d.eski_duzen ? " · eski düzen" : ""}`));
+        const adCoz = (d.ad || "").split("/").pop();
+        s.append(btn("⬇", "pf-btn-kucuk", async () => { try { await dosyaIndir(k.kayit, { ad: adCoz, orijinal: adCoz }); } catch (h) { bildir(`⚠ ${h.message || h}`, true); } }, { "aria-label": `${d.ad} dosyasını indir`, title: "İndir" }));
         s.append(btn("🗑", "pf-btn-kucuk", async () => {
-          if (!(await onayIste({ baslik: "Dosya R2'den silinsin mi?", tehlikeli: true, onayMetin: "Evet, sil", ozet: `${d.anahtar} kalıcı silinir.`, not: "Kayıtta bu dosya hâlâ listeliyse kayıttan da kaldır." }))) return;
+          if (!(await onayIste({ baslik: "Dosya R2'den silinsin mi?", tehlikeli: true, onayMetin: "Evet, sil", ozet: [`− ${d.anahtar} kalıcı silinir`], not: "Kayıtta bu dosya hâlâ listeliyse kayıttan da kaldır." }))) return;
           try { await worker("/profil/anahtar-sil", { anahtar: d.anahtar }); s.remove(); bildir("Silindi."); } catch (h) { bildir(`⚠ ${h.message || h}`, true); }
-        }, { "aria-label": "Dosyayı sil" }));
+        }, { "aria-label": "Dosyayı sil", title: "Sil" }));
         kutu.append(s);
       }
       const alt = el("input", "pf-y-girdi"); alt.type = "text"; alt.placeholder = "Yeni alt klasör (harf, rakam, - _)"; alt.maxLength = 40; alt.setAttribute("aria-label", "Yeni alt klasör adı");
-      const sat2 = el("div", "pf-y-eylem"); sat2.append(alt, btn("📁 Alt klasör aç", "pf-btn-kucuk", async () => {
-        const a = alt.value.trim(); if (!a) { alt.focus(); return; }
-        try { await worker("/profil/alt-klasor", { kayit: k.kayit, alt: a }); alt.value = ""; bildir("Alt klasör oluşturuldu."); yukleBtn.click(); } catch (h) { bildir(`⚠ ${h.message || h}`, true); }
+      const sat2 = el("div", "pf-ar-satir"); sat2.append(alt, btn("📁 Alt klasör aç", "pf-btn-kucuk", async () => {
+        const a2 = alt.value.trim(); if (!a2) { alt.focus(); return; }
+        try { await worker("/profil/alt-klasor", { kayit: k.kayit, alt: a2 }); alt.value = ""; bildir("Alt klasör oluşturuldu."); yukle(); } catch (h) { bildir(`⚠ ${h.message || h}`, true); }
       }));
       if (yetim) sat2.append(btn("🧹 Yetim klasörü sil", "pf-btn-kucuk", async () => {
-        if (!(await onayIste({ baslik: "Yetim klasör silinsin mi?", tehlikeli: true, onayMetin: "Evet, hepsini sil", ozet: `${k.kayit} altındaki ${k.dosyalar.length} dosya hiçbir kayda bağlı değil; kalıcı silinir.` }))) return;
-        try { for (const d of k.dosyalar) await worker("/profil/anahtar-sil", { anahtar: d.anahtar }); bildir("Yetim klasör silindi."); yukleBtn.click(); } catch (h) { bildir(`⚠ ${h.message || h}`, true); }
+        if (!(await onayIste({ baslik: "Yetim klasör silinsin mi?", tehlikeli: true, onayMetin: "Evet, hepsini sil", ozet: [`− ${k.kayit} altındaki ${k.dosyalar.length} dosya hiçbir kayda bağlı değil; kalıcı silinir.`] }))) return;
+        try { for (const d of k.dosyalar) await worker("/profil/anahtar-sil", { anahtar: d.anahtar }); bildir("Yetim klasör silindi."); yukle(); } catch (h) { bildir(`⚠ ${h.message || h}`, true); }
       }));
       kutu.append(sat2); liste.append(kutu);
     }
   };
-  kap.append(el("h4", "", "R2 klasör yöneticisi"), el("p", "pf-not", "Konum: kova › public|private › profil › belgeler › <kayıt> › dosyalar. Belge silinince klasörü de otomatik silinir; burada elle de yönetebilirsin."), yukleBtn, liste);
+  kap.append(detay);
   return kap;
 }

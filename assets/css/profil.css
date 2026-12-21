@@ -171,3 +171,42 @@ textarea.pf-y-girdi { resize: vertical; }
 .pf-r2-klasor { border: 1px solid var(--pf-cizgi); border-radius: 10px; padding: .5rem .8rem; }
 .pf-r2-klasor > summary { cursor: pointer; font-weight: 600; }
 .pf-r2-dosya { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .25rem 0; }
+
+/* ===== Tur 11: indirme paneli (pf-ar), belge dışa aktarma şeridi (pf-da), sürgü yedeği ===== */
+.pf-ar { display: grid; gap: .6rem; margin-top: 1rem; padding: .8rem .9rem; border: 1px solid var(--pf-cizgi); border-radius: 14px; background: var(--pf-kart); }
+.pf-ar-ust { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.pf-ar-ust h4 { margin: 0; font-size: 1rem; }
+.pf-ar-rozet { font-size: .74rem; font-weight: 600; padding: .1rem .55rem; border: 1px solid var(--pf-cizgi); border-radius: 999px; color: var(--muted, inherit); }
+.pf-ar-aciklama { margin: 0; }
+.pf-ar-izgara { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); }
+.pf-ar-kutucuk { display: flex; align-items: center; gap: .6rem; text-align: left; padding: .55rem .7rem; border: 1px solid var(--pf-cizgi); border-radius: 12px; background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.pf-ar-kutucuk:hover { border-color: var(--pf-vurgu); }
+.pf-ar-kutucuk:focus-visible { outline: 2px solid var(--pf-vurgu); outline-offset: 2px; }
+.pf-ar-vurgulu { border-color: var(--pf-vurgu); background: var(--pf-etiket); }
+.pf-ar-ikon { font-size: 1.4rem; flex: none; }
+.pf-ar-metin { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.pf-ar-metin strong { font-size: .9rem; }
+.pf-ar-metin small { font-size: .76rem; opacity: .75; line-height: 1.3; }
+.pf-ar-mesgul .pf-ar-kutucuk { opacity: .55; pointer-events: none; }
+.pf-ar-durum { margin: 0; padding: .4rem .7rem; border-radius: 10px; background: var(--pf-etiket); font-size: .88rem; }
+.pf-ar-hata { color: var(--pf-tehlike); }
+.pf-ar-detay { border: 1px solid var(--pf-cizgi); border-radius: 12px; padding: .4rem .8rem; }
+.pf-ar-detay > summary { cursor: pointer; font-weight: 600; padding: .2rem 0; }
+.pf-ar-satir { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .4rem; }
+.pf-ar-satir .pf-y-girdi { flex: 1 1 12rem; min-height: 2.1rem; }
+.pf-r2-dosya { flex-wrap: wrap; }
+.pf-r2-ad { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+.pf-da { margin-top: .6rem; }
+.pf-da h3 { margin: 0 0 .4rem; font-size: .95rem; }
+.pf-da-sirit { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pf-da-durum { margin: .4rem 0 0; }
+.pf-da-hata { color: var(--pf-tehlike); }
+/* Sürgü yedeği (ortak-arayuz.css yüklenmese bile profil pencerelerinde sürgü görünsün) */
+.pf-modal input[type="checkbox"].ui-surgu, .pf-y-kutu input[type="checkbox"].ui-surgu { -webkit-appearance: none; appearance: none; position: relative; flex: none; box-sizing: border-box; width: 44px; height: 26px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: #c0392b; cursor: pointer; }
+.pf-modal input[type="checkbox"].ui-surgu::before, .pf-y-kutu input[type="checkbox"].ui-surgu::before { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .18s; }
+.pf-modal input[type="checkbox"].ui-surgu:checked, .pf-y-kutu input[type="checkbox"].ui-surgu:checked { background: #1e8a4a; }
+.pf-modal input[type="checkbox"].ui-surgu:checked::before, .pf-y-kutu input[type="checkbox"].ui-surgu:checked::before { transform: translateX(18px); }
+.pf-y-kutu input[type="checkbox"].ui-surgu:disabled { opacity: .45; cursor: default; }
+.pf-y-onay.pf-surgu-satir input { width: 44px; height: 26px; }
+/* İndir menüsü kart içinde kırpılmasın: açılır liste akışta yer kaplar */
+.pf-indir-liste { position: static; box-shadow: none; margin-top: .3rem; min-width: 0; }

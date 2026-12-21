@@ -44,3 +44,9 @@ Yeni tabloda satır yoksa panel ve `/cv/`, `_config.yml › cv_url` (eski GitHub
 - Sistem yedeğinin TÜM SİSTEM kapsamına Profil eklendi (migration 0198): `profil_ayar`, `profil_kayitlari` ve R2'deki `public|private/profil/belgeler/...` dosyaları. Geri yüklemede bu tabloları içe aktarma ekranı otomatik yazmaz (paketten elle).
 - R2 CORS kuralına `ExposeHeaders` eklendi (rehber/04, Bölüm 4.5): toplu ZIP / birleşik PDF / profil yedeği indirmeleri için.
 
+## Tur 11
+- **Belge başına dışa aktarma:** belge ayrıntı penceresinde (herkes için herkese açık kayıtta, sende gizli kayıtta da) «Bu belgeyi dışa aktar» şeridi: PDF · .md · .txt · .json · ZIP (bilgi + tüm dosyalar). Panelde kartta «⬇ İndir» menüsü ve düzenleme penceresinde dosya başına «⬇» düğmesi.
+- **İndirme paneli yenilendi (Ayarlar):** kompakt kutucuklar (ZIP, Tam yedek, Tek PDF, PDF birleştir) + açılınca otomatik yüklenen R2 klasör yöneticisi (dosya başına indir/sil).
+- **Onaylar:** belge/bağlantı silme, yayınlama, gizleme ve klasör silme artık «Emin misin?» penceresiyle sorar.
+- **Gizli** artık her yerde (kayıt + klasör) yeşil/kırmızı sürgü.
+

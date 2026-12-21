@@ -96,3 +96,26 @@
 .hs-detay-liste li { display: grid; gap: 2px; padding-left: 10px; border-left: 2px solid var(--border); min-width: 0; overflow-wrap: anywhere; }
 .hs-detay-ad { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
 .hs-detay-not { font-size: .84rem; color: #b26a00; }
+
+/* ── Tur 11: girdi görünümü her yerde (panel + herkese açık sayfa) tema değişkenlerinden gelir ──
+   Önceden bu girdilerin kenarlığı/rengi bağlama bırakılmıştı; panelde tarayıcının yerel beyaz "inset" kenarlığı görünüyordu. */
+.hs-kart input.hs-girdi, .hs-kart input[type="text"], .hs-kart input[type="email"], .hs-kart input[type="password"], .hs-kart input[type="number"],
+.hs-grup input.hs-girdi, .hs-grup textarea, .hs-grup select {
+  -webkit-appearance: none; appearance: none;
+  border: 1px solid var(--border); border-radius: 10px; outline: 0;
+  background-color: var(--bg); color: var(--text); font: inherit; box-shadow: none;
+}
+.hs-kart input::placeholder, .hs-grup textarea::placeholder { color: var(--muted); opacity: .85; }
+.hs-kart input:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.hs-kart input:focus, .hs-kart input:focus-visible, .hs-grup textarea:focus, .hs-grup select:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.hs-kart input:-webkit-autofill { -webkit-text-fill-color: var(--text); box-shadow: 0 0 0 1000px var(--bg) inset; caret-color: var(--text); }
+.hs-parola-kutu { margin-bottom: 10px; }
+/* Kompakt kart: daha az boşluk, daha ince düğmeler */
+.hs-kart { padding: 14px 16px; }
+.hs-kart button.btn-danger, .hs-kart button.btn-secondary, .hs-kart button.btn-primary { height: 42px; min-height: 42px; margin-bottom: 8px; border-radius: 10px; }
+.hs-grup input.hs-girdi, .hs-kart input[type="password"], .hs-kart input[type="text"] { min-height: 42px; height: 42px; padding: 8px 12px; }
+.hs-adim { font-size: 1.05rem; margin: 2px 0 8px; }
+.hs-kart label { margin: 8px 0 4px; font-size: .9rem; }
+.hs-alt { margin-top: 10px; padding-top: 10px; }

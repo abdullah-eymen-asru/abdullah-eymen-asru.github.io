@@ -11,7 +11,7 @@ import { hata as trHata } from "../core/hata-metni.js";
 import { belgeTurleriUygula, el, BELGE_TURLERI, BOLUMLER, aramaMetni, aramaEslesir, sirala, yeniId, dosyaAdiYap, dosyaIkon, boyutYaz, guvenliUrl, mdYerlestir } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 import * as depo from "./depo.js";
-import { belgeAraclariPaneli, kayitIndirMenusu } from "./belge-araclari.js";
+import { belgeAraclariPaneli, kayitIndirMenusu, dosyaIndir } from "./belge-araclari.js";
 
 const kok = document.getElementById("profil-yonetim-kok");
 let durum = null;
@@ -59,9 +59,9 @@ function pencere(baslik, icerik, { genis = false, kapaninca } = {}) {
 /* ------------------------------ klasör penceresi ------------------------------ */
 function klasorPenceresi(klasor) {
   const yeni = !klasor, ad = girdi(klasor?.ad || "", { maxlength: "80", placeholder: "Klasör adı" });
-  const gizli = el("input", { type: "checkbox" }); gizli.checked = !!klasor?.gizli;
+  const gizli = el("input", { type: "checkbox", class: "ui-surgu", role: "switch", "aria-label": "Gizli klasör" }); gizli.checked = !!klasor?.gizli;
   const not = el("p", { class: "pf-not", text: "Gizli klasör: klasör ve içindeki tüm kayıtlar yalnızca sende görünür; GitHub’a hiçbir şey yazılmaz." });
-  const form = el("form", { class: "pf-y-form" }, alan("Ad", ad), el("label", { class: "pf-y-onay" }, gizli, " 🔒 Gizli klasör"), not, el("div", { class: "pf-y-eylem" }, btn("Vazgeç", "", () => p.kapat()), el("button", { type: "submit", class: "pf-btn pf-btn-birincil", text: "Kaydet" })));
+  const form = el("form", { class: "pf-y-form" }, alan("Ad", ad), el("label", { class: "pf-y-onay pf-surgu-satir" }, gizli, el("span", { text: "🔒 Gizli klasör (yalnızca ben)" })), not, el("div", { class: "pf-y-eylem" }, btn("Vazgeç", "", () => p.kapat()), el("button", { type: "submit", class: "pf-btn pf-btn-birincil", text: "Kaydet" })));
   const p = pencere(yeni ? "Yeni klasör" : "Klasörü düzenle", form);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -97,6 +97,7 @@ async function dosyaBolumu(oge, bagla) {
   const ciz = () => {
     liste.replaceChildren(...dosyalar.map((d) => el("li", { class: "pf-y-dosya" }, el("span", { text: dosyaIkon(d), "aria-hidden": "true" }),
       el("div", { class: "pf-y-dosya-ad" }, el("strong", { text: d.ad }), el("small", { class: "pf-not", text: `${d.orijinal && d.orijinal !== d.ad ? `Orijinal: ${d.orijinal} · ` : ""}${boyutYaz(d.boyut)}` })),
+      yeniYuklenen.has(d) || !oge.id ? null : btn("⬇", "pf-btn-kucuk", async () => { try { await dosyaIndir(oge.id, d); bildir("✔ İndirme başladı."); } catch (h) { bildir(`⚠ ${h.message || h}`, true); } }, { "aria-label": `${d.ad} dosyasını indir`, title: "Bu dosyayı indir" }),
       btn("✕ Kaldır", "pf-btn-kucuk", () => { dosyalar.splice(dosyalar.indexOf(d), 1); if (yeniYuklenen.has(d)) { yeniYuklenen.delete(d); } kaldirilan.push(d); ciz(); }, { "aria-label": `${d.ad} dosyasını kaldır` }))));
     if (!dosyalar.length) liste.replaceChildren(el("li", { class: "pf-not", text: "Ekli dosya yok (bağlantı-yalnız kayıt olabilir)." }));
   };
@@ -153,7 +154,7 @@ function duzenleyici(eski) {
   };
   klasor.addEventListener("change", gizliGuncelle);
   gizli.addEventListener("change", async () => {   // gizli → herkese açık geçişi onaylı; gizlemek serbest
-    if (!gizli.checked && !(await onayIste({ baslik: "Herkese açık yapılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese açık", ozet: "Kaydedince bu kayıt (ve dosyaları) sayfada herkese görünür olur.", not: "Kaydetmeden vazgeçersen değişmez." }))) { gizli.checked = true; }
+    if (!gizli.checked && !(await onayIste({ baslik: "Herkese açık yapılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese açık", ozet: ["Kaydedince bu kayıt (ve dosyaları) sayfada herkese görünür olur."], not: "Kaydetmeden vazgeçersen değişmez." }))) { gizli.checked = true; }
     gizliGuncelle();
   });
   let form, alanlar;
@@ -235,10 +236,21 @@ function eylemler(o) {
   return [
     btn("✏️ Düzenle", "pf-btn-kucuk", () => duzenleyici(o)),
     ui.sekme === "belgeler" ? kayitIndirMenusu(o, durum, (m, h) => bildir(m, h)) : null,
-    btn(o.gizli ? "🌐 Yayınla" : "🔒 Gizle", "pf-btn-kucuk", async () => { if (await islem(() => depo.gizlilikDegistir(durum, ui.sekme, o.id, !o.gizli), o.gizli ? "Yayınlandı." : "Gizlendi.")) ciz(); }),
+    btn(o.gizli ? "🌐 Yayınla" : "🔒 Gizle", "pf-btn-kucuk", async () => {
+      const ad = o.baslik || "Başlıksız", bag = ui.sekme === "belgeler" ? "kayıt" : "bağlantı";
+      const tamam = await onayIste(o.gizli
+        ? { baslik: `“${ad}” yayınlansın mı?`, tehlikeli: true, onayMetin: "Evet, herkese açık yap", vazgecMetin: "Vazgeç", ozet: [`+ Bu ${bag} sayfada HERKESE görünür olur`, ...(ui.sekme === "belgeler" && (o.dosyalar || []).length ? ["+ Ekli dosyalar R2'de herkese açık alana taşınır"] : [])], not: "İstediğin an tekrar gizleyebilirsin." }
+        : { baslik: `“${ad}” gizlensin mi?`, onayMetin: "Evet, gizle", vazgecMetin: "Vazgeç", ozet: [`− Bu ${bag} sayfadan kalkar; yalnızca sen görürsün`, ...(ui.sekme === "belgeler" && (o.dosyalar || []).length ? ["~ Ekli dosyalar R2'de özel alana taşınır"] : [])], not: "Silinmez; istediğin an tekrar yayınlayabilirsin." });
+      if (tamam && await islem(() => depo.gizlilikDegistir(durum, ui.sekme, o.id, !o.gizli), o.gizli ? "Yayınlandı." : "Gizlendi.")) ciz();
+    }),
     manuel ? btn("↑", "pf-btn-kucuk", () => tasi(o.id, -1), { "aria-label": "Yukarı taşı" }) : null,
     manuel ? btn("↓", "pf-btn-kucuk", () => tasi(o.id, 1), { "aria-label": "Aşağı taşı" }) : null,
-    btn("🗑", "pf-btn-kucuk", async () => { if (confirm(`“${o.baslik || "Başlıksız"}” silinsin mi? Ekli dosyalar da kalıcı silinir.`) && await islem(() => depo.ogeSil(durum, ui.sekme, o.id), "Silindi.")) ciz(); }, { "aria-label": "Sil" }),
+    btn("🗑", "pf-btn-kucuk", async () => {
+      const ad = o.baslik || "Başlıksız", dosyaN = (o.dosyalar || []).length;
+      const tamam = await onayIste({ baslik: `“${ad}” silinsin mi?`, tehlikeli: true, onayMetin: "Evet, kalıcı sil", vazgecMetin: "Vazgeç",
+        ozet: [`− ${ui.sekme === "belgeler" ? "Kayıt" : "Bağlantı"} kalıcı silinir`, ...(dosyaN ? [`− ${dosyaN} ekli dosya R2'den de silinir`] : []), "− Bu işlem geri alınamaz"], not: "Yalnızca sayfadan kaldırmak istiyorsan “Gizle”yi kullan." });
+      if (tamam && await islem(() => depo.ogeSil(durum, ui.sekme, o.id), "Silindi.")) ciz();
+    }, { "aria-label": "Sil" }),
   ];
 }
 async function tasi(id, yon, hedefId = null) {
@@ -287,7 +299,11 @@ function klasorleriCiz() {
   klasorKap.replaceChildren(chip("", "Tümü", b.ogeler.length), ...sirala(b.klasorler.map((k) => ({ ...k, baslik: k.ad })), "manuel").map((k) => chip(k.id, `${k.gizli ? "🔒 " : ""}${k.ad}`, sayac.get(k.id) || 0)),
     btn("➕ Klasör", "pf-btn-kucuk", () => klasorPenceresi(null)),
     sec ? btn("✏️ Adı/gizliliği", "pf-btn-kucuk", () => klasorPenceresi(sec)) : null,
-    sec ? btn("🗑 Klasörü sil", "pf-btn-kucuk", async () => { if (confirm(`“${sec.ad}” klasörü silinsin mi? İçindeki kayıtlar silinmez, klasörsüz kalır.`) && await islem(() => depo.klasorSil(durum, ui.sekme, sec.id), "Klasör silindi.")) { ui.klasor = ""; ciz(); } }) : null);
+    sec ? btn("🗑 Klasörü sil", "pf-btn-kucuk", async () => {
+      const n = (sec.id ? bolum().ogeler.filter((o) => o.klasor === sec.id).length : 0);
+      const tamam = await onayIste({ baslik: `“${sec.ad}” klasörü silinsin mi?`, tehlikeli: true, onayMetin: "Evet, klasörü sil", vazgecMetin: "Vazgeç", ozet: ["− Klasör silinir", `~ İçindeki ${n} kayıt silinmez, klasörsüz kalır`], not: "Kayıtlar korunur." });
+      if (tamam && await islem(() => depo.klasorSil(durum, ui.sekme, sec.id), "Klasör silindi.")) { ui.klasor = ""; ciz(); }
+    }) : null);
 }
 
 function bolumPaneli() {
@@ -334,14 +350,14 @@ function ayarPaneli() {
     const acik = c.checked, n = adlar.reduce((t, b) => t + durum.bolumler[b].ogeler.filter((o) => !o.gizli).length + durum.bolumler[b].klasorler.filter((k) => !k.gizli).length, 0);
     let indeks = false, indeksKapat = true;
     if (!acik) {
-      if (!(await onayIste({ baslik: "Kapatılsın mı?", tehlikeli: true, onayMetin: "Evet, kapat", ozet: `${mesajKapat} Ziyaretçiler (${n} herkese açık kayıt/klasör dahil) hiçbir veriye ve PDF’e ulaşamaz; eski adresler 404 verir.`, not: "Kayıtların silinmez; yeniden açınca aynen geri gelir. Arama motoru görünürlüğü de otomatik kapanır." }))) { c.checked = true; return; }
+      if (!(await onayIste({ baslik: "Kapatılsın mı?", tehlikeli: true, onayMetin: "Evet, kapat", ozet: [`${mesajKapat} Ziyaretçiler (${n} herkese açık kayıt/klasör dahil) hiçbir veriye ve PDF’e ulaşamaz; eski adresler 404 verir.`], not: "Kayıtların silinmez; yeniden açınca aynen geri gelir. Arama motoru görünürlüğü de otomatik kapanır." }))) { c.checked = true; return; }
       if (anahtarAdi === "sayfa_acik" && a.arama_motoru_acik === true) {
-        indeksKapat = await onayIste({ baslik: "Arama motorlarından da çıkarılsın mı?", onayMetin: "Evet, indeksten çıkar", vazgecMetin: "Hayır, tercih kalsın", ozet: "Evet dersen “Arama motorlarında görünsün” de kapanır. Hayır dersen sayfa kapalı kalır (zaten noindex olur) ama tercih saklanır; sayfayı yeniden açarken sorulur.", not: "Google gibi motorların önbelleğinden kalkması günler sürebilir." });
+        indeksKapat = await onayIste({ baslik: "Arama motorlarından da çıkarılsın mı?", onayMetin: "Evet, indeksten çıkar", vazgecMetin: "Hayır, tercih kalsın", ozet: ["Evet dersen “Arama motorlarında görünsün” de kapanır. Hayır dersen sayfa kapalı kalır (zaten noindex olur) ama tercih saklanır; sayfayı yeniden açarken sorulur."], not: "Google gibi motorların önbelleğinden kalkması günler sürebilir." });
       }
     } else if (anahtarAdi === "sayfa_acik") {
       // Herkese açmadan ÖN ONAY (son kez): ziyaretçilerin neyi göreceği açıkça yazılır; ardından arama motoru tercihi sorulur.
-      if (!(await onayIste({ baslik: "Profil sayfası HERKESE açılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese aç", vazgecMetin: "Vazgeç", ozet: `Sayfa yayına girer: ${durum.bolumler.belgeler.ogeler.filter((o) => !o.gizli).length} herkese açık belge/etkinlik ve ${durum.bolumler.baglantilar.ogeler.filter((o) => !o.gizli).length} bağlantı ziyaretçilere görünür; PDF’ler indirilebilir.`, not: "“Gizli” işaretli kayıtlar görünmez. İstediğin an tekrar kapatabilirsin." }))) { c.checked = false; return; }
-      indeks = await onayIste({ baslik: "Arama motorlarında da görünsün mü?", onayMetin: "Evet, indekslensin", vazgecMetin: "Hayır, yalnızca adresi bilenler", ozet: "Evet dersen Google gibi arama motorları sayfayı indeksleyebilir. Hayır dersen sayfa açık olur ama aramalarda çıkmaz (noindex).", not: "Bunu daha sonra “Arama motorlarında görünsün” anahtarından değiştirebilirsin." });
+      if (!(await onayIste({ baslik: "Profil sayfası HERKESE açılsın mı?", tehlikeli: true, onayMetin: "Evet, herkese aç", vazgecMetin: "Vazgeç", ozet: [`Sayfa yayına girer: ${durum.bolumler.belgeler.ogeler.filter((o) => !o.gizli).length} herkese açık belge/etkinlik ve ${durum.bolumler.baglantilar.ogeler.filter((o) => !o.gizli).length} bağlantı ziyaretçilere görünür; PDF’ler indirilebilir.`], not: "“Gizli” işaretli kayıtlar görünmez. İstediğin an tekrar kapatabilirsin." }))) { c.checked = false; return; }
+      indeks = await onayIste({ baslik: "Arama motorlarında da görünsün mü?", onayMetin: "Evet, indekslensin", vazgecMetin: "Hayır, yalnızca adresi bilenler", ozet: ["Evet dersen Google gibi arama motorları sayfayı indeksleyebilir. Hayır dersen sayfa açık olur ama aramalarda çıkmaz (noindex)."], not: "Bunu daha sonra “Arama motorlarında görünsün” anahtarından değiştirebilirsin." });
     }
     const s = await islem(async () => {
       if (!acik) { await depo.ayarKaydet(durum, { [anahtarAdi]: false, ...(anahtarAdi === "sayfa_acik" && indeksKapat ? { arama_motoru_acik: false } : {}) }); return 0; }

@@ -4,6 +4,7 @@
  * Önizleme tıklamadan görünür: görsel doğrudan, PDF pdf.js okuyucusuyla (olmazsa tarayıcının kendi okuyucusuyla). Büyük yer kaplamaz: kart küçük kapak, ayrıntı yarı genişlik.
  * CSP: innerHTML yok, satır içi stil/olay yok (görünüm assets/css/profil.css).
  */
+import { belgeDisaAktarBolumu } from "./belge-disa-aktar.js";
 import { el, BELGE_TURLERI, tarihYaz, boyutYaz, guvenliUrl, alanAdi, dosyaTuru, dosyaIkon, acikDosyaUrl, dosyaUrlCoz, mdYerlestir, medyaDurumu, R2_WORKER } from "./ortak.js";
 
 /* ------------------------------ kapak (kart küçük resmi) ------------------------------ */
@@ -200,6 +201,7 @@ export function ayrintiAc(oge, ctx) {
     kimlikler.length ? el("section", { class: "pf-bolum" }, el("h3", { text: "Kimlik / doğrulama" }), el("ul", { class: "pf-kimlikler" }, kimlikler)) : null,
     oge.detay ? el("section", { class: "pf-bolum" }, el("h3", { text: "Ayrıntılı açıklama" }), detay) : null,
     (oge.etiketler || []).length ? el("p", { class: "pf-etiketler" }, (oge.etiketler || []).map((e) => el("span", { class: "pf-etiket", text: `#${e}` }))) : null,
+    belgeDisaAktarBolumu(oge, ctx),
     el("div", { class: "pf-ayrinti-eylem" },
       baglanti ? el("a", { class: "pf-btn", href: baglanti, target: "_blank", rel: "noopener noreferrer nofollow", text: `${oge.baglanti_ad || "Doğrula"} ↗` }) : null,
       dosyalar.map((d) => indirDugmesi(oge, d))),
