@@ -864,3 +864,8 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 - **Açılış hızı:** `izinleriYukle` ikinci RPC turu birinci turla aynı anda başlatılıyor (ardışık bekleme kalktı).
 - **Sistem yedeği:** TÜM SİSTEM kapsamında `profil_ayar` + `profil_kayitlari` (veritabanı) ve profil belge dosyaları (R2) pakete girer (`0198`, yalnız Profil yetkilisi). Geri yükleme tarafı bu tabloları henüz otomatik yazmaz; paket içeriğinden elle/SQL ile dönülür.
 
+## Tur 10: Yetki Ayarları › "Yönetim modu" (tek seçici)
+- Üstteki 3 ayrı şalter **tek seçiciye** indirildi: **Normal / Yöneticiler kapalı / ACİL KİLİT** (aynı anda yalnızca biri). Karışık durum (acil açık + yönetici açık gibi) artık görünmez.
+- **"Yöneticiler bu Yetki Ayarları sayfasını da görsün"** alt ayarı yalnızca *Normal* modda aktiftir; diğer modlarda soluk ve kapalıdır.
+- Sayfa altındaki eski "Adminler Yetki Ayarları'na erişebilsin" kutusu (önbellekteki eski dosyadan kalsa bile) açılışta otomatik kaldırılır.
+

@@ -211,20 +211,27 @@ body.pnl-cv-modal-acik { overflow: hidden; }
 .kt-liste { margin: 0; padding-left: 1.2rem; }
 .kt-hata { color: #dc2626; }
 
-/* --- Yönetim şalterleri (sistem-kilitleri.js): Yetki Ayarları sayfasının en üstü, kompakt kart --- */
-.sk-kutu { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--border); border-left: 4px solid #dc2626; border-radius: 12px; background: var(--card-bg, var(--bg)); display: grid; gap: 4px; min-width: 0; box-sizing: border-box; }
+/* --- Yönetim modu (sistem-kilitleri.js): Yetki Ayarları'nın en üstü, tek kompakt kart --- */
+.sk-kutu { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg, var(--bg)); display: grid; gap: 10px; min-width: 0; box-sizing: border-box; }
 .sk-baslik { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sk-baslik h3 { margin: 0; font-size: 1.05rem; }
 .sk-rozet { font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
-.sk-giris { margin: 0 0 6px; font-size: .85rem; }
-.sk-satir { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; }
-.sk-satir .ui-surgu { flex: none; margin-top: 2px; }
+.sk-modlar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 760px) { .sk-modlar { grid-template-columns: 1fr; } }
+.sk-mod { position: relative; display: grid; gap: 4px; padding: 10px 12px 10px 36px; border: 2px solid var(--border); border-radius: 10px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.sk-mod .sk-radyo { position: absolute; left: 11px; top: 12px; margin: 0; accent-color: var(--accent, #3b82f6); }
+.sk-mod-ad { font-weight: 700; font-size: .95rem; }
+.sk-mod-ozet { font-size: .8rem; line-height: 1.35; }
+.sk-secili.sk-ok { border-color: #16a34a; background: rgba(22,163,74,.1); }
+.sk-secili.sk-uyari { border-color: #d97706; background: rgba(217,119,6,.12); }
+.sk-secili.sk-tehlike { border-color: #dc2626; background: rgba(220,38,38,.12); }
+.sk-tehlike .sk-mod-ad { color: #dc2626; }
+.sk-alt { display: flex; gap: 12px; align-items: flex-start; padding-top: 10px; border-top: 1px solid var(--border); }
+.sk-alt .ui-surgu { flex: none; margin-top: 2px; }
 .sk-metin { display: grid; gap: 2px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
-.sk-metin strong { font-size: .95rem; }
-.sk-metin .muted { font-size: .84rem; line-height: 1.4; }
-.sk-tehlike .sk-metin strong { color: #dc2626; }
-.sk-alt { margin-left: 22px; padding-left: 14px; border-left: 2px solid var(--border); border-top: 0; }
-.sk-pasif { opacity: .55; }
+.sk-metin strong { font-size: .92rem; }
+.sk-metin .muted { font-size: .82rem; line-height: 1.4; }
+.sk-pasif { opacity: .5; }
 .sk-sonuc { margin: 0; min-height: 1.2em; font-size: .84rem; }
 
 /* Klasör Yönetimi: tema değişkenleriyle (açık/koyu otomatik) */
