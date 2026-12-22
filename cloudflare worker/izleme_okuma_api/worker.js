@@ -6,6 +6,13 @@
 //  • veri, sürüm numarasını içeren anahtarla caches.default'ta saklanır: veri değişmedikçe D1'e gidilmez.
 // Panelden ekleme/güncelleme/silme en geç 60 sn içinde tüm veri merkezlerinde görünür.
 
+// D1 bağlantısını bulur: beklenen ad IZLEME_DB. Ad farklı yazıldıysa ve Worker'da TEK bir D1 bağlantısı varsa o kullanılır.
+const d1Adlari = (env) => Object.keys(env || {}).filter((ad) => typeof env[ad]?.prepare === "function" && typeof env[ad]?.batch === "function");
+function d1Bul(env) {
+  if (env.IZLEME_DB) return env.IZLEME_DB;
+  const adlar = d1Adlari(env);
+  return adlar.length === 1 ? env[adlar[0]] : null;
+}
 const BASLIKLAR = { izleme: "İzlediklerim", okuma: "Okuduklarım" };
 const SURUM_TTL_MS = 60000;
 const surumBellek = new Map(); // konu -> { t, surum }
@@ -19,15 +26,24 @@ async function surumOku(db, konu) {
   return surum;
 }
 
+// GitHub issue şablonundan gelen "Tür: …/Puan: …" satırları sütunları yineler; yalnızca bunlardan oluşan metin not sayılmaz.
+// (Veritabanında durur; panelde görünür ve yedeğe girer.)
+function notMetni(metin, adlar) {
+  const satirlar = String(metin || "").split("\n").map((s) => s.trim()).filter(Boolean);
+  const sablon = satirlar.every((s) => adlar.some((ad) => s.startsWith(`${ad}:`)));
+  return sablon ? "" : metin;
+}
+
 async function paketUret(db, konu) {
   const [alanlar, kayitlar] = await db.batch([
     db.prepare(`SELECT ad FROM ${konu}_alanlar ORDER BY sira, ad`),
     db.prepare(`SELECT numara, baslik, aciklama, alanlar, durum FROM ${konu}_kayitlari ORDER BY sira, numara`),
   ]);
+  const adlar = alanlar.results.map((x) => x.ad);
   const items = kayitlar.results.map((k) => {
     let a = {};
     try { a = JSON.parse(k.alanlar) || {}; } catch { /* bozuk satır: alansız göster */ }
-    return { ...a, id: k.numara, title: k.baslik, url: null, state: k.durum, _not: k.aciklama || "" };
+    return { ...a, id: k.numara, title: k.baslik, url: null, state: k.durum, _not: notMetni(k.aciklama, adlar) };
   });
   return { projectTitle: BASLIKLAR[konu], count: items.length, fieldOrder: alanlar.results.map((x) => x.ad), items };
 }
@@ -50,17 +66,18 @@ const ASIL_ISLEYICI = {
     const projectKey = url.searchParams.get("project");
     const konular = projectKey === "hepsi" ? ["izleme", "okuma"] : Object.hasOwn(BASLIKLAR, projectKey || "") ? [projectKey] : null;
     if (!konular) return json(JSON.stringify({ error: "Geçersiz 'project' (izleme | okuma | hepsi)." }), 400);
-    if (!env.IZLEME_DB) return json(JSON.stringify({ error: "Sunucu yapılandırma hatası: IZLEME_DB bağlı değil.", kod: "db_yok" }), 500);
+    const db = d1Bul(env);
+    if (!db) return json(JSON.stringify({ error: "Sunucu yapılandırma hatası: IZLEME_DB bağlı değil.", kod: "db_yok" }), 500);
 
     try {
-      const surumler = await Promise.all(konular.map((k) => surumOku(env.IZLEME_DB, k)));
-      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "1")}`);
+      const surumler = await Promise.all(konular.map((k) => surumOku(db, k)));
+      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "2")}`);
       const cache = caches.default;
       const tarayici = { "Cache-Control": "public, max-age=60" };
       const onbellekte = await cache.match(anahtar);
       if (onbellekte) return json(await onbellekte.text(), 200, { ...tarayici, "X-Cache": "HIT" });
 
-      const paketler = await Promise.all(konular.map((k) => paketUret(env.IZLEME_DB, k)));
+      const paketler = await Promise.all(konular.map((k) => paketUret(db, k)));
       const generatedAt = new Date().toISOString();
       const govde = JSON.stringify(projectKey === "hepsi" ? { generatedAt, izleme: paketler[0], okuma: paketler[1] } : { generatedAt, ...paketler[0] });
       ctx.waitUntil(cache.put(anahtar, new Response(govde, { headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" } })));
@@ -145,8 +162,8 @@ export default {
     if (istek.method === "GET" && new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik") {
       const origin = istek.headers.get("Origin") || "";
       const secretlar = {};
-      secretlar.IZLEME_DB = !!env.IZLEME_DB;
-      return new Response(JSON.stringify({ ok: true, ad: "izleme-okuma-api", kapali: await wkKapaliMi(), secretlar }), {
+      secretlar.IZLEME_DB = !!d1Bul(env);
+      return new Response(JSON.stringify({ ok: true, ad: "izleme-okuma-api", kapali: await wkKapaliMi(), secretlar, d1_baglantilari: d1Adlari(env) }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },
       });

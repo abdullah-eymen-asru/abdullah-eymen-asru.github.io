@@ -3,7 +3,7 @@
 // okuma Worker'ı (izleme_okuma_api) önbelleğini buna göre yeniler.
 //
 // UÇ NOKTALAR: GET /tani · GET /alanlar?project= · GET /liste?project=&q= · GET /disa-aktar?bolum=izleme|okuma|hepsi
-//              POST /kayit-ekle · /kayit-guncelle · /kayit-sil · /ice-aktar
+//              POST /kayit-ekle · /kayit-guncelle · /kayit-sil · /alan-ekle · /alan-sil · /ice-aktar
 
 const KONULAR = ["izleme", "okuma"];
 const YENI_SECENEK_ONEKI = "__yeni__:";
@@ -36,6 +36,62 @@ function jsonYanit(body, status, corsHeaders) {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+// D1 bağlantısını bulur: beklenen ad IZLEME_DB. Ad farklı yazıldıysa ve Worker'da TEK bir D1 bağlantısı varsa o kullanılır.
+const d1Adlari = (env) => Object.keys(env || {}).filter((ad) => typeof env[ad]?.prepare === "function" && typeof env[ad]?.batch === "function");
+function d1Bul(env) {
+  if (env.IZLEME_DB) return env.IZLEME_DB;
+  const adlar = d1Adlari(env);
+  return adlar.length === 1 ? env[adlar[0]] : null;
+}
+
+// Tablolar yoksa kendiliğinden kurulur (d1/izleme-okuma/schema.sql ile aynı): SQL'i elle çalıştırmak gerekmez.
+const SEMA = KONULAR.flatMap((k) => [
+  `CREATE TABLE IF NOT EXISTS ${k}_kayitlari (numara INTEGER PRIMARY KEY AUTOINCREMENT, baslik TEXT NOT NULL, aciklama TEXT NOT NULL DEFAULT '', alanlar TEXT NOT NULL DEFAULT '{}', durum TEXT NOT NULL DEFAULT 'OPEN', sira INTEGER NOT NULL DEFAULT 0, eski_url TEXT, olusturma TEXT NOT NULL DEFAULT (datetime('now')), guncelleme TEXT NOT NULL DEFAULT (datetime('now')))`,
+  `CREATE INDEX IF NOT EXISTS ${k}_kayitlari_sira ON ${k}_kayitlari (sira, numara)`,
+  `CREATE TABLE IF NOT EXISTS ${k}_alanlar (ad TEXT PRIMARY KEY, tip TEXT NOT NULL CHECK (tip IN ('TEXT','NUMBER','DATE','SINGLE_SELECT')), secenekler TEXT NOT NULL DEFAULT '[]', sira INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS ${k}_surum (id INTEGER PRIMARY KEY CHECK (id = 1), surum INTEGER NOT NULL DEFAULT 1)`,
+  `INSERT OR IGNORE INTO ${k}_surum (id, surum) VALUES (1, 1)`,
+]);
+const kurulanlar = new WeakSet();
+async function semayiKur(db) {
+  if (kurulanlar.has(db)) return;
+  await db.batch(SEMA.map((s) => db.prepare(s)));
+  kurulanlar.add(db);
+}
+
+const ALAN_TIPLERI = ["TEXT", "NUMBER", "DATE", "SINGLE_SELECT"];
+const AYRILMIS_ADLAR = ["id", "title", "url", "state", "_not", "__proto__", "constructor", "prototype", "#", "başlık"];
+const kucuk = (s) => String(s).toLocaleLowerCase("tr");
+
+async function alanEkle(db, konu, body) {
+  const ad = String(body.ad || "").replace(/\s+/g, " ").trim();
+  if (!ad || ad.length > 40 || /[\u0000-\u001f<>]/.test(ad)) throw istekHatasi("Sütun adı 1-40 karakter olmalı ve < > içermemeli.");
+  if (AYRILMIS_ADLAR.includes(kucuk(ad))) throw istekHatasi(`"${ad}" adı sistem tarafından kullanılıyor; başka bir ad seç.`);
+  if (!ALAN_TIPLERI.includes(body.tip)) throw istekHatasi("Geçersiz sütun tipi.");
+  const tanimlar = await alanlariOku(db, konu);
+  if (tanimlar.length >= 30) throw istekHatasi("En fazla 30 sütun tanımlanabilir.");
+  if (tanimlar.some((t) => kucuk(t.name) === kucuk(ad))) throw istekHatasi(`"${ad}" adında bir sütun zaten var.`, 409);
+  const secenekler = body.tip === "SINGLE_SELECT" ? [...new Set((Array.isArray(body.secenekler) ? body.secenekler : []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 100) : [];
+  const sira = tanimlar.reduce((m, t) => Math.max(m, t.sira + 1), 0);
+  await db.batch([
+    db.prepare(`INSERT INTO ${konu}_alanlar (ad, tip, secenekler, sira) VALUES (?,?,?,?)`).bind(ad, body.tip, JSON.stringify(secenekler), sira),
+    surumArtir(db, konu),
+  ]);
+  return { basarili: true, ad };
+}
+
+/** Yalnızca hiçbir kayıtta değeri olmayan sütun silinir: veri kaybı olmaz. */
+async function alanSil(db, konu, body) {
+  const ad = String(body.ad || "");
+  const tanimlar = await alanlariOku(db, konu);
+  if (!tanimlar.some((t) => t.name === ad)) throw istekHatasi("Böyle bir sütun yok.", 404);
+  const { results } = await db.prepare(`SELECT alanlar FROM ${konu}_kayitlari`).all();
+  const dolu = results.filter((r) => { const d = coz(r.alanlar, {})[ad]; return d !== undefined && d !== ""; }).length;
+  if (dolu) throw istekHatasi(`Bu sütun ${dolu} kayıtta dolu olduğu için silinmedi.`, 409);
+  await db.batch([db.prepare(`DELETE FROM ${konu}_alanlar WHERE ad = ?`).bind(ad), surumArtir(db, konu)]);
+  return { basarili: true };
 }
 
 const coz = (metin, yedek) => { try { return JSON.parse(metin) ?? yedek; } catch { return yedek; } };
@@ -99,7 +155,8 @@ async function geriYukle(db, konu, paket) {
 }
 
 async function yonlendir(request, env, url) {
-  const db = env.IZLEME_DB;
+  const db = d1Bul(env);
+  await semayiKur(db);
   const yol = url.pathname;
   const konuDogrula = (k) => { if (!KONULAR.includes(k)) throw istekHatasi("Geçersiz 'project' değeri (izleme|okuma)."); return k; };
 
@@ -141,6 +198,8 @@ async function yonlendir(request, env, url) {
     }
 
     const konu = konuDogrula(body?.project);
+    if (yol === "/alan-ekle") return alanEkle(db, konu, body);
+    if (yol === "/alan-sil") return alanSil(db, konu, body);
     const baslik = typeof body.title === "string" ? body.title.trim() : "";
 
     if (yol === "/kayit-ekle") {
@@ -185,7 +244,7 @@ const ASIL_ISLEYICI = {
     const { headers: corsHeaders, isAllowed } = corsHeadersOlustur(origin);
     if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
     if (!isAllowed && origin !== "") return jsonYanit({ message: "Erişim reddedildi: Yetkisiz Origin." }, 403, corsHeaders);
-    if (!env.IZLEME_DB) return jsonYanit({ message: "Sunucu yapılandırma hatası: IZLEME_DB bağlı değil." }, 500, corsHeaders);
+    if (!d1Bul(env)) return jsonYanit({ message: `D1 bağlantısı yok. Bu Worker'da (izleme-okuma-yonetim-worker) Settings › Bindings › D1 database, ad IZLEME_DB ekleyip Deploy et. Şu an görülen D1 bağlantıları: ${d1Adlari(env).join(", ") || "yok"}.` }, 500, corsHeaders);
     if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return jsonYanit({ message: "Sunucu yapılandırma hatası: Supabase ortam değişkenleri eksik." }, 500, corsHeaders);
 
     // 1) Supabase JWT doğrulama — github_icerik_yonetim_worker ile AYNI teknik.
@@ -335,8 +394,8 @@ export default {
     if (istek.method === "GET" && new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik") {
       const origin = istek.headers.get("Origin") || "";
       const secretlar = {};
-      for (const ad of ['IZLEME_DB', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) secretlar[ad] = !!env[ad];
-      return new Response(JSON.stringify({ ok: true, ad: "izleme-okuma-yonetim-worker", kapali: await wkKapaliMi(), secretlar }), {
+      for (const ad of ['IZLEME_DB', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) secretlar[ad] = ad === 'IZLEME_DB' ? !!d1Bul(env) : !!env[ad];
+      return new Response(JSON.stringify({ ok: true, ad: "izleme-okuma-yonetim-worker", kapali: await wkKapaliMi(), secretlar, d1_baglantilari: d1Adlari(env) }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },
       });
