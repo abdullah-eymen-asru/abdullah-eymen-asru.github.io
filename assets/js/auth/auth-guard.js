@@ -120,7 +120,12 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
     .single();
   let { data: profile, error } = await profilOku();
   // Geçici hata (ağ/token yenileme yarışı) kullanıcıyı giriş döngüsüne sokmasın: bir kez daha dene.
-  if ((error || !profile) && error?.code !== "PGRST116") { await new Promise((r) => setTimeout(r, 700)); ({ data: profile, error } = await profilOku()); }
+  // "JWT issued at future" (PGRST303): jeton, sunucu saatinden birkaç saniye "ileride" damgalanmış (Supabase sunucuları arası saat farkı); saniyeler içinde kendiliğinden geçer → artan beklemeyle 5 kez dene.
+  for (let deneme = 1; (error || !profile) && error?.code !== "PGRST116" && deneme <= 5; deneme++) {
+    await new Promise((r) => setTimeout(r, deneme === 1 ? 700 : 1500 * (deneme - 1)));
+    if (/future|PGRST303|JWT/i.test(`${error?.code} ${error?.message}`) && deneme === 3) { try { await supabase.auth.refreshSession(); } catch { /* yok say */ } }
+    ({ data: profile, error } = await profilOku());
+  }
 
   // BUG FİX (demo hesabı girişte "giriş yapmamış" gibi giriş sayfasına düşüyordu): migration 0083, 'demo' rolüne
   // profiles dahil HİÇBİR tablodan satır okutmuyordu — kendi profil satırı da dahil. Bu yüzden yukarıdaki sorgu demo
@@ -140,7 +145,7 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
         yukleniyor.hidden = false;
         const yeniden = document.createElement("button"); yeniden.type = "button"; yeniden.textContent = "yeniden dene";
         yeniden.addEventListener("click", () => location.reload());
-        yukleniyor.replaceChildren(`Profil okunamadı (${error.code || "hata"}: ${String(error.message || "").slice(0, 120)}). `, yeniden, ".");
+        yukleniyor.replaceChildren(`Profil okunamadı (${error.code || "hata"}: ${String(error.message || "").slice(0, 120)}). ${/future/i.test(error.message || "") ? "Cihazının saati sunucudan geride/ileride olabilir: tarih-saati «otomatik» yap. " : ""}`, yeniden, ".");
         return new Promise(() => {});
       }
     }
