@@ -123,7 +123,20 @@ const dinamikOturumDeposu = {
 };
 
 // global.fetch: yalnızca /rest/v1/ isteklerini önbellek/kuyruk için sarar; auth/storage/functions aynen geçer. Demo'da kullanılmaz.
-const kesintiFetch = !isDemoMode ? kesintiFetchOlustur(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const kesintiFetchTaban = !isDemoMode ? kesintiFetchOlustur(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+// PGRST303 "JWT issued at future": Supabase içi saat farkı yüzünden taze jeton saniyelerce reddedilebilir. İstek sunucuda çalışmadan reddedildiği için
+// (401) AYNI isteği güvenle yeniden deneriz (en çok 4 kez, artan bekleme). Gövde dizge/FormData/Blob ise yeniden gönderilebilir.
+const kesintiFetch = kesintiFetchTaban ? async function jwtGelecekKorumali(girdi, init) {
+  let yanit = await kesintiFetchTaban(girdi, init);
+  for (let n = 1; n <= 4 && yanit && yanit.status === 401; n++) {
+    let metin = ""; try { metin = await yanit.clone().text(); } catch { break; }
+    if (!/PGRST303|issued at future/i.test(metin)) break;
+    if (init?.body && typeof init.body !== "string" && !(init.body instanceof Blob) && !(init.body instanceof FormData) && !(init.body instanceof URLSearchParams)) break;
+    await new Promise((r) => setTimeout(r, 600 * n));
+    yanit = await kesintiFetchTaban(girdi, init);
+  }
+  return yanit;
+} : null;
 const gercekIstemciSecenekleri = {
   auth: {
     persistSession: true,
