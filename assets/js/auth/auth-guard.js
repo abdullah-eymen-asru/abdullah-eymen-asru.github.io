@@ -63,7 +63,7 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
     if (ziyaretciDemo && role === null && !demoModuAktifMi() && (await demoHerkeseAcikMi(SUPABASE_URL, SUPABASE_ANON_KEY))) {
       return anonimDemoyaGec(redirectTo);
     }
-    redirectWithReturnUrl(redirectTo);
+    redirectWithReturnUrl(redirectTo, "oturum-yok");
     // Yönlendirme sırasında geri kalan kod çalışmaya devam etmesin diye
     // sonsuz bir promise döndürüp fonksiyonun asla "resolve" olmamasını
     // sağlıyoruz — sayfa zaten terk ediliyor.
@@ -81,7 +81,7 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
   // (donus=bu sayfa ile) geri gönderilir; orada 2FA kodu tekrar istenir.
   const { data: aal, error: aalErr } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
   if (!aalErr && aal.nextLevel === "aal2" && aal.currentLevel !== aal.nextLevel) {
-    redirectWithReturnUrl(redirectTo);
+    redirectWithReturnUrl(redirectTo, "2fa-kodu-gerekli");
     return new Promise(() => {});
   }
 
@@ -111,13 +111,16 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
   // Veritabanı tarafı zaten is_admin() içinde bunu kapatıyor (RLS/RPC
   // seviyesinde GERÇEK güvenlik orada), ama burada da kontrol ediyoruz ki
   // askıdaki bir admin panel sayfasını en azından GÖRMESİN (aşağıya bak).
-  let { data: profile, error } = await supabase
+  const profilOku = () => supabase
     .from("profiles")
     .select(
       "id, email, first_name, last_name, full_name, role, is_suspended, kvkk_onay_verildi, kvkk_onay_versiyonu, kvkk_onay_tarihi, yurtdisi_onay_verildi, yurtdisi_onay_versiyonu, yurtdisi_onay_tarihi"
     )
     .eq("id", session.user.id)
     .single();
+  let { data: profile, error } = await profilOku();
+  // Geçici hata (ağ/token yenileme yarışı) kullanıcıyı giriş döngüsüne sokmasın: bir kez daha dene.
+  if ((error || !profile) && error?.code !== "PGRST116") { await new Promise((r) => setTimeout(r, 700)); ({ data: profile, error } = await profilOku()); }
 
   // BUG FİX (demo hesabı girişte "giriş yapmamış" gibi giriş sayfasına düşüyordu): migration 0083, 'demo' rolüne
   // profiles dahil HİÇBİR tablodan satır okutmuyordu — kendi profil satırı da dahil. Bu yüzden yukarıdaki sorgu demo
@@ -130,7 +133,18 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
       return demoyaGec(redirectTo);
     }
     console.error("Profil okunamadı:", error);
-    redirectWithReturnUrl(redirectTo);
+    if (error && error.code !== "PGRST116") {
+      // Satır yok değil, OKUNAMADI (ağ/RLS/sunucu): giriş sayfasına atıp döngü yaratma; açıklayıcı hata + yeniden dene.
+      const yukleniyor = document.getElementById("loading");
+      if (yukleniyor) {
+        yukleniyor.hidden = false;
+        const yeniden = document.createElement("button"); yeniden.type = "button"; yeniden.textContent = "yeniden dene";
+        yeniden.addEventListener("click", () => location.reload());
+        yukleniyor.replaceChildren(`Profil okunamadı (${error.code || "hata"}: ${String(error.message || "").slice(0, 120)}). `, yeniden, ".");
+        return new Promise(() => {});
+      }
+    }
+    redirectWithReturnUrl(redirectTo, `profil-okunamadi: ${error?.code || ""} ${String(error?.message || "").slice(0, 80)}`);
     return new Promise(() => {});
   }
 
@@ -324,7 +338,8 @@ function anonimDemoyaGec(redirectTo) {
   return new Promise(() => {});
 }
 
-function redirectWithReturnUrl(target) {
+function redirectWithReturnUrl(target, neden = "") {
+  try { sessionStorage.setItem("aea_guard_neden", `${neden || "bilinmiyor"} @ ${window.location.pathname}`); } catch { /* yok say */ } // giris.html döngü uyarısında nedeni gösterir
   const url = new URL(target, window.location.origin);
   url.searchParams.set("donus", window.location.pathname);
   window.location.replace(url.toString());

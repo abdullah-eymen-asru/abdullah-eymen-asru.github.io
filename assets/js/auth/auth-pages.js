@@ -381,8 +381,10 @@ export async function initGirisPage() {
   if (oturum) {
     // DÖNGÜ KORUMASI: panel (auth-guard) oturumu kabul etmeyip bizi geri atarsa (ör. profil okunamadı) sonsuz yönlendirme olmasın.
     const sonYonlendirme = Number(oturumDepoOku("aea_otomatik_yon") || 0);
-    if (!googleDonus && Date.now() - sonYonlendirme < 8000) {
-      showMessage(msg, "Oturumun açık ancak panele erişilemedi. Çıkış yapıp yeniden giriş yapmayı dene.", "error");
+    // 2FA kodu bekleyen oturum döngü sayılmaz: aşağıda girisiTamamla kod penceresini açar.
+    if (!googleDonus && Date.now() - sonYonlendirme < 8000 && !(await mfaGerekiyorMu())) {
+      let neden = ""; try { neden = sessionStorage.getItem("aea_guard_neden") || ""; } catch { /* yok say */ }
+      showMessage(msg, `Oturumun açık ancak panele erişilemedi. Çıkış yapıp yeniden giriş yapmayı dene.${neden ? ` (Neden: ${neden})` : ""}`, "error");
       const cikis = document.createElement("button");
       cikis.type = "button";
       cikis.className = "btn-secondary";
