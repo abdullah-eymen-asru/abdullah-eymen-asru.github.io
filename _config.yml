@@ -22,9 +22,6 @@ supabase_feed_url: "https://eahvcirspmvntffzphye.supabase.co/functions/v1/feed-s
 
 # ---- BURAYI DOLDUR ----
 github_username: "abdullah-eymen-asru"
-kutuphane_repo: "abdullah-eymen-asru/izleme-okuma-listem"   # izlediklerim/okuduklarım issue repo'sun
-izleme_projects_url: "https://github.com/users/abdullah-eymen-asru/projects/2/views/1"
-okuma_projects_url: "https://github.com/users/abdullah-eymen-asru/projects/3/views/1"
 substack_url: "https://abdullaheymenasru.substack.com"
 substack_feed: "https://abdullaheymenasru.substack.com/feed"
 google_analytics_id: "G-DJ4M58RB0P"   # Google Analytics'ten alacağın Measurement ID
@@ -114,6 +111,7 @@ include:
 exclude:
   - supabase
   - "cloudflare worker"
+  - d1       # D1 şema ve geçiş betikleri (veri.sql / ham-yedek.json yanlışlıkla yayınlanmasın)
   - tests   # gatekeeper birim testleri (node) — canlı siteye kopyalanmasın
 
 # NOT: jekyll-feed plugin'i BİLEREK kullanılmıyor. Bunun yerine kökte

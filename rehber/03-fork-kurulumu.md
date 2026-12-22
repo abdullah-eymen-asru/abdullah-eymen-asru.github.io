@@ -20,8 +20,6 @@ Bu dosyadaki `# ---- BURAYI DOLDUR ----` ile başlayan blok içindeki
 | `title`, `description` | Kendi adın/site açıklaman |
 | `url` | Kendi Cloudflare Pages adresin (örn. `https://kullaniciadin.pages.dev`) |
 | `github_username` | Kendi GitHub kullanıcı adın |
-| `kutuphane_repo` | Kendi izleme/okuma verisini tutacağın repo (bu özelliği kullanmayacaksan bkz. "Bölüm 4 — Silme") |
-| `izleme_projects_url` / `okuma_projects_url` | Kendi GitHub Projects panolarının linki |
 | `substack_url` | Kendi Substack adresin (kullanmıyorsan bkz. "Bölüm 4") |
 | `substack_feed` | **Sadece bilgi amaçlı** — asıl RSS adresi `cloudflare worker/substack_feed_proxy_worker/worker.js` içindeki `FEED_URL` sabitinde; onu da kendi feed'inle güncellemen gerekiyor (bkz. "Bölüm 6b") |
 | `google_analytics_id` | Kendi Google Analytics Measurement ID'in (G-XXXXXXX) |
@@ -65,7 +63,7 @@ Aşağıdaki her blok bağımsızdır — sadece istemediğini sil, geri kalanı
 
 **İzlediklerim/Okuduklarım (Cloudflare Worker) özelliğini kaldırmak istersen:**
 - `icerik/izlediklerim.md` ve `icerik/okuduklarim.md` dosyalarını sil
-- `_config.yml` içinden `kutuphane_repo`, `izleme_projects_url`, `okuma_projects_url`, `cloudflare_worker_url` satırlarını sil
+- `_config.yml` içinden `cloudflare_worker_url` satırını sil
 - `_layouts/default.html` içindeki menüden bu sayfalara giden linkleri sil
 
 **Akademik projeler / Substack blog bağlantısını kaldırmak istersen:**
@@ -168,7 +166,7 @@ onlara dokunmuyorsun.
   GitHub Pages adresini yaz
 - `robots.txt` içindeki `Sitemap:` satırını GitHub Pages adresine güncelle
   (Senaryo A'daki tabloyla aynı satır)
-- Cloudflare Worker'lardaki (`r2_imza_worker`, `r2_arsiv_worker`, `r2_not_ek_worker`, `izleme_okuma_worker`,
+- Cloudflare Worker'lardaki (`r2_imza_worker`, `r2_arsiv_worker`, `r2_not_ek_worker`, `izleme_okuma_api`,
   `github_icerik_yonetim_worker`, `substack_feed_proxy_worker`)
   ve Edge Function'lardaki (`delete-account`, `admin-change-email`)
   `pages.dev` referanslarını silmen ZORUNLU değil (kullanılmayan bir

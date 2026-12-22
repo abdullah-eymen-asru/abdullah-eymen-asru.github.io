@@ -1,0 +1,10 @@
+name = "izleme-okuma-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# `npx wrangler d1 create izleme-okuma-db` çıktısındaki database_id'yi buraya yapıştır (iki Worker'da AYNI).
+[[d1_databases]]
+binding = "IZLEME_DB"
+database_name = "izleme-okuma-db"
+database_id = "BURAYA-DATABASE-ID"

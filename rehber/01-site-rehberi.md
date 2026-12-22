@@ -61,8 +61,6 @@ değerler burada. En sık dokunacağın dosya.
 | `description` | SEO açıklaması, sosyal medya paylaşım kartlarında görünür |
 | `url` | Sitenin birincil adresi (Cloudflare Pages domainin) |
 | `github_username` | GitHub kullanıcı adın |
-| `kutuphane_repo` | İzlediklerim/okuduklarım verisinin tutulduğu ayrı repo |
-| `izleme_projects_url` / `okuma_projects_url` | GitHub Projects panolarının linkleri |
 | `substack_url` | Substack blog adresin |
 | `substack_feed` | RSS feed adresin — **sadece referans amaçlı**, blog sayfasının kullandığı asıl adres `cloudflare worker/substack_feed_proxy_worker/worker.js` içindeki `FEED_URL` sabitinde (bkz. bölüm 5 ve `03-fork-kurulumu.md` Bölüm 6b) |
 | `google_analytics_id` | Google Analytics ölçüm kimliği |
@@ -101,61 +99,9 @@ konum istersen), ilgili parantezin içine `(self)` yazman gerekir.
 Google Forms'tan aldığın gerçek embed linkiyle değiştir (Forms'ta
 Gönder > `<>` ikonu > `src=` değerini kopyala).
 
-## 5. `cloudflare-worker/worker.js` — İzlediklerim/Okuduklarım verisini çeken Worker
+## 5.1 İzlediklerim / Okuduklarım (D1)
 
-Bu dosya Cloudflare Dashboard'a **ayrıca** yapıştırılıp deploy edilmesi
-gereken ayrı bir kod — repo'daki kopyası sadece kaynak/yedek, canlıya
-otomatik yansımaz. Değiştirdiğinde Cloudflare Dashboard'da "Save and
-Deploy" yapman gerekir.
-
-| Ne | Nerede | Nasıl değiştirilir |
-|---|---|---|
-| GitHub kullanıcı adı | `GITHUB_LOGIN` sabiti (dosyanın başı) | Tırnak içindeki değeri kendi kullanıcı adınla değiştir |
-| Proje numaraları | `PROJECTS` objesi içinde `number:` | GitHub Projects panosunun URL'indeki `/projects/N/` sayısı |
-| **Sütun sırası** | `PROJECTS` objesi içinde her projenin `sutunSirasi:` dizisi | Panoda sütunları sürükleyip yer değiştirdiğinde site OTOMATİK güncellenmez (GitHub API view-sırasını döndürmüyor) — panodaki güncel sırayı, sütun adlarını BİREBİR yazımla (büyük/küçük harf dahil), soldan sağa bu diziye elle yaz. Listede unuttuğun bir alan otomatik sona eklenir, kaybolmaz. `sutunSirasi: []` bırakırsan GitHub'daki field oluşturma sırası kullanılır. |
-| Gizlenen "yerleşik" sütunlar | `YERLESIK_ALANLAR` seti | GitHub'ın otomatik eklediği sistem alanları (Assignees, Labels, Reviewers, Created, Updated, vb.) burada listeleniyor ve tabloya hiç girmiyor. GitHub ileride yeni bir sistem alanı eklerse ve sitede gereksiz bir sütun görürsen, o alanın adını (BİREBİR yazımla) bu sete ekle. |
-| `GITHUB_TOKEN` | **Kodun içinde YOK** | Cloudflare Dashboard > Settings > Variables and Secrets kısmından secret olarak eklenir. Asla dosyaya yazma. |
-
-## 5.1 `cloudflare worker/izleme_okuma_yonetim_worker/worker.js` — İzleme/Okuma panosuna YAZMA Worker'ı
-
-Yukarıdaki (§5) Worker sadece **okur** (herkese açık, siteyi besler). Bu
-Worker ise **yazar**: `/panel/izleme-okuma-yonetim.html` sayfasından
-gönderilen formu alıp `kutuphane_repo`'da yeni bir Issue açar, ilgili
-Projects panosuna ekler ve panodaki sütunları doldurur. Bu yüzden ayrı bir
-Cloudflare Worker olarak deploy edilmesi ve **ayrı bir secret seti**
-kullanması gerekiyor — okuma Worker'ıyla aynı PAT'ı paylaşmak, en az
-ayrıcalık ilkesini bozar (okuma Worker'ı asla yazma yapabilme ihtimaline
-sahip olmamalı).
-
-| Ortam Değişkeni/Secret | Nereden alınır |
-|---|---|
-| `GITHUB_TOKEN` | GitHub'da `kutuphane_repo` için **Issues: Read and write** + **Projects: Read and write** izinli bir Fine-grained PAT (ya da Classic PAT ile `repo` + `project` scope'u). Cloudflare Dashboard > Settings > Variables and Secrets kısmına **Secret** olarak eklenir. |
-| `SUPABASE_URL` | Supabase projenin URL'i (diğer Worker'larla aynı) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard > Settings > API > `service_role` anahtarı (**Secret** olarak) |
-
-Deploy ettikten sonra Cloudflare'den aldığın adresi
-`assets/js/izleme-okuma-yonetim/izleme-okuma-yonetim.js` dosyasının
-başındaki `IZLEME_OKUMA_WORKER_URL` sabitine yapıştırman gerekir
-(r2_storage_worker / github_icerik_yonetim_worker ile aynı desen).
-
-**Erişim:** Bu sayfa ve Worker **SADECE `owner` (Site Sahibi) rolüne**
-açıktır — `editor`/`manager`/`admin` dahi giremez, çünkü bu pano site
-sahibinin kişisel izleme/okuma kaydıdır, bir editöre devredilebilecek bir
-"site içeriği" değildir. Kendi rolünü Supabase'te `profiles` tablosundan
-`owner` olarak ayarlaman gerekir (bkz. `supabase/site-sahibi-atama.sql`).
-
-**Label'lar:** Worker, issue açarken repoya otomatik olarak `izleme` /
-`okuma` etiketini ekler (yoksa kendisi oluşturur) — sen zaten bu isimlerle
-elle etiket oluşturmuşsan onu bozmadan kullanır.
-
-**Sayfanın iki bölümü:**
-- **Yeni Kayıt Ekle** — başlık + açıklama (issue body) + panodaki dinamik
-  alanları doldurup yeni bir issue açar.
-- **Mevcut Kayıtlar** — panodaki tüm kayıtları listeler; başlık, açıklama
-  ve alan değerleri içinde arama yapılabilir (arama tamamen tarayıcıda,
-  ilk yüklemeden sonra anlık çalışır). Bir kayda tıklayınca başlığını,
-  açıklamasını ve tüm alan değerlerini düzenleyip **Güncelle** ile GitHub'a
-  geri yazabilirsin.
+Veri artık GitHub'da değil Cloudflare D1'dedir. Kurulum, aktarım ve yedek: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ## 5.2 `cloudflare worker/substack_feed_proxy_worker/worker.js` — Substack RSS feed proxy'si
 
@@ -750,7 +696,7 @@ ayarı oluşturup `_includes/comments.html` içindeki ilgili
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `assets/js/koleksiyon-tablo.js` | GitHub Projects verisini Worker'dan çekip tabloyu (arama, tür filtresi, sayfalama dahil) oluşturan ortak kod. Hem `icerik/izlediklerim.md` hem `icerik/okuduklarim.md` bunu kullanıyor. |
+| `assets/js/koleksiyon-tablo.js` | D1'deki kayıtları Worker'dan çekip tabloyu (arama, tür filtresi, sayfalama dahil) oluşturan ortak kod. Hem `icerik/izlediklerim.md` hem `icerik/okuduklarim.md` bunu kullanıyor. |
 | `icerik/izlediklerim.md`, `icerik/okuduklarim.md` | Sayfanın kendisi — `koleksiyonTablosuOlustur({...})` çağrısındaki `dataUrl`, `containerId` gibi parametreler hangi projeye (`?project=izleme` / `?project=okuma`) bağlanacağını belirliyor. |
 | Sütun sırası/gizlenen sütunlar | Bkz. yukarıdaki bölüm 5 (`cloudflare-worker/worker.js`) — tablonun kendisi değil, worker'ın döndürdüğü veri bu sırayı belirliyor. |
 

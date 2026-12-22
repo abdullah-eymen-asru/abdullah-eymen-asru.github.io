@@ -13,15 +13,8 @@ permalink: "/icerik/okuduklarim.html"
 </div>
 
 <p>
-  Okuduğum kitapları
-  <a href="{{ site.okuma_projects_url }}" target="_blank" rel="noopener noreferrer">GitHub Projects panosunda</a>
-  kayıt altına alıyorum. Bu tablo, panoya her yeni kayıt eklendiğinde
-  <strong>anlık olarak</strong> güncellenir — veri en geç birkaç dakika içinde
-  sayfaya yansır (İzlediklerim ve Okuduklarım aynı veriyi paylaşır, sekmeler arası geçiş anlıktır).
-</p>
-
-<p class="format-hint">
-  Repo'nun kendisine <a href="https://github.com/abdullah-eymen-asru/izleme-okuma-listem" target="_blank" rel="noopener noreferrer">buradan</a> ulaşabilirsin.
+  Okuduğum kitapları kayıt altına alıyorum. Başlığında ok işareti olan kayıtlara tıklayınca notumu görebilirsin.
+  Yeni eklenen kayıtlar en geç birkaç dakika içinde sayfaya yansır.
 </p>
 
 <!-- Sadece site sahibi (owner) girişliyken görünür — bkz.

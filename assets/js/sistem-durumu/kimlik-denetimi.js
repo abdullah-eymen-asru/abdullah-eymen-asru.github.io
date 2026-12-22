@@ -25,11 +25,8 @@ const TURNSTILE_HATA = {
   cok_istek: ["uyari", "Çok sık denendi; Worker geçici olarak yavaşlattı. 1 dakika bekle."],
 };
 const IZLEME_HATA = {
-  github_token_gecersiz: ["hata", "Listeleri okuyan Worker'ın GitHub anahtarı (GITHUB_TOKEN) GEÇERSİZ ya da İPTAL EDİLMİŞ — Listelerim bu yüzden yüklenmez."],
-  github_token_yok: ["hata", "izleme-okuma-api Worker'ında GITHUB_TOKEN tanımlı DEĞİL."],
-  github_izin_veya_limit: ["uyari", "GitHub isteği reddetti: token izni eksik (classic: `repo` + `read:project`; yalnızca `project` yetmez, GitHub yetkisiz token'a 404 der) ya da istek sınırı."],
-  proje_yok: ["hata", "GitHub Projects panosu bulunamadı (silinmiş/taşınmış ya da numarası değişmiş)."],
-  github_hatasi: ["uyari", "GitHub beklenmeyen bir yanıt verdi."],
+  db_yok: ["hata", "izleme-okuma-api Worker'ında D1 binding'i (IZLEME_DB) tanımlı DEĞİL."],
+  db_hatasi: ["hata", "D1 veritabanı okunamadı: şema kurulmamış ya da yanlış veritabanı bağlanmış olabilir."],
   kapali: ["uyari", "Bu Worker panelden KAPATILMIŞ."],
 };
 const g = (seviye, metin, rehber, ek, rehberBaglam) => ({ seviye, metin, rehberAnahtar: rehber, ek, rehberBaglam });
@@ -109,15 +106,14 @@ async function turnstileYonetim(supabase) {
   if (r.durum === 403) return g("uyari", "Bu hesap Management uç noktası için yetkili değil (yalnızca Site Sahibi/Admin).", "supabase_yonetim");
   return g("uyari", `Beklenmeyen yanıt (HTTP ${r.durum}). Worker loglarına bak.`, "supabase_yonetim");
 }
-async function izlemeGithub() {
+async function izlemeD1() {
   const w = workerBul("izleme-okuma-api"), taban = workerUrl(w);
   const r = await getir(`${taban}?project=izleme`, { ms: 15000 });
   if (!r.durum) { const d = await ucDene(taban, ["/saglik", "/"], { ms: 8000 }); return g("hata", d.cors ? "izleme-okuma-api'ye ulaşıldı ama CORS başlığı yok." : "izleme-okuma-api Worker'ına ulaşılamadı: silinmiş, adres yanlış ya da CORS/CSP engeli olabilir.", `worker:${d.cors ? "cors" : "dns_ag"}`, null, { ad: w.ad, klasor: w.klasor }); }
-  if (r.ok && r.veri && Array.isArray(r.veri.items)) return g("ok", `GitHub anahtarı çalışıyor; ${r.veri.items.length} kayıt okundu · ${r.ms} ms.`, "github_token");
+  if (r.ok && r.veri && Array.isArray(r.veri.items)) return g("ok", `D1 okunuyor; ${r.veri.items.length} kayıt · ${r.ms} ms.`);
   const h = IZLEME_HATA[r.veri?.kod || (r.veri?.kapali ? "kapali" : "")];
-  if (h) return g(h[0], h[1], "github_token");
-  if (r.durum >= 500) return g("hata", `Worker HTTP ${r.durum} döndürdü. En olası neden GITHUB_TOKEN'ın iptal edilmesi ya da Worker'ın güncel sürüme dağıtılmamış olması.`, "github_token");
-  return g("uyari", `Beklenmeyen yanıt (HTTP ${r.durum}).`, "github_token");
+  if (h) return g(h[0], h[1]);
+  return g("uyari", `Beklenmeyen yanıt (HTTP ${r.durum}).`);
 }
 
 /** Bir Worker'ın gerekli Secret listesini (ad + zorunlu/isteğe bağlı + etkisi) küçük bir liste olarak gösterir; eksik olanlar işaretlenir. */
@@ -145,7 +141,7 @@ export function kimlikDenetimKutusu({ supabase, yonetici }) {
     { kimlik: "csp", baslik: "Güvenlik politikası (CSP)", kategori: "guvenlik", fn: async () => cspEklentisi(), ek: "csp" },
   ];
   const workerKartlari = [
-    { kimlik: "github-token", baslik: "GitHub anahtarı (Listelerim · izleme-okuma-api)", kategori: "api", fn: izlemeGithub, ek: "github_token" },
+    { kimlik: "izleme-d1", baslik: "D1 veritabanı (Listelerim · izleme-okuma-api)", kategori: "api", fn: izlemeD1 },
     { kimlik: "supabase-yonetim", baslik: "Supabase Management bağlantısı (Turnstile Worker)", kategori: "veritabani", fn: () => turnstileYonetim(supabase), ek: "supabase_yonetim" },
     ...WORKERLAR.filter((w) => w.tur === "worker" && !w.sadeceAcikKapali).map((w) => ({ kimlik: `secret-${w.ad}`, baslik: `${w.etiket} — Secret'lar`, kategori: "worker", worker: w, ek: "worker:secret_eksik" })),
   ];

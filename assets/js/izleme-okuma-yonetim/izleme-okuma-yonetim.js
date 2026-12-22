@@ -1,13 +1,12 @@
 /*
  * assets/js/izleme-okuma-yonetim/izleme-okuma-yonetim.js — /panel/izleme-okuma-yonetim.html
  *
- * İzlediklerim/Okuduklarım GitHub Projects panolarına panelin içinden yeni
- * kayıt (issue) eklemeyi VE mevcut kayıtları arayıp güncellemeyi sağlar.
+ * İzlediklerim/Okuduklarım listelerine (Cloudflare D1) panelin içinden yeni
+ * kayıt eklemeyi VE mevcut kayıtları arayıp güncellemeyi sağlar.
  * `github-yonetim.js`'in izlediği AYNI güvenlik mimarisini kullanır:
- * GitHub'a DOĞRUDAN değil, bir Cloudflare Worker üzerinden (bkz.
+ * D1'e bir Cloudflare Worker üzerinden (bkz.
  * cloudflare worker/izleme_okuma_yonetim_worker/worker.js) konuşur; kimlik
- * kanıtı olarak kullanıcının Supabase oturum token'ını gönderir, PAT
- * tarayıcıya hiç girmez.
+ * kanıtı olarak kullanıcının Supabase oturum token'ını gönderir.
  *
  * ÖNEMLİ — BU SAYFA SADECE 'owner' (Site Sahibi) İÇİNDİR: hem bu dosya
  * requireAuth({role:'owner'}) ile (bkz. auth-guard.js — 'owner' zaten
@@ -76,7 +75,7 @@ async function workerRequest(path, options = {}) {
   if (!res.ok) {
     // Worker artık GitHub'dan gelen gerçek nedeni (message/ipucu/detay) döndürür; Site Sahibi'nin teşhis edebilmesi için olduğu gibi gösterilir.
     const e = new Error(body?.message || `İstek başarısız (${res.status}).`);
-    e.kullaniciMesaji = [body?.message || `İstek başarısız (HTTP ${res.status}).`, body?.durum ? `[GitHub HTTP ${body.durum}]` : "", body?.detay && !String(body.message || "").includes(String(body.detay).slice(0, 40)) ? `Ayrıntı: ${body.detay}` : "", body?.issue?.number ? `(Oluşan issue: #${body.issue.number})` : ""].filter(Boolean).join(" ");
+    e.kullaniciMesaji = [body?.message || `İstek başarısız (HTTP ${res.status}).`, ""].filter(Boolean).join(" ");
     console.error("İzleme/Okuma Worker hatası:", res.status, body);
     throw e;
   }
@@ -197,19 +196,8 @@ async function teshisiCalistir() {
   try {
     // Aktif oturumun Supabase JWT'siyle (Authorization: Bearer …) izleme-okuma-yonetim-worker/tani
     const { tani } = await workerRequest("/tani");
-    const h = document.createElement("h3"); h.textContent = "Bağlantı ve Token Teşhisi"; kart.append(h);
-    teshisSatiri(kart, "GitHub token", tani.token?.gecerli ? `Geçerli (kullanıcı: ${tani.token.kullanici || "?"})` : `GEÇERSİZ (HTTP ${tani.token?.durum ?? "?"}) ${tani.token?.hata || ""}`, !!tani.token?.gecerli);
-    teshisSatiri(kart, "Token scope'ları", tani.token?.scopes || "—");
-    teshisSatiri(kart, "Repo erişimi", tani.repo?.erisilebilir ? `${tani.repo.ad} · yazma izni: ${tani.repo.yazmaIzni === null ? "bilinmiyor" : tani.repo.yazmaIzni ? "var" : "YOK"} · Issues: ${tani.repo.issuesAcik ? "açık" : "KAPALI"}` : `Erişilemiyor — ${tani.repo?.hata || ""}`, !!tani.repo?.erisilebilir && tani.repo.yazmaIzni !== false);
-    const i = tani.issues || {};
-    teshisSatiri(kart, "Issue listesi", i.okunabilir ? `${i.toplam} issue · izleme: ${i.izleme} · okuma: ${i.okuma} · etiketsiz: ${i.etiketsiz}${i.etiketler?.length ? " · etiketler: " + i.etiketler.join(", ") : ""}` : `Okunamadı — ${i.message || ""} ${i.durum ? `[HTTP ${i.durum}]` : ""}`, !!i.okunabilir);
-    for (const [anahtar, pr] of Object.entries(tani.projeler || {})) {
-      const ad = anahtar === "izleme" ? "İzlediklerim panosu" : "Okuduklarım panosu";
-      teshisSatiri(kart, `${ad} (#${pr.numara})`, pr.okunabilir ? `Okunabiliyor${pr.kayitSayisi !== undefined ? ` · ${pr.kayitSayisi} kayıt` : ""}${pr.kayitHatasi ? ` · kayıt hatası: ${pr.kayitHatasi}` : ""}` : `OKUNAMIYOR — ${pr.message || ""}${pr.durum ? ` [HTTP ${pr.durum}]` : ""}${pr.detay ? ` — ${pr.detay}` : ""}`, !!pr.okunabilir);
-    }
-    const not = document.createElement("p"); not.className = "muted";
-    not.textContent = "Not: Issue listesi/ekleme Projects panosundan bağımsız çalışır; pano okunamıyorsa kayıtlar yine listelenir, yalnızca alan değerleri (puan, tarih vb.) eksik kalır.";
-    kart.append(not);
+    const h = document.createElement("h3"); h.textContent = "D1 Veritabanı Teşhisi"; kart.append(h);
+    for (const [anahtar, t] of Object.entries(tani)) teshisSatiri(kart, KOLEKSIYONLAR[anahtar].baslikEtiketi, `${t.kayit} kayıt · ${t.alan} alan · sürüm ${t.surum}`, t.alan > 0);
   } catch (err) {
     const p = document.createElement("p"); p.className = "iy-tani-hata";
     p.textContent = "Teşhis çalıştırılamadı: " + (err?.kullaniciMesaji || err?.message || err);
@@ -311,7 +299,7 @@ function benzerlikKontrolEtVeGoster() {
   ikon.textContent = guclu ? "⛔" : onayli ? "⚠️" : "ℹ️";
   const metin = document.createElement("div");
   const b1 = document.createElement("strong");
-  b1.textContent = guclu ? "Bu kayıt panoda zaten var gibi görünüyor" : onayli ? "Panoda buna çok benzeyen kayıt var" : "Panoda ilgili kayıtlar var";
+  b1.textContent = guclu ? "Bu kayıt listede zaten var gibi görünüyor" : onayli ? "Listede buna çok benzeyen kayıt var" : "Listede ilgili kayıtlar var";
   const b2 = document.createElement("small");
   const aynilar = bulunan.filter((x) => x.guclu).length;
   b2.textContent = guclu
@@ -344,10 +332,7 @@ function benzerlikKontrolEtVeGoster() {
     const li = document.createElement("li");
     li.className = "iy-benzer-oge" + (g ? " iy-benzer-oge--guclu" : onay ? " iy-benzer-oge--onay" : "");
     li.dataset.ara = normallestir(`${kayit.title} ${kayit.number}`);
-    const a = document.createElement("a");
-    a.href = kayit.url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
+    const a = document.createElement("span");
     const no = document.createElement("span");
     no.className = "iy-benzer-no";
     no.textContent = `#${kayit.number}`;
@@ -427,7 +412,7 @@ async function ekleFormunuKoleksiyonaGoreKur() {
     if (fields.length === 0) {
       const p = document.createElement("p");
       p.className = "muted";
-      p.textContent = "Panoda özel bir alan bulunamadı — sadece başlık/açıklamayla kayıt eklenecek.";
+      p.textContent = "Listede özel bir alan bulunamadı — sadece başlık/açıklamayla kayıt eklenecek.";
       container.appendChild(p);
       return;
     }
@@ -435,7 +420,7 @@ async function ekleFormunuKoleksiyonaGoreKur() {
   } catch (err) {
     container.innerHTML = "";
     // Projects V2 alanları okunamasa da kayıt (Issue) eklenebilir → hata değil bilgi mesajı.
-    projeUyarisiGoster({ message: "Pano alanları okunamadı; kayıt yalnızca başlık/açıklamayla Issue olarak eklenecek. " + hataMetni(err) }, "iy-proje-uyari-ekle");
+    projeUyarisiGoster({ message: "Alanlar okunamadı; kayıt yalnızca başlık/açıklamayla eklenecek. " + hataMetni(err) }, "iy-proje-uyari-ekle");
   }
 }
 
@@ -501,12 +486,9 @@ function ekleFormGonderimiBagla() {
       }
 
       document.getElementById("iy-basari-metin").textContent =
-        `"${title}" başlığıyla #${sonuc.issue.number} numaralı kayıt ${KOLEKSIYONLAR[aktifKoleksiyon].baslikEtiketi} panosuna eklendi.`;
-      const issueLink = document.getElementById("iy-basari-issue-link");
-      issueLink.href = sonuc.issue.url;
+        `"${title}" başlığıyla #${sonuc.issue.number} numaralı kayıt ${KOLEKSIYONLAR[aktifKoleksiyon].baslikEtiketi} listesine eklendi.`;
       basariKutu.hidden = false;
       // Yeni eklenen kayıt hemen benzerlik kontrolüne katılsın (aynı başlığı arka arkaya tekrar eklemeyi önler).
-      ekleIcinKayitlar = [...ekleIcinKayitlar, { title, number: sonuc.issue.number }];
 
       form.reset();
       ekleBenzerUyarisiniGizle();
@@ -581,6 +563,22 @@ function listeyiCiz(items, { yakinMod = false } = {}) {
     duzenleBtn.textContent = "✏️ Düzenle";
     duzenleBtn.addEventListener("click", () => duzenlemeFormunuAc(item));
     aksiyonlar.appendChild(duzenleBtn);
+    const silBtn = document.createElement("button");
+    silBtn.type = "button";
+    silBtn.textContent = "🗑️ Sil";
+    silBtn.addEventListener("click", async () => {
+      if (!window.confirm(`"${item.title}" kalıcı olarak silinsin mi?`)) return;
+      silBtn.disabled = true;
+      try {
+        await workerRequest("/kayit-sil", { method: "POST", body: JSON.stringify({ project: aktifKoleksiyon, number: item.number }) });
+        if (duzenlenenKayit?.number === item.number) duzenlemeFormunuKapat();
+        await listeyiYukle();
+      } catch (err) {
+        silBtn.disabled = false;
+        window.alert("Silinemedi: " + hataMetni(err));
+      }
+    });
+    aksiyonlar.appendChild(silBtn);
     kart.appendChild(aksiyonlar);
 
     container.appendChild(kart);
@@ -664,7 +662,7 @@ async function duzenlemeFormunuAc(item) {
     });
   } catch (err) {
     alanlarContainer.innerHTML = "";
-    projeUyarisiGoster({ message: "Pano alanları okunamadı; yalnızca başlık/açıklama düzenlenebilir. " + hataMetni(err) }, "iy-proje-uyari-liste");
+    projeUyarisiGoster({ message: "Alanlar okunamadı; yalnızca başlık/açıklama düzenlenebilir. " + hataMetni(err) }, "iy-proje-uyari-liste");
   }
 }
 

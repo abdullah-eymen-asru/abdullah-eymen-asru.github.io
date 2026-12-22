@@ -403,10 +403,10 @@ permalink: "/panel/dashboard.html"
 
     <section class="dash-view" id="view-media-izleme" hidden data-view="media-izleme">
       <h1>İzleme ve Okuma Yönetimi</h1>
-        <p class="muted">Yalnızca <strong>Site Sahibi</strong>. <code>{{ site.kutuphane_repo }}</code> reposunda Issue açar ya da kaydı günceller.</p>
+        <p class="muted">Yalnızca <strong>Site Sahibi</strong>. Kayıtlar Cloudflare D1 veritabanında tutulur.</p>
 
         <div class="iy-tani-kutu">
-          <button type="button" class="so-btn" id="iy-tani-btn">🩺 Bağlantı ve Token Teşhisi Çalıştır</button>
+          <button type="button" class="so-btn" id="iy-tani-btn">🩺 Veritabanı Teşhisi Çalıştır</button>
           <div id="iy-tani-sonuc" class="iy-tani-kart" hidden role="status" aria-live="polite"></div>
         </div>
 
@@ -424,7 +424,7 @@ permalink: "/panel/dashboard.html"
 
           <section id="iy-mod-ekle" class="panel-section">
             <h2 id="iy-form-baslik">Yeni Kayıt Ekle — İzlediklerim</h2>
-            <p class="muted" id="iy-form-aciklama">Başlık Issue başlığı, açıklama Issue gövdesi olur. Diğer alanlar panodaki sütunlardan gelir.</p>
+            <p class="muted" id="iy-form-aciklama">Açıklama, sitede başlığa tıklayınca görünen nottur. Diğer alanlar listenin sütunlarıdır.</p>
 
             <form id="iy-form" novalidate>
               <div class="form-field">
@@ -448,9 +448,6 @@ permalink: "/panel/dashboard.html"
             <div id="iy-basari-kutu" class="gy-onizleme-kutusu" hidden>
               <div class="gy-onizleme-baslik">✅ Kayıt eklendi</div>
               <p class="muted" id="iy-basari-metin"></p>
-              <div class="gy-link-kutu">
-                <a id="iy-basari-issue-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-secondary csp-inline-block-link">GitHub'da Issue'yu Aç</a>
-              </div>
             </div>
           </section>
 

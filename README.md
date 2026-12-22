@@ -55,7 +55,7 @@
 ## Bu depo hakkında kısa özet
 
 - **Jekyll** ile üretilen, **Cloudflare Pages** ve **GitHub Pages**'te aynı anda barınabilen kişisel bir site.
-- Blog, akademik projeler, izlediklerim/okuduklarım (Cloudflare Worker ile GitHub Projects'ten çekilir), iletişim formu ve **Supabase tabanlı** üyelik/panel/admin sistemi içerir.
+- Blog, akademik projeler, izlediklerim/okuduklarım (Cloudflare Worker + D1; bkz. rehber/05-d1-gecisi.md), iletişim formu ve **Supabase tabanlı** üyelik/panel/admin sistemi içerir.
 - Detaylı dokümantasyon uzun olduğu için üstteki sekmelere (4 ana + 2 ek rehber, `rehber/` klasörü) bölündü — bu sayede README kısa kalıyor, her konu kendi dosyasında.
 
 ---

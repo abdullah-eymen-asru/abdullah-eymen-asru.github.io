@@ -1,17 +1,16 @@
 /**
  * Bu dosya İzlediklerim ve Okuduklarım sayfalarının ortak mantığını taşır.
- * Build-time'da GitHub Actions tarafından üretilen statik JSON dosyalarını
- * (assets/data/izlenenler.json, okunanlar.json) fetch edip dinamik bir tablo,
+ * izleme-okuma-api Worker'ından (Cloudflare D1) gelen JSON'u fetch edip dinamik bir tablo,
  * arama kutusu, tür/durum/yıl filtreleri ve bir "kaç tane okudum/izledim"
  * istatistik şeridi oluşturur.
  *
  * "Dinamik" olmasının anlamı: kod hangi sütunların (Tür, Puan, Yazar vs.)
- * var olacağını build zamanında BİLMİYOR — JSON'da hangi alanlar geldiyse
- * onlara göre tablo başlıklarını kendisi kurar. Bu sayede GitHub Projects
- * tablosuna yeni bir sütun eklediğinde bu dosyaya hiç dokunman gerekmez.
+ * var olacağını önceden BİLMİYOR — JSON'da hangi alanlar geldiyse
+ * onlara göre tablo başlıklarını kendisi kurar. Bu sayede veritabanına
+ * yeni bir alan eklendiğinde bu dosyaya hiç dokunman gerekmez.
  *
- * Hiçbir GitHub token'ı burada YOKTUR — bu kod tamamen ziyaretçinin
- * tarayıcısında çalışır ve sadece hazır, herkese açık bir JSON dosyasını okur.
+ * Hiçbir gizli anahtar burada YOKTUR — bu kod tamamen ziyaretçinin
+ * tarayıcısında çalışır ve sadece herkese açık bir JSON ucunu okur.
  */
 
 // GitHub'dan/JSON'dan gelen metinler kullanıcı tarafından girilebildiği için
@@ -74,7 +73,7 @@ function kucukHarfeCevirTr(metin) {
   return (metin == null ? "" : String(metin)).toLocaleLowerCase("tr");
 }
 
-// GitHub Projects'in "Date" alanları GraphQL'den her zaman "YYYY-MM-DD"
+// Tarih alanları veritabanından her zaman "YYYY-MM-DD"
 // formatında düz bir metin olarak gelir (saat/saat dilimi bilgisi YOKTUR).
 // Bunu doğrudan `new Date(...)` ile parse edip .getFullYear() çağırmak,
 // tarayıcının yerel saat dilimine göre (örn. UTC-x bölgelerde) günü bir
@@ -84,7 +83,7 @@ function kucukHarfeCevirTr(metin) {
 function yilCikar(tarihMetni) {
   if (typeof tarihMetni !== "string") return null;
   const t = tarihMetni.trim();
-  // GitHub Projects: "YYYY-MM-DD" (veya "YYYY-MM-DDTHH…"). Elle girilmiş olası biçimler de tolere edilir: "YYYY", "DD.MM.YYYY", "DD/MM/YYYY".
+  // Kayıtlı biçim: "YYYY-MM-DD" (veya "YYYY-MM-DDTHH…"). Elle girilmiş olası biçimler de tolere edilir: "YYYY", "DD.MM.YYYY", "DD/MM/YYYY".
   let e = t.match(/^(\d{4})(?:-\d{1,2}(?:-\d{1,2})?)?(?:[T\s]|$)/);
   if (!e) e = t.match(/^\d{1,2}[./-]\d{1,2}[./-](\d{4})$/);
   if (!e) return null;
@@ -152,7 +151,7 @@ function istatistikGosterimiOlustur(items, config) {
 
   if (tamamlananlar.length === 0) {
     // Geliştirme/hata ayıklama kolaylığı: "tamamlandı" sayılan hiçbir kayıt
-    // bulunamadıysa (ör. istatistikTamamlandiDegeri, GitHub Projects'teki
+    // bulunamadıysa (ör. istatistikTamamlandiDegeri, veritabanındaki
     // gerçek seçenek metniyle birebir eşleşmiyorsa) tarayıcı konsoluna o
     // alanda GERÇEKTE görülen değerleri yazıyoruz. Bu sadece geliştirici
     // araçlarını açan biri için görünür, ziyaretçiyi hiç etkilemez.
@@ -317,7 +316,7 @@ async function koleksiyonTablosuOlustur(config) {
   // alanlar — bunlar hiçbir zaman ayrı sütun olarak gösterilmemeli, "url"
   // zaten Başlık sütununun linki için kullanılıyor. Kullanıcının verdiği
   // gizliAlanlar listesi bunun ÜSTÜNE ekleniyor (örn. "Durum", "Title").
-  const gizliAlanlar = new Set(["id", "url", "state", ...(config.gizliAlanlar || [])]);
+  const gizliAlanlar = new Set(["id", "url", "state", "_not", ...(config.gizliAlanlar || [])]);
   const sayfaBasinaKayit = config.sayfaBasinaKayit || 25;
 
   // Sekme filtreleri: Tür, (varsa) Durum/Okuma Durumu ve (varsa) Yıl için
@@ -382,7 +381,7 @@ async function koleksiyonTablosuOlustur(config) {
     // Worker tarafında zaten kısa süreli (60sn) bir Cloudflare önbelleği
     // var, o yeterli hız/güvenlik dengesini sağlıyor.
     const data = await koleksiyonVerisiGetir(config, controller.signal);
-    // Sıra: GitHub issue sırası DEĞİL, başlığa göre alfabetik (Türkçe-İngilizce uyumlu); filtre/arama bu sırayı korur.
+    // Sıra: ekleme sırası DEĞİL, başlığa göre alfabetik (Türkçe-İngilizce uyumlu); filtre/arama bu sırayı korur.
     const items = (Array.isArray(data.items) ? data.items.slice() : []).sort((x, y) => alfabetikKarsilastir(x && x.title, y && y.title));
 
     // İstatistik şeridi arama/filtrelemeden bağımsızdır — TÜM kayıtlar
@@ -396,7 +395,7 @@ async function koleksiyonTablosuOlustur(config) {
       return;
     }
 
-    // Sütun sırası: Worker'dan gelen "fieldOrder" varsa GitHub Projects'teki
+    // Sütun sırası: Worker'dan gelen "fieldOrder" varsa veritabanındaki
     // GERÇEK sütun sırasını birebir kullanıyoruz (senin panondaki düzenle
     // aynı görünsün diye). fieldOrder yoksa (eski/farklı bir kaynak
     // kullanılıyorsa) verideki alanları keşfederek eski davranışa dönüyoruz.
@@ -408,7 +407,7 @@ async function koleksiyonTablosuOlustur(config) {
       const gorulenler = new Set();
       items.forEach(item => {
         Object.keys(item).forEach(key => {
-          if (key === "id" || key === "title" || key === "url" || key === "state") return;
+          if (key === "id" || key === "title" || key === "url" || key === "state" || key === "_not") return;
           if (gizliAlanlar.has(key)) return;
           if (!gorulenler.has(key)) {
             gorulenler.add(key);
@@ -458,7 +457,7 @@ async function koleksiyonTablosuOlustur(config) {
       rows += `
         <tr class="searchable" data-search="${escapeHtml(searchTextKucuk)}"${filtreDataAttrs}>
           <td class="col-index" data-no="${index + 1}">${index + 1}</td>
-          <td><a class="koleksiyon-baslik-link" title="${escapeHtml(item.title)}" href="${escapeHtml(guvenliLink(item.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a></td>
+          <td>${item._not ? `<details class="koleksiyon-not"><summary class="koleksiyon-baslik-link" title="Notu göster">${escapeHtml(item.title)}</summary><p>${escapeHtml(item._not)}</p></details>` : `<span class="koleksiyon-baslik-link">${escapeHtml(item.title)}</span>`}</td>
           ${hucreler}
         </tr>`;
     });
@@ -610,12 +609,9 @@ async function koleksiyonTablosuOlustur(config) {
   } catch (err) {
     // TUR 8: "Liste yüklenemedi" tek başına işe yaramıyordu. Gerçek neden (kısa, güvenli kodla) Türkçe gösterilir.
     const NEDEN = {
-      github_token_gecersiz: "Listeyi okuyan Worker'ın GitHub anahtarı (GITHUB_TOKEN) geçersiz ya da iptal edilmiş. Site sahibi: yeni bir token üretip Worker'a Secret olarak ekle.",
-      github_token_yok: "Worker'da GITHUB_TOKEN tanımlı değil. Site sahibi: izleme-okuma-api Worker'ına GITHUB_TOKEN Secret'ını ekle.",
-      github_izin_veya_limit: "GitHub, Worker'ın isteğini reddetti (token izni eksik ya da istek sınırı doldu). Birkaç dakika sonra tekrar dene.",
-      proje_yok: "GitHub Projects panosu bulunamadı (silinmiş, taşınmış ya da numarası değişmiş olabilir).",
+      db_yok: "Worker'a D1 veritabanı bağlanmamış. Site sahibi: izleme-okuma-api Worker'ında IZLEME_DB binding'ini ekle.",
+      db_hatasi: "Veritabanı okunamadı. Site sahibi: şema kuruldu mu (d1/izleme-okuma/schema.sql)?",
       kapali: "Bu servis geçici olarak kapatıldı.",
-      github_hatasi: "GitHub şu an yanıt vermiyor ya da beklenmeyen bir yanıt verdi.",
     };
     let neden, ayrinti = "";
     if (err.name === "AbortError") { neden = "Liste zaman aşımına uğradı (10 sn içinde yanıt gelmedi)."; }

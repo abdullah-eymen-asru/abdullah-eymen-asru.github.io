@@ -1490,6 +1490,8 @@ main.wrap.wrap--genis { max-width: 1240px; }
 }
 /* Çok sütunlu görünümde başlık alanı HER ZAMAN 2 satır yüksekliğinde: yan yana kartlarda ayraç çizgileri ve ilk alan aynı hizada başlar. */
 @media (min-width: 768px) { .koleksiyon-baslik-link { min-height: calc(2 * 1.4em); } }
+.koleksiyon-not summary { cursor: pointer; }
+.koleksiyon-not p { margin: 0.35rem 0 0; white-space: pre-wrap; font-size: 0.9em; opacity: 0.85; }
 .koleksiyon-baslik-link:hover,
 .koleksiyon-baslik-link:focus-visible {
   text-decoration: underline;

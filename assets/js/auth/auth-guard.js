@@ -20,6 +20,7 @@
 import { supabase, guncelOnaySurumleri, SUPABASE_URL, SUPABASE_ANON_KEY } from "../core/supabase-client.js";
 import { demoModuAktifMi, demoBaslat, demoBayrakKaliciMi, demoHerkeseAcikMi } from "../demo/demo-durum.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { jwtGelecekHatasiMi } from "../core/jwt-bekleme.js";
 
 /**
  * @param {Object} opts
@@ -119,11 +120,12 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
     .eq("id", session.user.id)
     .single();
   let { data: profile, error } = await profilOku();
-  // Geçici hata (ağ/token yenileme yarışı) kullanıcıyı giriş döngüsüne sokmasın: bir kez daha dene.
-  // "JWT issued at future" (PGRST303): jeton, sunucu saatinden birkaç saniye "ileride" damgalanmış (Supabase sunucuları arası saat farkı); saniyeler içinde kendiliğinden geçer → artan beklemeyle 5 kez dene.
-  for (let deneme = 1; (error || !profile) && error?.code !== "PGRST116" && deneme <= 5; deneme++) {
-    await new Promise((r) => setTimeout(r, deneme === 1 ? 700 : 1500 * (deneme - 1)));
-    if (/future|PGRST303|JWT/i.test(`${error?.code} ${error?.message}`) && deneme === 3) { try { await supabase.auth.refreshSession(); } catch { /* yok say */ } }
+  // Geçici hata (ağ/token yenileme yarışı) kullanıcıyı giriş döngüsüne sokmasın: kısa aralıklarla en çok 2 kez daha dene.
+  // "JWT issued at future" (PGRST303) burada TEKRAR DENENMEZ: core/jwt-bekleme.js zaten aynı jetonla bekleyip denedi.
+  // Üst üste iki katman deneme açılışı ~50 sn'ye çıkarıyor, araya giren refreshSession() ise daha yeni bir jeton üretip sorunu baştan başlatıyordu.
+  for (let deneme = 1; (error || !profile) && error?.code !== "PGRST116" && !jwtGelecekHatasiMi(error) && deneme <= 2; deneme++) {
+    await new Promise((r) => setTimeout(r, 700 * deneme));
+    if (error?.code === "PGRST301") { try { await supabase.auth.refreshSession(); } catch { /* yok say */ } } // süresi dolmuş jeton
     ({ data: profile, error } = await profilOku());
   }
 
@@ -145,7 +147,7 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
         yukleniyor.hidden = false;
         const yeniden = document.createElement("button"); yeniden.type = "button"; yeniden.textContent = "yeniden dene";
         yeniden.addEventListener("click", () => location.reload());
-        yukleniyor.replaceChildren(`Profil okunamadı (${error.code || "hata"}: ${String(error.message || "").slice(0, 120)}). ${/future/i.test(error.message || "") ? "Cihazının saati sunucudan geride/ileride olabilir: tarih-saati «otomatik» yap. " : ""}`, yeniden, ".");
+        yukleniyor.replaceChildren(`Profil okunamadı (${error.code || "hata"}: ${String(error.message || "").slice(0, 120)}). ${jwtGelecekHatasiMi(error) ? "Bu, cihazınla ilgili değil: Supabase sunucuları arasındaki saat farkından kaynaklanıyor. Biraz bekleyip " : ""}`, yeniden, ".");
         return new Promise(() => {});
       }
     }

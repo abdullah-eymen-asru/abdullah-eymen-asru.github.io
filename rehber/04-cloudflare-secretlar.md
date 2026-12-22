@@ -61,8 +61,8 @@ dosyasındaki adresi de güncellemen gerekir.
 
 | # | Repo klasörü (`cloudflare worker/…`) | Önerilen Worker adı | Variable (Text) | Secret | R2 Binding |
 |---|---|---|---|---|---|
-| 4.1 | `izleme_okuma_worker` | `izleme-okuma-api` | — | `GITHUB_TOKEN` | — |
-| 4.2 | `izleme_okuma_yonetim_worker` | `izleme-okuma-yonetim-worker` | `SUPABASE_URL` | `GITHUB_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` | — |
+| 4.1 | `izleme_okuma_api` | `izleme-okuma-api` | — | — | D1: `IZLEME_DB` |
+| 4.2 | `izleme_okuma_yonetim_worker` | `izleme-okuma-yonetim-worker` | `SUPABASE_URL` | `SUPABASE_SERVICE_ROLE_KEY` | D1: `IZLEME_DB` |
 | 4.3 | `github_icerik_yonetim_worker` | `github-icerik-yonetim` | `GITHUB_OWNER`, `GITHUB_REPO`, `SUPABASE_URL` | `GITHUB_PAT`, `SUPABASE_SERVICE_ROLE_KEY` | — |
 | 4.4 | `r2_imza_worker` | `r2-imza-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `MY_R2_BUCKET` |
 | 4.5 | `r2_arsiv_worker` | `r2-arsiv-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` *(+ isteğe bağlı `MAX_DOSYA_BAYT`, `R2_SINIF_A_LIMIT`, `R2_SINIF_B_LIMIT`)* | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `E2EE_KASA_SECRET` | `MY_R2_BUCKET` |
@@ -123,12 +123,6 @@ geçen sayfayı ara).
 | `GITHUB_OWNER` | GitHub kullanıcı adın | GitHub profil adresindeki ad (`github.com/<BURASI>`) | Variable |
 | `GITHUB_REPO` | Site reposunun adı | Repo adresindeki ad, ör. `kullaniciadin.github.io` | Variable |
 | `GITHUB_PAT` *(içerik yönetimi)* | Siteye yazı/proje commit'leyebilen anahtar | GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**. **Resource owner:** kendin · **Repository access:** *Only select repositories* → sadece site reposu · **Repository permissions → Contents: Read and write** · Oluştur, token'ı hemen kopyala (bir kez gösterilir). | **Secret** |
-| `GITHUB_TOKEN` *(izleme/okuma OKUMA Worker'ı)* | Projects panosunu ve panodaki issue'ları **okur** | GitHub → **Settings → Developer settings → Personal access tokens → Tokens (classic) → Generate new token (classic)**. İşaretle: **`read:project`** (ya da `project`) **+ `repo`**. ⚠️ Yalnızca `project` YETMEZ: pano kayıtları repodaki issue'lara bağlıdır; repo okuma izni olmayan token'a GitHub issue'yu "404 Not Found" gösterir. Classic token'da ayrı bir "issue read" kapsamı YOKTUR — okuma için de tek seçenek `repo`'dur (yalnızca herkese açık repo ise `public_repo` yeter). Fine-grained token kullanacaksan: *Repository access → Only select repositories (site reposu + izleme-okuma-listem)* · *Metadata: Read-only (otomatik)* · *Contents: Read-only* · *Issues: Read-only*; ancak GitHub fine-grained token'ın kişisel hesaba ait **Projects (v2)** panolarına erişimini belgelemiyor, bu yüzden Projects için **Classic** önerilir. | **Secret** |
-| `GITHUB_TOKEN` *(izleme/okuma YÖNETİM Worker'ı)* | Panoya kayıt **yazar**, issue açar | Aynı yerden **ayrı bir** Classic token: **`repo`** + **`project`** (yazma dahil; `repo` hem issue okuma hem yazmayı içerir). Fine-grained alternatifi: *Metadata: Read-only* · *Contents: Read and write* · *Issues: Read and write* (Projects v2 için yine Classic gerekir). **"Issue oluşturulamadı: GitHub REST HTTP 404"** hatası = token repoyu göremiyor (GitHub yetkisiz token'a 404 der); `repo` izni eklenip Secret güncellenince çözülür. | **Secret** |
-
-> 🔐 **İki `GITHUB_TOKEN`'ı AYNI token yapma.** Okuma Worker'ı herkese açık;
-> yazma yetkisi olmamalı (en az ayrıcalık). İki Worker'da adı aynı
-> (`GITHUB_TOKEN`) ama **değerleri iki farklı token** olacak.
 
 ### 2.4 Kendin üreteceğin değerler (rastgele sırlar)
 
@@ -232,58 +226,32 @@ listeleri) değiştirmeyi unutursan, tarayıcı Worker'a erişirken **CORS /
 
 ### 4.1 `izleme-okuma-api` — İzlediklerim / Okuduklarım (OKUMA)
 
-> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "izleme-okuma-api"` satırı (adres `https://izleme-okuma-api.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
+> 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "izleme-okuma-api"`.
 
-**Ne yapar?** GitHub Projects panolarını okuyup `izlediklerim`/`okuduklarim` sayfasını besler. Herkese açık, sadece okur.
+**Ne yapar?** D1'den listeleri okur; herkese açık, yazamaz. GitHub token'ı artık gerekmez.
 
-| Tip | Ad | Değer | Nereden? |
-|---|---|---|---|
-| **Secret** | `GITHUB_TOKEN` | Classic token (`read:project` + `repo`; yazma yetkisi YOK) | Bölüm 2.3 → "OKUMA Worker'ı" |
-
-- **Binding:** yok.
+- **Binding:** D1 → `IZLEME_DB` (`izleme-okuma-db`)
+- **Variable (isteğe bağlı):** `CACHE_SURUM` — değerini değiştirmek önbelleği hemen sıfırlar.
 - **Adres nereye yazılır?** `_config.yml` → `cloudflare_worker_url:`
-- **Kod içinde değiştirilecekler:** `GITHUB_LOGIN` (kendi kullanıcı adın), `PROJECTS` içindeki proje numaraları (`number: 2` / `3` — kendi panolarının numarası).
-- **Test:** Adresin sonuna `?project=izleme` ekleyip tarayıcıda aç; JSON gelmeli.
+- **Test:** adresin sonuna `?project=izleme` ekle; JSON gelmeli.
 
-**Önbellek (hız için; tamamen isteğe bağlı):**
-
-Bu Worker her istekte GitHub'a gitmek yerine yanıtı kısa süre saklar, böylece sayfa daha hızlı açılır ve GitHub'a daha az istek gider. Üç durum vardır:
-
-| Kayıt ne kadar eski? | Ne olur? |
-|---|---|
-| 60 saniyeden yeni | Saklanan yanıt hemen verilir, GitHub'a gidilmez. |
-| 60 saniye – 1 saat arası | Ziyaretçiye yine saklanan (biraz eski) yanıt **hemen** verilir; yeni veri arka planda çekilip saklanır. Kimse beklemez. |
-| 1 saatten eski | Yanıt GitHub'dan taze çekilir. |
-
-Yani panoya yeni bir kayıt eklersen, sitede görünmesi **en geç ~1 dakika** (nadiren bir sonraki ziyarete kadar) sürer. Bunu beklemeden görmek istiyorsan önbelleği sıfırla:
-
-1. Cloudflare → **Workers & Pages** → `izleme-okuma-api` → **Settings → Variables and secrets** → **Add**.
-2. Tip: **Text**, Ad: `CACHE_SURUM`, Değer: `1` yaz. Daha önce eklediysen değeri bir artır (`1` → `2`).
-3. **Deploy**'a bas.
-
-Değer değişince Worker eski kayıtların hiçbirini kullanmaz; hepsi yeniden çekilir. İlk kez eklerken `1` yazman yeterli, sıfırlamak için her seferinde değeri değiştirmen gerekir. Hiç eklemezsen önbellek yine çalışır, sadece "anında sıfırlama" olmaz.
-
-*Neden "sil" yerine numara değiştiriyoruz?* Cloudflare önbelleği her veri merkezinde ayrı tutar ve bir yerden silmek diğerlerine ulaşmaz. Numara değişince hepsi birden geçersiz olur.
+Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.2 `izleme-okuma-yonetim-worker` — İzleme/Okuma panosuna YAZMA
+### 4.2 `izleme-okuma-yonetim-worker` — İzleme/Okuma YAZMA
 
-> 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "izleme-okuma-yonetim-worker"` satırı (adres `https://izleme-okuma-yonetim-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
+> 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "izleme-okuma-yonetim-worker"`.
 
-**Ne yapar?** `/panel/izleme-okuma-yonetim.html` sayfasından yeni kayıt ekler/günceller. **Sadece `owner` rolü** kullanabilir.
+**Ne yapar?** Panelden ekleme, güncelleme, silme, dışa/içe aktarma. Yalnızca `owner` (ya da Yetki Ayarları'ndan açılmış yönetici).
 
-| Tip | Ad | Değer | Nereden? |
-|---|---|---|---|
-| **Secret** | `GITHUB_TOKEN` | Classic token: `repo` + `project` | Bölüm 2.3 → "YÖNETİM Worker'ı" (okuma Worker'ından **farklı** token) |
-| Variable *(ya da Secret)* | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı | Bölüm 2.2 |
+| Tip | Ad | Değer |
+|---|---|---|
+| **D1 binding** | `IZLEME_DB` | `izleme-okuma-db` |
+| Secret | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı (yalnızca yetki doğrulaması için) |
 
-- **Sorun giderme ("Kayıt eklenemedi" / "Mevcut Kayıtlar" boş):** Worker artık GitHub'ın gerçek hata nedenini ekranda gösterir. Ayrıca oturum açıkken tarayıcı konsolunda `fetch(IZLEME_OKUMA_WORKER_URL + "/tani", {headers:{Authorization:"Bearer <oturum token>"}})` ya da panel hatasındaki ipucu, şunu söyler: token geçerli mi, hangi scope'lar var, `abdullah-eymen-asru/izleme-okuma-listem` reposuna yazma izni var mı, 2 (izleme) ve 3 (okuma) numaralı Projects panoları okunabiliyor mu. En sık neden: token'da **`project`** (tam, yalnızca `read:project` değil) ya da fine-grained token'da **Projects: Read and write** izni olmaması. Worker kodu değiştiği için **yeniden deploy** et.
-- **Binding:** yok.
-- **Adres nereye yazılır?** `assets/js/izleme-okuma-yonetim/izleme-okuma-yonetim.js` → `IZLEME_OKUMA_WORKER_URL`
-- **Kod içinde değiştirilecekler:** `GITHUB_LOGIN`, `REPO_OWNER`, `REPO_NAME` (izleme/okuma kayıtlarının issue olarak tutulduğu repo), izinli origin listesi.
-- **Önkoşul:** Supabase `profiles` tablosunda kendi rolün `owner` olmalı (bkz. `supabase/site-sahibi-atama.sql`).
+- Sorun giderme: panelde “🩺 Veritabanı Teşhisi Çalıştır”.
 
 ---
 
@@ -1084,7 +1052,7 @@ Kurulumdan sonra tek tek işaretle:
 - [ ] `akademik-kutuphane-worker`'da `service_role` yok; `AKADEMIK_BUCKET` ayrı bir kovaya bağlı; (büyük dosya imzası kullanıyorsan) R2 token'ı yalnızca ilgili kovalara izinli ve kovada `PUT`'a izinli CORS kuralı var.
 - [ ] `havastil-worker`'da `service_role` yok; `GROQ_API_KEY` **Secret** (Variable değil) ve hiçbir `.js`/`.md` dosyasında ya da commit'te yok; Worker'a koordinat/adres gönderilmiyor (yalnızca sayılar + kodlar).
 - [ ] Kasa uç katmanını kurduysan: Pages'te `SUPABASE_ANON_KEY` olarak **anon public** var (`service_role` değil) ve `GK_COOKIE_SECRET` en az 32 karakterli bir **Secret**; değişkenler hem Production hem Preview'a girildi.
-- [ ] İki `GITHUB_TOKEN` (okuma/yazma) **farklı** token'lar; okuma olan yazma yetkisi taşımıyor.
+- [ ] İzleme/okuma Worker'larından eski `GITHUB_TOKEN` secret'ı silindi ve GitHub'daki token iptal edildi.
 - [ ] R2 API token'ı **sadece kendi kovalarına** izinli.
 - [ ] `E2EE_KASA_SECRET` bir parola yöneticisinde yedekli.
 - [ ] Her Worker'ın `IZINLI_ORIGINLER` / `ALLOWED_ORIGINS` listesinde **sadece kendi site adreslerin** var.
@@ -1146,12 +1114,8 @@ Sistem Durumu (Cloudflare Worker'lar, Anahtarlar ve Bağlantılar, Render, Turns
 **Yeni `/saglik` uçları:** `transkript-worker`, `admin-guvenlik-bildirim-worker`, `github-icerik-yonetim`, `izleme-okuma-api`, `izleme-okuma-yonetim-worker`, `r2-arsiv-worker`, `r2-imza-worker`, `r2-not-ek-worker`, `substack-feed-proxy-worker`. Bu Worker'ların **kodunu yeniden deploy etmelisin** (Cloudflare › Worker › Edit code › yeni `worker.js` › Deploy). Deploy edilene kadar Sistem Durumu bu Worker'lar için "sağlık ucu yok ama ayakta" (sarı) gösterir — hata değildir.
 `admin-guvenlik-bildirim-worker` artık `github.io` ve `pages.dev` için CORS + `GET /saglik` içerir; `transkript-worker`, `medya-indirici-worker`, `belge-donusturucu-worker` izinli origin listesine `https://abdullah-eymen-asru.pages.dev` eklendi.
 
-### 9.2 `GITHUB_TOKEN` yenileme (izleme-okuma-api — "GitHub anahtarı geçersiz" uyarısı)
-1. GitHub › sağ üst profil › **Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token**.
-2. *Resource owner*: kendi hesabın · *Repository access*: **Only select repositories** → bu site deposu · *Permissions › Repository › Contents*: **Read-only**, **Issues**: **Read-only** (Metadata otomatik). Projects v2 panosunu da okuyacaksa Classic token kullan (`read:project` + `repo`) · *Expiration*: en fazla 1 yıl (takvime yenileme hatırlatıcısı koy).
-3. **Generate token** → `github_pat_…` değerini kopyala (bir daha gösterilmez).
-4. Cloudflare › Workers & Pages › **izleme-okuma-api** › Settings › Variables and Secrets › `GITHUB_TOKEN` › **Edit** → yeni değeri yapıştır → **Deploy**. (`izleme-okuma-yonetim-worker` ve `github-icerik-yonetim` ayrı Worker'lardır; onlarda da aynı token kullanılıyorsa orada da güncelle.)
-5. Doğrulama: Sistem Durumu › Anahtarlar ve Bağlantılar › **GitHub anahtarı (izleme-okuma-api) › ↻ Denetle** → ✓ Sağlıklı olmalı. Hâlâ geçersizse kartın altındaki "Neden oldu & Nasıl çözülür?" akordeonunu sırayla izle.
+### 9.2 İzleme/okuma Worker'ları artık GitHub token'ı kullanmaz
+Veriler Cloudflare D1'dedir (binding `IZLEME_DB`). Kurulum ve geçiş adımları: [05 — D1 geçişi](./05-d1-gecisi.md).
 
 ### 9.3 Render servisleri (Cobalt, yt-dlp, LibreOffice)
 Ücretsiz Render servisleri 15 dk hareketsizlikte **uykuya** geçer; ilk istek 30–60 sn sürebilir. Sistem Durumu sınaması uyku için yeterli süre bekler ve `/saglik`, `/health`, `/healthz`, `/` uçlarını sırayla dener (yalnızca "uç yok, sunucu ayakta" ise sarı uyarı verir). CSP `connect-src` içinde `*.onrender.com` izinlidir. İsteğe bağlı: `_config.yml` içine `render_cobalt_url`, `render_ytdlp_url`, `render_belge_url` yazarsan tarayıcı önce doğrudan dener (servis CORS'a izin vermiyorsa otomatik olarak Worker vekiline geçer). Worker Secret'ları: `COBALT_API_URL/KEY`, `YTDLP_API_URL/KEY` (medya-indirici-worker), `BELGE_API_URL/KEY` (belge-donusturucu-worker).

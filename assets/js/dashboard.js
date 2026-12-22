@@ -1463,9 +1463,9 @@ async function init() {
 
 
   GIRIS_PROFIL_ROLU = profile.role;
-  GIRIS_KOTA_YONETIM = profile.role === "owner" || !!profile.izinler?.kotaYonetim;
   profile.izinler = await izinleriYukle(profile.role);
   GIRIS_PROFIL = profile;
+  GIRIS_KOTA_YONETIM = profile.role === "owner" || !!profile.izinler?.kotaYonetim;
   GIRIS_YETKILI_YONETIM = profile.role === "owner" || (profile.role === "admin" && !!profile.izinler?.yetkiAyarlari);
 
   // Notlarım: erişimi owner belirler (migration 0059/0060, Yetki Ayarları).

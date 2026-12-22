@@ -26,6 +26,7 @@ import { gezginCiz } from "./gezgin.js";
 import { icAktarCiz } from "./ice-aktar.js";
 import { kisiselVeriCiz } from "./kisisel-veri.js";
 import { r2CopCiz, kilitliKasalariCiz } from "./r2-cop.js";
+import { d1YedekKarti, d1YedekDosyalari } from "./d1-yedek.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const ROLLER = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye" };
@@ -338,6 +339,13 @@ async function kur() {
         const { sistemYedegiDosyalari } = await import("../profil/yedek-paketi.js");
         ek.push(...await sistemYedegiDosyalari((m) => { ayrinti.textContent = m || ""; }, denetci.signal));
       }
+      if (ownerMi && kapsam === "tum") {
+        asama.textContent = "D1 verileri (İzlediklerim / Okuduklarım) okunuyor…";
+        try { ek.push(...await d1YedekDosyalari("hepsi")); } catch (h) {
+          ek.push({ ad: "d1/HATA.txt", icerik: `D1 verileri bu pakete GİREMEDİ: ${h.message || h}\n` });
+          mesaj(`Uyarı: D1 verileri pakete giremedi (${h.message || h}).`);
+        }
+      }
       const sonuc = await yedekAl({
         bilesenler: sunucuBilesenleri.length ? sunucuBilesenleri : ["notlar"], kapsam: sunucuBilesenleri.length ? kapsam : "kendi", hassas: hassasK.girdi.checked, bicimler, alici, sinyal: denetci.signal, hedefler, hedefAdlari,
         ekDosyalar: ek, sadeceEk: !sunucuBilesenleri.length,
@@ -441,6 +449,7 @@ async function kur() {
   }
   const sistemUyari = el("p", { class: "sy-bilgi sy-bilgi--uyari" }, ikon("uyari"), el("span", { text: "DİKKAT: Bu alan TÜM sistemi (veritabanı, tüm üyelerin dosyaları, yapılandırma) kapsar. Kişisel notların/mesajların için soldaki “Kişisel Verilerim” sekmesini kullan; buradaki geri yükleme sistem verisini DEĞİŞTİRİR." }));
   sistemKok.replaceChildren(sistemUyari, ...(sekmeTanimlari.length > 1 ? [serit] : []), ...sekmeTanimlari.map((t) => t.panel));
+  if (ownerMi) sistemKok.append(d1YedekKarti(mesaj));
   kok.replaceChildren(ustSerit, kisiselKok, sistemKok);
   ustSec("kisisel");
   sekmeSec("disa");

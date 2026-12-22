@@ -57,7 +57,7 @@ function workerRehberi(kod, b) {
       dogrulama: "Başarı ölçütü: HTTP 200." };
     case "secret_eksik": return { yol: [workerSecretYolu(ad)],
       kosullar: ["Worker yeni dağıtıldığında ve Secret'lar girilmediğinde.", "Secret adı yanlış yazıldığında (büyük/küçük harf duyarlı).", "Worker silinip yeniden oluşturulduğunda Secret'lar da silinir."],
-      olasiliklar: ["1. Olasılık — Kartta adı geçen Secret'ı Variables and Secrets'a Type: Secret olarak ekle.", "2. Olasılık — Ad birebir aynı mı? (ör. GITHUB_TOKEN, GITHUB_Token değil).", "3. Olasılık — Secret 'Variable' (düz metin) olarak değil 'Secret' olarak girilmeli; ikisi aynı adla çakışmasın.", DEPLOY],
+      olasiliklar: ["1. Olasılık — Kartta adı geçen Secret'ı Variables and Secrets'a Type: Secret olarak ekle.", "2. Olasılık — Ad birebir aynı mı? (ör. GITHUB_PAT, GITHUB_Pat değil).", "3. Olasılık — Secret 'Variable' (düz metin) olarak değil 'Secret' olarak girilmeli; ikisi aynı adla çakışmasın.", DEPLOY],
       dogrulama: "Başarı ölçütü: /saglik yanıtında ilgili alan true; kart yeşil." };
     case "kimlik_gerekli": return { yol: ["Panel › Sistem Durumu"], kosullar: ["Worker sağlık ayrıntısını yalnızca giriş yapmış Admin/Site Sahibi'ne verir."], olasiliklar: ["1. Olasılık — Site Sahibi/Admin olarak giriş yaptığından emin ol.", "2. Olasılık — Oturum süresi dolduysa yeniden giriş yap."], dogrulama: "Başarı ölçütü: ayrıntılı sağlık bilgisi görünür." };
     default: return { ...ortak,
@@ -83,11 +83,6 @@ function secretRehberi(kod, b) {
 
 /** Sabit (Worker olmayan) bileşenler için rehberler. */
 const SABIT = {
-  github_token: () => ({
-    yol: ["GitHub › Settings › Developer settings › Personal access tokens › Tokens (classic / fine-grained) › Generate new token", workerSecretYolu("izleme-okuma-api") + " › GITHUB_TOKEN"],
-    kosullar: ["Token'ın süresi dolduğunda (Expiration) ya da iptal edildiğinde.", "Kapsam eksikse (classic: `repo` + `project`/`read:project`; fine-grained: Metadata Read + Contents Read + Issues Read — Projects v2 için classic gerekir). Yalnızca `project` yetmez: repo izni yoksa GitHub issue/pano isteğine 404 döner.", "Token'ı üreten hesap Projects panosunun sahibi/üyesi değilse.", "Token'ı Secret'a girdin ama Worker yeniden dağıtılmadıysa."],
-    olasiliklar: ["1. Olasılık — Token süresi dolmuş: GitHub › Settings › Developer settings'te token listesinde 'Expired' yazıyor mu? Yeni token üret.", "2. Olasılık — Kapsam eksik: classic token'da `repo` ve `project` (okuma için `read:project`) birlikte işaretli mi? Yalnızca `project` yetmez; classic'te ayrı \"issue read\" kapsamı yoktur, `repo` gerekir. Fine-grained kullanıyorsan Issues + Contents + Metadata izinleri Read olmalı ve repo seçili olmalı (GitHub, izinsiz token'a 404 der).", "3. Olasılık — Secret güncellenmedi: " + workerSecretYolu("izleme-okuma-api") + " içinde GITHUB_TOKEN değerini yeni token ile değiştir.", "4. Olasılık — " + DEPLOY, "5. Olasılık — GitHub API istek sınırı: 1 saat bekle (github.com/settings/tokens sayfasında token'ın son kullanımı görünür)."],
-    dogrulama: "Başarı ölçütü: 'Denetle' → 'GitHub anahtarı çalışıyor; N kayıt okundu'; Listelerim sayfası yüklenir." }),
   supabase_yonetim: () => ({
     yol: ["supabase.com › Account (sağ üst avatar) › Access Tokens › Generate new token", workerSecretYolu("turnstile-dogrulama-worker") + " › SUPABASE_MANAGEMENT_TOKEN"],
     kosullar: ["Token iptal edildiğinde ya da süresi dolduğunda.", "SUPABASE_PROJECT_REF yanlışsa (Project Settings › General › Reference ID).", "Token'ı üreten hesap bu projenin sahibi/üyesi değilse."],
