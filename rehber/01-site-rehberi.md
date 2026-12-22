@@ -869,3 +869,6 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 - **"Yöneticiler bu Yetki Ayarları sayfasını da görsün"** alt ayarı yalnızca *Normal* modda aktiftir; diğer modlarda soluk ve kapalıdır.
 - Sayfa altındaki eski "Adminler Yetki Ayarları'na erişebilsin" kutusu (önbellekteki eski dosyadan kalsa bile) açılışta otomatik kaldırılır.
 
+
+## Tur 12
+- Profil indirme mimarisi yenilendi (tek İndir penceresi, gerçek PDF, Dışa/İçe aktar, Sistem Yedeği'nde Profil bileşeni, kota giriş biçimi, tam boy önizleme). Ayrıntı: `rehber/12-profil-sekmesi.md` › Tur 12.

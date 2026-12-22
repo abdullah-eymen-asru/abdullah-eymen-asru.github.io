@@ -4,7 +4,7 @@
  * Önizleme tıklamadan görünür: görsel doğrudan, PDF pdf.js okuyucusuyla (olmazsa tarayıcının kendi okuyucusuyla). Büyük yer kaplamaz: kart küçük kapak, ayrıntı yarı genişlik.
  * CSP: innerHTML yok, satır içi stil/olay yok (görünüm assets/css/profil.css).
  */
-import { belgeDisaAktarBolumu } from "./belge-disa-aktar.js";
+import { belgeIndirDialogu } from "./belge-disa-aktar.js";
 import { el, BELGE_TURLERI, tarihYaz, boyutYaz, guvenliUrl, alanAdi, dosyaTuru, dosyaIkon, acikDosyaUrl, dosyaUrlCoz, mdYerlestir, medyaDurumu, R2_WORKER } from "./ortak.js";
 
 /* ------------------------------ kapak (kart küçük resmi) ------------------------------ */
@@ -19,7 +19,7 @@ async function pdfKapakUret(url, anahtar) {
   const { pdf, gorev } = await pdfBelgesiAc(new Uint8Array(await r.arrayBuffer()));
   try {
     const sayfa = await pdf.getPage(1);
-    const v0 = sayfa.getViewport({ scale: 1 }), olcek = Math.min(2, 360 / v0.width), vp = sayfa.getViewport({ scale: olcek });
+    const v0 = sayfa.getViewport({ scale: 1 }), olcek = Math.min(2, 560 / v0.width), vp = sayfa.getViewport({ scale: olcek });
     const tuval = document.createElement("canvas"); tuval.width = Math.floor(vp.width); tuval.height = Math.floor(vp.height);
     await sayfa.render({ canvasContext: tuval.getContext("2d"), viewport: vp }).promise;
     const veri = tuval.toDataURL("image/jpeg", 0.72);
@@ -46,8 +46,8 @@ function kapakKur(kap, oge) {
         const img = el("img", { class: "pf-kapak-img", alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
         img.src = await dosyaUrlCoz(oge, gorsel, { satirIci: true });
         img.addEventListener("load", () => kap.replaceChildren(img), { once: true });
-      } else if (pdf && !oge.gizli) {                                            // gizli PDF'in baytları sayfada çekilmez (CORS + gereksiz imzalı adres); ayrıntıda gösterilir
-        const veri = await pdfKapakUret(acikDosyaUrl(oge, pdf), `${oge.id}/${pdf.ad}`);
+      } else if (pdf) {
+        const veri = await pdfKapakUret(oge.gizli ? await dosyaUrlCoz(oge, pdf, { satirIci: true }) : acikDosyaUrl(oge, pdf), `${oge.id}/${pdf.ad}`);
         const img = el("img", { class: "pf-kapak-img", alt: "", src: veri }); kap.replaceChildren(img);
       }
     } catch { /* kapak yoksa ikon kalır */ }
@@ -80,7 +80,7 @@ export function belgeKarti(oge, ctx) {
   const eylem = el("div", { class: "pf-kart-eylem" },
     el("button", { type: "button", class: "pf-btn pf-btn-birincil", text: "Ayrıntı", onclick: () => ctx.ac(oge) }),
     baglanti ? el("a", { class: "pf-btn", href: baglanti, target: "_blank", rel: "noopener noreferrer nofollow", text: oge.baglanti_ad || "Doğrula ↗" }) : null,
-    dosya && !oge.gizli ? el("a", { class: "pf-btn", href: acikDosyaUrl(oge, oge.dosyalar[0], { indir: true }), rel: "nofollow", text: `⬇ İndir${dosya > 1 ? ` (${dosya})` : ""}` }) : null,
+    el("button", { type: "button", class: "pf-btn", text: "⬇ İndir", title: "İnecekleri seçip onaylarsın", onclick: () => belgeIndirDialogu(oge, ctx) }),
     ...(ctx.eylemler?.(oge) || []),
   );
   const kart = el("article", { class: `pf-kart${oge.gizli ? " pf-gizli" : ""}`, "data-id": oge.id }, kap, govde, eylem);
@@ -133,25 +133,21 @@ async function onizlemeKur(alan, oge, dosya) {
         const m = await import("../pdf-okuyucu/evrensel-pdf.js");
         await m.evrenselPdfGoster(kapsayici, { url: `${acikDosyaUrl(oge, dosya)}`, yerlesikUrl: url }, { baslik: dosya.orijinal || dosya.ad, indirUrl: acikDosyaUrl(oge, dosya, { indir: true }), yukseklik: 560 });
       } catch { cerceve(); }
+    } else if (tur === "video") {
+      alan.replaceChildren(el("video", { class: "pf-onizleme-video", src: url, controls: true, preload: "metadata", playsinline: true }));
+    } else if (tur === "ses") {
+      alan.replaceChildren(el("div", { class: "pf-dosya-kart" }, el("span", { class: "pf-dosya-ikon", "aria-hidden": "true", text: "🎧" }), el("strong", { text: dosya.orijinal || dosya.ad }), el("audio", { class: "pf-onizleme-ses", src: url, controls: true, preload: "metadata" })));
+    } else if (tur === "metin") {
+      const r = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!r.ok) throw new Error(`Dosya okunamadı (${r.status})`);
+      const t = await r.text(), kisa = t.length > 200000;
+      alan.replaceChildren(el("pre", { class: "pf-onizleme-metin", text: kisa ? `${t.slice(0, 200000)}\n\n… (ilk 200.000 karakter; tamamı için indir)` : t }));
     } else {
       alan.replaceChildren(el("div", { class: "pf-dosya-kart" }, el("span", { class: "pf-dosya-ikon", "aria-hidden": "true", text: "📄" }), el("strong", { text: dosya.orijinal || dosya.ad }), el("small", { text: boyutYaz(dosya.boyut) }), el("p", { class: "pf-not", text: "Bu dosya türü tarayıcıda önizlenmez; sağdaki düğmeyle orijinal hâliyle indirebilirsin." })));
     }
   } catch (h) {
     alan.replaceChildren(el("p", { class: "pf-not", text: `Önizleme açılamadı: ${h?.message || h}` }));
   }
-}
-
-function indirDugmesi(oge, d) {
-  const etiket = `⬇ ${d.orijinal || d.ad} (${boyutYaz(d.boyut)})`;
-  if (!oge.gizli) return el("a", { class: "pf-btn pf-btn-birincil", href: acikDosyaUrl(oge, d, { indir: true }), rel: "nofollow", text: etiket });
-  const b = el("button", { type: "button", class: "pf-btn pf-btn-birincil", text: etiket });
-  b.addEventListener("click", async () => {
-    b.disabled = true;
-    try { const u = await dosyaUrlCoz(oge, d, { indir: true }); const a = el("a", { href: u, rel: "nofollow noopener" }); document.body.append(a); a.click(); a.remove(); }
-    catch (h) { b.textContent = `⚠ ${h?.message || "indirilemedi"}`; }
-    finally { b.disabled = false; }
-  });
-  return b;
 }
 
 async function kopyala(metin, dugme) {
@@ -201,10 +197,9 @@ export function ayrintiAc(oge, ctx) {
     kimlikler.length ? el("section", { class: "pf-bolum" }, el("h3", { text: "Kimlik / doğrulama" }), el("ul", { class: "pf-kimlikler" }, kimlikler)) : null,
     oge.detay ? el("section", { class: "pf-bolum" }, el("h3", { text: "Ayrıntılı açıklama" }), detay) : null,
     (oge.etiketler || []).length ? el("p", { class: "pf-etiketler" }, (oge.etiketler || []).map((e) => el("span", { class: "pf-etiket", text: `#${e}` }))) : null,
-    belgeDisaAktarBolumu(oge, ctx),
     el("div", { class: "pf-ayrinti-eylem" },
-      baglanti ? el("a", { class: "pf-btn", href: baglanti, target: "_blank", rel: "noopener noreferrer nofollow", text: `${oge.baglanti_ad || "Doğrula"} ↗` }) : null,
-      dosyalar.map((d) => indirDugmesi(oge, d))),
+      el("button", { type: "button", class: "pf-btn pf-btn-birincil", text: `⬇ İndir${dosyalar.length ? ` (${dosyalar.length} dosya + bilgi formu)` : " (bilgi formu)"}`, onclick: () => belgeIndirDialogu(oge, ctx) }),
+      baglanti ? el("a", { class: "pf-btn", href: baglanti, target: "_blank", rel: "noopener noreferrer nofollow", text: `${oge.baglanti_ad || "Doğrula"} ↗` }) : null),
   );
   const kutu = el("div", { class: "pf-modal-kutu", role: "dialog", "aria-modal": "true", "aria-labelledby": "pf-ayrinti-baslik" }, sol, sag);
   const kaplama = el("div", { class: "pf-modal" }, kutu);

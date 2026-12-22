@@ -50,3 +50,13 @@ Yeni tabloda satır yoksa panel ve `/cv/`, `_config.yml › cv_url` (eski GitHub
 - **Onaylar:** belge/bağlantı silme, yayınlama, gizleme ve klasör silme artık «Emin misin?» penceresiyle sorar.
 - **Gizli** artık her yerde (kayıt + klasör) yeşil/kırmızı sürgü.
 
+
+## Tur 12: İndir, Dışa aktar / İçe aktar
+- **Tek «⬇ İndir» düğmesi** (kartta ve ayrıntıda): açılan pencere ne ineceğini listeler — Bilgi formu (**gerçek PDF**, .md, .txt, .json) ve ekli dosyalar (tek tek işaretlenir). Tek öğe seçilirse doğrudan iner, birden çoksa `<belge adı>.zip` olur (`Dosyalar/<orijinal ad>`; uzantı ve ad aynen korunur).
+- **Ayarlar › Dışa aktar / İçe aktar:**
+  - *Dışa aktar* önce onay penceresi açar (belge/bağlantı/klasör/dosya sayısı, toplam boyut, seçenekler: PDF bilgi formları, dosyalar, belge listesi PDF'i, ekli PDF'leri birleştir). Paket düzeni: `OKU-BENI.txt`, `Belge-Listesi.pdf`, `Belgeler/<Klasör>/<Belge>/Bilgi.pdf` + `Dosyalar/`, `Baglantilar/Baglantilar.md`, `_yedek/profil.json` (geri yükleme verisi — silme).
+  - *İçe aktar* ZIP'i okur, «pakette X / yeni Y / atlanacak Z» özetini gösterir; onaydan sonra klasörleri, belgeleri, bağlantıları ve R2 dosyalarını **aynı kimliklerle** yeniden kurar. Var olan kayıtlar atlanır, hiçbiri ezilmez; «sayfa ayarlarını da yükle» isteğe bağlıdır. Supabase veritabanı değişse de çalışır (R2 dosyaları yeniden yüklenir).
+- **Tüm Sistem Yedeği:** «Neler pakete girsin?» listesinde yeni **Profil (belgeler, bağlantılar, dosyalar)** bileşeni (yalnızca Site Sahibi; Tüm sistem modunda varsayılan açık). Paket içinde `profil/…` klasörü olur. İçe aktar sekmesi ZIP'te profil bulursa «Profil bulundu → Profili geri yükle…» kartı gösterir; geri yükleme aynı içe aktarıcıyla yapılır.
+- **Önizleme:** liste kartlarında kapak görseli/PDF ilk sayfası artık kırpılmadan tam boy; ayrıntıda görsel, PDF, video, ses ve metin dosyaları kendi oynatıcısıyla/önizlemesiyle açılır (herkese açık sayfada da).
+- **Supabase kotaları:** sınır/değer kutuları metin girişidir: `500 MB`, `0,5 GB`, `1 GB 300 MB`, yalnız sayı = GB. Altında «= 1,3 GB» yorumu görünür.
+- Not: migration 0198'in profil yedek sarmalayıcıları (veritabanı tablosu dökümü) duruyor; geri yükleme için önerilen yol artık Profil paketidir.

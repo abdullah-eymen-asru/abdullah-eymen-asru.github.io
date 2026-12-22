@@ -11,7 +11,7 @@ import { hata as trHata } from "../core/hata-metni.js";
 import { belgeTurleriUygula, el, BELGE_TURLERI, BOLUMLER, aramaMetni, aramaEslesir, sirala, yeniId, dosyaAdiYap, dosyaIkon, boyutYaz, guvenliUrl, mdYerlestir } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 import * as depo from "./depo.js";
-import { belgeAraclariPaneli, kayitIndirMenusu, dosyaIndir } from "./belge-araclari.js";
+import { belgeAraclariPaneli, dosyaIndir } from "./belge-araclari.js";
 
 const kok = document.getElementById("profil-yonetim-kok");
 let durum = null;
@@ -235,7 +235,6 @@ function eylemler(o) {
   const manuel = ui.sira === "manuel";
   return [
     btn("✏️ Düzenle", "pf-btn-kucuk", () => duzenleyici(o)),
-    ui.sekme === "belgeler" ? kayitIndirMenusu(o, durum, (m, h) => bildir(m, h)) : null,
     btn(o.gizli ? "🌐 Yayınla" : "🔒 Gizle", "pf-btn-kucuk", async () => {
       const ad = o.baslik || "Başlıksız", bag = ui.sekme === "belgeler" ? "kayıt" : "bağlantı";
       const tamam = await onayIste(o.gizli

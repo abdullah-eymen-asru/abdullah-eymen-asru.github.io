@@ -336,6 +336,7 @@ export async function yedekAl({ bilesenler, kapsam, hedefler = [], hedefAdlari =
     }
 
     for (const e of ekDosyalar) await zip.dosyaEkle(e.ad, e.icerik); // örn. mesajlar/mesajlarim.parolali.json (istemcide parolayla şifrelenmiş)
+    if (ekDosyalar.some((e) => e.ad === "profil/_yedek/profil.json") && !ozet.bilesenler.includes("profil")) ozet.bilesenler.push("profil"); // Profil paketi: profil/Belgeler/… + profil/_yedek/profil.json
     ilerleme({ asama: "Paket kapatılıyor…" });
     await zip.dosyaEkle("manifest.json", JSON.stringify(ozet, null, 2));
     await zip.dosyaEkle("OKUBENI.txt", okubeni(ozet));
@@ -366,6 +367,7 @@ function okubeni(o) {
     "  notlar/ekler/                  Şifreli not ekleri (TÜM SİSTEM yedeğinde notlar/ekler/<kullanıcı-id>/<ek-id>.bin); notların ve klasör ağacının kendisi şifrelidir",
     "  icerik-md/                     Depodaki tüm .md dosyaları (klasör yapısı korunur)",
     "  github/                        Kaynak kod zip'i",
+    "  profil/                                Profil (varsa): Belgeler/<Klasör>/<Belge>/Bilgi.pdf + Dosyalar/, Belge-Listesi.pdf, _yedek/profil.json (geri yükleme verisi). Geri yükleme: İçe aktar sekmesi ya da Profil › Ayarlar › İçe aktar.",
     "  veritabani/json/silme_makbuzlari.json  Anonim silme makbuzları (KVKK, 10 yıl) + veri_saklama_ayarlari; makbuz mühürleri geri yüklemede korunur; veritabani/json/silme_makbuzu_tuzu.json = e-posta→kimlik_hash doğrulaması için GİZLİ tuz (yedeği paylaşma)",
     "  yorumlar/<kategori>/<sayfa>.json  Yorumlar, yazı/sayfa bazlı ve kategori klasörlü (yanıt zinciri dâhil) · yorumlar/INDEKS.json özet liste",
     "",

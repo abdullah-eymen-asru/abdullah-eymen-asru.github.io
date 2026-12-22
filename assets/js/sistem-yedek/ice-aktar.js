@@ -263,6 +263,7 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
   const durum = el("p", { class: "muted sy-not", role: "status", "aria-live": "polite" });
   const planKutu = el("div", { class: "sy-ia-plan" });
   const sonucKutu = el("div", { class: "sy-ia-sonuc" });
+  const profilKutu = el("div", { class: "sy-ia-profil" });
   let mod = "eksikleri";
 
   const modSec = (deger, baslik, acik) => {
@@ -283,11 +284,28 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
     } catch (h) { mesaj(hataMetni(h)); } finally { durum.textContent = ""; }
   }
 
+  /** ZIP içinde profil/_yedek/profil.json varsa (Profil bileşeni) ayrı bir "Profili geri yükle" kartı gösterir. Tablolar tahmin edilmez: profil kendi içe aktarıcısıyla (R2 dosyaları dahil) yüklenir. */
+  async function profilTara(liste0) {
+    for (const f of liste0) {
+      if (!/\.zip$/i.test(f.name || "")) continue;
+      try {
+        const Y = await import("../profil/yedek-paketi.js"), depo = await import("../profil/depo.js"), A = await import("../profil/belge-araclari.js");
+        let paket; try { paket = await Y.paketiAc(f); } catch { continue; }
+        const dr = await depo.yukle(), oz = Y.iceAktarOzeti(paket, dr);
+        const b = dugme({ metin: "Profili geri yükle…", ikonAdi: "geri", tur: "birincil", kucuk: true });
+        b.addEventListener("click", () => A.iceAktarDialogu(dr, (m) => mesaj(m), null, f));
+        profilKutu.append(el("div", { class: "sy-bilgi" }, ikon("kalkan"), el("span", { text: `Bu ZIP'te Profil bulundu: ${oz.belge} belge, ${oz.baglanti} bağlantı, ${oz.klasor} klasör (${oz.yeniBelge + oz.yeniBaglanti + oz.yeniKlasor} yeni). Belgeler ve R2 dosyaları ayrı, güvenli bir akışla geri yüklenir.` }), b));
+      } catch (h) { profilKutu.append(el("p", { class: "muted sy-not", text: `Profil denetlenemedi: ${hataMetni(h)}` })); }
+    }
+  }
+
   async function dosyaAl(liste0) {
     doldur(sonucKutu, );
+    doldur(profilKutu, );
     plan = null;
     doldur(planKutu, );
     if (!liste0.length) return;
+    if (!uye) await profilTara(liste0);
     const { kalan: liste, yedekler } = await mesajYedekleriniAyir(liste0);
     for (const y of yedekler) await mesajYedegiAkisi(y);
     if (!liste.length) return;
@@ -492,6 +510,6 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
 
   kok.replaceChildren(
     el("p", { class: "sy-bilgi" }, ikon("kalkan"), el("span", { text: uye ? "Kendi yedeğini (indirdiğin ZIP ya da tek tek dosyalar) kendi hesabına geri yükle. Hesabını silip yeniden açtıysan da çalışır: kayıtlar yeni hesabına bağlanır. Yalnızca notlar, kaynaklar ve dosyalar geri yüklenir; hesap/rol/yetki bilgileri yüklenmez." : "Yalnızca Site Sahibi. Tablolar veritabanında, dosyalar Worker üzerinden R2'ye yazılır; her işlem günlüğe kaydedilir. Auth hesapları (giriş bilgileri) yedekten geri yüklenemez." })),
-    surukle, girdi, durum, planKutu, sonucKutu
+    surukle, girdi, durum, profilKutu, planKutu, sonucKutu
   );
 }

@@ -192,7 +192,7 @@ async function kur() {
 
   // Bileşenler
   const kutular = new Map();
-  const bilesenKartlari = BILESENLER.filter((b) => tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id)).map((b) => {
+  const bilesenKartlari = BILESENLER.filter((b) => (b.id !== "profil" || ownerMi) && (tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id))).map((b) => {
     const k = secenekKarti({ id: `sy-b-${b.id}`, baslik: `${b.ikon} ${b.ad}`, aciklama: b.aciklama });
     kutular.set(b.id, k);
     return k.etiket;
@@ -263,7 +263,8 @@ async function kur() {
     if (!secili.length) return mesaj("En az bir bileşen seç.");
     const mesajlarSecili = secili.includes("mesajlar");                       // sunucu RPC'sine gitmez: tarayıcıda çözülüp kodla şifrelenir (kisisel-veri.js ile aynı yol)
     const makbuzSecili = secili.includes("makbuzlar");                         // sunucu bileşen listesine GİTMEZ: sistem_makbuz_yedegi_oku ile (yalnızca Site Sahibi) pakete eklenir
-    const sunucuBilesenleri = secili.filter((x) => x !== "mesajlar" && x !== "makbuzlar");
+    const profilSecili = secili.includes("profil");                           // sunucu RPC'sine gitmez: tarayıcıda PDF + R2 dosyalarıyla paketlenir (profil/…)
+    const sunucuBilesenleri = secili.filter((x) => x !== "mesajlar" && x !== "makbuzlar" && x !== "profil");
     const bicimler = { json: jsonK.girdi.checked, sql: sqlK.girdi.checked };
     if (secili.includes("veritabani") && !bicimler.json && !bicimler.sql) return mesaj("Veritabanı için JSON ve/veya SQL seç.");
 
@@ -331,6 +332,11 @@ async function kur() {
         asama.textContent = "Silme makbuzları okunuyor…";
         const mk = await makbuzYedegiOku(denetci.signal, (m) => { ayrinti.textContent = m || ""; });
         ek.push(...mk.dosyalar); makbuzSayisi = mk.makbuz;
+      }
+      if (profilSecili) {
+        asama.textContent = "Profil paketleniyor (PDF'ler ve dosyalar)…";
+        const { sistemYedegiDosyalari } = await import("../profil/yedek-paketi.js");
+        ek.push(...await sistemYedegiDosyalari((m) => { ayrinti.textContent = m || ""; }, denetci.signal));
       }
       const sonuc = await yedekAl({
         bilesenler: sunucuBilesenleri.length ? sunucuBilesenleri : ["notlar"], kapsam: sunucuBilesenleri.length ? kapsam : "kendi", hassas: hassasK.girdi.checked, bicimler, alici, sinyal: denetci.signal, hedefler, hedefAdlari,

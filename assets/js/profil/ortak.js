@@ -89,9 +89,12 @@ export function dosyaTuru(d) {
   const ad = String(d?.ad || d?.orijinal || ""), mime = String(d?.mime || "");
   if (/^image\/(png|jpeg|gif|webp|avif)$/.test(mime) || /\.(png|jpe?g|gif|webp|avif)$/i.test(ad)) return "gorsel";
   if (mime === "application/pdf" || /\.pdf$/i.test(ad)) return "pdf";
+  if (/^video\/(mp4|webm|ogg|quicktime)$/.test(mime) || /\.(mp4|webm|ogv|mov|m4v)$/i.test(ad)) return "video";
+  if (/^audio\//.test(mime) || /\.(mp3|wav|m4a|ogg|oga|flac|aac)$/i.test(ad)) return "ses";
+  if (/^text\/(plain|markdown|csv)$/.test(mime) || mime === "application/json" || /\.(txt|md|csv|json|log)$/i.test(ad)) return "metin";
   return "dosya";
 }
-export const dosyaIkon = (d) => ({ gorsel: "🖼️", pdf: "📕", dosya: "📄" })[dosyaTuru(d)];
+export const dosyaIkon = (d) => ({ gorsel: "🖼️", pdf: "📕", video: "🎬", ses: "🎧", metin: "📝", dosya: "📄" })[dosyaTuru(d)];
 
 /** R2 adres adı: boşluk/Türkçe harf temizlenir, çakışma -2 ile çözülür (/m/<anahtar>/<ad> kuralı: ^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$). */
 export function dosyaAdiYap(ad, kullanilan = new Set()) {

@@ -6,6 +6,38 @@ const el = (t, oz = {}, ...c) => { const n = document.createElement(t); for (con
 
 // Supabase ÜCRETSİZ plan varsayılan sınırları (plan yükseltildiyse çubuklar yanıltıcı olabilir; gerçek kaynak: Dashboard › Usage).
 const MB = 1024 * 1024, GB = 1024 * MB;
+
+const BIRIMLER = { b: 1, kb: 1024, mb: MB, gb: GB, tb: 1024 * GB };
+/** "500 MB", "0,5 GB", "1 GB 300 MB", "1.5gb" → bayt. Birimsiz sayı → varsayilan birim ("GB"/"MB"). Hatalıysa null. */
+export function boyutCoz(metin, varsayilan = "GB") {
+  const t = String(metin ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!t) return null;
+  if (/^[\d.,]+$/.test(t)) { const v = sayiCoz(t); return v == null ? null : Math.round(v * BIRIMLER[varsayilan.toLowerCase()]); }
+  const re = /([\d.,]+)\s*(tb|gb|mb|kb|b)\b/g; let toplam = 0, n = 0, son = 0, m;
+  while ((m = re.exec(t))) {
+    if (t.slice(son, m.index).replace(/[+\s,ve]|and/g, "")) return null;
+    const v = sayiCoz(m[1]); if (v == null) return null;
+    toplam += v * BIRIMLER[m[2]]; n++; son = re.lastIndex;
+  }
+  if (!n || t.slice(son).replace(/[+\s]/g, "")) return null;
+  return Math.round(toplam);
+}
+/** "1.250" (binlik) ile "0,5"/"0.5" (ondalık) ayrımı: virgül her zaman ondalık; tek noktadan sonra tam 3 hane = binlik. */
+function sayiCoz(x) {
+  let t = x.trim();
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const v = Number(t); return Number.isFinite(v) && v >= 0 ? v : null;
+}
+/** bayt → "1 GB 300 MB" gibi okunur metin (girişle aynı biçim). */
+export function boyutYaz(b) {
+  b = Math.round(Number(b) || 0); if (b <= 0) return "0 MB";
+  const parca = []; const gb = Math.floor(b / GB), mb = Math.round((b - gb * GB) / MB);
+  if (gb) parca.push(`${gb} GB`); if (mb) parca.push(`${mb} MB`);
+  if (!parca.length) return `${Math.round(b / 1024)} KB`;
+  return parca.join(" ").replace(/^0 GB /, "");
+}
+const sayiCozAdet = (m) => { const v = sayiCoz(String(m ?? "").trim().replace(/\s/g, "")); return v == null ? null : Math.round(v); };
 const VARSAYILAN = { db: 500 * MB, depo: 1 * GB, mau: 50000, egress: 5 * GB, edge: 500000, realtimeMesaj: 2000000, realtimeEsZamanli: 200 };
 let SINIRLAR = { ...VARSAYILAN };
 // Düzenlenebilir sınır tanımları: [anahtar(SQL), SINIRLAR alanı, başlık, birim]. Birim GB ise bayt cinsinden saklanır.
@@ -63,27 +95,31 @@ export function supabaseKotaKutusu({ supabase }) {
       satir("Veritabanı bağlantıları", sayi(data.baglanti), data.baglanti, data.maks_baglanti, sayi(data.maks_baglanti), "Anlık; havuz (pooler) bağlantıları da dahildir."),
     ];
     const manuelSatir = (anahtar, baslik, sinir, birim, not) => {
-      const girdi = el("input", { type: "number", min: "0", step: "any", class: "kt-girdi", "aria-label": `${baslik} (${birim})`, placeholder: birim });
-      if (mv(anahtar) != null) girdi.value = String(birim === "GB" ? (mv(anahtar) / GB).toFixed(2) : mv(anahtar));
+      const girdi = el("input", { type: "text", inputmode: "text", autocomplete: "off", class: "kt-girdi", "aria-label": `${baslik} (${birim === "GB" ? "örn. 500 MB, 1,5 GB, 1 GB 300 MB" : "adet"})`, placeholder: birim === "GB" ? "örn. 1 GB 300 MB" : "adet" });
+      if (mv(anahtar) != null) girdi.value = birim === "GB" ? boyutYaz(mv(anahtar)) : String(mv(anahtar));
+      const ipucu = el("small", { class: "muted kt-ipucu", role: "status" });
+      girdi.addEventListener("input", () => { const c = birim === "GB" ? boyutCoz(girdi.value, "GB") : sayiCozAdet(girdi.value); ipucu.textContent = !girdi.value.trim() ? "" : c == null ? "⚠ Anlaşılamadı (örn. 500 MB, 0,5 GB, 1 GB 300 MB)" : `= ${birim === "GB" ? bayt(c) : sayi(c)}`; });
       const kaydet = el("button", { type: "button", class: "sd-btn" }, "Kaydet");
       kaydet.addEventListener("click", async () => {
-        const v = Number(girdi.value);
-        if (!Number.isFinite(v) || v < 0) { girdi.focus(); return; }
+        const v = birim === "GB" ? boyutCoz(girdi.value, "GB") : sayiCozAdet(girdi.value);
+        if (v == null) { girdi.focus(); girdi.dispatchEvent(new Event("input")); return; }
         kaydet.disabled = true;
-        const { error: e } = await supabase.rpc("sistem_kota_notu_yaz", { p_anahtar: anahtar, p_deger: birim === "GB" ? Math.round(v * GB) : v });
+        const { error: e } = await supabase.rpc("sistem_kota_notu_yaz", { p_anahtar: anahtar, p_deger: v });
         kaydet.disabled = false;
         if (e) { kaydet.textContent = "Hata"; return; }
         ciz();
       });
-      return el("div", { class: "kt-manuel" }, satir(baslik, mv(anahtar) == null ? "girilmedi" : (birim === "GB" ? bayt(mv(anahtar)) : sayi(mv(anahtar))), mv(anahtar), sinir, birim === "GB" ? bayt(sinir) : sayi(sinir), not), el("div", { class: "kt-form" }, girdi, kaydet));
+      return el("div", { class: "kt-manuel" }, satir(baslik, mv(anahtar) == null ? "girilmedi" : (birim === "GB" ? bayt(mv(anahtar)) : sayi(mv(anahtar))), mv(anahtar), sinir, birim === "GB" ? bayt(sinir) : sayi(sinir), not), el("div", { class: "kt-form" }, girdi, kaydet, ipucu));
     };
     const sinirPaneli = () => {
       const plan = el("input", { type: "text", class: "kt-girdi", maxlength: "40", "aria-label": "Plan adı", placeholder: "Pro, Team…" });
       plan.value = planAdi.startsWith("Ücretsiz (") ? "" : planAdi;
       const alanlar = SINIR_TANIMLARI.map(([k, alan, baslik, birim]) => {
-        const g = el("input", { type: "number", min: "0", step: "any", class: "kt-girdi", "aria-label": `${baslik} sınırı (${birim})` });
-        g.value = String(birim === "GB" ? +(SINIRLAR[alan] / GB).toFixed(3) : SINIRLAR[alan]);
-        return { k, alan, birim, g, etiket: el("label", { class: "kt-sinir-satir" }, el("span", { text: `${baslik} (${birim})` }), g) };
+        const g = el("input", { type: "text", autocomplete: "off", class: "kt-girdi", "aria-label": `${baslik} sınırı`, placeholder: birim === "GB" ? "örn. 8 GB, 500 MB, 1 GB 300 MB" : "adet" });
+        g.value = birim === "GB" ? boyutYaz(SINIRLAR[alan]) : String(SINIRLAR[alan]);
+        const ip = el("small", { class: "muted kt-ipucu", role: "status" });
+        g.addEventListener("input", () => { const c = birim === "GB" ? boyutCoz(g.value, "GB") : sayiCozAdet(g.value); ip.textContent = c == null || c <= 0 ? "⚠ Anlaşılamadı" : `= ${birim === "GB" ? bayt(c) : sayi(c)}`; });
+        return { k, alan, birim, g, etiket: el("label", { class: "kt-sinir-satir" }, el("span", { text: `${baslik} ${birim === "GB" ? "(MB / GB)" : "(adet)"}` }), g, ip) };
       });
       const durum = el("span", { class: "muted kt-not", role: "status" });
       const kaydet = el("button", { type: "button", class: "sd-btn" }, "Sınırları kaydet");
@@ -92,9 +128,9 @@ export function supabaseKotaKutusu({ supabase }) {
         kaydet.disabled = sifirla.disabled = true; durum.textContent = "Kaydediliyor…";
         try {
           for (const a of alanlar) {
-            const v = Number(a.g.value);
-            if (!Number.isFinite(v) || v <= 0) throw new Error(`${a.k}: geçerli, sıfırdan büyük bir sayı gir.`);
-            const { error: e } = await supabase.rpc("sistem_kota_limiti_yaz", { p_anahtar: a.k, p_deger: a.birim === "GB" ? Math.round(v * GB) : v, p_metin: null });
+            const v = a.birim === "GB" ? boyutCoz(a.g.value, "GB") : sayiCozAdet(a.g.value);
+            if (v == null || v <= 0) throw new Error(`“${a.g.value}” anlaşılamadı. Örnekler: 500 MB, 0,5 GB, 1 GB 300 MB.`);
+            const { error: e } = await supabase.rpc("sistem_kota_limiti_yaz", { p_anahtar: a.k, p_deger: v, p_metin: null });
             if (e) throw e;
           }
           const { error: e2 } = await supabase.rpc("sistem_kota_limiti_yaz", { p_anahtar: "plan_adi", p_deger: null, p_metin: plan.value.trim() || null });
