@@ -35,6 +35,10 @@ social:
     label: "Instagram"
     category: "sosyal"
     url: "https://www.instagram.com/abdullah_eymen_asru/"
+  kure_ansiklopedi:
+    label: "KÜRE Ansiklopedi"
+    category: "okuma"
+    url: "https://kureansiklopedi.com/tr/profil/abdullah-eymen-asru"
   linkedin:
     label: "LinkedIn"
     category: "sosyal"
