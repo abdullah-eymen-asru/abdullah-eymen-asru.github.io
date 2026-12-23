@@ -6320,6 +6320,9 @@ function wireYetkiAyarlari() {
     return;
   }
 
+  // Yorum kapatma anahtarları + spam sınırları (0199) — yalnızca Site Sahibi.
+  import("../yorumlar/yorum-ayar.js").then((m) => m.kur()).catch((err) => console.warn("Yorum ayarları yüklenemedi:", err));
+
   // Kullanıcı bazlı bölüm (Notlarım — Kişisel Not Kasası) — ayrı dosya, hata olsa matris etkilenmez.
   import("../notlar/yetki-paneli.js")
     .then((m) => m.kur())

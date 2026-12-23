@@ -61,7 +61,7 @@ export function kotaAnaliziKarti() {
     try { localStorage.setItem(ACIK_ANAHTAR, acik ? "1" : "0"); } catch { /* yok say */ }
     if (acik && !yuklendi) { yuklendi = true; yukle(); }
   }
-  anahtar.addEventListener("click", () => acKapat(!acik));
+  kart.querySelector(".ka-acilir-ust").addEventListener("click", () => acKapat(!acik));   // başlığın tamamı tıklanabilir (düğmenin tıklaması da buraya gelir)
 
   /* ------------------------------- veri kurma ------------------------------- */
   /** UTC gün anahtarı → {w,p}. Geçmiş tablosu + saatlik türetme (saatlik varsa o kazanır; ikisinde de en büyük değer). */

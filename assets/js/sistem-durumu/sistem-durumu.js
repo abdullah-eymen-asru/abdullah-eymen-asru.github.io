@@ -305,19 +305,19 @@ async function ciz() {
     { k: "workerlar", ad: "Cloudflare Worker'lar", icerik: [workerKutu] },
     { k: "anahtarlar", ad: "Anahtarlar & Bağlantılar", icerik: kimlikKutu ? [kimlikKutu] : [el("p", { class: "muted", text: "Anahtar denetimi yüklenemedi." })] },
     { k: "kotalar", ad: "Kotalar & R2 Sınırları", icerik: [r2Yer, ...(r2KovaKutu ? [r2KovaKutu] : [])] });
-  const hashSekme = () => (location.hash.split("~")[1] || "");
+  const hashSekme = () => (location.hash.split(/[~/]/)[1] || "");
   if (!aktifSekme || !sekmeler.some((x) => x.k === aktifSekme)) aktifSekme = sekmeler.some((x) => x.k === hashSekme()) ? hashSekme() : "genel";
   const sekmeSatiri = el("div", { class: "sd-altsekme", role: "tablist", "aria-label": "Sistem Durumu bölümleri" });
   const paneller = sekmeler.map((x) => el("div", { class: "sd-altpanel", role: "tabpanel", id: `sd-panel-${x.k}`, hidden: x.k !== aktifSekme }, ...x.icerik));
   const dugmeler = sekmeler.map((x, i) => {
-    const d = el("button", { type: "button", role: "tab", id: `sd-sekme-${x.k}`, "aria-selected": String(x.k === aktifSekme), "aria-controls": `sd-panel-${x.k}`, text: x.ad });
+    const d = el("button", { type: "button", role: "tab", id: `sd-sekme-${x.k}`, "aria-selected": String(x.k === aktifSekme), "aria-controls": `sd-panel-${x.k}`, "data-rota": x.k, text: x.ad });
     d.addEventListener("click", () => sekmeGec(x.k));
     return d;
   });
   function sekmeGec(k, { hash = true } = {}) {
     aktifSekme = k;
     sekmeler.forEach((x, i) => { paneller[i].hidden = x.k !== k; dugmeler[i].setAttribute("aria-selected", String(x.k === k)); });
-    if (hash) { const ana = location.hash.replace("#", "").split("~")[0] || "sys-durum"; try { history.replaceState(null, "", `${location.pathname}${location.search}#${ana}${k === "genel" ? "" : `~${k}`}`); } catch { /* yok say */ } }
+    if (hash) { const ana = location.hash.replace("#", "").split(/[~/]/)[0] || "sys-durum"; try { history.replaceState(null, "", `${location.pathname}${location.search}#${ana}${k === "genel" ? "" : `/${k}`}`); } catch { /* yok say */ } }
     dugmeler.find((d) => d.id === `sd-sekme-${k}`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }
   sekmeSatiri.append(...dugmeler);

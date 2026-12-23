@@ -121,7 +121,7 @@ export async function havastilKur(kok, { bagimsiz = false, vitrin = demoModuAkti
   kb.ciz = ciz;
   // Yönetim panelinde "HavaStil" menüsüne HER tıklanışta (ve doğrudan #tool-havastil adresiyle gelişte) Bugün açılır.
   const havastilGirisi = () => { if (!kok.isConnected) return; if (d.sekme !== "bugun") { d.sekme = "bugun"; ciz(); } };
-  window.addEventListener("hashchange", () => { if (/^#tool-havastil$/.test(location.hash)) havastilGirisi(); });
+  window.addEventListener("hashchange", () => { if (/^#tool-havastil([~/]|$)/.test(location.hash)) havastilGirisi(); });
   document.addEventListener("click", (e) => { const a = e.target?.closest?.('a[href="#tool-havastil"]'); if (a) havastilGirisi(); });
   kb.sekmeGit = (id) => { d.sekme = id; lsYaz(LS.sekme, id); ciz(); icerik.scrollIntoView?.({ block: "nearest" }); };
 

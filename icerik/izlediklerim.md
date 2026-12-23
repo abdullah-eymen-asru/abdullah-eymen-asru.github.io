@@ -13,7 +13,7 @@ permalink: "/icerik/izlediklerim.html"
 </div>
 
 <p>
-  İzlediğim film ve dizileri kayıt altına alıyorum. Başlığında ok işareti olan kayıtlara tıklayınca notumu görebilirsin.
+  İzlediğim film ve dizileri kayıt altına alıyorum. Bir kayda tıklayınca kendi sayfası açılır: ayrıntılar, açıklamam ve yorumlar orada.
   Yeni eklenen kayıtlar en geç birkaç dakika içinde sayfaya yansır.
 </p>
 

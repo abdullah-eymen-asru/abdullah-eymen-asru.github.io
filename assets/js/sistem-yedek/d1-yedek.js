@@ -1,10 +1,9 @@
 /*
- * Sistem Yedekleri › D1 verileri (İzlediklerim / Okuduklarım): ayrı ayrı ya da bütünleşik dışa aktarma + geri yükleme.
+ * Sistem Yedekleri › D1 verileri (İzlediklerim / Okuduklarım): ayrı ayrı ya da bütünleşik dışa aktarma + geri yükleme (arayüzsüz yardımcılar).
  * Veri izleme-okuma-yonetim-worker'dan gelir (yetki Worker'da doğrulanır). innerHTML YOK, inline stil YOK (CSP).
  */
 import { supabase } from "../core/supabase-client.js";
 import { workerUrl } from "../core/worker-envanteri.js";
-import { el, dugme } from "./ortak.js";
 
 const ADLAR = { izleme: "İzlediklerim", okuma: "Okuduklarım" };
 const gun = () => new Date().toISOString().slice(0, 10);
@@ -50,39 +49,12 @@ export async function d1YedekDosyalari(bolumSecimi = "hepsi") {
   return dosyalar;
 }
 
-function indir(ad, icerik) {
-  const a = el("a", { href: URL.createObjectURL(new Blob([icerik], { type: "application/octet-stream" })), download: ad.split("/").pop() });
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-}
+/** Konu başına kayıt sayısı (indirme öncesi boyut tahmini ve özet için). */
+export async function d1Sayilar() { return (await istek("/tani")).tani; }
 
-export function d1YedekKarti(mesaj) {
-  const calistir = async (btn, is) => {
-    btn.disabled = true;
-    try { await is(); } catch (h) { mesaj(`D1 yedeği: ${h.message || h}`); } finally { btn.disabled = false; }
-  };
-  const indirDugmesi = (metin, bolum) => {
-    const btn = dugme({ metin, ikonAdi: "indir", tur: "ikincil", kucuk: true });
-    btn.addEventListener("click", () => calistir(btn, async () => { for (const d of await d1YedekDosyalari(bolum)) { indir(d.ad, d.icerik); await new Promise((c) => setTimeout(c, 400)); } }));
-    return btn;
-  };
-  const dosya = el("input", { type: "file", accept: ".json,application/json", class: "sy-girdi", "aria-label": "İzleme/Okuma yedeği (JSON)" });
-  dosya.addEventListener("change", async () => {
-    const f = dosya.files?.[0];
-    if (!f) return;
-    try {
-      const metin = await f.text();
-      const p = JSON.parse(metin);
-      if (p.bicim !== "izleme-okuma-yedek") throw new Error("Bu dosya bir İzleme/Okuma yedeği değil.");
-      const ozet = Object.keys(ADLAR).filter((k) => p[k]).map((k) => `${ADLAR[k]}: ${p[k].kayitlar.length}`).join(", ");
-      if (!window.confirm(`Geri yüklenecek → ${ozet}.\nAynı numaralı kayıtların üzerine yazılır, diğerleri korunur. Devam edilsin mi?`)) return;
-      const r = await istek("/ice-aktar", metin);
-      mesaj(`Geri yüklendi: ${Object.entries(r.sayilar).map(([k, n]) => `${ADLAR[k]} ${n}`).join(", ")}`, "success");
-    } catch (h) { mesaj(`İçe aktarılamadı: ${h.message || h}`); } finally { dosya.value = ""; }
-  });
-  return el("section", { class: "sy-adim" },
-    el("h3", { class: "sy-adim-baslik" }, "🎬 İzlediklerim / Okuduklarım (D1)"),
-    el("p", { class: "sy-adim-aciklama", text: "Her indirme: geri yüklenebilir JSON + okunabilir CSV ve Markdown." }),
-    indirDugmesi("İzlediklerim", "izleme"), " ", indirDugmesi("Okuduklarım", "okuma"), " ", indirDugmesi("Bütünleşik", "hepsi"),
-    el("p", { class: "muted", text: "Geri yükle (JSON):" }), dosya);
+/** Geri yüklemeden ÖNCE dosyayı doğrular ve özetler. */
+export function d1YedekOku(metin) {
+  const p = JSON.parse(metin);
+  if (p.bicim !== "izleme-okuma-yedek") throw new Error("Bu dosya bir İzleme/Okuma yedeği değil.");
+  return Object.keys(ADLAR).filter((k) => p[k]).map((k) => `${ADLAR[k]}: ${p[k].kayitlar.length} kayıt`);
 }

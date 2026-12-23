@@ -26,7 +26,8 @@ import { gezginCiz } from "./gezgin.js";
 import { icAktarCiz } from "./ice-aktar.js";
 import { kisiselVeriCiz } from "./kisisel-veri.js";
 import { r2CopCiz, kilitliKasalariCiz } from "./r2-cop.js";
-import { d1YedekKarti, d1YedekDosyalari } from "./d1-yedek.js";
+import { d1YedekDosyalari } from "./d1-yedek.js";
+import { yedekTahmini } from "./tahmin.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const ROLLER = { owner: "Site Sahibi", admin: "Yönetici", manager: "İçerik Sorumlusu", editor: "Yazar", special_user: "Özel Üye", user: "Üye" };
@@ -153,7 +154,7 @@ async function kur() {
   const ustSerit = el("div", { class: "sy-ustsekmeler", role: "tablist", "aria-label": "Yedekleme alanları" });
   const ustTanim = [{ id: "kisisel", ad: "👤 Kişisel Verilerim", panel: kisiselKok }, { id: "sistem", ad: "🛟 Tüm Sistem & Felaket Kurtarma", panel: sistemKok }];
   const ustSec = (id) => { for (const t of ustTanim) { t.panel.hidden = t.id !== id; t.dugme.setAttribute("aria-selected", String(t.id === id)); } };
-  for (const t of ustTanim) { t.dugme = el("button", { type: "button", role: "tab", class: "sy-ustsekme", text: t.ad, "aria-selected": "false" }); t.dugme.addEventListener("click", () => ustSec(t.id)); ustSerit.append(t.dugme); }
+  for (const t of ustTanim) { t.dugme = el("button", { type: "button", role: "tab", class: "sy-ustsekme", "data-rota": t.id, text: t.ad, "aria-selected": "false" }); t.dugme.addEventListener("click", () => ustSec(t.id)); ustSerit.append(t.dugme); }
 
   /* ---------------- 1) Depolama durumu ---------------- */
   const depolamaKok = el("div", { class: "sy-depolama" });
@@ -193,7 +194,7 @@ async function kur() {
 
   // Bileşenler
   const kutular = new Map();
-  const bilesenKartlari = BILESENLER.filter((b) => (b.id !== "profil" || ownerMi) && (tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id))).map((b) => {
+  const bilesenKartlari = BILESENLER.filter((b) => (!["profil", "d1_izleme", "d1_okuma"].includes(b.id) || ownerMi) && (tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id))).map((b) => {
     const k = secenekKarti({ id: `sy-b-${b.id}`, baslik: `${b.ikon} ${b.ad}`, aciklama: b.aciklama });
     kutular.set(b.id, k);
     return k.etiket;
@@ -265,7 +266,7 @@ async function kur() {
     const mesajlarSecili = secili.includes("mesajlar");                       // sunucu RPC'sine gitmez: tarayıcıda çözülüp kodla şifrelenir (kisisel-veri.js ile aynı yol)
     const makbuzSecili = secili.includes("makbuzlar");                         // sunucu bileşen listesine GİTMEZ: sistem_makbuz_yedegi_oku ile (yalnızca Site Sahibi) pakete eklenir
     const profilSecili = secili.includes("profil");                           // sunucu RPC'sine gitmez: tarayıcıda PDF + R2 dosyalarıyla paketlenir (profil/…)
-    const sunucuBilesenleri = secili.filter((x) => x !== "mesajlar" && x !== "makbuzlar" && x !== "profil");
+    const sunucuBilesenleri = secili.filter((x) => x !== "mesajlar" && x !== "makbuzlar" && x !== "profil" && !x.startsWith("d1_"));
     const bicimler = { json: jsonK.girdi.checked, sql: sqlK.girdi.checked };
     if (secili.includes("veritabani") && !bicimler.json && !bicimler.sql) return mesaj("Veritabanı için JSON ve/veya SQL seç.");
 
@@ -295,22 +296,13 @@ async function kur() {
       }
     }
 
-    if (kapsam === "tum") {
-      const tamam = await onayIste({
-        baslik: "Tüm sistem yedeği alınsın mı?",
-        metin: ["TÜM kullanıcıların verilerini içeren tam sistem yedeği alınacak.", "Paket gizli veriler içerir; güvenli bir yerde sakla ve yetkisiz kimseyle paylaşma. Mesajlaşma kayıtları uçtan uca şifreli taşınır (anahtar zarfları dahil); geri yüklemede aynı hesaplar gerekir."],
-        tamam: "Yedeği oluştur",
-        tehlike: true,
-      });
-      if (!tamam) return;
-    } else if (kapsam === "secili") {
-      const tamam = await onayIste({
-        baslik: `${hedefler.length} üyenin verisi indirilsin mi?`,
-        metin: [`Pakete şu üyelerin kayıtları ve dosyaları girer: ${hedefAdlari.slice(0, 8).join(", ")}${hedefAdlari.length > 8 ? ` ve ${hedefAdlari.length - 8} kişi daha` : ""}.`, "İşlem denetim günlüğüne kaydedilir."],
-        tamam: "Devam et",
-      });
-      if (!tamam) return;
-    }
+    // Hiçbir indirme onaysız başlamaz: ne ineceği, yaklaşık boyutu ve süresi gösterilir.
+    indir.disabled = true;
+    const satirlar = await yedekTahmini(BILESENLER.filter((b) => secili.includes(b.id)));
+    indir.disabled = false;
+    const uyarilar = kapsam === "tum" ? ["TÜM kullanıcıların verileri pakete girer. Paket gizli veriler içerir; güvenli bir yerde sakla."]
+      : kapsam === "secili" ? [`Seçili üyeler: ${hedefAdlari.slice(0, 8).join(", ")}${hedefAdlari.length > 8 ? ` ve ${hedefAdlari.length - 8} kişi daha` : ""}. İşlem denetim günlüğüne kaydedilir.`] : [];
+    if (!await onayIste({ baslik: "Şunlar indirilecek, onaylıyor musun?", metin: [...uyarilar, ...satirlar], tamam: "Onayla ve indir", tehlike: kapsam === "tum" })) return;
 
     indir.disabled = true;
     iptalDugme.hidden = false;
@@ -319,7 +311,8 @@ async function kur() {
     denetci = new AbortController();
     const asama = el("p", { class: "sy-asama", text: "Hazırlanıyor…" });
     const ayrinti = el("p", { class: "muted sy-ayrinti" });
-    ilerleme.replaceChildren(el("progress", { class: "sy-cubuk sy-cubuk--bekle", "aria-label": "İşlem sürüyor" }), asama, ayrinti);
+    const cubuk = el("progress", { class: "sy-cubuk", max: "100", "aria-label": "Yedek ilerlemesi" });
+    ilerleme.replaceChildren(cubuk, asama, ayrinti);
 
     let alici = null;
     try {
@@ -339,17 +332,22 @@ async function kur() {
         const { sistemYedegiDosyalari } = await import("../profil/yedek-paketi.js");
         ek.push(...await sistemYedegiDosyalari((m) => { ayrinti.textContent = m || ""; }, denetci.signal));
       }
-      if (ownerMi && kapsam === "tum") {
-        asama.textContent = "D1 verileri (İzlediklerim / Okuduklarım) okunuyor…";
-        try { ek.push(...await d1YedekDosyalari("hepsi")); } catch (h) {
-          ek.push({ ad: "d1/HATA.txt", icerik: `D1 verileri bu pakete GİREMEDİ: ${h.message || h}\n` });
-          mesaj(`Uyarı: D1 verileri pakete giremedi (${h.message || h}).`);
+      let d1Uyarisi = "";
+      const d1Secili = secili.filter((x) => x.startsWith("d1_"));
+      if (ownerMi && d1Secili.length) {
+        asama.textContent = "D1 verileri okunuyor…";
+        try { ek.push(...await d1YedekDosyalari(d1Secili.length === 2 ? "hepsi" : d1Secili[0].slice(3))); } catch (h) {
+          d1Uyarisi = ` DİKKAT: D1 verileri pakete GİREMEDİ (${h.message || h}).`;
+          ek.push({ ad: "d1/HATA.txt", icerik: d1Uyarisi.trim() + "\n" });
         }
       }
       const sonuc = await yedekAl({
         bilesenler: sunucuBilesenleri.length ? sunucuBilesenleri : ["notlar"], kapsam: sunucuBilesenleri.length ? kapsam : "kendi", hassas: hassasK.girdi.checked, bicimler, alici, sinyal: denetci.signal, hedefler, hedefAdlari,
         ekDosyalar: ek, sadeceEk: !sunucuBilesenleri.length,
-        ilerleme: ({ asama: a, ayrinti: d }) => { asama.textContent = a || ""; ayrinti.textContent = d || ""; },
+        ilerleme: ({ asama: a, ayrinti: d, yuzde }) => {
+          if (yuzde != null) cubuk.value = yuzde; else cubuk.removeAttribute("value");
+          asama.textContent = `${yuzde != null ? `%${yuzde} · ` : ""}${a || ""}`; ayrinti.textContent = d || "";
+        },
       });
       if (sonuc.blob) {
         const url = URL.createObjectURL(sonuc.blob);
@@ -360,8 +358,8 @@ async function kur() {
         setTimeout(() => URL.revokeObjectURL(url), 60000);
       }
       const mkOzet = sonuc.ozet.silmeMakbuzlari ? ` ${sonuc.ozet.silmeMakbuzlari.makbuz} silme makbuzu yedeklendi.` : makbuzSayisi ? ` ${makbuzSayisi} silme makbuzu yedeklendi.` : "";
-      const uyari = mkOzet + (sonuc.ozet.hatalar.length ? ` ${sonuc.ozet.hatalar.length} dosya alınamadı (ayrıntı pakettedeki OKUBENI.txt'de).` : "");
-      mesaj(`Yedek hazır: ${dosyaAdi()} (${bayt(sonuc.boyut)}).${uyari}`, sonuc.ozet.hatalar.length ? "error" : "success");
+      const uyari = d1Uyarisi + mkOzet + (sonuc.ozet.hatalar.length ? ` ${sonuc.ozet.hatalar.length} dosya alınamadı (ayrıntı pakettedeki OKUBENI.txt'de).` : "");
+      mesaj(`Yedek hazır: ${dosyaAdi()} (${bayt(sonuc.boyut)}).${uyari}`, sonuc.ozet.hatalar.length || d1Uyarisi ? "error" : "success");
       if (tamMi) depolamaCiz(depolamaKok);
       if (ownerMi) gunlukYukle();
     } catch (h) {
@@ -443,13 +441,12 @@ async function kur() {
     if (t.kur && !kuruldu.has(id)) { kuruldu.add(id); Promise.resolve(t.kur()).catch((h) => mesaj(hataMetni(h))); }
   };
   for (const t of sekmeTanimlari) {
-    t.dugme = el("button", { type: "button", role: "tab", class: "sy-altsekme", text: t.ad, "aria-selected": "false" });
+    t.dugme = el("button", { type: "button", role: "tab", class: "sy-altsekme", "data-rota": t.id, text: t.ad, "aria-selected": "false" });
     t.dugme.addEventListener("click", () => sekmeSec(t.id));
     serit.append(t.dugme);
   }
   const sistemUyari = el("p", { class: "sy-bilgi sy-bilgi--uyari" }, ikon("uyari"), el("span", { text: "DİKKAT: Bu alan TÜM sistemi (veritabanı, tüm üyelerin dosyaları, yapılandırma) kapsar. Kişisel notların/mesajların için soldaki “Kişisel Verilerim” sekmesini kullan; buradaki geri yükleme sistem verisini DEĞİŞTİRİR." }));
   sistemKok.replaceChildren(sistemUyari, ...(sekmeTanimlari.length > 1 ? [serit] : []), ...sekmeTanimlari.map((t) => t.panel));
-  if (ownerMi) sistemKok.append(d1YedekKarti(mesaj));
   kok.replaceChildren(ustSerit, kisiselKok, sistemKok);
   ustSec("kisisel");
   sekmeSec("disa");

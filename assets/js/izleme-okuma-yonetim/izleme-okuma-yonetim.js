@@ -24,14 +24,19 @@
  * hiç dokunmaya gerek kalmaz (koleksiyon-tablo.js'nin okuma tarafında
  * izlediği AYNI "dinamik şema" felsefesi, burada yazma tarafında).
  *
- * İKİ MOD: "ekle" (yeni kayıt) ve "mevcut" (ara + düzenle) — bkz.
+ * ÜÇ MOD: "ekle" (yeni kayıt), "mevcut" (ara + düzenle) ve "sutun" (sütun ekle/sil) — bkz.
  * #iy-mod-nav. İkisi de aynı aktif koleksiyona (izleme/okuma) göre çalışır.
  */
 import { requireAuthOrShowError } from "../auth/auth-guard.js";
 import { showMessage, supabase } from "../core/supabase-client.js";
+import { editorKur } from "../listeler/metin-editoru.js";
+import { onizlemeKur } from "../listeler/ice-aktar-onizleme.js";
 import { normallestir, enBenzerKayitlariBul, TUR_ETIKET, TUR_ACIKLAMA, vurguParcalari } from "./benzerlik.js";
 import { hata as trHata } from "../core/hata-metni.js";
 import { workerUrl } from "../core/worker-envanteri.js";
+import { rotaKimligiAl, rotaKimligiYaz } from "../core/alt-rota.js";
+import { onayIste, bayt } from "../sistem-yedek/ortak.js";
+import { d1YedekDosyalari, d1YedekOku, d1Sayilar } from "../sistem-yedek/d1-yedek.js";
 
 // ---- BURAYI DOLDUR: Worker deploy edildikten sonra aldığın URL ----
 const IZLEME_OKUMA_WORKER_URL = workerUrl("izleme-okuma-yonetim-worker");   // adres MERKEZİ envanterden (core/worker-envanteri.js)
@@ -157,7 +162,21 @@ function alanGirdiElemaniOlustur(alan, idOneki, mevcutDeger) {
     else if (alan.dataType === "DATE") input.type = "date";
     else input.type = "text";
     if (mevcutDeger !== undefined) input.value = mevcutDeger;
-    wrap.appendChild(input);
+    if (alan.dataType === "DATE") {
+      // Safari boş tarih kutusunda bugünü soluk gösterir ve silme düğmesi sunmaz: açık bir "temizle" düğmesi.
+      const satir = document.createElement("div");
+      satir.className = "iy-tarih";
+      const sil = document.createElement("button");
+      sil.type = "button";
+      sil.className = "me-btn";
+      sil.textContent = "✕ Temizle";
+      const bosMu = () => { input.dataset.bos = input.value ? "0" : "1"; };
+      sil.addEventListener("click", () => { input.value = ""; bosMu(); });
+      input.addEventListener("input", bosMu);
+      bosMu();
+      satir.append(input, sil);
+      wrap.appendChild(satir);
+    } else wrap.appendChild(input);
   }
 
   return wrap;
@@ -203,7 +222,7 @@ async function teshisiCalistir() {
     p.textContent = "Teşhis çalıştırılamadı: " + (err?.kullaniciMesaji || err?.message || err);
     kart.append(p);
   } finally {
-    btn.disabled = false; btn.textContent = "🩺 Bağlantı ve Token Teşhisi Çalıştır";
+    btn.disabled = false; btn.textContent = "🩺 Veritabanı Teşhisi Çalıştır";
   }
 }
 
@@ -218,7 +237,9 @@ function formdanAlanlariTopla(containerId) {
   const alanlar = {};
   container.querySelectorAll("[data-alan-adi]").forEach((el) => {
     const deger = el.value;
-    if (deger !== "" && deger !== null && deger !== undefined) {
+    // Düzenlemede (data-ilk var) yalnızca DEĞİŞEN alanlar gider; boşaltılan alan "" olarak gider ve gerçekten silinir.
+    const gonder = el.dataset.ilk !== undefined ? deger !== el.dataset.ilk : deger !== "" && deger !== null && deger !== undefined;
+    if (gonder) {
       // "+ Yeni seçenek ekle…" seçilip yanına yazılan değer — Worker'a
       // "__yeni__:<isim>" olarak gönderiyoruz, Worker bunu görünce önce
       // panoya kalıcı bir seçenek olarak ekleyip sonra kayda uyguluyor
@@ -585,10 +606,14 @@ function listeyiCiz(items, { yakinMod = false } = {}) {
   });
 }
 
+// Herkese açık listeyle aynı sıra: Türkçe + İngilizce uyumlu alfabetik (büyük/küçük harf ve aksan duyarsız, sayılar sayı değeriyle).
+const sirala = new Intl.Collator("tr", { numeric: true, sensitivity: "base" });
+const alfabetik = (liste) => [...liste].sort((a, b) => sirala.compare(a.title, b.title));
+
 function listeyiFiltreleVeCiz() {
   const ham = document.getElementById("iy-liste-arama").value.trim();
   if (!ham) {
-    listeyiCiz(sonListe);
+    listeyiCiz(alfabetik(sonListe));
     return;
   }
 
@@ -604,7 +629,7 @@ function listeyiFiltreleVeCiz() {
   });
 
   if (filtreli.length > 0) {
-    listeyiCiz(filtreli);
+    listeyiCiz(alfabetik(filtreli));
     return;
   }
 
@@ -620,13 +645,17 @@ async function listeyiYukle() {
   container.innerHTML = '<p class="muted">Yükleniyor…</p>';
   document.getElementById("iy-liste-sonuc-yok").hidden = true;
   try {
-    const yanit = await workerRequest(`/liste?project=${aktifKoleksiyon}`);
+    const koleksiyon = aktifKoleksiyon;
+    const yanit = await workerRequest(`/liste?project=${koleksiyon}`);
+    if (koleksiyon !== aktifKoleksiyon) return;
     const { items } = yanit;
     sonListe = items || [];
     // Projects V2 okunamadıysa kayıtlar yine de issue olarak listelenir; sorun ayrı bilgi mesajıdır.
     const ek = yanit.kategorisiz > 0 ? { message: `${yanit.kategorisiz} issue ne izleme/okuma etiketi taşıyor ne de bu panoda; listeye alınmadı.`, detay: "" } : null;
     projeUyarisiGoster(yanit.projeUyarisi || ek, "iy-proje-uyari-liste");
     listeyiFiltreleVeCiz();
+    const istenen = sonListe.find((x) => String(x.number) === rotaKimligiAl());
+    if (istenen) duzenlemeFormunuAc(istenen);
   } catch (err) {
     container.innerHTML = "";
     showMessage(document.getElementById("iy-duzenle-message"), "Liste yüklenemedi: " + hataMetni(err), "error");
@@ -636,13 +665,17 @@ async function listeyiYukle() {
 
 async function duzenlemeFormunuAc(item) {
   duzenlenenKayit = item;
+  rotaKimligiYaz(item.number);
   const kutu = document.getElementById("iy-duzenle-kutu");
   const messageEl = document.getElementById("iy-duzenle-message");
   messageEl.hidden = true;
 
   document.getElementById("iy-duzenle-baslik").textContent = `Kaydı Düzenle — #${item.number}`;
   document.getElementById("iy-duzenle-title").value = item.title || "";
-  document.getElementById("iy-duzenle-aciklama").value = item.body || "";
+  const aciklamaAlani = document.getElementById("iy-duzenle-aciklama");
+  if (aciklamaAlani.hidden) aciklamaAlani.parentElement.querySelector(".me-gor")?.click();   // önizleme açık kaldıysa yazmaya dön
+  aciklamaAlani.value = item.body || "";
+  document.getElementById("iy-duzenle-sayfa").href = `/kayit/${aktifKoleksiyon}/${item.number}/`;
 
   const alanlarContainer = document.getElementById("iy-duzenle-alanlar-container");
   alanlarContainer.innerHTML = '<p class="muted">Alanlar yükleniyor…</p>';
@@ -660,6 +693,7 @@ async function duzenlemeFormunuAc(item) {
       const mevcutDeger = item.alanlar ? item.alanlar[alan.name] : undefined;
       alanlarContainer.appendChild(alanGirdiElemaniOlustur(alan, "iy-duzenle-alan", mevcutDeger));
     });
+    alanlarContainer.querySelectorAll("[data-alan-adi]").forEach((g) => { g.dataset.ilk = g.value; });
   } catch (err) {
     alanlarContainer.innerHTML = "";
     projeUyarisiGoster({ message: "Alanlar okunamadı; yalnızca başlık/açıklama düzenlenebilir. " + hataMetni(err) }, "iy-proje-uyari-liste");
@@ -667,6 +701,7 @@ async function duzenlemeFormunuAc(item) {
 }
 
 function duzenlemeFormunuKapat() {
+  if (duzenlenenKayit) rotaKimligiYaz(null);
   duzenlenenKayit = null;
   document.getElementById("iy-duzenle-kutu").hidden = true;
 }
@@ -716,9 +751,10 @@ function duzenlemeFormGonderimiBagla() {
         showMessage(messageEl, "Kayıt güncellendi.", "success");
       }
 
-      // Listeyi ve düzenlenen kaydı taze veriyle güncelle.
-      await listeyiYukle();
+      // Mesaj formun DIŞINDA: form kapanınca da görünür.
       duzenlemeFormunuKapat();
+      await listeyiYukle();
+      messageEl.scrollIntoView({ block: "nearest" });
     } catch (err) {
       showMessage(messageEl, hataMetni(err, "Kayıt güncellenemedi."), "error");
     } finally {
@@ -757,6 +793,131 @@ function aramaKutusunuBagla() {
   document.getElementById("iy-liste-yenile-btn").addEventListener("click", listeyiYukle);
 }
 
+// ---------------- MOD: SÜTUNLAR ----------------
+
+const TIP_ETIKETI = { TEXT: "Metin", NUMBER: "Sayı", DATE: "Tarih", SINGLE_SELECT: "Seçim listesi" };
+
+async function sutunlariCiz() {
+  const koleksiyon = aktifKoleksiyon;
+  const liste = document.getElementById("iy-sutun-liste");
+  document.getElementById("iy-sutun-baslik").textContent = `Sütunlar — ${KOLEKSIYONLAR[koleksiyon].baslikEtiketi}`;
+  liste.textContent = "Yükleniyor…";
+  try {
+    const alanlar = await alanlariGetir();
+    if (koleksiyon !== aktifKoleksiyon) return;
+    liste.replaceChildren(...alanlar.map((alan) => {
+      const kart = document.createElement("div");
+      kart.className = "gy-icerik-kart";
+      const bilgi = document.createElement("div");
+      bilgi.className = "gy-icerik-kart-bilgi";
+      const ad = document.createElement("div");
+      ad.className = "gy-icerik-kart-baslik";
+      ad.textContent = alan.name;
+      const meta = document.createElement("div");
+      meta.className = "gy-icerik-kart-meta";
+      meta.textContent = [TIP_ETIKETI[alan.dataType], (alan.options || []).join(", ")].filter(Boolean).join(" · ");
+      bilgi.append(ad, meta);
+      const sil = document.createElement("button");
+      sil.type = "button";
+      sil.textContent = "🗑️ Sil";
+      sil.addEventListener("click", () => sutunIstegi("/alan-sil", { project: koleksiyon, ad: alan.name }, `"${alan.name}" sütunu silindi.`, `"${alan.name}" sütunu silinsin mi? (Yalnızca boş sütun silinebilir.)`));
+      const aksiyonlar = document.createElement("div");
+      aksiyonlar.className = "gy-icerik-kart-aksiyonlar";
+      aksiyonlar.appendChild(sil);
+      kart.append(bilgi, aksiyonlar);
+      return kart;
+    }));
+    if (!alanlar.length) liste.textContent = "Henüz sütun yok.";
+  } catch (err) {
+    liste.textContent = "Sütunlar yüklenemedi: " + hataMetni(err);
+  }
+}
+
+async function sutunIstegi(yol, govde, basariMetni, onay) {
+  if (onay && !window.confirm(onay)) return false;
+  const mesaj = document.getElementById("iy-sutun-message");
+  try {
+    await workerRequest(yol, { method: "POST", body: JSON.stringify(govde) });
+    showMessage(mesaj, basariMetni, "success");
+    await sutunlariCiz();
+    return true;
+  } catch (err) {
+    showMessage(mesaj, hataMetni(err), "error");
+    return false;
+  }
+}
+
+function sutunFormunuBagla() {
+  const form = document.getElementById("iy-sutun-form");
+  const tip = document.getElementById("iy-sutun-tip");
+  const secenekAlani = document.getElementById("iy-sutun-secenek-alani");
+  tip.addEventListener("change", () => { secenekAlani.hidden = tip.value !== "SINGLE_SELECT"; });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const ad = document.getElementById("iy-sutun-ad").value.trim();
+    const btn = document.getElementById("iy-sutun-ekle-btn");
+    btn.disabled = true;
+    const oldu = await sutunIstegi("/alan-ekle", {
+      project: aktifKoleksiyon, ad, tip: tip.value,
+      secenekler: document.getElementById("iy-sutun-secenekler").value.split(",").map((x) => x.trim()).filter(Boolean),
+    }, `"${ad}" sütunu eklendi.`);
+    btn.disabled = false;
+    if (oldu) { form.reset(); secenekAlani.hidden = true; }
+  });
+}
+
+// ---------------- MOD: YEDEK (dışa aktar / geri yükle) ----------------
+
+function dosyaIndir(ad, icerik) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([icerik], { type: "application/octet-stream" }));
+  a.download = ad.split("/").pop();
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+function yedekModunuBagla() {
+  const mesaj = document.getElementById("iy-yedek-message");
+  document.querySelectorAll("[data-yedek]").forEach((btn) => btn.addEventListener("click", async () => {
+    const bolum = btn.dataset.yedek;
+    btn.disabled = true;
+    try {
+      const sayilar = await d1Sayilar();
+      const konular = bolum === "hepsi" ? ["izleme", "okuma"] : [bolum];
+      const kayit = konular.reduce((n, k) => n + sayilar[k].kayit, 0);
+      if (!await onayIste({ baslik: "Şunlar indirilecek, onaylıyor musun?", tamam: "Onayla ve indir",
+        metin: [...konular.map((k) => `• ${KOLEKSIYONLAR[k].baslikEtiketi}: ${sayilar[k].kayit} kayıt`), `JSON + CSV + Markdown · yaklaşık ${bayt(kayit * 900)} · birkaç saniye.`] })) return;
+      const dosyalar = await d1YedekDosyalari(bolum);
+      for (let i = 0; i < dosyalar.length; i++) {
+        showMessage(mesaj, `İndiriliyor: %${Math.round(((i + 1) / dosyalar.length) * 100)}`, "success");
+        dosyaIndir(dosyalar[i].ad, dosyalar[i].icerik);
+        await new Promise((c) => setTimeout(c, 400));
+      }
+      showMessage(mesaj, `${dosyalar.length} dosya indirildi.`, "success");
+    } catch (err) { showMessage(mesaj, "Yedek alınamadı: " + hataMetni(err), "error"); } finally { btn.disabled = false; }
+  }));
+  const dosya = document.getElementById("iy-yedek-dosya");
+  const onizleme = document.getElementById("iy-yedek-onizleme");
+  dosya.addEventListener("change", async () => {
+    const f = dosya.files?.[0];
+    if (!f) return;
+    onizleme.replaceChildren();
+    try {
+      const metin = await f.text();
+      d1YedekOku(metin);                                   // dosya türü doğrulaması
+      showMessage(mesaj, "Karşılaştırılıyor… (henüz hiçbir şey yazılmadı)", "success");
+      const mevcut = {};
+      for (const k of ["izleme", "okuma"]) mevcut[k] = (await workerRequest(`/liste?project=${k}`)).items || [];
+      await onizlemeKur(onizleme, JSON.parse(metin), {
+        istek: (yol, govde) => workerRequest(yol, { method: "POST", body: JSON.stringify(govde) }),
+        benzerBul: (baslik, konu) => enBenzerKayitlariBul(baslik, mevcut[konu], 0.55, 5).find((x) => x.onay)?.kayit || null,
+        bitti: (m) => showMessage(mesaj, m, "success"),
+      });
+      mesaj.hidden = true;
+    } catch (err) { showMessage(mesaj, "İçe aktarılamadı: " + hataMetni(err), "error"); } finally { dosya.value = ""; }
+  });
+}
+
 // ---------------- ÜST SEKMELER: İZLEME/OKUMA + EKLE/MEVCUT ----------------
 
 function koleksiyonSekmeleriniBagla() {
@@ -773,13 +934,16 @@ function koleksiyonSekmeleriniBagla() {
       aktifKoleksiyon = btn.dataset.koleksiyon;
       document.getElementById("iy-title").value = "";
 
-      if (aktifMod === "ekle") {
-        await ekleFormunuKoleksiyonaGoreKur();
-      } else {
-        mevcutModunuKoleksiyonaGoreKur();
-      }
+      await moduKur();
     });
   });
+}
+
+async function moduKur() {
+  document.getElementById("iy-sutun-message").hidden = true;
+  if (aktifMod === "ekle") await ekleFormunuKoleksiyonaGoreKur();
+  else if (aktifMod === "mevcut") { mevcutModunuKoleksiyonaGoreKur(); await listeyiYukle(); }   // kayıtlar kendiliğinden yüklenir
+  else if (aktifMod === "sutun") await sutunlariCiz();
 }
 
 async function modSekmeleriniBagla() {
@@ -797,15 +961,11 @@ async function modSekmeleriniBagla() {
       nav.querySelectorAll("a[data-mod]").forEach((el) => el.classList.remove("active"));
       a.classList.add("active");
 
-      if (mod === "ekle") {
-        ekleBolum.hidden = false;
-        mevcutBolum.hidden = true;
-        await ekleFormunuKoleksiyonaGoreKur();
-      } else {
-        ekleBolum.hidden = true;
-        mevcutBolum.hidden = false;
-        mevcutModunuKoleksiyonaGoreKur();
-      }
+      ekleBolum.hidden = mod !== "ekle";
+      mevcutBolum.hidden = mod !== "mevcut";
+      document.getElementById("iy-mod-sutun").hidden = mod !== "sutun";
+      document.getElementById("iy-mod-yedek").hidden = mod !== "yedek";
+      await moduKur();
     });
   });
 }
@@ -837,6 +997,10 @@ async function init() {
   benzerlikKontroluBagla();
   duzenlemeFormGonderimiBagla();
   aramaKutusunuBagla();
+  sutunFormunuBagla();
+  yedekModunuBagla();
+  editorKur(document.getElementById("iy-aciklama"));
+  editorKur(document.getElementById("iy-duzenle-aciklama"));
 
   await ekleFormunuKoleksiyonaGoreKur();
 }

@@ -9,7 +9,7 @@ import { workerAnahtarKarti } from "./worker-anahtarlari.js";
 import { gundemAyarKarti } from "./gundem-ayar.js";
 import { gundemYonetimKarti } from "./gundem-yonetim.js";
 import { supabase } from "../core/supabase-client.js";
-import { el, bayt, hataMetni, workerFetch, workerJson, dugme, ikon, VARSAYILAN_DB_KOTA, VARSAYILAN_R2_KOTA } from "./ortak.js";
+import { el, bayt, hataMetni, workerFetch, workerJson, dugme, aramaliListe, ikon, VARSAYILAN_DB_KOTA, VARSAYILAN_R2_KOTA } from "./ortak.js";
 import { kotaAnaliziKarti } from "./kota-analitigi.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -267,7 +267,7 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
         el("p", { class: "muted sy-not", text: `Gün: ${g.gun} (UTC) · hata: ${sayiMetni(g.hata)} · alt-istek: ${sayiMetni(g.subistek)}${g.veri_zamani ? ` · veri: ${utcSaatMetni(g.veri_zamani)}` : ""}` }),
         el("details", { class: "sy-kota-detay" }, el("summary", { class: "muted sy-not", text: "Bu sayılar nasıl hesaplanır?" }),
           el("p", { class: "muted sy-not", text: "UTC günü Türkiye saatiyle 03:00'te sıfırlanır. Üstteki toplam “Worker Kota Analitiği”ndeki bugünün (UTC) toplamıyla aynı kaynaktan gelir; betik dağılımı ayrı sorgudur ve örnekleme nedeniyle yaklaşık olabilir. Cloudflare panelindeki Worker kartları son 24 saati gösterir; burası UTC gününü." })),
-        g.scriptler?.length ? el("ul", { class: "sy-kota-liste sy-kota-liste--kaydir" }, g.scriptler.map((x) => el("li", {}, el("span", { text: x.ad }), el("span", { class: "muted", text: sayiMetni(x.istek) })))) : null);
+        g.scriptler?.length ? aramaliListe(g.scriptler.map((x) => ({ ad: x.ad, deger: x.istek, metin: `${sayiMetni(x.istek)} istek` })), "Worker ara…") : null);
     } catch (h) {
       govde.replaceChildren(el("p", { class: "auth-message error", text: `Kota okunamadı: ${trHata(h)}` }));
     } finally { yenile.disabled = false; }
@@ -289,11 +289,9 @@ export async function depolamaCiz(kok) {
   const r2Kota = Number(d.r2_kota_bayt) || VARSAYILAN_R2_KOTA;
   let r2Adet = 0;
   let r2Bayt = 0;
-  const r2Satirlar = [];
   for (const [k, v] of Object.entries(d.r2 || {})) {
     r2Adet += Number(v.adet) || 0;
     r2Bayt += Number(v.bayt) || 0;
-    r2Satirlar.push(el("li", {}, el("span", { text: KAYNAK_ADLARI[k] || k }), el("span", { class: "muted", text: `${Number(v.adet).toLocaleString("tr-TR")} dosya · ${bayt(v.bayt)}` })));
   }
 
   const dbAlt = [el("p", { class: "muted sy-not", text: "Boyut, PostgreSQL veritabanının anlık toplam boyutudur (Supabase ücretsiz plan kotası: 500 MB)." })];
@@ -301,7 +299,7 @@ export async function depolamaCiz(kok) {
 
   const tarananKutu = el("div", { class: "sy-taranan", "aria-live": "polite" });
   const r2Alt = [
-    el("ul", { class: "sy-liste" }, r2Satirlar),
+    aramaliListe(Object.entries(d.r2 || {}).map(([k, v]) => ({ ad: KAYNAK_ADLARI[k] || k, deger: Number(v.bayt) || 0, metin: `${Number(v.adet).toLocaleString("tr-TR")} dosya · ${bayt(v.bayt)}` })), "Depolama alanı ara…"),
     el("p", { class: "muted sy-not", text: `Toplam ${r2Adet.toLocaleString("tr-TR")} dosya (veritabanı kayıtlarından hesaplanır; ücretsiz katman referansı: 10 GB).` }),
   ];
   if (d.owner) {
@@ -314,9 +312,7 @@ export async function depolamaCiz(kok) {
         const g = await r.json();
         if (!r.ok) throw new Error(g.error || `HTTP ${r.status}`);
         tarananKutu.replaceChildren(
-          el("ul", { class: "sy-liste" }, Object.entries(g.kaynaklar).map(([k, v]) =>
-            el("li", {}, el("span", { text: KAYNAK_ADLARI[k] || k }),
-              el("span", { class: "muted", text: v.bagli ? `${v.adet.toLocaleString("tr-TR")} nesne · ${bayt(v.bayt)}${v.kismi ? " (kısmi tarama)" : ""}` : "binding bağlı değil" })))),
+          aramaliListe(Object.entries(g.kaynaklar).map(([k, v]) => ({ ad: KAYNAK_ADLARI[k] || k, deger: v.bayt || 0, metin: v.bagli ? `${v.adet.toLocaleString("tr-TR")} nesne · ${bayt(v.bayt)}${v.kismi ? " (kısmi)" : ""}` : "binding bağlı değil" })), "Taranan alanlarda ara…"),
           el("p", { class: "muted sy-not", text: "Bu sayılar R2'nin kendisinden gelir; veritabanında kaydı olmayan artık dosyaları da içerir." })
         );
       } catch (h) {

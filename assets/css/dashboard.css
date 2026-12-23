@@ -1031,3 +1031,27 @@ html { scroll-behavior: auto; overflow-anchor: auto; }
 .dash-modul-yukleniyor{display:flex;align-items:center;gap:.6rem;padding:.9rem 1rem;margin:.5rem 0;border-radius:.75rem;background:rgba(148,163,184,.1);color:var(--muted,#94a3b8);font-size:.95rem}
 .dash-modul-halka{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid rgba(148,163,184,.35);border-top-color:var(--accent,#38bdf8);animation:dash-don .8s linear infinite}
 @keyframes dash-don{to{transform:rotate(360deg)}}
+
+/* Listeler: açıklama editörü ve içe aktarma önizlemesi */
+.me-cubuk, .io-toplu { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .4rem; align-items: center; }
+.me-btn { font: inherit; min-height: 2.2rem; min-width: 2.2rem; padding: .15rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); cursor: pointer; }
+.me-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.me-gor { margin-left: auto; }
+.me-alan { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.6; white-space: pre-wrap; tab-size: 4; }
+.me-onizleme { min-height: 8rem; padding: .7rem .9rem; border: 1px dashed var(--border); border-radius: var(--radius-md, 12px); }
+.iy-tarih { display: flex; gap: .4rem; align-items: center; }
+.iy-tarih input { flex: 1 1 auto; min-width: 0; }
+.iy-tarih input[data-bos="1"] { opacity: .45; }
+.io-bolum { margin: .8rem 0; display: grid; gap: .5rem; }
+.io-bolum h3 { margin: 0; }
+.io-grup { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .45rem .75rem; }
+.io-grup > summary { cursor: pointer; font-weight: 600; }
+.io-liste { list-style: none; margin: .4rem 0 0; padding: 0; max-height: 22rem; overflow: auto; }
+.io-liste li { padding: .4rem 0; border-top: 1px solid var(--border); }
+.io-liste p { margin: .15rem 0 0; font-size: .85rem; overflow-wrap: anywhere; }
+.io-ust { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; }
+.io-sec { font: inherit; padding: .2rem .5rem; border-radius: var(--radius-md, 12px); border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.io-uyari { color: #c77700; }
+.io-onay { display: flex; gap: .45rem; align-items: center; }
+.io-sutunlar { display: grid; gap: .3rem; }
+.io-ozet { font-weight: 600; }

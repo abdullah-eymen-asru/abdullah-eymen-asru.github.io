@@ -46,6 +46,9 @@ import { isDemoMode, configHazir, demoSekmeAcikMi, demoHubKartiAcikMi } from "./
 import { hizliKur } from "./dashboard-hizli.js";
 import { zayifSifreSeridiKur } from "./core/zayif-sifre-serit.js";
 import { hata as trHata } from "./core/hata-metni.js";
+import { altRotaKur, parcala } from "./core/alt-rota.js";
+
+const ILK_HASH = location.hash;   // yönlendirici adresi sadeleştirmeden önce
 
 /* ------------------------------------------------------------------ */
 /* 1) Modül tanımları                                                  */
@@ -1077,7 +1080,7 @@ async function showView(viewId, moduleKey, altArac = null) {
   if (topbarBaslik) topbarBaslik.textContent = basligiAl;
 
   activeViewId = viewId;
-  history.replaceState(null, "", `#${viewId}`);
+  if (parcala(location.hash)[0] !== viewId) history.replaceState(null, "", `#${viewId}`);   // alt sekme yolu (#view/alt) korunur
   if (viewId !== "me-hub") sonKullanilanKaydet(viewId);
   if (viewId === "me-hub") hubuCiz();
 
@@ -1528,7 +1531,7 @@ async function init() {
   // /panel/dashboard.html#me-panel aynı sayfa olduğu için tarayıcı sadece
   // hash'i değiştirir, init() TEKRAR ÇALIŞMAZ) doğru sekmeye geç.
   window.addEventListener("hashchange", () => {
-    const id = window.location.hash.replace("#", "").split("~")[0];   // "~" sonrası: sayfa içi alt sekme (örn. #sys-durum~workerlar)
+    const id = parcala(window.location.hash)[0];   // "/" sonrası: sayfa içi alt sekme (örn. #sys-durum/workerlar)
     const hedef = navHedefiBul(id);
     if (hedef && (hedef.item.id !== activeViewId || hedef.alt) && gorunurMu(hedef.item, profile)) {
       gecisiSirayaAl(hedef.item.id, hedef.item.module, hedef.alt).then(() => hkSekmesiniAc(id));
@@ -1537,8 +1540,9 @@ async function init() {
 
   document.getElementById("loading")?.setAttribute("hidden", "");
   document.getElementById("app").hidden = false;
+  altRotaKur(ILK_HASH);
 
-  const requestedId = window.location.hash.replace("#", "").split("~")[0];
+  const requestedId = parcala(window.location.hash)[0];
   const requestedHedef = requestedId ? navHedefiBul(requestedId) : null;
   const requested = requestedHedef?.item || null;
   const target =

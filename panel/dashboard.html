@@ -34,6 +34,7 @@ permalink: "/panel/dashboard.html"
 <link rel="stylesheet" href="{{ '/assets/css/calisma-alani.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/pdf-okuyucu.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/yorumlar.css' | relative_url }}">
+<link rel="stylesheet" href="{{ '/assets/css/listeler-kayit.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/yazi-medya.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/ozel-dosyalar.css' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/havastil.css' | relative_url }}">
@@ -418,6 +419,8 @@ permalink: "/panel/dashboard.html"
         <nav id="iy-mod-nav" class="admin-tabs">
           <a href="#ekle" data-mod="ekle" class="active">➕ Yeni Kayıt Ekle</a>
           <a href="#mevcut" data-mod="mevcut">📋 Mevcut Kayıtlar</a>
+          <a href="#sutun" data-mod="sutun">🧱 Sütunlar</a>
+          <a href="#yedek" data-mod="yedek">💾 Yedek</a>
         </nav>
 
         <div class="panel-grid">
@@ -459,8 +462,10 @@ permalink: "/panel/dashboard.html"
               düzenleme formu açılır.
             </p>
 
+            <div id="iy-duzenle-message" class="auth-message" role="status" hidden></div>
             <div id="iy-duzenle-kutu" class="gy-onizleme-kutusu csp-mb-20" hidden>
               <div class="gy-onizleme-baslik" id="iy-duzenle-baslik">Kaydı Düzenle</div>
+              <p><a id="iy-duzenle-sayfa" target="_blank" rel="noopener">↗ Kaydın sayfasını aç</a></p>
               <form id="iy-duzenle-form" novalidate>
                 <div class="form-field">
                   <label for="iy-duzenle-title">Başlık</label>
@@ -476,7 +481,6 @@ permalink: "/panel/dashboard.html"
                   <button type="button" id="iy-duzenle-iptal-btn" class="btn-secondary csp-w-auto">İptal</button>
                 </div>
               </form>
-              <div id="iy-duzenle-message" class="auth-message" hidden></div>
               <div id="iy-proje-uyari-liste" hidden></div>
             </div>
 
@@ -490,6 +494,49 @@ permalink: "/panel/dashboard.html"
 
             <div id="iy-liste"><p class="muted">Henüz yüklenmedi.</p></div>
             <p id="iy-liste-sonuc-yok" class="muted" hidden>Aramanla eşleşen kayıt bulunamadı.</p>
+          </section>
+
+          <section id="iy-mod-yedek" class="panel-section" hidden>
+            <h2>Yedek — İzlediklerim / Okuduklarım</h2>
+            <p class="muted">İndirmeden önce ne ineceği gösterilir. JSON dosyası buradan geri yüklenebilir.</p>
+            <div class="csp-flex-gap10-wrap">
+              <button type="button" class="btn-secondary csp-w-auto" data-yedek="izleme">⬇ İzlediklerim</button>
+              <button type="button" class="btn-secondary csp-w-auto" data-yedek="okuma">⬇ Okuduklarım</button>
+              <button type="button" class="btn-primary csp-w-auto" data-yedek="hepsi">⬇ Bütünleşik</button>
+            </div>
+            <div class="form-field">
+              <label for="iy-yedek-dosya">Geri yükle (JSON)</label>
+              <input id="iy-yedek-dosya" type="file" accept=".json,application/json">
+            </div>
+            <div id="iy-yedek-message" class="auth-message" role="status" hidden></div>
+            <div id="iy-yedek-onizleme"></div>
+          </section>
+
+          <section id="iy-mod-sutun" class="panel-section" hidden>
+            <h2 id="iy-sutun-baslik">Sütunlar — İzlediklerim</h2>
+            <p class="muted">Eklenen sütun hem bu paneldeki formlarda hem sitedeki tabloda görünür.</p>
+            <form id="iy-sutun-form" novalidate>
+              <div class="form-field">
+                <label for="iy-sutun-ad">Sütun adı</label>
+                <input id="iy-sutun-ad" type="text" required maxlength="40" autocomplete="off" placeholder="örn. Yönetmen">
+              </div>
+              <div class="form-field">
+                <label for="iy-sutun-tip">Tip</label>
+                <select id="iy-sutun-tip">
+                  <option value="TEXT">Metin</option>
+                  <option value="NUMBER">Sayı</option>
+                  <option value="DATE">Tarih</option>
+                  <option value="SINGLE_SELECT">Seçim listesi</option>
+                </select>
+              </div>
+              <div class="form-field" id="iy-sutun-secenek-alani" hidden>
+                <label for="iy-sutun-secenekler">Seçenekler (virgülle ayır)</label>
+                <input id="iy-sutun-secenekler" type="text" autocomplete="off" placeholder="Netflix, Sinema, Diğer">
+              </div>
+              <button type="submit" id="iy-sutun-ekle-btn" class="btn-primary csp-w-auto">➕ Sütun Ekle</button>
+            </form>
+            <div id="iy-sutun-message" class="auth-message" hidden></div>
+            <div id="iy-sutun-liste" class="csp-mb-14"></div>
           </section>
 
         </div>

@@ -457,7 +457,8 @@ async function koleksiyonTablosuOlustur(config) {
       rows += `
         <tr class="searchable" data-search="${escapeHtml(searchTextKucuk)}"${filtreDataAttrs}>
           <td class="col-index" data-no="${index + 1}">${index + 1}</td>
-          <td>${item._not ? `<details class="koleksiyon-not"><summary class="koleksiyon-baslik-link" title="Notu göster">${escapeHtml(item.title)}</summary><p>${escapeHtml(item._not)}</p></details>` : `<span class="koleksiyon-baslik-link">${escapeHtml(item.title)}</span>`}</td>
+          <td><a class="koleksiyon-baslik-link" href="/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/">${escapeHtml(item.title)}</a>
+            <a class="koleksiyon-detay-btn" href="/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/">${item._not ? "📖 Açıklamayı oku" : "💬 Ayrıntı ve yorumlar"}</a></td>
           ${hucreler}
         </tr>`;
     });

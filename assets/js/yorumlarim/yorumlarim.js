@@ -7,22 +7,30 @@
 import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
 const kok = document.getElementById("yy-kok");
+const LISTE = [["izleme", "🎬 İzlediklerim"], ["okuma", "📚 Okuduklarım"]];
+const LISTE_YOLU = /^\/kayit\/(izleme|okuma)\//;
 function el(t, c, m) { const e = document.createElement(t); if (c) e.className = c; if (m != null) e.textContent = m; return e; }
 function dg(m, c, f) { const b = el("button", `yk-btn ${c || ""}`.trim(), m); b.type = "button"; if (f) b.addEventListener("click", f); return b; }
 const tarih = (t) => { try { return new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${t}T00:00:00Z`)); } catch { return String(t || ""); } };
 const norm = (s) => String(s || "").toLocaleLowerCase("tr").replace(/[ıİ]/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const TURLER = [["blog", "📝 Blog"], ["proje", "📚 Akademik projeler"], ["diger", "📄 Diğer"]];
+const TURLER = [["blog", "📝 Blog"], ["proje", "📚 Akademik projeler"], ["liste", "🗂 Listelerim"], ["diger", "📄 Diğer"]];
 
 async function kur() {
   if (!kok) return;
   const indeks = new Map();
   try { const r = await fetch("/assets/data/yazilar.json", { cache: "no-cache" }); if (r.ok) (await r.json()).forEach((y) => { if (y.url && y.url !== "/") indeks.set(y.url, y); }); } catch { /* başlıksız devam: adres gösterilir */ }
-  const turBul = (a) => indeks.get(a)?.tur || (/^\/projects?\//.test(a) ? "proje" : /^\/blog\//.test(a) ? "blog" : "diger");
+  // Liste kayıtlarının başlıkları (her kayıt kendi "klasörü"): herkese açık D1 API'sinden.
+  try {
+    const api = document.querySelector('meta[name="aea-liste-api"]')?.content;
+    if (api) { const v = await (await fetch(`${api}?project=hepsi`)).json(); for (const [konu] of LISTE) for (const k of v[konu]?.items || []) { const url = `/kayit/${konu}/${k.id}/`; indeks.set(url, { url, baslik: k.title, tur: "liste" }); } }
+  } catch { /* başlıksız devam */ }
+  const turBul = (a) => indeks.get(a)?.tur || (LISTE_YOLU.test(a) ? "liste" : /^\/projects?\//.test(a) ? "proje" : /^\/blog\//.test(a) ? "blog" : "diger");
   const baslikBul = (a) => indeks.get(a)?.baslik || a.replace(/\/+$/, "").split("/").pop().replace(/-/g, " ") || a;
   const moderator = (await supabase.rpc("_yorum_moderator")).data === true;
   const mesaj = el("p", "yk-mesaj"); mesaj.setAttribute("role", "status");
   const bildir = (m, h = false) => { mesaj.textContent = m || ""; mesaj.classList.toggle("yk-hata", !!h); };
-  const durum = { ana: "benim", tur: "blog", ara: "", sira: "baslik" };
+  const durum = { ana: "benim", tur: "blog", liste: "izleme", ara: "", sira: "baslik" };
+  const listeCubuk = el("div", "yk-sekmeler");
   const anaCubuk = el("div", "yk-sekmeler"), turCubuk = el("div", "yk-sekmeler"), ara = el("input", "yk-girdi"), alan = el("div", "yk-liste");
   ara.type = "search"; ara.placeholder = "Ara: yorum metni, yorumu yapan, yazı/proje başlığı…"; ara.setAttribute("aria-label", "Yorumlarda ara");
   const sira = el("select", "yk-girdi"); sira.setAttribute("aria-label", "Sırala");
@@ -59,9 +67,12 @@ async function kur() {
   }
   function ciz() {
     alan.replaceChildren();
-    const say = { blog: 0, proje: 0, diger: 0 }; veri.forEach((y) => { say[turBul(y.icerik_anahtari)]++; });
+    const say = { blog: 0, proje: 0, liste: 0, diger: 0 }; veri.forEach((y) => { say[turBul(y.icerik_anahtari)]++; });
     [...turCubuk.children].forEach((b, i) => { b.textContent = `${TURLER[i][1]} (${say[TURLER[i][0]]})`; });
-    const secili = veri.filter((y) => turBul(y.icerik_anahtari) === durum.tur), gruplar = new Map();
+    const tumu = veri.filter((y) => turBul(y.icerik_anahtari) === durum.tur);
+    listeCubuk.hidden = durum.tur !== "liste";
+    listeCubuk.replaceChildren(...LISTE.map(([id, ad]) => { const b = dg(`${ad} (${tumu.filter((y) => y.icerik_anahtari.startsWith(`/kayit/${id}/`)).length})`, "yk-sekme", () => { durum.liste = id; ciz(); }); b.dataset.rota = id; b.setAttribute("aria-pressed", String(durum.liste === id)); return b; }));
+    const secili = durum.tur === "liste" ? tumu.filter((y) => y.icerik_anahtari.startsWith(`/kayit/${durum.liste}/`)) : tumu, gruplar = new Map();
     secili.forEach((y) => { if (!gruplar.has(y.icerik_anahtari)) gruplar.set(y.icerik_anahtari, []); gruplar.get(y.icerik_anahtari).push(y); });
     if (!gruplar.size) { alan.append(el("p", "yk-soluk", durum.ara ? "Aramaya uyan yorum yok." : "Bu bölümde yorum yok.")); return; }
     const enYeni = (l) => l.reduce((m, y) => (y.tarih > m ? y.tarih : m), "");
@@ -70,7 +81,7 @@ async function kur() {
     [...gruplar.entries()].sort(gSira).forEach(([adres, liste]) => {
       liste = [...liste].sort((a, b) => (durum.sira === "eski" ? a.tarih.localeCompare(b.tarih) : b.tarih.localeCompare(a.tarih)));
       const d = el("details", "yk-grup"); d.open = gruplar.size <= 3 || !!durum.ara;
-      const s = el("summary", null, `${baslikBul(adres)} (${liste.length})`), a = el("a", "yk-link", " ↗ yazıya git"); a.href = adres; s.append(a); d.append(s);
+      const s = el("summary", null, `${baslikBul(adres)} (${liste.length})`), a = el("a", "yk-link", durum.tur === "liste" ? " ↗ kayda git" : " ↗ yazıya git"); a.href = adres; s.append(a); d.append(s);
       const g = el("div", "yk-grup-liste"); liste.forEach((y) => g.append(yorumSatiri(y))); d.append(g); alan.append(d);
     });
   }
@@ -80,6 +91,6 @@ async function kur() {
   const takmaBtn = dg("🏷 Takma adı uygula", "yk-kucuk", async () => { const r = await supabase.rpc("yorum_takma_ad_degistir", { p_ad: takma.value }); if (r.error) bildir(trHata(r.error), true); else { bildir(`✔ ${r.data} yorumda görünen ad güncellendi (anonim yorumlar değişmez).`); await yukle(); } });
   const arac2 = el("div", "yk-arac"); arac2.append(takma, takmaBtn);
   kutu.append(el("p", "yk-soluk", "Takma adın, anonim olmayan tüm yorumlarında görünür; istediğin zaman değiştirebilirsin. Yorumlarını yedeklemek/geri yüklemek için Yedekleme & Verilerim bölümünü kullan."), arac2);
-  sekmeCiz(); kok.replaceChildren(anaCubuk, kutu, turCubuk, arac, alan, mesaj); await yukle();
+  sekmeCiz(); kok.replaceChildren(anaCubuk, kutu, turCubuk, listeCubuk, arac, alan, mesaj); await yukle();
 }
 kur().catch((h) => { console.error("yorumlarim.js:", h); if (kok) kok.textContent = "Yorumlar yüklenemedi."; });

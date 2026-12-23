@@ -6,7 +6,8 @@
  * Mesajlar: 16 haneli Yedek Kurtarma Koduyla (Notlar ile TEK kod) yeniden şifrelenir (mesaj-yedek.js); ayrı parola yok → başka hesaba/altyapıya taşınabilir.
  */
 import { supabase } from "../core/supabase-client.js";
-import { el, bayt, hataMetni, dugme, ikon } from "./ortak.js";
+import { el, bayt, hataMetni, dugme, ikon, onayIste, BILESENLER } from "./ortak.js";
+import { yedekTahmini } from "./tahmin.js";
 import { yedekAl, dosyaAdi } from "./disa-aktar.js";
 import { aliciOlustur } from "./zip-yazici.js";
 import { zipAc } from "./zip-oku.js";
@@ -45,6 +46,11 @@ export function kisiselVeriCiz(kok, mesaj) {
     if (kodGerekli) {
       if (kodGirdi.value.replace(/-/g, "").length !== 16) return mesaj("Yedek Kurtarma Kodu 16 karakter olmalı (XXXX-XXXX-XXXX-XXXX).");
     }
+    indir.disabled = true;
+    const ogeler = BILESENLER.filter((b) => bilesenler.includes(b.id) || (b.id === "mesajlar" && mesajlar));
+    const satirlar = await yedekTahmini(ogeler);
+    indir.disabled = false;
+    if (!await onayIste({ baslik: "Şunlar indirilecek, onaylıyor musun?", metin: satirlar, tamam: "Onayla ve indir" })) return;
     indir.disabled = true; let alici = null;
     try {
       const kod = kodGerekli ? await mesajKodunuDogrula(kodGirdi.value) : null;
@@ -64,8 +70,8 @@ export function kisiselVeriCiz(kok, mesaj) {
       }
       if (mesajlar) { ilerleme.textContent = "Mesajlar çözülüyor ve kodunla şifreleniyor…"; ek.push({ ad: MESAJ_YEDEK_YOLU, icerik: await mesajYedegiOlustur(kod, (m) => { ilerleme.textContent = m; }, { kodlu: true }) }); }
       const sonuc = bilesenler.length
-        ? await yedekAl({ bilesenler, kapsam: "kendi", hassas: false, bicimler: { json: true, sql: false }, alici, sinyal: undefined, ekDosyalar: ek, ilerleme: ({ asama }) => { ilerleme.textContent = asama || ""; } })
-        : await yedekAl({ bilesenler: ["notlar"], kapsam: "kendi", hassas: false, bicimler: { json: true, sql: false }, alici, ekDosyalar: ek, sadeceEk: true, ilerleme: ({ asama }) => { ilerleme.textContent = asama || ""; } });
+        ? await yedekAl({ bilesenler, kapsam: "kendi", hassas: false, bicimler: { json: true, sql: false }, alici, sinyal: undefined, ekDosyalar: ek, ilerleme: ({ asama, yuzde }) => { ilerleme.textContent = `%${yuzde} · ${asama || ""}`; } })
+        : await yedekAl({ bilesenler: ["notlar"], kapsam: "kendi", hassas: false, bicimler: { json: true, sql: false }, alici, ekDosyalar: ek, sadeceEk: true, ilerleme: ({ asama, yuzde }) => { ilerleme.textContent = `%${yuzde} · ${asama || ""}`; } });
       if (sonuc.blob) { const u = URL.createObjectURL(sonuc.blob); const a = el("a", { href: u, download: dosyaAdi() }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
       kodGirdi.value = "";
       mesaj(`Kişisel yedek hazır (${bayt(sonuc.boyut)}).`, "success");
@@ -87,7 +93,7 @@ export function kisiselVeriCiz(kok, mesaj) {
     for (const t of sek) { t.panel.hidden = t.id !== id; t.dugme.setAttribute("aria-selected", String(t.id === id)); t.dugme.tabIndex = t.id === id ? 0 : -1; }
     if (id === "ice" && !icKuruldu) { icKuruldu = true; icAktarCiz(digerIc, mesaj, { uye: true }).catch((h) => mesaj(hataMetni(h))); }
   };
-  for (const t of sek) { t.dugme = el("button", { type: "button", role: "tab", class: "sy-altsekme", text: t.ad, "aria-selected": "false" }); t.dugme.addEventListener("click", () => sec(t.id)); serit.append(t.dugme); }
+  for (const t of sek) { t.dugme = el("button", { type: "button", role: "tab", class: "sy-altsekme", "data-rota": t.id, text: t.ad, "aria-selected": "false" }); t.dugme.addEventListener("click", () => sec(t.id)); serit.append(t.dugme); }
   kok.replaceChildren(uyari, serit, ...sek.map((t) => t.panel));
   sec("disa");
   void icKok; void supabase;

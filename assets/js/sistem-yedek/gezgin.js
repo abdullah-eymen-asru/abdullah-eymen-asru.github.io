@@ -580,7 +580,7 @@ export function gezginCiz(kok, mesaj) {
     govde.replaceChildren(panelOnbellek.get(id));
   };
   for (const s of sekmeler) {
-    const b = el("button", { type: "button", role: "tab", class: "sy-altsekme", "data-id": s.id, text: s.ad, "aria-selected": "false" });
+    const b = el("button", { type: "button", role: "tab", class: "sy-altsekme", "data-id": s.id, "data-rota": s.id, text: s.ad, "aria-selected": "false" });
     b.addEventListener("click", () => sec(s.id));
     serit.append(b);
   }

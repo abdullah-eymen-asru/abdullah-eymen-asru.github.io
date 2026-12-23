@@ -47,7 +47,29 @@ Panel → Yedekleme & Verilerim → Tüm Sistem: “İzlediklerim / Okuduklarım
 JSON geri yüklenebilir). “Tam Sistem” yedeği `d1/izleme-okuma/` klasörünü kendiliğinden içerir.
 Tek konuyu taşımak için: `npx wrangler d1 export izleme-okuma-db --remote --table=izleme_kayitlari --table=izleme_alanlar --table=izleme_surum --output=izleme.sql`
 
-## Bilinen sınır
+## Sütun ekleme
 
-Yeni **sütun** (alan) tanımlamak için panelde ekran yok; D1 konsolundan `izleme_alanlar` / `okuma_alanlar` tablosuna satır ekle
-(sonra `*_surum` değerini 1 artır). Seçenek listesine yeni değer panelden eklenebilir.
+Panel → İzleme ve Okuma Yönetimi → **Sütunlar**: metin, sayı, tarih ya da seçim listesi sütunu eklenir. Yalnızca boş sütun silinebilir.
+
+## Terminalsiz kurulum
+
+1. Cloudflare panelinde D1 veritabanını oluştur; **iki** Worker'a da `IZLEME_DB` adıyla bağla ve Deploy et.
+2. `https://<worker>.aeymena.workers.dev/saglik` yanıtında `"IZLEME_DB": true` olmalı. `d1_baglantilari` o Worker'ın gördüğü D1 bağlantı adlarıdır.
+3. Panel → Yedekleme & Verilerim → D1 kartından `izleme-okuma-yedek.json` dosyasını geri yükle. Tablolar kendiliğinden kurulur.
+
+## Kayıt sayfaları, yorumlar ve güvenli geri yükleme (23.12.2026)
+
+**Yayına alma sırası**
+1. Supabase SQL Editor'da `supabase/migrations/0199_yorum_kapatma_ve_spam_korumasi.sql` dosyasını çalıştır.
+2. İki worker'ı yeniden yayımla: `izleme_okuma_api/worker.js` ve `izleme_okuma_yonetim_worker/worker.js`.
+3. Site dosyalarını GitHub'a yükle; derleme bitince her kaydın `/kayit/<izleme|okuma>/<no>/` sayfası oluşur.
+
+**Kayıt sayfaları:** `_plugins/listeler_sayfalari.rb` derleme anında D1'den okur (arama motorları için). İş akışı günde 4 kez yeniden derler; henüz derlenmemiş yeni kayıt `404.html` üzerinden gösterilir (o sırada HTTP durumu 404'tür, indekslenmez).
+
+**Açıklama biçimi:** `## Başlık`, `**kalın**`, `*italik*`, `- liste`, `1. liste`, `> alıntı`, `[metin](https://…)`, boş satır = yeni paragraf, baştaki boşluklar = girinti.
+
+**Yorum ayarları:** Panel › Yetki Ayarları › Özellikler › "Yorum ayarları". Blog, akademik, Listelerim ayrı ayrı; ACİL anahtarı hepsini durdurur.
+
+**Geri yükleme:** Panel › İzleme ve Okuma Yönetimi › Yedek. Dosya seçilince önce önizleme çıkar; "Seçilenleri uygula" demeden hiçbir şey yazılmaz. Birebir aynı kayıt eklenmez, boş alanlar mevcut veriyi silmez.
+
+**Kaybolan satır sonlarını onarma:** Aynı ekranda `izleme-okuma-yedek.json` dosyasını seç. "Yalnızca satır/boşluk farkı (onarım)" grubu varsayılan olarak güncellenir. "Aynı ad, farklı içerik" grubunu varsayılan "Atla" hâlinde bırakırsan sonradan yaptığın düzenlemeler korunur.

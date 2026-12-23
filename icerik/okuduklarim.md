@@ -13,7 +13,7 @@ permalink: "/icerik/okuduklarim.html"
 </div>
 
 <p>
-  Okuduğum kitapları kayıt altına alıyorum. Başlığında ok işareti olan kayıtlara tıklayınca notumu görebilirsin.
+  Okuduğum kitapları kayıt altına alıyorum. Bir kayda tıklayınca kendi sayfası açılır: ayrıntılar, açıklamam ve yorumlar orada.
   Yeni eklenen kayıtlar en geç birkaç dakika içinde sayfaya yansır.
 </p>
 

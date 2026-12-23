@@ -31,7 +31,9 @@ async function surumOku(db, konu) {
 function notMetni(metin, adlar) {
   const satirlar = String(metin || "").split("\n").map((s) => s.trim()).filter(Boolean);
   const sablon = satirlar.every((s) => adlar.some((ad) => s.startsWith(`${ad}:`)));
-  return sablon ? "" : metin;
+  // D1 konsolundan yüklenen verilerde satır sonları boşluğa dönebiliyor: tek satırlık "Tür: … Puan: …" yığını da not sayılmaz.
+  const tekSatirSablon = satirlar.length === 1 && adlar.some((ad) => satirlar[0].startsWith(`${ad}:`)) && adlar.filter((ad) => satirlar[0].includes(`${ad}:`)).length >= 3;
+  return sablon || tekSatirSablon ? "" : metin;
 }
 
 async function paketUret(db, konu) {
@@ -71,7 +73,7 @@ const ASIL_ISLEYICI = {
 
     try {
       const surumler = await Promise.all(konular.map((k) => surumOku(db, k)));
-      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "2")}`);
+      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "3")}`);
       const cache = caches.default;
       const tarayici = { "Cache-Control": "public, max-age=60" };
       const onbellekte = await cache.match(anahtar);

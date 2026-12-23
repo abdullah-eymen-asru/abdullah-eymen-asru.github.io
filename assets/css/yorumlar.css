@@ -37,3 +37,5 @@
 .yk-arac .yk-girdi { width: auto; flex: 1 1 11rem; min-width: 0; }
 .yk-kutu { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .7rem .9rem; display: grid; gap: .5rem; margin: .4rem 0 .8rem; }
 .yk-kutu h3 { margin: 0; font-size: .95rem; }
+.yk-sekmeler[hidden] { display: none; }
+.yk-btn[hidden] { display: none; }

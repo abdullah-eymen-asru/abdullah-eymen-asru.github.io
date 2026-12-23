@@ -3,7 +3,7 @@
 // okuma Worker'ı (izleme_okuma_api) önbelleğini buna göre yeniler.
 //
 // UÇ NOKTALAR: GET /tani · GET /alanlar?project= · GET /liste?project=&q= · GET /disa-aktar?bolum=izleme|okuma|hepsi
-//              POST /kayit-ekle · /kayit-guncelle · /kayit-sil · /alan-ekle · /alan-sil · /ice-aktar
+//              POST /kayit-ekle · /kayit-guncelle · /kayit-sil · /alan-ekle · /alan-sil · /ice-aktar-onizle · /ice-aktar
 
 const KONULAR = ["izleme", "okuma"];
 const YENI_SECENEK_ONEKI = "__yeni__:";
@@ -109,10 +109,12 @@ function alanlariDogrula(tanimlar, gelen, mevcut) {
   const sonuclar = [];
   const yeniSecenekler = [];
   for (const [ad, ham] of Object.entries(gelen && typeof gelen === "object" ? gelen : {})) {
-    if (ham === undefined || ham === null || ham === "") continue;
+    if (ham === undefined) continue;
     const tanim = tanimlar.find((t) => t.name === ad);
     const red = (hata) => sonuclar.push({ alan: ad, basarili: false, hata });
     if (!tanim) { red("Bu isimde bir alan yok."); continue; }
+    // Boş değer = alanı BOŞALT (eskisi korunmaz). Gönderilmeyen alan ise olduğu gibi kalır.
+    if (ham === null || String(ham).trim() === "") { delete degerler[ad]; sonuclar.push({ alan: ad, basarili: true }); continue; }
     let deger = String(ham);
     if (tanim.dataType === "NUMBER") {
       deger = Number(ham);
@@ -139,19 +141,125 @@ async function listeOku(db, konu) {
   return results.map((k) => ({ number: k.numara, title: k.baslik, url: null, body: k.aciklama, state: k.durum, alanlar: coz(k.alanlar, {}), sira: k.sira, eskiUrl: k.eski_url, olusturma: k.olusturma, guncelleme: k.guncelleme }));
 }
 
-async function geriYukle(db, konu, paket) {
+/* ---------------- İÇE AKTARMA: çakışma denetimli (hiçbir şey körlemesine üzerine yazılmaz) ----------------
+ * Kimlik = sadeleştirilmiş başlık; Yazar / Tür / Sezon-Bölüm ikisinde de dolu ve farklıysa AYRI kayıt sayılır.
+ *  ayni    : içerik birebir aynı → asla eklenmez/yazılmaz.
+ *  bicim   : yalnızca boşluk/satır sonu farkı → dosyada satır sayısı fazlaysa varsayılan "güncelle" (kaybolan paragrafları onarır).
+ *  farkli  : aynı kayıt, içerik farklı → varsayılan "atla"; istenirse "güncelle" ya da "yeni olarak ekle".
+ *  numara  : aynı numara, farklı başlık → varsayılan "atla" (yeniden adlandırılmış olabilir).
+ *  yeni    : eşleşme yok → varsayılan "ekle" (numara boşsa korunur: sayfa adresi ve yorumlar bozulmaz).
+ */
+const AYIRICI_ALANLAR = ["Yazar", "Tür", "Sezon/Bölüm"];
+const sade = (m) => String(m ?? "").normalize("NFC").toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const bosluksuz = (m) => String(m ?? "").replace(/\s+/g, " ").trim();
+const satirSayisi = (m) => (String(m ?? "").trim().match(/\n/g) || []).length;
+const ayriKayitMi = (a, b) => AYIRICI_ALANLAR.some((ad) => sade(a[ad]) && sade(b[ad]) && sade(a[ad]) !== sade(b[ad]));
+
+function farklar(eski, yeni, sutunlar) {
+  const liste = [];
+  if (bosluksuz(eski.title) !== bosluksuz(yeni.title)) liste.push({ alan: "Başlık", eski: eski.title, yeni: yeni.title });
+  if (bosluksuz(eski.body) !== bosluksuz(yeni.body)) liste.push({ alan: "Açıklama", eski: eski.body, yeni: yeni.body });
+  for (const ad of sutunlar) {
+    const x = String(eski.alanlar[ad] ?? ""), y = String(yeni.alanlar[ad] ?? "");
+    if (x.trim() !== y.trim()) liste.push({ alan: ad, eski: x, yeni: y });
+  }
+  return liste;
+}
+
+async function planla(db, konu, paket, secilenSutunlar) {
+  const tanimlar = await alanlariOku(db, konu);
+  const mevcut = await listeOku(db, konu);
+  const bilinen = new Set(tanimlar.map((t) => t.name));
+  const gelenTanimlar = (paket.alanTanimlari || []).filter((a) => a && ALAN_TIPLERI.includes(a.dataType) && !bilinen.has(String(a.name)));
+  // Seçim belirtilmediyse: boş veritabanına geri yüklemede (felaket kurtarma) tüm sütunlar kurulur; dolu veritabanına kendiliğinden sütun EKLENMEZ.
+  const eklenecekTanimlar = gelenTanimlar.filter((a) => (Array.isArray(secilenSutunlar) ? secilenSutunlar.includes(a.name) : !mevcut.length));
+  const sutunlar = [...bilinen, ...eklenecekTanimlar.map((a) => a.name)];
+  const numaraya = new Map(mevcut.map((k) => [k.number, k]));
+  const basliga = new Map();
+  for (const k of mevcut) { const a = sade(k.title); if (!basliga.has(a)) basliga.set(a, []); basliga.get(a).push(k); }
+  const dosyadaGorulen = new Set();
+
+  const satirlar = (paket.kayitlar || []).map((ham, sira) => {
+    if (!String(ham?.title || "").trim()) throw istekHatasi(`Başlıksız kayıt: ${JSON.stringify(ham).slice(0, 120)}`);
+    const alanlar = {};
+    for (const [ad, v] of Object.entries(ham.alanlar || {})) if (sutunlar.includes(ad) && v !== "" && v !== null) alanlar[ad] = v;
+    const k = { ...ham, title: String(ham.title).trim(), body: String(ham.body || ""), alanlar };
+    const imza = JSON.stringify([sade(k.title), bosluksuz(k.body), sutunlar.map((a) => String(alanlar[a] ?? "").trim())]);
+    if (dosyadaGorulen.has(imza)) return { sira, k, tur: "ayni", neden: "Dosyada iki kez var.", eslesen: null, farklar: [] };
+    dosyadaGorulen.add(imza);
+
+    const adaylar = (basliga.get(sade(k.title)) || []).filter((m) => !ayriKayitMi(m.alanlar, alanlar));
+    const birebir = adaylar.find((m) => !farklar(m, k, sutunlar).length);
+    const eslesen = birebir || adaylar.find((m) => m.number === k.number) || adaylar[0];
+    if (eslesen) {
+      // Dosyadaki BOŞ alanlar mevcut veriyi silmez: fark sayılmaz.
+      const hepsi = farklar(eslesen, k, sutunlar);
+      const fark = hepsi.filter((f) => String(f.yeni ?? "").trim() !== "");
+      const bicim = !fark.length && satirSayisi(k.body) > satirSayisi(eslesen.body) && bosluksuz(k.body) === bosluksuz(eslesen.body);
+      if (bicim) return { sira, k, tur: "bicim", neden: "Satır sonları geri gelecek.", eslesen, farklar: [] };
+      if (!fark.length) return { sira, k, tur: "ayni", neden: "Zaten var.", eslesen, farklar: [] };
+      return { sira, k, tur: "farkli", neden: `#${eslesen.number} ile aynı ad.`, eslesen, farklar: fark };
+    }
+    const ayniNumara = numaraya.get(k.number);
+    if (ayniNumara && sade(ayniNumara.title) !== sade(k.title)) {
+      return { sira, k, tur: "numara", neden: `#${k.number} şu anda "${ayniNumara.title}".`, eslesen: ayniNumara, farklar: farklar(ayniNumara, k, sutunlar).filter((f) => String(f.yeni ?? "").trim() !== "") };
+    }
+    return { sira, k, tur: "yeni", neden: "", eslesen: null, farklar: [] };
+  });
+  return { satirlar, yeniSutunlar: gelenTanimlar, eklenecekTanimlar, tanimlar, mevcut };
+}
+
+const VARSAYILAN_KARAR = { yeni: "ekle", bicim: "guncelle", farkli: "atla", numara: "atla", ayni: "atla" };
+const IZINLI_KARAR = { yeni: ["ekle", "atla"], bicim: ["guncelle", "atla"], farkli: ["atla", "guncelle", "ekle"], numara: ["atla", "guncelle", "ekle"], ayni: ["atla"] };
+
+async function onizle(db, konu, paket, secilenSutunlar) {
+  const p = await planla(db, konu, paket, secilenSutunlar);
+  return {
+    yeniSutunlar: p.yeniSutunlar.map((a) => ({ ad: a.name, tip: a.dataType, secili: p.eklenecekTanimlar.includes(a), dolu: (paket.kayitlar || []).filter((k) => String(k?.alanlar?.[a.name] ?? "").trim()).length })),
+    satirlar: p.satirlar.map((s) => ({ sira: s.sira, tur: s.tur, neden: s.neden, numara: s.k.number, baslik: s.k.title, eslesen: s.eslesen?.number ?? null, farklar: s.farklar, karar: VARSAYILAN_KARAR[s.tur] })),
+  };
+}
+
+async function iceAktar(db, konu, paket, kararlar = {}, secilenSutunlar) {
+  const p = await planla(db, konu, paket, secilenSutunlar);
   const sorgular = [];
-  for (const a of paket.alanTanimlari || []) {
-    sorgular.push(db.prepare(`INSERT OR REPLACE INTO ${konu}_alanlar (ad, tip, secenekler, sira) VALUES (?,?,?,?)`).bind(String(a.name), a.dataType, JSON.stringify(a.options || []), Number(a.sira) || 0));
+  const sayi = { eklendi: 0, guncellendi: 0, atlandi: 0 };
+  const dolu = new Set(p.mevcut.map((k) => k.number));
+  let sira = p.tanimlar.reduce((m, t) => Math.max(m, t.sira + 1), 0);
+  for (const a of p.eklenecekTanimlar) {
+    sorgular.push(db.prepare(`INSERT OR IGNORE INTO ${konu}_alanlar (ad, tip, secenekler, sira) VALUES (?,?,?,?)`).bind(String(a.name).slice(0, 40), a.dataType, JSON.stringify(a.options || []), sira++));
   }
-  for (const k of paket.kayitlar || []) {
-    if (!Number.isInteger(k.number) || !String(k.title || "").trim()) throw istekHatasi(`Geçersiz kayıt: ${JSON.stringify(k).slice(0, 120)}`);
-    sorgular.push(db.prepare(`INSERT OR REPLACE INTO ${konu}_kayitlari (numara, baslik, aciklama, alanlar, durum, sira, eski_url, olusturma, guncelleme) VALUES (?,?,?,?,?,?,?,COALESCE(?,datetime('now')),COALESCE(?,datetime('now')))`)
-      .bind(k.number, String(k.title), String(k.body || ""), JSON.stringify(k.alanlar || {}), k.state || "OPEN", Number(k.sira) || 0, k.eskiUrl || null, k.olusturma || null, k.guncelleme || null));
+  const tumTanimlar = [...p.tanimlar, ...p.eklenecekTanimlar.map((a) => ({ name: a.name, dataType: a.dataType, options: [...(a.options || [])] }))];
+  const secenekDegisen = new Set();
+  const secenekEkle = (alanlar) => {
+    for (const t of tumTanimlar) {
+      const v = alanlar[t.name];
+      if (t.dataType === "SINGLE_SELECT" && v && !t.options.includes(String(v))) { t.options.push(String(v)); secenekDegisen.add(t); }
+    }
+  };
+  const numarasiz = [];
+  for (const s of p.satirlar) {
+    const karar = IZINLI_KARAR[s.tur].includes(kararlar[s.sira]) ? kararlar[s.sira] : VARSAYILAN_KARAR[s.tur];
+    const k = s.k;
+    if (karar === "atla") { sayi.atlandi++; continue; }
+    secenekEkle(k.alanlar);
+    if (karar === "guncelle") {
+      const e = s.eslesen;
+      sorgular.push(db.prepare(`UPDATE ${konu}_kayitlari SET baslik = ?, aciklama = ?, alanlar = ?, guncelleme = datetime('now') WHERE numara = ?`)
+        .bind(k.title, k.body.trim() ? k.body : e.body, JSON.stringify({ ...e.alanlar, ...k.alanlar }), e.number));
+      sayi.guncellendi++;
+      continue;
+    }
+    const numara = Number.isInteger(k.number) && k.number > 0 && !dolu.has(k.number) ? k.number : null;
+    const sorgu = db.prepare(`INSERT INTO ${konu}_kayitlari (numara, baslik, aciklama, alanlar, durum, sira, eski_url, olusturma, guncelleme) VALUES (?,?,?,?,?,?,?,COALESCE(?,datetime('now')),COALESCE(?,datetime('now')))`)
+      .bind(numara, k.title, k.body, JSON.stringify(k.alanlar), k.state || "OPEN", Number(k.sira) || 0, k.eskiUrl || null, k.olusturma || null, k.guncelleme || null);
+    if (numara) { dolu.add(numara); sorgular.push(sorgu); } else numarasiz.push(sorgu);   // önce numaralılar: otomatik numara onları ezmesin
+    sayi.eklendi++;
   }
+  sorgular.push(...numarasiz, ...secenekSorgulari(db, konu, [...secenekDegisen]));
   // D1 batch tek işlemdir: ya hepsi yazılır ya hiçbiri.
   if (sorgular.length) await db.batch([...sorgular, surumArtir(db, konu)]);
-  return (paket.kayitlar || []).length;
+  return sayi;
 }
 
 async function yonlendir(request, env, url) {
@@ -190,11 +298,17 @@ async function yonlendir(request, env, url) {
     let body;
     try { body = await request.json(); } catch { throw istekHatasi("Geçersiz istek gövdesi (JSON bekleniyor)."); }
 
-    if (yol === "/ice-aktar") {
-      if (body?.bicim !== "izleme-okuma-yedek") throw istekHatasi("Bu dosya bir İzleme/Okuma yedeği değil.");
-      const sayilar = {};
-      for (const k of KONULAR) if (body[k]) sayilar[k] = await geriYukle(db, k, body[k]);
-      return { basarili: true, sayilar };
+    if (yol === "/ice-aktar" || yol === "/ice-aktar-onizle") {
+      const paket = body?.paket || body;
+      if (paket?.bicim !== "izleme-okuma-yedek") throw istekHatasi("Bu dosya bir İzleme/Okuma yedeği değil.");
+      const sonuc = {};
+      for (const k of KONULAR) {
+        if (!paket[k]) continue;
+        sonuc[k] = yol === "/ice-aktar"
+          ? await iceAktar(db, k, paket[k], body.kararlar?.[k], body.sutunlar?.[k])
+          : await onizle(db, k, paket[k], body.sutunlar?.[k]);
+      }
+      return yol === "/ice-aktar" ? { basarili: true, sayilar: sonuc } : { konular: sonuc };
     }
 
     const konu = konuDogrula(body?.project);
@@ -206,6 +320,12 @@ async function yonlendir(request, env, url) {
       if (!baslik) throw istekHatasi("Başlık zorunludur.");
       const tanimlar = await alanlariOku(db, konu);
       const { degerler, sonuclar, yeniSecenekler } = alanlariDogrula(tanimlar, body.alanlar, {});
+      if (!body.zorla) {
+        const aday = { title: baslik, body: String(body.aciklama || ""), alanlar: degerler };
+        const adlar = tanimlar.map((t) => t.name);
+        const ayni = (await listeOku(db, konu)).find((m) => sade(m.title) === sade(baslik) && !farklar(m, aday, adlar).some((f) => f.alan !== "Başlık"));
+        if (ayni) throw istekHatasi(`Bu kayıt birebir aynı hâliyle zaten var (#${ayni.number}).`, 409);
+      }
       const [ekle] = await db.batch([
         db.prepare(`INSERT INTO ${konu}_kayitlari (baslik, aciklama, alanlar, sira) SELECT ?, ?, ?, COALESCE(MAX(sira), 0) + 1 FROM ${konu}_kayitlari RETURNING numara`).bind(baslik, String(body.aciklama || ""), JSON.stringify(degerler)),
         ...secenekSorgulari(db, konu, yeniSecenekler),

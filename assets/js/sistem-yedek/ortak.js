@@ -142,6 +142,25 @@ export function ikon(ad) {
  * Tutarlı düğme: sy-btn + varyant (birincil | ikincil | tehlike | tehlike-hafif | hayalet) + isteğe bağlı ikon.
  * Tüm düğmeler en az 44px yüksekliğindedir (dokunma hedefi) ve koyu/açık temada okunur renkler taşır.
  */
+/** Arama kutulu, kaydırmalı ve paylı (çubuklu) liste. satirlar: [{ad, metin, deger}] */
+export function aramaliListe(satirlar, yerTutucu) {
+  const toplam = satirlar.reduce((n, s) => n + (Number(s.deger) || 0), 0);
+  const girdi = el("input", { type: "search", class: "sy-girdi", placeholder: yerTutucu, "aria-label": yerTutucu, autocomplete: "off" });
+  const ul = el("ul", { class: "sy-al-liste" });
+  const ciz = () => {
+    const q = girdi.value.trim().toLocaleLowerCase("tr");
+    const gorunen = satirlar.filter((s) => !q || s.ad.toLocaleLowerCase("tr").includes(q));
+    ul.replaceChildren(...(gorunen.length ? gorunen.map((s) => {
+      const pay = toplam ? Math.round((Number(s.deger) / toplam) * 100) : 0;
+      return el("li", {}, el("span", { class: "sy-al-ad", text: s.ad }), el("span", { class: "muted", text: `${s.metin} · %${pay}` }),
+        el("progress", { class: "sy-cubuk sy-cubuk--ince", max: "100", value: String(pay), "aria-label": `${s.ad} payı` }));
+    }) : [el("li", { class: "muted", text: "Eşleşen yok." })]));
+  };
+  girdi.addEventListener("input", ciz);
+  ciz();
+  return el("div", { class: "sy-al" }, girdi, ul);
+}
+
 export function dugme({ metin, ikonAdi, tur = "ikincil", kucuk = false, ...oz } = {}) {
   const b = el("button", { type: "button", ...oz, class: `sy-btn sy-btn--${tur}${kucuk ? " sy-btn--kucuk" : ""}${oz.class ? ` ${oz.class}` : ""}` });
   if (ikonAdi) b.append(ikon(ikonAdi));
@@ -252,5 +271,7 @@ export const BILESENLER = [
   { id: "gundem", ikon: "🧭", ad: "Gündem 360 verileri", aciklama: "Kaynak seçimleri, özel kaynaklar, okundu işaretleri, okuma listesi (haber içeriği DEĞİL). Tam sistem yedeğinde herkesinki + Worker ayarları; kişisel yedekte yalnızca SENİN verilerin." },
   { id: "makbuzlar", ikon: "🧾", ad: "Silme Makbuzları (KVKK)", aciklama: "Anonim silme makbuzları (10 yıl yasal saklama), makbuz silme günlüğü, saklama ayarı ve e-posta→kimlik özeti için gizli tuz. YALNIZCA Site Sahibi. Geri yüklemede (İçe aktar) mevcut makbuzlar ezilmez, mühürler korunur. Paketi gizli tut." },
   { id: "profil", ikon: "🎓", ad: "Profil (belgeler, bağlantılar, dosyalar)", aciklama: "Profilim sekmesindeki tüm belgeler, etkinlikler, bağlantılar, klasörler ve R2 dosyaları: her belge için PDF bilgi formu + orijinal dosyalar (profil/Belgeler/…) ve geri yüklemek için profil/_yedek/profil.json. İçe aktarırken profil bölümü ayrıca geri yüklenir. YALNIZCA Site Sahibi." },
+  { id: "d1_izleme", ikon: "🎬", ad: "İzlediklerim (Cloudflare D1)", aciklama: "JSON (geri yüklenebilir) + CSV + Markdown. Geri yükleme: İzleme ve Okuma Yönetimi › Yedek." },
+  { id: "d1_okuma", ikon: "📖", ad: "Okuduklarım (Cloudflare D1)", aciklama: "JSON (geri yüklenebilir) + CSV + Markdown. Geri yükleme: İzleme ve Okuma Yönetimi › Yedek." },
   { id: "github", ikon: "🐙", ad: "GitHub Kaynak Kodu (.zip)", aciklama: "Site deposunun güncel kodu, tek zip olarak." },
 ];

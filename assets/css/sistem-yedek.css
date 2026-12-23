@@ -157,7 +157,9 @@
 .sy-detay > summary::after { content: "▸"; margin-left: auto; color: var(--muted); transition: transform .15s; }
 .sy-detay[open] > summary::after { transform: rotate(90deg); }
 .sy-detay-govde { padding: 0 14px 14px; display: grid; gap: 12px; }
-.sy-filtre { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px); gap: 10px; }
+.sy-filtre { display: flex; flex-wrap: wrap; gap: 10px; }
+.sy-filtre > .sy-arama { flex: 1 1 220px; min-width: 0; }
+.sy-filtre > select { flex: 1 1 180px; max-width: 100%; }
 .sy-filtre select { min-height: 44px; padding: 0 10px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--sy-cizgi); border-radius: var(--radius-md, 12px); }
 .sy-cipler { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .sy-sec {
@@ -498,4 +500,12 @@
 .sy-gy-silme { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem 1rem; align-items: end; margin-top: .6rem; }
 @media (max-width: 560px) { .sy-gy-silme { grid-template-columns: minmax(0, 1fr); } }
 .sy-gy-kart .sy-eylemler { flex-wrap: wrap; }
-.sy-kota-liste--kaydir, .sy-wk-kaydir { max-height: none; overflow: visible; }
+
+/* Arama kutulu, kaydırmalı listeler (Worker istekleri, R2) */
+.sy-al { display: grid; gap: .5rem; margin-top: .6rem; }
+.sy-al .sy-girdi { min-height: 2.5rem; }
+.sy-al-liste { list-style: none; margin: 0; padding: 0 .3rem 0 0; max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
+.sy-al-liste li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .6rem; padding: .45rem 0; border-bottom: 1px dashed var(--sy-cizgi); font-size: .9rem; }
+.sy-al-liste progress { grid-column: 1 / -1; }
+.sy-al-ad { overflow-wrap: anywhere; }
+.ka-acilir-ust { cursor: pointer; }

@@ -304,8 +304,20 @@ export function dosyaAdi() {
  * @param {object} p { bilesenler:Set<string>, kapsam:'kendi'|'secili'|'tum', hedefler:string[] (kapsam='secili' iken üye id'leri), hedefAdlari:string[], hassas:boolean, bicimler:{json,sql}, alici, ilerleme(fn), sinyal }
  * @returns {Promise<{boyut:number, blob:Blob|null, ozet:object}>}
  */
-export async function yedekAl({ bilesenler, kapsam, hedefler = [], hedefAdlari = [], hassas, bicimler, alici, ilerleme, sinyal, ekDosyalar = [], sadeceEk = false }) {
+export async function yedekAl({ bilesenler, kapsam, hedefler = [], hedefAdlari = [], hassas, bicimler, alici, ilerleme: bildir, sinyal, ekDosyalar = [], sadeceEk = false }) {
   const secili = new Set(bilesenler);
+  // Yaklaşık genel yüzde: veritabanı 0-45, R2 45-85, GitHub 85-95, paketleme 95-100.
+  let sonYuzde = 0, tabloNo = 0, tabloAdet = 1;
+  const ilerleme = (o) => {
+    const a = o.asama || "", r = a.match(/\((\d+)\/(\d+)\)/);
+    let y = sonYuzde;
+    if (a.startsWith("Veritabanı (")) y = 2 + Math.round((43 * tabloNo++) / tabloAdet);
+    else if (a.startsWith("R2") && r) y = 45 + Math.round((40 * Number(r[1])) / Number(r[2]));
+    else if (a.startsWith("GitHub") || a.startsWith("İçerik")) y = 88;
+    else if (a.startsWith("Paket")) y = 97;
+    sonYuzde = Math.max(sonYuzde, Math.min(99, y));
+    bildir({ ...o, yuzde: sonYuzde });
+  };
   const { data: oturum, error } = await supabase.rpc("sistem_export_baslat", {
     p_bilesenler: [...secili], p_kapsam: kapsam, p_hassas: !!hassas, p_hedefler: kapsam === "secili" ? hedefler : [],
   });
@@ -326,6 +338,7 @@ export async function yedekAl({ bilesenler, kapsam, hedefler = [], hedefAdlari =
       const { data: tablolar, error: te } = await supabase.rpc("sistem_export_tablo_listesi", { p_id: oturum });
       if (te) throw new Error(hataMetni(te));
       if (!bicimler.json && !bicimler.sql) throw new Error("Veritabanı için en az bir biçim (JSON / SQL) seç.");
+      tabloAdet = Math.max(1, (tablolar || []).length * ((bicimler.json ? 1 : 0) + (bicimler.sql ? 1 : 0)));
       await veritabaniYaz(zip, oturum, tablolar || [], bicimler, ilerleme, sinyal, ozet);
     }
     if (!sadeceEk && (secili.has("r2") || secili.has("notlar") || secili.has("akademik"))) {
