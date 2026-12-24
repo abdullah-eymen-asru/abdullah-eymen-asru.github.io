@@ -41,8 +41,8 @@ async function kur() {
 
   function sekmeCiz() {
     anaCubuk.replaceChildren(); if (!moderator) anaCubuk.hidden = true;
-    [["benim", "💬 Yorumlarım"], ...(moderator ? [["yonetim", "🛡 Yorum yönetimi"]] : [])].forEach(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.ana = id; durum.tur = "blog"; sekmeCiz(); yukle(); }); b.setAttribute("aria-pressed", String(durum.ana === id)); anaCubuk.append(b); });
-    turCubuk.replaceChildren(...TURLER.map(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.tur = id; sekmeCiz(); ciz(); }); b.setAttribute("aria-pressed", String(durum.tur === id)); return b; }));
+    [["benim", "💬 Yorumlarım"], ...(moderator ? [["yonetim", "🛡 Yorum yönetimi"]] : [])].forEach(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.ana = id; durum.tur = "blog"; durum.turSecildi = false; sekmeCiz(); yukle(); }); b.setAttribute("aria-pressed", String(durum.ana === id)); anaCubuk.append(b); });
+    turCubuk.replaceChildren(...TURLER.map(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.tur = id; durum.turSecildi = true; sekmeCiz(); ciz(); }); b.setAttribute("aria-pressed", String(durum.tur === id)); return b; }));
   }
   async function yukle() {
     alan.replaceChildren(el("p", "yk-soluk", "Yükleniyor…")); bildir("");
@@ -50,7 +50,9 @@ async function kur() {
     const arg = { p_ara: durum.ara || null, p_anahtarlar: eslesen.length ? eslesen : null };
     const { data, error } = durum.ana === "benim" ? await supabase.rpc("yorumlarim_listele", arg) : await supabase.rpc("yorum_yonetim_listele", arg);
     if (error) { alan.replaceChildren(el("p", "yk-soluk", trHata(error))); veri = []; return; }
-    veri = data || []; ciz();
+    veri = data || [];
+    if (!durum.turSecildi && veri.length) durum.tur = (TURLER.find(([id]) => veri.some((y) => turBul(y.icerik_anahtari) === id)) || TURLER[0])[0];
+    ciz();
   }
   function yorumSatiri(y) {
     const k = el("article", `yk-yorum${y.gizli ? " yk-gizli" : ""}`), m = el("p", "yk-metin", y.metin), e = el("div", "yk-eylem");
@@ -64,6 +66,28 @@ async function kur() {
         dg("🗑 Sil", "yk-kucuk yk-tehlike", async () => { if (!window.confirm("Bu yorum kalıcı olarak silinsin mi?")) return; const r = await supabase.rpc("yorum_sil", { p_id: y.id }); if (r.error) bildir(trHata(r.error), true); else await yukle(); }));
     }
     return k;
+  }
+  /* Yönetim görünümü: her kaydın "klasörü" içinde yorumlar kullanıcıya göre ayrılır; kullanıcının o kayıttaki tüm yorumları tek seferde gizlenip silinebilir. */
+  function kullaniciGruplari(kap, liste) {
+    const kisiler = new Map();
+    for (const y of liste) { const k = y.yazar || `${y.ad}|${y.anonim ? 1 : 0}`; if (!kisiler.has(k)) kisiler.set(k, []); kisiler.get(k).push(y); }
+    for (const l of [...kisiler.values()].sort((a, b) => String(a[0].ad).localeCompare(String(b[0].ad), "tr"))) {
+      const d = el("details", "yk-grup yk-kisi"); d.open = kisiler.size <= 3 || !!durum.ara;
+      d.append(el("summary", null, `👤 ${l[0].ad}${l.every((y) => y.anonim) ? " (anonim)" : ""} (${l.length})`));
+      const ic = el("div", "yk-grup-liste");
+      if (l.length > 1) {
+        const toplu = el("div", "yk-eylem"), gizle = l.some((y) => !y.gizli);
+        toplu.append(dg(gizle ? "🙈 Hepsini gizle" : "👁 Hepsini göster", "yk-kucuk", () => topluIslem(l, (y) => supabase.rpc("yorum_gizle", { p_id: y.id, p_gizli: gizle }))),
+          dg("🗑 Hepsini sil", "yk-kucuk yk-tehlike", () => { if (window.confirm(`${l[0].ad} adlı kullanıcının buradaki ${l.length} yorumu kalıcı olarak silinsin mi?`)) topluIslem(l, (y) => supabase.rpc("yorum_sil", { p_id: y.id })); }));
+        ic.append(toplu);
+      }
+      l.forEach((y) => ic.append(yorumSatiri(y))); d.append(ic); kap.append(d);
+    }
+  }
+  async function topluIslem(liste, is) {
+    let hata = null;
+    for (const y of liste) { const r = await is(y); if (r.error) { hata = r.error; if (!/bulunamad/i.test(r.error.message || "")) break; hata = null; } }   // üst yorum silinince yanıtı da gitmiş olabilir
+    await yukle(); if (hata) bildir(trHata(hata), true);
   }
   function ciz() {
     alan.replaceChildren();
@@ -82,7 +106,9 @@ async function kur() {
       liste = [...liste].sort((a, b) => (durum.sira === "eski" ? a.tarih.localeCompare(b.tarih) : b.tarih.localeCompare(a.tarih)));
       const d = el("details", "yk-grup"); d.open = gruplar.size <= 3 || !!durum.ara;
       const s = el("summary", null, `${baslikBul(adres)} (${liste.length})`), a = el("a", "yk-link", durum.tur === "liste" ? " ↗ kayda git" : " ↗ yazıya git"); a.href = adres; s.append(a); d.append(s);
-      const g = el("div", "yk-grup-liste"); liste.forEach((y) => g.append(yorumSatiri(y))); d.append(g); alan.append(d);
+      const g = el("div", "yk-grup-liste");
+      if (durum.ana === "yonetim") kullaniciGruplari(g, liste); else liste.forEach((y) => g.append(yorumSatiri(y)));
+      d.append(g); alan.append(d);
     });
   }
   let z; ara.addEventListener("input", () => { clearTimeout(z); z = setTimeout(() => { durum.ara = ara.value.trim(); yukle(); }, 300); });

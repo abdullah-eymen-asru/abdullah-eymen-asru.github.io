@@ -484,6 +484,11 @@ async function pfHerkeseAcik(env, istek, yol) {
   try { await kotaRezerve(env, "B", 1); } catch { return yok(429, "Kota dolu."); }
   let nesne = await env.MY_R2_BUCKET.get(anahtar);
   if (!nesne && anahtar.startsWith("public/profil/belgeler/")) nesne = await env.MY_R2_BUCKET.get(anahtar.replace("public/profil/belgeler/", "public/profil/"));   // eski düzen
+  // Veritabanı "herkese açık" diyor ama dosya özel önekte kalmışsa (eski kaydetme hatası) yine sun. Yetki kararını yukarıdaki *_dosya_coz verdi.
+  if (!nesne && anahtar.startsWith("public/")) {
+    const ozel = anahtar.replace(/^public\//, "private/");
+    nesne = await env.MY_R2_BUCKET.get(ozel) || (ozel.startsWith("private/profil/belgeler/") ? await env.MY_R2_BUCKET.get(ozel.replace("private/profil/belgeler/", "private/profil/")) : null);
+  }
   if (!nesne) return yok(404, "Bulunamadı.");
   const tur = pfTur(ad), gomulebilir = tur !== "application/octet-stream" && u.searchParams.get("indir") !== "1";
   return new Response(nesne.body, { status: 200, headers: {

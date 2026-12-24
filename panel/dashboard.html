@@ -452,6 +452,18 @@ permalink: "/panel/dashboard.html"
               <div class="gy-onizleme-baslik">✅ Kayıt eklendi</div>
               <p class="muted" id="iy-basari-metin"></p>
             </div>
+          
+            <details class="gy-onizleme-kutusu csp-mb-20" id="iy-aktar-kutu">
+              <summary><strong>📥 Dosyadan toplu içe aktar</strong> (CSV ya da JSON yedeği)</summary>
+              <p class="muted">CSV seçili listeye (İzlediklerim / Okuduklarım) aktarılır; ilk satırda "Başlık" sütunu olmalı. Yazmadan önce neyin ekleneceği gösterilir.</p>
+              <button type="button" class="btn-secondary csp-w-auto" id="iy-sablon-btn">⬇ Boş CSV şablonu</button>
+              <div class="form-field">
+                <label for="iy-aktar-dosya">Dosya</label>
+                <input id="iy-aktar-dosya" type="file" accept=".csv,.tsv,.json,text/csv,application/json">
+              </div>
+              <div id="iy-aktar-message" class="auth-message" role="status" hidden></div>
+              <div id="iy-aktar-onizleme"></div>
+            </details>
           </section>
 
           <section id="iy-mod-mevcut" class="panel-section" hidden>
@@ -1741,15 +1753,10 @@ permalink: "/panel/dashboard.html"
             <textarea id="body_md" name="body_md" rows="10"></textarea>
           </div>
           <div class="form-field">
-            <label for="dosya">Ek Dosya (opsiyonel, küçük/orta boy dosyalar için)</label>
-            <input id="dosya" name="dosya" type="file">
-          </div>
-          <div class="form-field">
             <label for="harici_dosya_url">50GB gibi çok büyük dosya için harici link (opsiyonel)</label>
             <input id="harici_dosya_url" name="harici_dosya_url" type="url" placeholder="https://pub-xxxx.r2.dev/dosya-adi.zip">
             <p class="muted csp-m-2-0-0-fs085">
-              Dosyayı Supabase yerine Cloudflare R2'ye yüklediysen oradan aldığın linki buraya yapıştır.
-              Yukarıdaki "Ek Dosya" alanıyla aynı anda kullanma.
+              Aşağıdaki "📎 R2 dosyaları" paneli yerine dışarıdaki bir bağlantıyı vermek istersen buraya yapıştır.
             </p>
           </div>
           <div class="form-field">

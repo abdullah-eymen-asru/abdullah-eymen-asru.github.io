@@ -138,6 +138,8 @@ export async function workerSina(w, { jeton = "", yonetici = false } = {}) {
   const veri = secilen?.veri && typeof secilen.veri === "object" ? secilen.veri : null;
   const eksik = eksikSecretlar(o, veri);
   let { seviye, metin } = ozetle(kod, { ms, denemeler, etiket: o.etiket, secilenYol: secilen?.yol, yavasMs: o.render ? YAVAS_MS.dis : YAVAS_MS.worker });
+  // Render arkasındaki Worker'da uzun ilk yanıt, ücretsiz sunucunun uykudan uyanmasıdır; arıza değildir.
+  if (o.render && kod === "ok" && ms > YAVAS_MS.dis) { seviye = "ok"; metin = `yanıt veriyor · ${ms} ms (Render sunucusu uykudan uyandı; sonraki sınama hızlı olur)`; }
   if (kod === "ok" && eksik.zorunlu.length) { seviye = "hata"; metin = `ayakta · ${ms} ms ama ŞU SECRET/AYAR EKSİK: ${eksik.zorunlu.map((e) => `${e.ad} (${e.etki})`).join("; ")}`; kod = "secret_eksik"; }
   else if (kod === "ok" && eksik.istege.length) metin += " · İsteğe bağlı ek servis kapalı";
   else if (kod === "ok" && eksik.bilinen) metin += " · tanımlı Secret'ların hepsi görünüyor";

@@ -762,6 +762,27 @@ async function workerLimitKullanim(env, kimlik, cors) {
   return json({ ...k, sert_destek: !!env.CF_WORKERS_TOKEN }, 200, cors);
 }
 
+/** D1 günlük okuma/yazma (UTC günü) ve veritabanı boyutları — Cloudflare Analytics'ten; birkaç dakika gecikmeli. */
+async function d1Kota(env, kimlik, cors) {
+  if (!(await istatistikYetkiliMi(env, kimlik))) return json({ error: "Bu istatistikleri görme yetkin yok." }, 403, cors);
+  if (!env.CF_ACCOUNT_ID || !env.CF_API_TOKEN) return json({ yapilandirilmadi: true }, 200, cors);
+  const gunMetni = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const bugun = gunMetni(Date.now()), hafta = gunMetni(Date.now() - 7 * 86400000);
+  const sorgu = `query($acc: string!, $bugun: Date!, $hafta: Date!) { viewer { accounts(filter: { accountTag: $acc }) {
+    kullanim: d1AnalyticsAdaptiveGroups(limit: 1000, filter: { date_geq: $bugun, date_leq: $bugun }) { sum { rowsRead rowsWritten readQueries writeQueries } dimensions { databaseId } }
+    depo: d1StorageAdaptiveGroups(limit: 1000, filter: { date_geq: $hafta, date_leq: $bugun }, orderBy: [date_DESC]) { max { databaseSizeBytes } dimensions { databaseId date } }
+  } } }`;
+  const r = await fetch("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { Authorization: `Bearer ${env.CF_API_TOKEN}`, "Content-Type": "application/json" }, body: JSON.stringify({ query: sorgu, variables: { acc: env.CF_ACCOUNT_ID, bugun, hafta } }) });
+  const g = await r.json().catch(() => ({}));
+  const hesap = g?.data?.viewer?.accounts?.[0];
+  if (!r.ok || g.errors?.length || !hesap) return json({ error: `Cloudflare Analytics okunamadı: ${g.errors?.[0]?.message || `HTTP ${r.status}`}` }, 502, cors);
+  const vt = {};
+  const al = (id) => (vt[id] ||= { id, okuma: 0, yazma: 0, okumaSorgu: 0, yazmaSorgu: 0, boyut: null });
+  for (const s of hesap.depo || []) { const v = al(s.dimensions.databaseId); if (v.boyut === null) v.boyut = s.max.databaseSizeBytes; }   // en yeni gün önce gelir
+  for (const s of hesap.kullanim || []) { const v = al(s.dimensions.databaseId); v.okuma += s.sum.rowsRead; v.yazma += s.sum.rowsWritten; v.okumaSorgu += s.sum.readQueries; v.yazmaSorgu += s.sum.writeQueries; }
+  return json({ gun: bugun, veritabanlari: Object.values(vt) }, 200, cors);
+}
+
 /* -------------------------------- giriş -------------------------------- */
 
 /**
@@ -1007,6 +1028,7 @@ export default {
       if (yol === "/kota") return await kotaGetir(env, kimlik, cors);
       if (yol === "/kota/analitik") return await kotaAnalitik(env, kimlik, cors);
       if (yol === "/r2/kota") return await r2Kota(env, kimlik, cors);
+      if (yol === "/d1-kota") return await d1Kota(env, kimlik, cors);
       if (yol === "/worker-limit/kullanim") return await workerLimitKullanim(env, kimlik, cors);
       if (yol === "/worker-sert/durum") return json({ yapilandirildi: !!(env.CF_ACCOUNT_ID && env.CF_WORKERS_TOKEN) }, 200, cors);
       if (yol === "/r2/gezgin") return await r2Gezgin(env, kimlik, url, cors);

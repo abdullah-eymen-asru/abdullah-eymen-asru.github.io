@@ -616,7 +616,7 @@ const onYuklenenler = new Set();
 function modulOnYukle(a) {
   const key = a?.dataset?.module, ham = key && MODULES[key]?.src;
   if (!ham) return;
-  let src; try { src = new URL(ham, import.meta.url).href; } catch { return; }
+  let src; try { src = import.meta.resolve ? import.meta.resolve(ham) : new URL(ham, import.meta.url).href; } catch { return; }   // resolve: import map'teki sürümlü adres
   if (!src || loadedModules.has(key) || onYuklenenler.has(src)) return;
   try { if (navigator.connection?.saveData) return; } catch { /* yok say */ }
   onYuklenenler.add(src);

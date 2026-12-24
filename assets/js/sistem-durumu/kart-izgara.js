@@ -112,8 +112,16 @@ export function izgaraKutusu({ id, baslik, aciklama, durumlar, kategoriler, aram
     kok, guncelle, yenidenKur(liste) { kartlar.clear(); izgara.replaceChildren(); kur(liste); },
     ogeler: () => [...kartlar.values()].map((g) => g.oge), kart: (k) => kartlar.get(k)?.oge, ciz,
     /** Tüm kartların düğmelerini sırayla (ya da paralel) çalıştırır; tek tek denetle düğmesiyle aynı işlev. */
-    async hepsiniCalistir({ paralel = true } = {}) {
-      const isler = [...kartlar.values()].filter((g) => g.oge.dugme).map((g) => async () => { try { const s = await g.oge.dugme.calistir(g.oge); if (s) guncelle(g.oge.kimlik, s); } catch (h) { console.error(h); } });
+    async hepsiniCalistir({ paralel = true, ilerleme } = {}) {
+      const liste = [...kartlar.values()].filter((g) => g.oge.dugme), bekleyen = new Set(liste.map((g) => g.oge));
+      const bildir = () => ilerleme?.(liste.length - bekleyen.size, liste.length, [...bekleyen].map((o) => o.baslik));
+      for (const g of liste) guncelle(g.oge.kimlik, { durumMetni: "Sınanıyor…", sonSinama: g.oge.sonSinama });
+      bildir();
+      const isler = liste.map((g) => async () => {
+        try { const s = await g.oge.dugme.calistir(g.oge); if (s) guncelle(g.oge.kimlik, s); }
+        catch (h) { console.error(h); guncelle(g.oge.kimlik, { seviye: "uyari", grup: "sorunlu", durumMetni: "Sınanamadı", metin: `Kontrol tamamlanamadı (${String(h?.message || "hata").slice(0, 100)}).` }); }
+        finally { bekleyen.delete(g.oge); bildir(); }
+      });
       if (paralel) await Promise.all(isler.map((f) => f())); else for (const f of isler) await f();
     },
   };

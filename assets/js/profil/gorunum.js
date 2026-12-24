@@ -43,7 +43,7 @@ function kapakKur(kap, oge) {
       const medya = await medyaDurumu();
       if (medya.acik === false || medya.gorsel_otomatik === false) return;      // site sahibi medyayı kapattıysa: yalnızca ikon, R2'ye istek yok
       if (gorsel) {
-        const img = el("img", { class: "pf-kapak-img", alt: "", loading: "lazy", decoding: "async", referrerpolicy: "no-referrer" });
+        const img = el("img", { class: "pf-kapak-img", alt: "", decoding: "async", referrerpolicy: "no-referrer" });
         img.src = await dosyaUrlCoz(oge, gorsel, { satirIci: true });
         img.addEventListener("load", () => kap.replaceChildren(img), { once: true });
       } else if (pdf) {

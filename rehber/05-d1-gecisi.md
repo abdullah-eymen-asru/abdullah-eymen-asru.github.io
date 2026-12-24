@@ -73,3 +73,13 @@ Panel → İzleme ve Okuma Yönetimi → **Sütunlar**: metin, sayı, tarih ya d
 **Geri yükleme:** Panel › İzleme ve Okuma Yönetimi › Yedek. Dosya seçilince önce önizleme çıkar; "Seçilenleri uygula" demeden hiçbir şey yazılmaz. Birebir aynı kayıt eklenmez, boş alanlar mevcut veriyi silmez.
 
 **Kaybolan satır sonlarını onarma:** Aynı ekranda `izleme-okuma-yedek.json` dosyasını seç. "Yalnızca satır/boşluk farkı (onarım)" grubu varsayılan olarak güncellenir. "Aynı ad, farklı içerik" grubunu varsayılan "Atla" hâlinde bırakırsan sonradan yaptığın düzenlemeler korunur.
+
+## D1 sağlık, kota ve gezgin (24.12.2026)
+
+- **Sistem Durumu › D1 Veritabanı:** D1'e gerçekten yazıp geri okur; tablo/satır sayıları ve boyut gösterir.
+  Sınırlar (varsayılan: ücretsiz plan) panelden değiştirilir ve D1'de `sistem_limitleri` tablosunda saklanır.
+  Tablolar ilk açılışta kendiliğinden oluşur, SQL çalıştırman gerekmez.
+- Günlük okuma/yazma sayaçları için `sistem-yedek-worker`'da `CF_ACCOUNT_ID` ve `CF_API_TOKEN`
+  (Account Analytics: Read) gerekir (bkz. `04-cloudflare-secretlar.md`).
+- **Sistem Yedeği › Depolama gezgini › D1 veritabanı:** tabloları yalnızca okur.
+- Güncellenen Worker'lar: `izleme-okuma-yonetim-worker`, `sistem-yedek-worker`, `r2-arsiv-worker`.

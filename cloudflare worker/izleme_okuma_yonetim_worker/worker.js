@@ -262,6 +262,57 @@ async function iceAktar(db, konu, paket, kararlar = {}, secilenSutunlar) {
   return sayi;
 }
 
+// ---- D1 sağlık sınaması ve düzenlenebilir kota sınırları (Sistem Durumu › D1 Veritabanı) ----
+// Varsayılanlar Workers Free planıdır; panelden değiştirilen değer veritabanında saklanır ve koddakinin yerine geçer.
+const D1_SINIR_VARSAYILAN = { okuma_gun: 5000000, yazma_gun: 100000, depo_toplam_bayt: 5 * 1024 ** 3, vt_bayt: 500 * 1024 ** 2 };
+const D1_DESTEK_SEMASI = ["CREATE TABLE IF NOT EXISTS sistem_limitleri (anahtar TEXT PRIMARY KEY, deger INTEGER NOT NULL)", "CREATE TABLE IF NOT EXISTS sistem_saglik (id INTEGER PRIMARY KEY, zaman TEXT NOT NULL)"];
+
+async function d1Sinirlar(db) {
+  const { results } = await db.prepare("SELECT anahtar, deger FROM sistem_limitleri").all();
+  return { ...D1_SINIR_VARSAYILAN, ...Object.fromEntries((results || []).filter((r) => r.anahtar in D1_SINIR_VARSAYILAN).map((r) => [r.anahtar, r.deger])) };
+}
+
+async function d1Durum(db) {
+  await db.batch(D1_DESTEK_SEMASI.map((q) => db.prepare(q)));
+  const saglik = {};
+  const olc = async (ad, fn) => { const t = Date.now(); try { const ek = await fn(); saglik[ad] = { ok: true, ms: Date.now() - t, ...ek }; } catch (h) { saglik[ad] = { ok: false, ms: Date.now() - t, hata: String(h?.message || h).slice(0, 200) }; } };
+  const imza = new Date().toISOString();
+  let boyut = null;
+  await olc("yazma", async () => { const r = await db.prepare("INSERT OR REPLACE INTO sistem_saglik (id, zaman) VALUES (1, ?)").bind(imza).run(); boyut = r.meta?.size_after ?? null; });
+  await olc("okuma", async () => { const r = await db.prepare("SELECT zaman FROM sistem_saglik WHERE id = 1").first(); if (r?.zaman !== imza) throw new Error("Yazılan değer geri okunamadı."); });
+  const { results: adlar } = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\' ORDER BY name").all();
+  const tablolar = [];
+  for (const { name } of adlar || []) {
+    if (!/^[a-z0-9_]+$/i.test(name)) continue;
+    tablolar.push({ ad: name, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).first()).n });
+  }
+  return { saglik, boyut_bayt: boyut, tablolar, sinirlar: await d1Sinirlar(db), varsayilan: D1_SINIR_VARSAYILAN, zaman: imza };
+}
+
+/** Depolama Gezgini: bir tablonun satırları (yalnızca okuma, sayfalı). Tablo adı şemada doğrulanır. */
+async function d1Satirlar(db, url) {
+  const tablo = url.searchParams.get("tablo") || "";
+  const ofset = Math.max(0, Number.parseInt(url.searchParams.get("ofset") || "0", 10) || 0);
+  const var_ = /^[a-z0-9_]+$/i.test(tablo) && !tablo.startsWith("_") && (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").bind(tablo).first());
+  if (!var_) throw istekHatasi("Tablo bulunamadı.", 404);
+  const { results } = await db.prepare(`SELECT * FROM "${tablo}" LIMIT 20 OFFSET ?`).bind(ofset).all();
+  return { satirlar: results || [] };
+}
+
+async function d1SinirKaydet(db, body) {
+  await db.batch(D1_DESTEK_SEMASI.map((q) => db.prepare(q)));
+  const sorgular = [];
+  for (const [ad, v] of Object.entries(body || {})) {
+    if (!(ad in D1_SINIR_VARSAYILAN)) continue;
+    if (v === null) sorgular.push(db.prepare("DELETE FROM sistem_limitleri WHERE anahtar = ?").bind(ad));
+    else if (Number.isInteger(v) && v > 0 && v <= Number.MAX_SAFE_INTEGER) sorgular.push(db.prepare("INSERT OR REPLACE INTO sistem_limitleri (anahtar, deger) VALUES (?, ?)").bind(ad, v));
+    else throw istekHatasi(`Geçersiz sınır değeri: ${ad}`);
+  }
+  if (!sorgular.length) throw istekHatasi("Kaydedilecek sınır yok.");
+  await db.batch(sorgular);
+  return { basarili: true, sinirlar: await d1Sinirlar(db) };
+}
+
 async function yonlendir(request, env, url) {
   const db = d1Bul(env);
   await semayiKur(db);
@@ -287,6 +338,8 @@ async function yonlendir(request, env, url) {
       for (const k of konular) paket[k] = { alanTanimlari: await alanlariOku(db, k), kayitlar: await listeOku(db, k) };
       return paket;
     }
+    if (yol === "/d1-durum") return await d1Durum(db);
+    if (yol === "/d1-satirlar") return await d1Satirlar(db, url);
     if (yol === "/tani") {
       const tani = {};
       for (const k of KONULAR) tani[k] = await db.prepare(`SELECT (SELECT COUNT(*) FROM ${k}_kayitlari) AS kayit, (SELECT COUNT(*) FROM ${k}_alanlar) AS alan, (SELECT surum FROM ${k}_surum WHERE id = 1) AS surum`).first();
@@ -297,6 +350,8 @@ async function yonlendir(request, env, url) {
   if (request.method === "POST") {
     let body;
     try { body = await request.json(); } catch { throw istekHatasi("Geçersiz istek gövdesi (JSON bekleniyor)."); }
+
+    if (yol === "/d1-limit") return await d1SinirKaydet(db, body);
 
     if (yol === "/ice-aktar" || yol === "/ice-aktar-onizle") {
       const paket = body?.paket || body;

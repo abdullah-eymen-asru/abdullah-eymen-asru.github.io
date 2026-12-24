@@ -705,10 +705,10 @@ zaten var, ekstra bir araca gerek yok:
 1. `/panel/admin.html` sayfasını aç (sadece admin rolündeki hesap görebilir).
 2. **"Yeni Özel İçerik / Makale Ekle"** formunu doldur: başlık, özet,
    (istersen) makale metni.
-3. **"Ek Dosya"** alanından dosyayı seç — bu, formu gönderdiğinde otomatik
-   olarak `ozel-dosyalar` adlı **private** Storage bucket'ına yüklenir
-   (bucket herkese kapalı, sadece admin ve içeriğe erişimi olan kullanıcılar
-   görebilir — bkz. `0001_schema_rbac_rls.sql` içindeki storage politikaları).
+3. Dosya eklemek için formdaki **"📎 R2 dosyaları"** panelini kullan: dosya
+   siteden doğrudan Cloudflare R2'ye yüklenir ve işaretlediklerin makaleye
+   eklenir. Eski makalelerde Supabase Storage'a yüklenmiş ekler indirilmeye
+   devam eder; yeni ek artık oraya yüklenmez.
 4. **"Erişim Verilecek Özel Üyeler"** listesinden dosyayı görmesini
    istediğin `special_user`/`admin` rolündeki hesapları işaretle. Her
    satırın sağında isteğe bağlı bir **tarih alanı** var — doldurursan o
@@ -734,8 +734,7 @@ işaretlenir; bu bilgi hem üyenin kendi panelinde hem (istersen)
 geçtiğinde erişimi **anında** kesilir (veritabanı seviyesinde), ilgili
 kayıt da en geç bir sonraki admin paneli ziyaretinde otomatik temizlenir.
 
-Bu akış küçük/orta boy dosyalar (Supabase Storage sınırları içinde) için
-tasarlandı. Çok büyük dosyalar (örn. 50GB) için aşağıdaki bölüme bak.
+Çok büyük dosyalar (örn. 50GB) için aşağıdaki bölüme bak.
 
 ---
 
@@ -759,8 +758,7 @@ gerekiyorsa, `0002_guvenlik_sikilastirma.sql` migration'ı ile eklenen
    `https://pub-xxxx.r2.dev/dosya-adi.zip` gibi) — ya da kendi domainini
    bağlayabilirsin (Cloudflare, "custom domain" bağlama seçeneği sunar).
 4. Aldığın linki, `/panel/admin.html`'deki içerik formunda **"50GB gibi çok
-   büyük dosya için harici link"** alanına yapıştır, "Ek Dosya" alanını
-   BOŞ bırak (ikisini aynı anda kullanma).
+   büyük dosya için harici link"** alanına yapıştır.
 5. Kullanıcı `/panel/ozel-icerik.html` sayfasında artık **"Büyük Dosyayı İndir
    (harici bağlantı)"** butonunu görür, tıklayınca doğrudan R2 linkine
    gider.

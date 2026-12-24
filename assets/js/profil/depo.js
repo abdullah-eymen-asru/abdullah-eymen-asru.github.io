@@ -76,7 +76,7 @@ export async function ogeKaydet(durum, bolum, oge, { istekGizli = false, kaldiri
   const yeniEtkin = etkinGizli(durum, bolum, k), eskiAdlar = new Set((eski?.dosyalar || []).map((d) => d.ad));
   const yeniDosyalar = (k.dosyalar || []).filter((d) => !eskiAdlar.has(d.ad)), mevcutlar = (k.dosyalar || []).filter((d) => eskiAdlar.has(d.ad));
   if (bolum === "belgeler") {
-    if (!yeniEtkin) { /* yeniler zaten private */ } else await dosyalariTasi({ ...k, dosyalar: yeniDosyalar }, false);
+    if (!yeniEtkin) await dosyalariTasi({ ...k, dosyalar: yeniDosyalar }, false);   // herkese açıksa private/ → public/; gizliyse private/ içinde kalır
     if (eski && eskiEtkin !== yeniEtkin) await dosyalariTasi({ ...k, dosyalar: mevcutlar }, yeniEtkin);
   }
   const b = durum.bolumler[bolum], i = b.ogeler.findIndex((x) => x.id === k.id);

@@ -305,6 +305,8 @@ async function ciz() {
     { k: "workerlar", ad: "Cloudflare Worker'lar", icerik: [workerKutu] },
     { k: "anahtarlar", ad: "Anahtarlar & Bağlantılar", icerik: kimlikKutu ? [kimlikKutu] : [el("p", { class: "muted", text: "Anahtar denetimi yüklenemedi." })] },
     { k: "kotalar", ad: "Kotalar & R2 Sınırları", icerik: [r2Yer, ...(r2KovaKutu ? [r2KovaKutu] : [])] });
+  // D1: sağlık sınaması + günlük kullanım + düzenlenebilir sınırlar (yalnızca Site Sahibi; yetki Worker'da da doğrulanır). Sekme açılınca okunur.
+  if (rol === "owner") { try { d1Kutu ||= (await import("./d1-kota.js")).d1KotaKutusu({ supabase }); sekmeler.push({ k: "d1", ad: "D1 Veritabanı", icerik: [d1Kutu.kok] }); } catch (h) { console.error("D1 bölümü yüklenemedi:", h); } }
   const hashSekme = () => (location.hash.split(/[~/]/)[1] || "");
   if (!aktifSekme || !sekmeler.some((x) => x.k === aktifSekme)) aktifSekme = sekmeler.some((x) => x.k === hashSekme()) ? hashSekme() : "genel";
   const sekmeSatiri = el("div", { class: "sd-altsekme", role: "tablist", "aria-label": "Sistem Durumu bölümleri" });
@@ -315,17 +317,19 @@ async function ciz() {
     return d;
   });
   function sekmeGec(k, { hash = true } = {}) {
+    if (k === "d1") d1Kutu?.ac();
     aktifSekme = k;
     sekmeler.forEach((x, i) => { paneller[i].hidden = x.k !== k; dugmeler[i].setAttribute("aria-selected", String(x.k === k)); });
     if (hash) { const ana = location.hash.replace("#", "").split(/[~/]/)[0] || "sys-durum"; try { history.replaceState(null, "", `${location.pathname}${location.search}#${ana}${k === "genel" ? "" : `/${k}`}`); } catch { /* yok say */ } }
     dugmeler.find((d) => d.id === `sd-sekme-${k}`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }
   sekmeSatiri.append(...dugmeler);
+  if (aktifSekme === "d1") d1Kutu?.ac();
   if (sekmeler.length > 1) { if (!hashDinleyici) { hashDinleyici = true; window.addEventListener("hashchange", () => { const k = hashSekme(); if (k && document.getElementById(`sd-panel-${k}`)) sekmeGecKur?.(k); }); } sekmeGecKur = (k) => sekmeGec(k, { hash: false }); }
   kok.replaceChildren(ozet, ...(sekmeler.length > 1 ? [sekmeSatiri] : []), ...paneller, alt);
 }
 
-let aktifSekme = null, hashDinleyici = false, sekmeGecKur = null, kotaYetki = null, kotaKutu = null;
+let aktifSekme = null, hashDinleyici = false, sekmeGecKur = null, kotaYetki = null, kotaKutu = null, d1Kutu = null;
 let zaman = null;
 function planla() { clearTimeout(zaman); zaman = setTimeout(async () => { if (!document.hidden && kok && kok.offsetParent !== null) { window.__aeaArkaplan = true; try { await ciz(); } catch { /* yok say */ } finally { window.__aeaArkaplan = false; } } planla(); }, 60000); }
 if (isDemoMode) {

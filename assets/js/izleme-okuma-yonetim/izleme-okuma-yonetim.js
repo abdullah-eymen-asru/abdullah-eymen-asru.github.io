@@ -36,7 +36,7 @@ import { hata as trHata } from "../core/hata-metni.js";
 import { workerUrl } from "../core/worker-envanteri.js";
 import { rotaKimligiAl, rotaKimligiYaz } from "../core/alt-rota.js";
 import { onayIste, bayt } from "../sistem-yedek/ortak.js";
-import { d1YedekDosyalari, d1YedekOku, d1Sayilar } from "../sistem-yedek/d1-yedek.js";
+import { d1YedekDosyalari, d1YedekOku, d1Sayilar, csvPaketi } from "../sistem-yedek/d1-yedek.js";
 
 // ---- BURAYI DOLDUR: Worker deploy edildikten sonra aldığın URL ----
 const IZLEME_OKUMA_WORKER_URL = workerUrl("izleme-okuma-yonetim-worker");   // adres MERKEZİ envanterden (core/worker-envanteri.js)
@@ -896,14 +896,21 @@ function yedekModunuBagla() {
       showMessage(mesaj, `${dosyalar.length} dosya indirildi.`, "success");
     } catch (err) { showMessage(mesaj, "Yedek alınamadı: " + hataMetni(err), "error"); } finally { btn.disabled = false; }
   }));
-  const dosya = document.getElementById("iy-yedek-dosya");
-  const onizleme = document.getElementById("iy-yedek-onizleme");
+  dosyadanAktarmayiBagla("iy-yedek-dosya", "iy-yedek-onizleme", "iy-yedek-message");
+}
+
+/** JSON yedeği ya da CSV dosyasını karşılaştırmalı önizlemeyle içe aktarır. "Yeni Kayıt Ekle" ve "Yedek" sekmeleri aynı işlevi kullanır. */
+function dosyadanAktarmayiBagla(girdiId, onizlemeId, mesajId) {
+  const dosya = document.getElementById(girdiId);
+  const onizleme = document.getElementById(onizlemeId);
+  const mesaj = document.getElementById(mesajId);
   dosya.addEventListener("change", async () => {
     const f = dosya.files?.[0];
     if (!f) return;
     onizleme.replaceChildren();
     try {
-      const metin = await f.text();
+      let metin = await f.text();
+      if (/\.(csv|tsv)$/i.test(f.name)) metin = JSON.stringify(csvPaketi(metin, aktifKoleksiyon));   // CSV, seçili listeye aktarılır
       d1YedekOku(metin);                                   // dosya türü doğrulaması
       showMessage(mesaj, "Karşılaştırılıyor… (henüz hiçbir şey yazılmadı)", "success");
       const mevcut = {};
@@ -915,6 +922,18 @@ function yedekModunuBagla() {
       });
       mesaj.hidden = true;
     } catch (err) { showMessage(mesaj, "İçe aktarılamadı: " + hataMetni(err), "error"); } finally { dosya.value = ""; }
+  });
+}
+
+/** Boş CSV şablonu: seçili listenin sütun adlarıyla. */
+function sablonDugmesiniBagla() {
+  document.getElementById("iy-sablon-btn").addEventListener("click", async () => {
+    const mesaj = document.getElementById("iy-aktar-message");
+    try {
+      const { fields } = await workerRequest(`/alanlar?project=${aktifKoleksiyon}`);
+      const q = (x) => `"${String(x).replaceAll('"', '""')}"`;
+      dosyaIndir(`${aktifKoleksiyon}-sablon.csv`, "\uFEFF" + ["Başlık", ...fields.map((x) => x.name), "Açıklama"].map(q).join(",") + "\r\n");
+    } catch (h) { showMessage(mesaj, "Şablon hazırlanamadı: " + hataMetni(h), "error"); }
   });
 }
 
@@ -933,6 +952,8 @@ function koleksiyonSekmeleriniBagla() {
       btn.setAttribute("aria-selected", "true");
       aktifKoleksiyon = btn.dataset.koleksiyon;
       document.getElementById("iy-title").value = "";
+      for (const id of ["iy-aktar-onizleme", "iy-yedek-onizleme"]) document.getElementById(id).replaceChildren();
+      for (const id of ["iy-aktar-message", "iy-yedek-message"]) document.getElementById(id).hidden = true;
 
       await moduKur();
     });
@@ -999,6 +1020,8 @@ async function init() {
   aramaKutusunuBagla();
   sutunFormunuBagla();
   yedekModunuBagla();
+  dosyadanAktarmayiBagla("iy-aktar-dosya", "iy-aktar-onizleme", "iy-aktar-message");
+  sablonDugmesiniBagla();
   editorKur(document.getElementById("iy-aciklama"));
   editorKur(document.getElementById("iy-duzenle-aciklama"));
 

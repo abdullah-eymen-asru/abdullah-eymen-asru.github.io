@@ -48,7 +48,7 @@ export function workerBolumu({ supabase, workerJson, yonetici }) {
   hepsi.addEventListener("click", async () => {
     if (!yonetici) return;
     hepsi.disabled = true; hepsi.textContent = "Sınanıyor…";
-    try { await sutunlar().catch(() => {}); await kullanimOku(); await izgara.hepsiniCalistir(); }
+    try { await sutunlar().catch(() => {}); await kullanimOku(); await izgara.hepsiniCalistir({ ilerleme: (biten, toplam, kalan) => { hepsi.textContent = `Sınanıyor… ${biten}/${toplam}${kalan.length && kalan.length <= 2 ? ` · bekleniyor: ${kalan.join(", ")} (uyuyan sunucu 60 sn sürebilir)` : ""}`; } }); }
     finally { hepsi.disabled = false; hepsi.textContent = "Worker'ları sına"; }
   });
   return izgara.kok;

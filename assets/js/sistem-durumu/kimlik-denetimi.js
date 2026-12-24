@@ -141,7 +141,7 @@ export function kimlikDenetimKutusu({ supabase, yonetici }) {
     { kimlik: "csp", baslik: "Güvenlik politikası (CSP)", kategori: "guvenlik", fn: async () => cspEklentisi(), ek: "csp" },
   ];
   const workerKartlari = [
-    { kimlik: "izleme-d1", baslik: "D1 veritabanı (Listelerim · izleme-okuma-api)", kategori: "api", fn: izlemeD1 },
+    { kimlik: "izleme-d1", baslik: "D1 veritabanı (Listelerim · izleme-okuma-api)", kategori: "api", fn: izlemeD1, ek: "worker:varsayilan" },
     { kimlik: "supabase-yonetim", baslik: "Supabase Management bağlantısı (Turnstile Worker)", kategori: "veritabani", fn: () => turnstileYonetim(supabase), ek: "supabase_yonetim" },
     ...WORKERLAR.filter((w) => w.tur === "worker" && !w.sadeceAcikKapali).map((w) => ({ kimlik: `secret-${w.ad}`, baslik: `${w.etiket} — Secret'lar`, kategori: "worker", worker: w, ek: "worker:secret_eksik" })),
   ];

@@ -17,6 +17,7 @@ import {
   R2_KAYNAK_ADLARI, SISTEM_YEDEK_WORKER_URL,
 } from "./ortak.js";
 import { tabloBilgisi, KATEGORILER } from "./depolama.js";
+import { workerUrl } from "../core/worker-envanteri.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
@@ -27,6 +28,14 @@ const KILIT_METNI = {
 };
 
 /* ------------------------------ ortak parçalar ------------------------------ */
+
+// Kullanıcı kimliklerinin yanında profildeki güncel ad soyad gösterilir (her gezgin açılışında yeniden okunur).
+let uyeAdlari = new Map();
+async function adlariYukle() {
+  const { data, error } = await supabase.from("profiles").select("id, full_name").limit(5000);
+  if (!error) uyeAdlari = new Map((data || []).filter((p) => p.full_name).map((p) => [p.id, p.full_name]));
+}
+const adli = (v) => (uyeAdlari.has(String(v)) ? `👤 ${uyeAdlari.get(String(v))} · ${v}` : String(v));
 
 /** Büyük, kaydırılabilir bilgi/işlem penceresi. kur(govde, kapat) içeriği doldurur. Kapanınca düğümü söker. */
 function pencereAc(baslik, kur) {
@@ -47,7 +56,7 @@ function satirOnizleme(veri) {
   const girisler = Object.entries(veri || {}).filter(([, v]) => v !== null && v !== "");
   const ilk = girisler.slice(0, 4);
   const geri = girisler.slice(4);
-  const satir = ([k, v]) => el("div", { class: "sy-sat-alan" }, el("span", { class: "sy-sat-k", text: k }), el("span", { class: "sy-sat-v", text: String(v) }));
+  const satir = ([k, v]) => el("div", { class: "sy-sat-alan" }, el("span", { class: "sy-sat-k", text: k }), el("span", { class: "sy-sat-v", text: adli(v) }));
   return el("div", { class: "sy-sat-onizleme" }, ...ilk.map(satir),
     geri.length ? el("details", {}, el("summary", { text: `+${geri.length} alan daha` }), ...geri.map(satir)) : null);
 }
@@ -195,6 +204,7 @@ function veritabaniPaneli(mesaj) {
       async function yukle() {
         if (yukleniyor) return;
         yukleniyor = true; durum.textContent = "Yükleniyor…";
+        await adlariYukle();
         const { data, error } = await supabase.rpc("sistem_tablo_satirlari", { p_tablo: t.tablo, p_ofset: ofset, p_adet: adet });
         yukleniyor = false;
         if (error) { durum.textContent = hataMetni(error); return; }
@@ -404,6 +414,7 @@ function r2Paneli(mesaj) {
   }
 
   async function sayfaYukle(devam) {
+    if (!devam) await adlariYukle();
     if (!d || d.yukleniyor) return;
     const tur = d.tur;
     d.yukleniyor = true;
@@ -488,7 +499,7 @@ function r2Paneli(mesaj) {
     kapat.addEventListener("click", () => { d = null; gezginCiz(); });
 
     const klasorSatirlari = d.klasorler.map((k) => {
-      const ac = el("button", { type: "button", class: "sy-gz-klasor-btn" }, ikon("klasor"), el("span", { text: k.ad }));
+      const ac = el("button", { type: "button", class: "sy-gz-klasor-btn" }, ikon("klasor"), el("span", { text: uyeAdlari.has(k.ad) ? adli(k.ad) : k.ad }));
       ac.addEventListener("click", () => git(k.onek));
       const hesapla = dugme({ metin: "Boyut hesapla", tur: "hayalet", kucuk: true });
       const sonuc = d.boyutlar.get(k.onek);
@@ -534,7 +545,7 @@ function r2Paneli(mesaj) {
           el("ul", { class: "sy-gz-liste" }, v.slice(0, 200).map((x) => el("li", { class: "sy-gz-nesne" },
             el("span", { class: "sy-gz-nesne-ad", title: x.anahtar }, ikon("dosya"), el("span", { text: x.etiket || x.ad })),
             el("span", { class: `sy-rozet ${x.kayitli ? "sy-rozet--iyi" : "sy-rozet--uyari"}`, text: x.kayitli ? "Kayıtlı" : "Yetim" }),
-            x.sahip ? el("span", { class: "muted", text: `Üye: ${String(x.sahip).slice(0, 8)}…` }) : null,
+            x.sahip ? el("span", { class: "muted", text: `Üye: ${uyeAdlari.get(x.sahip) || `${String(x.sahip).slice(0, 8)}…`}` }) : null,
             el("span", { class: "muted", text: `${bayt(x.boyut)} · ${tarihMetni(x.yuklenme)}` })))),
           v.length > 200 ? el("p", { class: "muted", text: `… ve ${sayi(v.length - 200)} nesne daha.` }) : null);
       });
@@ -565,10 +576,54 @@ function r2Paneli(mesaj) {
 }
 
 /* ====================================================================== */
+/* C) D1 (yalnızca okuma)                                                   */
+/* ====================================================================== */
+
+function d1Paneli() {
+  const kok = el("div"), govde = el("div", {}, el("p", { class: "muted", text: "D1 okunuyor…" }));
+  kok.append(el("p", { class: "sy-bilgi" }, ikon("kalkan"), el("span", { text: "İzlediklerim / Okuduklarım kayıtlarının tutulduğu Cloudflare D1. Burası yalnızca okur; kayıtlar kendi yönetim sayfasından düzenlenip silinir." })), govde);
+  async function iste(yol) {
+    const jeton = (await supabase.auth.getSession()).data?.session?.access_token || "";
+    const r = await fetch(`${workerUrl("izleme-okuma-yonetim-worker")}${yol}`, { cache: "no-store", headers: { Authorization: `Bearer ${jeton}` } });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(j?.message || `HTTP ${r.status}`);
+    return j;
+  }
+  function satirlar(tablo, toplam) {
+    pencereAc(`${tablo} — içerik`, (pencere) => {
+      const icerik = el("div", { class: "sy-sat-liste" }), sayfaYeri = el("div");
+      const ciz = async (sayfa) => {
+        try {
+          const v = await iste(`/d1-satirlar?tablo=${encodeURIComponent(tablo)}&ofset=${sayfa * 20}`);
+          icerik.replaceChildren(...(v.satirlar.length ? v.satirlar.map((r) => el("div", { class: "sy-sat" }, satirOnizleme(r))) : [el("p", { class: "muted", text: "Bu tabloda kayıt yok." })]));
+          sayfaYeri.replaceChildren(sayfalayici(toplam, sayfa, 20, ciz));
+        } catch (h) { icerik.replaceChildren(el("p", { class: "auth-message error", text: trHata(h) })); }
+      };
+      pencere.append(icerik, sayfaYeri);
+      ciz(0);
+    });
+  }
+  (async () => {
+    try {
+      await adlariYukle();
+      const d = await iste("/d1-durum");
+      govde.replaceChildren(el("p", { class: "muted", text: `${d.tablolar.length} tablo · veritabanı boyutu ${d.boyut_bayt == null ? "ölçülemedi" : bayt(d.boyut_bayt)}` }),
+        el("ul", { class: "sy-liste" }, d.tablolar.map((t) => {
+          const b = dugme({ metin: "İçeriği gör", ikonAdi: "goz", tur: "hayalet", kucuk: true });
+          b.addEventListener("click", () => satirlar(t.ad, t.satir));
+          return el("li", {}, el("code", { text: t.ad }), el("span", { class: "muted", text: `${sayi(t.satir)} satır` }), b);
+        })));
+    } catch (h) { govde.replaceChildren(el("p", { class: "auth-message error", text: `D1 okunamadı: ${trHata(h)}` })); }
+  })();
+  return kok;
+}
+
+/* ====================================================================== */
 
 export function gezginCiz(kok, mesaj) {
   const sekmeler = [
-    { id: "db", ad: "🗃️ Veritabanı tabloları", kur: () => veritabaniPaneli(mesaj) },
+    { id: "db", ad: "🗃️ Supabase veritabanı", kur: () => veritabaniPaneli(mesaj) },
+    { id: "d1", ad: "🟧 D1 veritabanı", kur: () => d1Paneli() },
     { id: "r2", ad: "☁️ R2 dosyaları", kur: () => r2Paneli(mesaj) },
   ];
   const govde = el("div", { class: "sy-gz-govde" });

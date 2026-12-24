@@ -58,3 +58,39 @@ export function d1YedekOku(metin) {
   if (p.bicim !== "izleme-okuma-yedek") throw new Error("Bu dosya bir İzleme/Okuma yedeği değil.");
   return Object.keys(ADLAR).filter((k) => p[k]).map((k) => `${ADLAR[k]}: ${p[k].kayitlar.length} kayıt`);
 }
+
+/** RFC 4180 CSV ayrıştırıcı (virgül ya da noktalı virgül; tırnak içinde satır sonu korunur). */
+export function csvAyristir(metin) {
+  const m = String(metin).replace(/^\uFEFF/, "");
+  const ilk = m.split(/\r?\n/)[0];
+  const ayrac = (ilk.split(";").length > ilk.split(",").length) ? ";" : (ilk.includes("\t") ? "\t" : ",");
+  const satirlar = []; let satir = [], h = "", tirnak = false;
+  for (let i = 0; i < m.length; i++) {
+    const c = m[i];
+    if (tirnak) { if (c === '"') { if (m[i + 1] === '"') { h += '"'; i++; } else tirnak = false; } else h += c; }
+    else if (c === '"' && h === "") tirnak = true;
+    else if (c === ayrac) { satir.push(h); h = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && m[i + 1] === "\n") i++; satir.push(h); satirlar.push(satir); satir = []; h = ""; }
+    else h += c;
+  }
+  if (h !== "" || satir.length) { satir.push(h); satirlar.push(satir); }
+  return satirlar.filter((r) => r.some((x) => x.trim()));
+}
+
+/** CSV (Excel/Numbers dışa aktarımı) → yedek paketi. "Başlık" sütunu zorunlu; "Açıklama"/"Not" açıklamadır; kalanlar sütun sayılır. */
+export function csvPaketi(metin, konu) {
+  const [baslik, ...govde] = csvAyristir(metin);
+  const ad = (baslik || []).map((x) => x.trim());
+  const sira = (...adaylar) => ad.findIndex((x) => adaylar.includes(x.toLocaleLowerCase("tr")));
+  const iB = sira("başlık", "baslik", "title", "ad"), iA = sira("açıklama", "aciklama", "not", "body"), iN = sira("numara", "#", "no");
+  if (iB < 0) throw new Error('CSV\'de "Başlık" sütunu yok. İlk satır sütun adları olmalı.');
+  const diger = ad.map((x, i) => i).filter((i) => ![iB, iA, iN].includes(i) && ad[i]);
+  const coz = (v) => String(v ?? "").replace(/^'(?=[=+\-@\t\r])/, "");   // dışa aktarımda eklenen formül koruması
+  const kayitlar = govde.filter((r) => coz(r[iB]).trim()).map((r) => ({
+    ...(iN >= 0 && Number(r[iN]) > 0 ? { number: Number(r[iN]) } : {}),
+    title: coz(r[iB]).trim(), body: iA >= 0 ? coz(r[iA]) : "",
+    alanlar: Object.fromEntries(diger.map((i) => [ad[i], coz(r[i]).trim()]).filter(([, v]) => v)),
+  }));
+  if (!kayitlar.length) throw new Error("CSV'de aktarılacak kayıt yok.");
+  return { bicim: "izleme-okuma-yedek", [konu]: { alanTanimlari: diger.map((i) => ({ name: ad[i], dataType: "TEXT", options: [] })), kayitlar } };
+}

@@ -444,7 +444,6 @@ function wireContentForm() {
     const slug = form.slug.value.trim() || slugify(title);
     const summary = form.summary.value.trim();
     const body_md = form.body_md.value;
-    const file = form.dosya.files?.[0];
     // 50GB gibi çok büyük dosyalar Supabase Storage'a doğrudan yüklenmek
     // yerine Cloudflare R2'ye (veya benzeri bir servise) elle yüklenip
     // buraya sadece LİNKİ yapıştırılır. Boş bırakılırsa özellik kullanılmaz.
@@ -499,20 +498,6 @@ function wireContentForm() {
         return;
       }
       content = yeni;
-    }
-
-    // Dosya varsa, "ozel-dosyalar" bucket'ına content.id klasörü altına yükle
-    if (file) {
-      const path = `${content.id}/${file.name}`;
-      const { error: uploadErr } = await supabase.storage
-        .from("ozel-dosyalar")
-        .upload(path, file, { upsert: true });
-
-      if (uploadErr) {
-        showMessage(msg, "İçerik kaydedildi ama dosya yüklenemedi: " + trHata(uploadErr));
-      } else {
-        await supabase.from("special_content").update({ file_path: path }).eq("id", content.id);
-      }
     }
 
     // R2 ekleri (0131): panel kendi seçimini kaydeder; hata olursa kullanıcıya bildirilir ama içerik kaydı geri alınmaz.

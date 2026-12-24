@@ -120,6 +120,7 @@ const SABIT = {
 
 /** Ana işlev: bir rehber nesnesi üretir. anahtar: "worker:<kod>" | "secret:<kod>" | sabit anahtar. */
 export function rehberVerisi(anahtar, baglam = {}) {
+  anahtar = String(anahtar || "worker:varsayilan");   // rehber anahtarı verilmeyen kart sayfayı çökertmesin
   const w = baglam.ad ? workerBul(baglam.ad) : null;
   const b = { ...baglam, klasor: baglam.klasor || w?.klasor };
   if (anahtar.startsWith("worker:")) return workerRehberi(anahtar.slice(7), b);
