@@ -273,5 +273,6 @@ export const BILESENLER = [
   { id: "profil", ikon: "🎓", ad: "Profil (belgeler, bağlantılar, dosyalar)", aciklama: "Profilim sekmesindeki tüm belgeler, etkinlikler, bağlantılar, klasörler ve R2 dosyaları: her belge için PDF bilgi formu + orijinal dosyalar (profil/Belgeler/…) ve geri yüklemek için profil/_yedek/profil.json. İçe aktarırken profil bölümü ayrıca geri yüklenir. YALNIZCA Site Sahibi." },
   { id: "d1_izleme", ikon: "🎬", ad: "İzlediklerim (Cloudflare D1)", aciklama: "JSON (geri yüklenebilir) + CSV + Markdown. Geri yükleme: İzleme ve Okuma Yönetimi › Yedek." },
   { id: "d1_okuma", ikon: "📖", ad: "Okuduklarım (Cloudflare D1)", aciklama: "JSON (geri yüklenebilir) + CSV + Markdown. Geri yükleme: İzleme ve Okuma Yönetimi › Yedek." },
+  { id: "d1_icerik", ikon: "🌦️", ad: "HavaStil ve anahtar kasası (Cloudflare D1)", aciklama: "Üyelerin HavaStil konumları, tercihleri ve ŞİFRELİ API anahtarları (JSON + CSV). Geri yükleme: D1 Veritabanı bölümü › HavaStil ve anahtar kasası." },
   { id: "github", ikon: "🐙", ad: "GitHub Kaynak Kodu (.zip)", aciklama: "Site deposunun güncel kodu, tek zip olarak." },
 ];

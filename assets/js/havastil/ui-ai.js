@@ -84,7 +84,7 @@ export function aiAyarDialogu(d, { onKapat } = {}) {
     const { kayitSayisi, eskiVar, hesapKasasi } = kasaBilgi;
     if (Kasa.kasaAcikMi()) return el("div", { class: "hv-kasa-durum acik" }, el("strong", { text: "🔐 Anahtarların güvende" }),
       el("ul", { class: "hv-kasa-liste" },
-        el("li", { text: "Nerede saklanır? Hesabında, yalnızca ŞİFRELİ hâliyle (Supabase › havastil_ai_kasasi). Site Sahibi dâhil kimse okuyamaz, yedeklere girmez." }),
+        el("li", { text: "Nerede saklanır? Hesabında, yalnızca ŞİFRELİ hâliyle (Cloudflare D1). Site Sahibi dâhil kimse okuyamaz; yedekte de yalnızca şifreli hâli bulunur." }),
         el("li", { text: "Neyle şifrelenir? Hesabının ana parolasına bağlı kasayla. Ayrı parola yok; kasa giriş yapınca kendiliğinden açılır, ana parolayı değiştirsen bile anahtarların kaybolmaz." }),
         el("li", { text: "Nerede geçerli? Aynı anahtarlar HavaStil'de ve Medya Araçları › Transkript'te ortak kullanılır; birinde girdiğin diğerinde de hazırdır." })));
     // 1) Hesap kasası hazır ve eski parolalı kayıt yok → tek tıkla, parolasız aç

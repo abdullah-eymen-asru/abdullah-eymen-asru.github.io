@@ -2,13 +2,14 @@
  * assets/js/medya-kota/medya-kota.js — Medya araçları ORTAK PARÇALARI (Transkript + Medya İndirici)
  *  • kotaPaneli(arac)   : bugünkü kullanıcı + genel (site) kota çubukları; Site Sahibi için limit ayarları ve kullanım özeti.
  *  • kaynakSecici(arac) : "Sistem anahtarı (kotaya sayılır)" ↔ "Kendi anahtarım (kotadan düşmez)". Kendi anahtar HavaStil ile AYNI şifreli kasada
- *                         (havastil_ai_kasasi; istemcide AES-GCM, sunucu/Worker/yedek asla düz anahtarı görmez) saklanır; isteğe bağlı yalnızca oturum belleğinde tutulur.
+ *                         (D1 havastil_ai_kasasi; istemcide AES-GCM, sunucu/Worker/yedek asla düz anahtarı görmez) saklanır; isteğe bağlı yalnızca oturum belleğinde tutulur.
  * CSP: inline stil/olay yok. Güvenlik sınırı Worker + RPC'lerdedir (migration 0140); bu dosya yalnızca arayüzdür.
  */
 import { sureGirdi } from "../core/sure-girdi.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, hataMetni } from "../donusturucu/ortak.js";
 import * as Kasa from "../havastil/ai-kasa.js";
+import { d1 } from "../core/d1-veri.js";
 import { hata as trHata } from "../core/hata-metni.js";
 import { dosyaSiniriAyarKutusu } from "../core/dosya-siniri.js";
 
@@ -204,7 +205,8 @@ export function kaynakSecici(arac) {
     const a = (data || []).find((x) => x.arac === arac); izin = a ? a.kendi_anahtar_izni : true;
     if (!izin) { r2.disabled = true; r1.checked = true; kendiKutu.hidden = true; yaz("site"); durum.textContent = "Kendi anahtarla kullanım Site Sahibi tarafından kapatılmış."; }
   }).catch(() => {});
-  supabase.rpc("medya_kayitli_anahtarlar").then(({ data }) => {
+  d1.from("havastil_ai_kasasi").select("saglayici, guncelleme").order("saglayici").then(({ data: tumu }) => {
+      const data = (tumu || []).filter((r) => r.saglayici === "groq" || r.saglayici === "cozumleyici");
     const k = (data || []).find((x) => x.saglayici === t.saglayici);
     if (k && !kayitSatiri.textContent) { kayitli = true; kayitSatiri.textContent = `🔑 Hesabında kayıtlı ${cozumleyici ? "çözümleyicin" : "Groq anahtarın"} var (son güncelleme: ${new Date(k.guncelleme).toLocaleString("tr-TR")}). İçeriği yalnızca şifreli kasan açıkken görünür.`; uygula(); }
   }).catch(() => {});

@@ -28,6 +28,8 @@ export const KATEGORILER = Object.freeze({
  * "nereden" yalnızca değerin kaynağını söyler; Secret'ı Worker'a girme yolu workerSecretYolu(workerAd) ile üretilir.
  */
 export const SECRETLAR = Object.freeze({
+  D1_KIMLIK: { kategori: "worker", aciklama: "Bu Worker'ın D1 veritabanının Database ID'si (değişken, gizli değil).", nereden: "Cloudflare › Storage & Databases › D1 › veritabanı › Database ID" },
+  ICERIK_DB: { kategori: "worker", aciklama: "İkinci D1 veritabanı (HavaStil kayıtları ve anahtar kasası) bağlantısı.", nereden: "Worker › Settings › Bindings › Add › D1 database" },
   GITHUB_PAT: { kategori: "api", aciklama: "Depoya içerik yazar / yedek alır (GitHub API).", nereden: "GitHub › Settings › Developer settings › Personal access tokens › Generate new token (Contents: Read & Write; classic: repo)" },
   GITHUB_OWNER: { kategori: "api", aciklama: "GitHub kullanıcı/organizasyon adı (değişken).", nereden: "Depo adresinde github.com/<BURASI>/…" },
   GITHUB_REPO: { kategori: "api", aciklama: "GitHub depo adı (değişken).", nereden: "Depo adresinde github.com/…/<BURASI>" },
@@ -100,10 +102,12 @@ export const WORKERLAR = Object.freeze([
   { ad: "gundem-360-worker", klasor: "gundem_360_worker", etiket: "Gündem 360 — RSS toplu geçit (Edge Cache)", tur: "worker",
     saglik: ["/saglik"], saglikAnahtar: { supabase_url_var: ["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], supabase_anon_var: ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"] },
     secretlar: [["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"]] },
+  { ad: "veri-api-worker", klasor: "veri_api_worker", etiket: "HavaStil kayıtları ve anahtar kasası (D1)", tur: "worker",
+    saglik: ["/saglik"], secretlar: [["ICERIK_DB", true, "HavaStil bulut kaydı ve kayıtlı API anahtarları çalışmaz (D1 binding)"], ["SUPABASE_URL", true, "oturum doğrulanamaz"], ["SUPABASE_SERVICE_ROLE_KEY", true, "oturum doğrulanamaz"], ["D1_KIMLIK", false, "bu veritabanının günlük okuma/yazması ayrı gösterilemez"]] },
   { ad: "izleme-okuma-api", klasor: "izleme_okuma_api", etiket: "İzleme/Okuma — herkese açık liste API", tur: "worker", yapilandirmaMeta: "cloudflare-worker",
     saglik: ["/saglik"], secretlar: [["IZLEME_DB", true, "Listelerim yüklenmez (D1 binding)"]] },
   { ad: "izleme-okuma-yonetim-worker", klasor: "izleme_okuma_yonetim_worker", etiket: "İzleme/Okuma — yönetim", tur: "worker",
-    saglik: ["!/saglik"], secretlar: [["IZLEME_DB", true, "liste yönetimi çalışmaz (D1 binding)"], ["SUPABASE_URL", true, "yetki doğrulanamaz"], ["SUPABASE_SERVICE_ROLE_KEY", true, "yetki doğrulanamaz"]] },
+    saglik: ["!/saglik"], secretlar: [["IZLEME_DB", true, "liste yönetimi çalışmaz (D1 binding)"], ["SUPABASE_URL", true, "yetki doğrulanamaz"], ["SUPABASE_SERVICE_ROLE_KEY", true, "yetki doğrulanamaz"], ["D1_KIMLIK", false, "bu veritabanının günlük okuma/yazması ayrı gösterilemez"]] },
   { ad: "medya-indirici-worker", klasor: "medya_indirici_worker", etiket: "Medya — evrensel medya indirici (Cobalt / yt-dlp)", tur: "worker", render: "medya", yonetici: true,
     saglik: ["!/saglik"], secretlar: [["YTDLP_API_URL", true, "yt-dlp ile indirme çalışmaz"], ["YTDLP_API_KEY", true, "yt-dlp servisi isteği reddeder"], ["COBALT_API_URL", false, "Cobalt çözümleyici kullanılmaz"], ["COBALT_API_KEY", false, "Cobalt kimlik doğrulaması isterse indirme başarısız olur"], ["SUPABASE_URL", true, "oturum doğrulanamaz"], ["SUPABASE_ANON_KEY", true, "oturum doğrulanamaz"]] },
   { ad: "r2-arsiv-worker", klasor: "r2_arsiv_worker", etiket: "Dosya Yöneticisi (R2 arşiv · Profil belgeleri · CV)", tur: "worker",

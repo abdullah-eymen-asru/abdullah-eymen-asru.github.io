@@ -2,7 +2,8 @@
  * assets/js/yorumlarim/yorumlarim.js — Hesabım › Yorumlarım (0137/0138)
  * Üstte sekmeler: [Yorumlarım] ve (yönetici/Site Sahibi için, "Yorum yönetimi" yetkisi açıksa) [Yorum yönetimi]. Her sekmede alt sekmeler: Blog · Akademik projeler · Diğer.
  * Yorumlar KENDİ YAZI BAŞLIĞI altında gruplanır (katlanır). Arama: yorum metni, yorumu yapanın adı VE yazı/proje başlığı — tüm üyeler için aynı.
- * Kendi yorumunu herkes düzenler/siler; yönetim yalnızca gizler/siler. CSP: inline stil/olay yok; innerHTML yok.
+ * Kendi yorumunu herkes düzenler/siler; yönetim yalnızca gizler/siler.
+ * Yönetim araçları (0199/0201): acil koruma ve sınırlar (Site Sahibi), tek sayfayı yoruma kapatma, üyeyi yorumdan engelleme, gizli/görünür süzgeci. CSP: inline stil/olay yok; innerHTML yok.
  */
 import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -27,21 +28,28 @@ async function kur() {
   const turBul = (a) => indeks.get(a)?.tur || (LISTE_YOLU.test(a) ? "liste" : /^\/projects?\//.test(a) ? "proje" : /^\/blog\//.test(a) ? "blog" : "diger");
   const baslikBul = (a) => indeks.get(a)?.baslik || a.replace(/\/+$/, "").split("/").pop().replace(/-/g, " ") || a;
   const moderator = (await supabase.rpc("_yorum_moderator")).data === true;
+  const sahip = moderator && (await supabase.rpc("is_owner")).data === true;
   const mesaj = el("p", "yk-mesaj"); mesaj.setAttribute("role", "status");
   const bildir = (m, h = false) => { mesaj.textContent = m || ""; mesaj.classList.toggle("yk-hata", !!h); };
-  const durum = { ana: "benim", tur: "blog", liste: "izleme", ara: "", sira: "baslik" };
+  const durum = { ana: "benim", tur: "blog", liste: "izleme", ara: "", sira: "baslik", gorunurluk: "hepsi" };
+  let modr = { kapali_sayfalar: [], engelliler: [], hata: "" };
   const listeCubuk = el("div", "yk-sekmeler");
   const anaCubuk = el("div", "yk-sekmeler"), turCubuk = el("div", "yk-sekmeler"), ara = el("input", "yk-girdi"), alan = el("div", "yk-liste");
   ara.type = "search"; ara.placeholder = "Ara: yorum metni, yorumu yapan, yazı/proje başlığı…"; ara.setAttribute("aria-label", "Yorumlarda ara");
   const sira = el("select", "yk-girdi"); sira.setAttribute("aria-label", "Sırala");
   [["baslik", "Sırala: yazı başlığı (A–Z)"], ["yeni", "Sırala: en yeni önce"], ["eski", "Sırala: en eski önce"], ["cok", "Sırala: en çok yorum"]].forEach(([v, ad]) => { const o = el("option", null, ad); o.value = v; sira.append(o); });
   sira.addEventListener("change", () => { durum.sira = sira.value; ciz(); });
-  const arac = el("div", "yk-arac"); arac.append(ara, sira);
+  const gorunurluk = el("select", "yk-girdi"); gorunurluk.setAttribute("aria-label", "Gizlilik süzgeci");
+  [["hepsi", "Göster: tüm yorumlar"], ["acik", "Göster: yalnızca görünenler"], ["gizli", "Göster: yalnızca gizlenenler"]].forEach(([v, ad]) => { const o = el("option", null, ad); o.value = v; gorunurluk.append(o); });
+  gorunurluk.addEventListener("change", () => { durum.gorunurluk = gorunurluk.value; ciz(); });
+  const arac = el("div", "yk-arac"); arac.append(ara, sira, gorunurluk);
+  const yonetimKutu = el("div"), kisitKutu = el("details", "yk-kutu"); yonetimKutu.hidden = true;
+  let ayarKuruldu = false;
   let veri = [];
 
   function sekmeCiz() {
     anaCubuk.replaceChildren(); if (!moderator) anaCubuk.hidden = true;
-    [["benim", "💬 Yorumlarım"], ...(moderator ? [["yonetim", "🛡 Yorum yönetimi"]] : [])].forEach(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.ana = id; durum.tur = "blog"; durum.turSecildi = false; sekmeCiz(); yukle(); }); b.setAttribute("aria-pressed", String(durum.ana === id)); anaCubuk.append(b); });
+    [["benim", "💬 Yorumlarım"], ...(moderator ? [["yonetim", "🛡 Yorum yönetimi"]] : [])].forEach(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.ana = id; durum.tur = "blog"; durum.turSecildi = false; sekmeCiz(); yonetimGorunumu(); yukle(); }); b.setAttribute("aria-pressed", String(durum.ana === id)); anaCubuk.append(b); });
     turCubuk.replaceChildren(...TURLER.map(([id, ad]) => { const b = dg(ad, "yk-sekme", () => { durum.tur = id; durum.turSecildi = true; sekmeCiz(); ciz(); }); b.setAttribute("aria-pressed", String(durum.tur === id)); return b; }));
   }
   async function yukle() {
@@ -51,8 +59,49 @@ async function kur() {
     const { data, error } = durum.ana === "benim" ? await supabase.rpc("yorumlarim_listele", arg) : await supabase.rpc("yorum_yonetim_listele", arg);
     if (error) { alan.replaceChildren(el("p", "yk-soluk", trHata(error))); veri = []; return; }
     veri = data || [];
+    if (durum.ana === "yonetim") await moderasyonOku();
     if (!durum.turSecildi && veri.length) durum.tur = (TURLER.find(([id]) => veri.some((y) => turBul(y.icerik_anahtari) === id)) || TURLER[0])[0];
     ciz();
+  }
+  async function moderasyonOku() {
+    const r = await supabase.rpc("yorum_moderasyon_durumu");
+    modr = r.error ? { kapali_sayfalar: [], engelliler: [], hata: /yorum_moderasyon_durumu/.test(r.error.message || "") ? "Sayfa kapatma ve üye engelleme için 0201 numaralı veritabanı güncellemesini çalıştır." : trHata(r.error) } : { ...r.data, hata: "" };
+    kisitCiz();
+  }
+  async function moderasyonIslemi(ad, arg, basari) {
+    const r = await supabase.rpc(ad, arg);
+    if (r.error) { bildir(trHata(r.error), true); return; }
+    await moderasyonOku(); ciz(); bildir(basari);
+  }
+  const sayfaKapat = (adres, kapat) => moderasyonIslemi("yorum_sayfa_kapat", { p_anahtar: adres, p_kapali: kapat }, kapat ? "✔ Bu sayfada yeni yorum yazılamaz." : "✔ Sayfa yeniden yoruma açıldı.");
+  const engelKaldir = (yazar) => moderasyonIslemi("yorum_uye_engel_kaldir", { p_yazar: yazar }, "✔ Üyenin yorum engeli kaldırıldı.");
+  /* Kapalı sayfalar ve engelli üyelerin tek listesi; yorumu olmayan bir sayfa da buradan kapatılabilir. */
+  function kisitCiz() {
+    const k = modr.kapali_sayfalar, e = modr.engelliler;
+    kisitKutu.replaceChildren(el("summary", null, `⛔ Kapalı sayfalar (${k.length}) ve engelli üyeler (${e.length})`));
+    if (modr.hata) { kisitKutu.append(el("p", "yk-soluk", modr.hata)); return; }
+    const sec = el("input", "yk-girdi"), liste = el("datalist"); liste.id = "yy-sayfalar"; sec.setAttribute("list", liste.id); sec.placeholder = "Yoruma kapatılacak sayfa (başlık yaz ya da /adres/)"; sec.setAttribute("aria-label", "Yoruma kapatılacak sayfa");
+    for (const y of indeks.values()) { const o = el("option", null, y.url); o.value = y.baslik || y.url; liste.append(o); }
+    const ekle = el("div", "yk-arac"); ekle.append(sec, liste, dg("🔒 Sayfayı kapat", "yk-kucuk", () => {
+      const v = sec.value.trim(), adres = v.startsWith("/") ? v : [...indeks.values()].find((y) => norm(y.baslik) === norm(v))?.url;
+      if (!adres) { bildir("Sayfa bulunamadı. Listeden bir başlık seç ya da / ile başlayan adresi yaz.", true); return; }
+      sayfaKapat(adres, true);
+    }));
+    kisitKutu.append(ekle);
+    for (const adres of k) { const s = el("div", "yk-arac"); s.append(el("span", null, `🔒 ${baslikBul(adres)}`), dg("Yoruma aç", "yk-kucuk", () => sayfaKapat(adres, false))); kisitKutu.append(s); }
+    for (const u of e) { const s = el("div", "yk-arac"); s.append(el("span", null, `⛔ ${u.ad} · ${u.bitis ? `${tarih(u.bitis)} tarihine kadar` : "süresiz"}`), dg("Engeli kaldır", "yk-kucuk", () => engelKaldir(u.yazar))); kisitKutu.append(s); }
+    if (!k.length && !e.length) kisitKutu.append(el("p", "yk-soluk", "Kapalı sayfa ya da engelli üye yok."));
+  }
+  function yonetimGorunumu() {
+    yonetimKutu.hidden = durum.ana !== "yonetim"; gorunurluk.hidden = durum.ana !== "yonetim";
+    if (durum.ana !== "yonetim") { durum.gorunurluk = gorunurluk.value = "hepsi"; return; }
+    if (ayarKuruldu) return;
+    ayarKuruldu = true;
+    if (sahip) {
+      const d = el("details", "yk-kutu"); d.open = true; d.append(el("summary", null, "🚨 Acil koruma ve yorum ayarları")); yonetimKutu.append(d);
+      import("../yorumlar/yorum-ayar.js").then((m) => m.kur(d, "yy-ayar")).catch(() => d.append(el("p", "yk-soluk", "Yorum ayarları yüklenemedi; sayfayı yenile.")));
+    }
+    yonetimKutu.append(kisitKutu);
   }
   function yorumSatiri(y) {
     const k = el("article", `yk-yorum${y.gizli ? " yk-gizli" : ""}`), m = el("p", "yk-metin", y.metin), e = el("div", "yk-eylem");
@@ -73,8 +122,19 @@ async function kur() {
     for (const y of liste) { const k = y.yazar || `${y.ad}|${y.anonim ? 1 : 0}`; if (!kisiler.has(k)) kisiler.set(k, []); kisiler.get(k).push(y); }
     for (const l of [...kisiler.values()].sort((a, b) => String(a[0].ad).localeCompare(String(b[0].ad), "tr"))) {
       const d = el("details", "yk-grup yk-kisi"); d.open = kisiler.size <= 3 || !!durum.ara;
-      d.append(el("summary", null, `👤 ${l[0].ad}${l.every((y) => y.anonim) ? " (anonim)" : ""} (${l.length})`));
+      const engel = modr.engelliler.find((u) => u.yazar === l[0].yazar);
+      d.append(el("summary", null, `👤 ${l[0].ad}${l.every((y) => y.anonim) ? " (anonim)" : ""} (${l.length})${engel ? " · ⛔ engelli" : ""}`));
       const ic = el("div", "yk-grup-liste");
+      if (!modr.hata) {
+        const satir = el("div", "yk-arac");
+        if (engel) satir.append(dg("✅ Yorum engelini kaldır", "yk-kucuk", () => engelKaldir(engel.yazar)));
+        else {
+          const sure = el("select", "yk-girdi"); sure.setAttribute("aria-label", `${l[0].ad} için engel süresi`);
+          [["1", "1 gün"], ["7", "7 gün"], ["30", "30 gün"], ["0", "süresiz"]].forEach(([v, ad]) => { const o = el("option", null, ad); o.value = v; sure.append(o); }); sure.value = "7";
+          satir.append(sure, dg("⛔ Yorum engelle", "yk-kucuk yk-tehlike", () => { if (window.confirm(`${l[0].ad} adlı üye yorum yazamasın mı? (${sure.options[sure.selectedIndex].text})`)) moderasyonIslemi("yorum_uye_engelle", { p_yorum_id: l[0].id, p_gun: Number(sure.value) }, "✔ Üye yorumdan engellendi."); }));
+        }
+        ic.append(satir);
+      }
       if (l.length > 1) {
         const toplu = el("div", "yk-eylem"), gizle = l.some((y) => !y.gizli);
         toplu.append(dg(gizle ? "🙈 Hepsini gizle" : "👁 Hepsini göster", "yk-kucuk", () => topluIslem(l, (y) => supabase.rpc("yorum_gizle", { p_id: y.id, p_gizli: gizle }))),
@@ -92,8 +152,8 @@ async function kur() {
   function ciz() {
     alan.replaceChildren();
     const say = { blog: 0, proje: 0, liste: 0, diger: 0 }; veri.forEach((y) => { say[turBul(y.icerik_anahtari)]++; });
-    [...turCubuk.children].forEach((b, i) => { b.textContent = `${TURLER[i][1]} (${say[TURLER[i][0]]})`; });
-    const tumu = veri.filter((y) => turBul(y.icerik_anahtari) === durum.tur);
+    [...turCubuk.children].forEach((b, i) => { b.textContent = `${TURLER[i][1]} (${say[TURLER[i][0]]})`; b.setAttribute("aria-pressed", String(durum.tur === TURLER[i][0])); });
+    const tumu = veri.filter((y) => turBul(y.icerik_anahtari) === durum.tur && (durum.gorunurluk === "hepsi" || !!y.gizli === (durum.gorunurluk === "gizli")));
     listeCubuk.hidden = durum.tur !== "liste";
     listeCubuk.replaceChildren(...LISTE.map(([id, ad]) => { const b = dg(`${ad} (${tumu.filter((y) => y.icerik_anahtari.startsWith(`/kayit/${id}/`)).length})`, "yk-sekme", () => { durum.liste = id; ciz(); }); b.dataset.rota = id; b.setAttribute("aria-pressed", String(durum.liste === id)); return b; }));
     const secili = durum.tur === "liste" ? tumu.filter((y) => y.icerik_anahtari.startsWith(`/kayit/${durum.liste}/`)) : tumu, gruplar = new Map();
@@ -108,6 +168,12 @@ async function kur() {
       const s = el("summary", null, `${baslikBul(adres)} (${liste.length})`), a = el("a", "yk-link", durum.tur === "liste" ? " ↗ kayda git" : " ↗ yazıya git"); a.href = adres; s.append(a); d.append(s);
       const g = el("div", "yk-grup-liste");
       if (durum.ana === "yonetim") kullaniciGruplari(g, liste); else liste.forEach((y) => g.append(yorumSatiri(y)));
+      if (durum.ana === "yonetim" && !modr.hata) {
+        const kapali = modr.kapali_sayfalar.includes(adres), satir = el("div", "yk-eylem");
+        if (kapali) s.append(el("span", "yk-rozet", "🔒 yoruma kapalı"));
+        satir.append(dg(kapali ? "🔓 Sayfayı yoruma aç" : "🔒 Bu sayfayı yoruma kapat", "yk-kucuk", () => sayfaKapat(adres, !kapali)));
+        g.prepend(satir);
+      }
       d.append(g); alan.append(d);
     });
   }
@@ -117,6 +183,6 @@ async function kur() {
   const takmaBtn = dg("🏷 Takma adı uygula", "yk-kucuk", async () => { const r = await supabase.rpc("yorum_takma_ad_degistir", { p_ad: takma.value }); if (r.error) bildir(trHata(r.error), true); else { bildir(`✔ ${r.data} yorumda görünen ad güncellendi (anonim yorumlar değişmez).`); await yukle(); } });
   const arac2 = el("div", "yk-arac"); arac2.append(takma, takmaBtn);
   kutu.append(el("p", "yk-soluk", "Takma adın, anonim olmayan tüm yorumlarında görünür; istediğin zaman değiştirebilirsin. Yorumlarını yedeklemek/geri yüklemek için Yedekleme & Verilerim bölümünü kullan."), arac2);
-  sekmeCiz(); kok.replaceChildren(anaCubuk, kutu, turCubuk, listeCubuk, arac, alan, mesaj); await yukle();
+  sekmeCiz(); yonetimGorunumu(); kok.replaceChildren(anaCubuk, kutu, yonetimKutu, turCubuk, listeCubuk, arac, alan, mesaj); await yukle();
 }
 kur().catch((h) => { console.error("yorumlarim.js:", h); if (kok) kok.textContent = "Yorumlar yüklenemedi."; });

@@ -272,7 +272,7 @@ async function d1Sinirlar(db) {
   return { ...D1_SINIR_VARSAYILAN, ...Object.fromEntries((results || []).filter((r) => r.anahtar in D1_SINIR_VARSAYILAN).map((r) => [r.anahtar, r.deger])) };
 }
 
-async function d1Durum(db) {
+async function d1Durum(db, env) {
   await db.batch(D1_DESTEK_SEMASI.map((q) => db.prepare(q)));
   const saglik = {};
   const olc = async (ad, fn) => { const t = Date.now(); try { const ek = await fn(); saglik[ad] = { ok: true, ms: Date.now() - t, ...ek }; } catch (h) { saglik[ad] = { ok: false, ms: Date.now() - t, hata: String(h?.message || h).slice(0, 200) }; } };
@@ -286,7 +286,7 @@ async function d1Durum(db) {
     if (!/^[a-z0-9_]+$/i.test(name)) continue;
     tablolar.push({ ad: name, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM "${name}"`).first()).n });
   }
-  return { saglik, boyut_bayt: boyut, tablolar, sinirlar: await d1Sinirlar(db), varsayilan: D1_SINIR_VARSAYILAN, zaman: imza };
+  return { saglik, boyut_bayt: boyut, tablolar, sinirlar: await d1Sinirlar(db), varsayilan: D1_SINIR_VARSAYILAN, vt_id: env.D1_KIMLIK || null, zaman: imza };
 }
 
 /** Depolama Gezgini: bir tablonun satırları (yalnızca okuma, sayfalı). Tablo adı şemada doğrulanır. */
@@ -338,7 +338,7 @@ async function yonlendir(request, env, url) {
       for (const k of konular) paket[k] = { alanTanimlari: await alanlariOku(db, k), kayitlar: await listeOku(db, k) };
       return paket;
     }
-    if (yol === "/d1-durum") return await d1Durum(db);
+    if (yol === "/d1-durum") return await d1Durum(db, env);
     if (yol === "/d1-satirlar") return await d1Satirlar(db, url);
     if (yol === "/tani") {
       const tani = {};

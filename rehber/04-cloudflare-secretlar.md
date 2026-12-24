@@ -63,6 +63,7 @@ dosyasındaki adresi de güncellemen gerekir.
 |---|---|---|---|---|---|
 | 4.1 | `izleme_okuma_api` | `izleme-okuma-api` | — | — | D1: `IZLEME_DB` |
 | 4.2 | `izleme_okuma_yonetim_worker` | `izleme-okuma-yonetim-worker` | `SUPABASE_URL` | `SUPABASE_SERVICE_ROLE_KEY` | D1: `IZLEME_DB` |
+| 4.2b | `veri_api_worker` | `veri-api-worker` | *(isteğe bağlı `D1_KIMLIK`)* | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | D1: `ICERIK_DB` · Cron: `17 3 * * *` |
 | 4.3 | `github_icerik_yonetim_worker` | `github-icerik-yonetim` | `GITHUB_OWNER`, `GITHUB_REPO`, `SUPABASE_URL` | `GITHUB_PAT`, `SUPABASE_SERVICE_ROLE_KEY` | — |
 | 4.4 | `r2_imza_worker` | `r2-imza-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `MY_R2_BUCKET` |
 | 4.5 | `r2_arsiv_worker` | `r2-arsiv-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` *(+ isteğe bağlı `MAX_DOSYA_BAYT`, `R2_SINIF_A_LIMIT`, `R2_SINIF_B_LIMIT`)* | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `E2EE_KASA_SECRET` | `MY_R2_BUCKET` |
@@ -252,6 +253,22 @@ Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı (yalnızca yetki doğrulaması için) |
 
 - Sorun giderme: panelde “🩺 Veritabanı Teşhisi Çalıştır”.
+
+---
+
+### 4.2b `veri-api-worker` — HavaStil verisi ve anahtar kasası (D1)
+
+> 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "veri-api-worker"`.
+
+| Tip | Ad | Değer |
+|---|---|---|
+| **D1 binding** | `ICERIK_DB` | `icerik` |
+| Secret | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı (oturum/rol doğrulaması ve bir kerelik taşıma) |
+| Cron | `17 3 * * *` | silinmiş hesapların D1 satırlarını temizler |
+| Text (isteğe bağlı) | `D1_KIMLIK` | veritabanı kimliği (veritabanı başına günlük kullanım) |
+
+Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 

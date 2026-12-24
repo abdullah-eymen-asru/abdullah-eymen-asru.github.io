@@ -26,7 +26,7 @@ import { gezginCiz } from "./gezgin.js";
 import { icAktarCiz } from "./ice-aktar.js";
 import { kisiselVeriCiz } from "./kisisel-veri.js";
 import { r2CopCiz, kilitliKasalariCiz } from "./r2-cop.js";
-import { d1YedekDosyalari } from "./d1-yedek.js";
+import { d1YedekDosyalari, icerikYedekDosyalari } from "./d1-yedek.js";
 import { yedekTahmini } from "./tahmin.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -194,7 +194,7 @@ async function kur() {
 
   // Bileşenler
   const kutular = new Map();
-  const bilesenKartlari = BILESENLER.filter((b) => (!["profil", "d1_izleme", "d1_okuma"].includes(b.id) || ownerMi) && (tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id))).map((b) => {
+  const bilesenKartlari = BILESENLER.filter((b) => (!["profil", "d1_izleme", "d1_okuma", "d1_icerik"].includes(b.id) || ownerMi) && (tamMi || !["icerik_md", "github", "makbuzlar"].includes(b.id))).map((b) => {
     const k = secenekKarti({ id: `sy-b-${b.id}`, baslik: `${b.ikon} ${b.ad}`, aciklama: b.aciklama });
     kutular.set(b.id, k);
     return k.etiket;
@@ -336,7 +336,11 @@ async function kur() {
       const d1Secili = secili.filter((x) => x.startsWith("d1_"));
       if (ownerMi && d1Secili.length) {
         asama.textContent = "D1 verileri okunuyor…";
-        try { ek.push(...await d1YedekDosyalari(d1Secili.length === 2 ? "hepsi" : d1Secili[0].slice(3))); } catch (h) {
+        try {
+          const liste = d1Secili.filter((x) => x !== "d1_icerik");
+          if (liste.length) ek.push(...await d1YedekDosyalari(liste.length === 2 ? "hepsi" : liste[0].slice(3)));
+          if (d1Secili.includes("d1_icerik")) ek.push(...await icerikYedekDosyalari());
+        } catch (h) {
           d1Uyarisi = ` DİKKAT: D1 verileri pakete GİREMEDİ (${h.message || h}).`;
           ek.push({ ad: "d1/HATA.txt", icerik: d1Uyarisi.trim() + "\n" });
         }

@@ -178,9 +178,14 @@ export async function gizliDosyaUrl(oge, dosya, { indir = false } = {}) {
   const r = await worker("/profil/indir", { alan: "profil", kayit: oge.id, ad: dosya.ad, satir_ici: !indir });
   return r.url;
 }
-/** Tek kapı: kaydın gizli olup olmadığına göre doğru adres. indir=true → orijinal dosya olarak indirir. */
+// Yönetim paneli: herkese açık adres yalnızca sayfa + bölüm + klasör yayındayken çalışır (aksi halde 404).
+// Bu yüzden panelde ve profil sayfasını yetkili olarak açınca her dosya, oturum yetkisiyle alınan imzalı adresten okunur.
+let yonetimOnizlemesi = false;
+export function yonetimOnizlemesiniAc() { yonetimOnizlemesi = true; }
+export const imzaliGerekli = (oge) => yonetimOnizlemesi || !!oge.gizli;
+/** Tek kapı: doğru adres. indir=true → orijinal dosya olarak indirir. */
 export async function dosyaUrlCoz(oge, dosya, secenek = {}) {
-  return oge.gizli ? gizliDosyaUrl(oge, dosya, secenek) : acikDosyaUrl(oge, dosya, secenek);
+  return imzaliGerekli(oge) ? gizliDosyaUrl(oge, dosya, secenek) : acikDosyaUrl(oge, dosya, secenek);
 }
 
 /** R2 medya durumu (site sahibi medyayı kapatmış olabilir): 5 dk oturum önbelleği, hata olursa "açık" varsayılır. */

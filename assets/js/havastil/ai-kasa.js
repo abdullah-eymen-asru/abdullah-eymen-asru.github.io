@@ -3,7 +3,7 @@
  * Kullanıcı kendi API anahtarını (Gemini/OpenAI/Claude/OpenRouter) girer. Güvenlik modeli:
  *   • Anahtar TARAYICIDA, kullanıcının "kasa parolası"ndan türetilen AES-GCM-256 anahtarıyla şifrelenir (PBKDF2-SHA256, 600.000 tur, rastgele tuz;
  *     şifreli metin kullanıcı kimliğine ve sağlayıcıya AAD ile bağlanır → satırlar başka hesaba/sağlayıcıya taşınamaz).
- *   • Sunucuya (Supabase `havastil_ai_kasasi`, RLS: yalnızca sahibi) YALNIZCA şifreli metin gider. Kasa parolası ve düz anahtar sunucuya, Worker'a,
+ *   • Sunucuya (Cloudflare D1 `havastil_ai_kasasi`, veri-api-worker: yalnızca sahibi) YALNIZCA şifreli metin gider. Kasa parolası ve düz anahtar sunucuya, Worker'a,
  *     günlüklere ve sistem yedeğine ASLA girmez; Site Sahibi dâhil kimse anahtarı okuyamaz. (Tablo yedek tablo listesinde de yok.)
  *   • Çözülmüş anahtarlar yalnızca bu sekmenin BELLEĞİNDEDİR (localStorage/sessionStorage'a yazılmaz); sekme kapanınca ya da 20 dk kullanılmayınca kasa kilitlenir.
  *   • Parola unutulursa kurtarma yoktur (bilerek: kurtarma = arka kapı): "Kasayı sıfırla" ile anahtarlar silinir ve yeniden girilir.
@@ -16,6 +16,7 @@
  *   Satır biçimi: v1 = {kdf,tuz,iv,ct} (kasa parolası) · v2 = {v:2,mod:"dek",iv,ct}. İkisi bir arada yaşayabilir; v1 satırlar açılınca v2'ye taşınır.
  */
 import { supabase } from "../core/supabase-client.js";
+import { d1 } from "../core/d1-veri.js";
 import * as NotKasa from "../notlar/kasa.js";
 
 const TUR = 600000, PAROLA_MIN = 8, BOS_KILIT_MS = 20 * 60 * 1000;
@@ -52,25 +53,25 @@ async function kullaniciKimligi() {
   if (!data?.user?.id) throw new Error("Oturum bulunamadı; yeniden giriş yap.");
   return data.user.id;
 }
-const tabloHatasi = (e) => (/does not exist|42P01|schema cache/i.test(e?.message || "") ? "Kasa tablosu yok: Supabase'de 0113_site_duyurulari_ve_havastil_ai_kasasi.sql çalıştırılmalı." : e?.message || "Kasa hatası.");
+const tabloHatasi = (e) => (/does not exist|42P01|schema cache/i.test(e?.message || "") ? "Kasa tablosu bulunamadı: veri-api-worker'ın güncel sürümü yayında mı?" : e?.message || "Kasa hatası.");
 
 /** Kayıtlı (şifreli) sağlayıcılar: { gemini: {model}, ... } — anahtarlar ÇÖZÜLMEZ, parola gerekmez. */
 export async function kayitliSaglayicilar() {
-  const { data, error } = await supabase.from("havastil_ai_kasasi").select("saglayici, model");
+  const { data, error } = await d1.from("havastil_ai_kasasi").select("saglayici, model");
   if (error) throw new Error(tabloHatasi(error));
   // 'openmeteo' (hava verisi, 0121), 'openaq' (hava kalitesi istasyonları, 0146), 'groq' (Transkript) ve 'cozumleyici' (Medya İndirici, 0140) HavaStil yapay zekâ sağlayıcısı DEĞİLDİR; AI arayüzlerini bozmasın diye burada süzülür.
   return Object.fromEntries((data || []).filter((r) => !["openmeteo", "groq", "cozumleyici", "openaq"].includes(r.saglayici)).map((r) => [r.saglayici, { model: r.model || null }]));
 }
 /** Kullanıcının Open-Meteo anahtarı kasada kayıtlı mı? (anahtar çözülmez) */
 export async function openmeteoKayitliMi() {
-  const { data, error } = await supabase.from("havastil_ai_kasasi").select("saglayici").eq("saglayici", "openmeteo").limit(1);
+  const { data, error } = await d1.from("havastil_ai_kasasi").select("saglayici").eq("saglayici", "openmeteo").limit(1);
   if (error) throw new Error(tabloHatasi(error));
   return !!(data && data.length);
 }
 
 /** Kullanıcının verilen sağlayıcı için kasada kayıtlı anahtarı var mı? (anahtar çözülmez) — ör. "openaq". */
 export async function saglayiciKayitliMi(saglayici) {
-  const { data, error } = await supabase.from("havastil_ai_kasasi").select("saglayici").eq("saglayici", saglayici).limit(1);
+  const { data, error } = await d1.from("havastil_ai_kasasi").select("saglayici").eq("saglayici", saglayici).limit(1);
   if (error) throw new Error(tabloHatasi(error));
   return !!(data && data.length);
 }
@@ -95,7 +96,7 @@ export async function otomatikAc() {
   if (kasa) return true;
   if (!(await hesapKasasiHazirMi())) return false;
   const uid = await kullaniciKimligi();
-  const { data, error } = await supabase.from("havastil_ai_kasasi").select("saglayici, sifreli");
+  const { data, error } = await d1.from("havastil_ai_kasasi").select("saglayici, sifreli");
   if (error) throw new Error(tabloHatasi(error));
   if ((data || []).some((r) => !sifreliV2(r))) return false;                    // eski parolalı satır → önce taşınmalı
   const anahtarlar = new Map();
@@ -107,7 +108,7 @@ export async function otomatikAc() {
 }
 /** Kasa durumu: kayıt sayısı, eski parolalı kayıt var mı, hesap kasası kullanılabilir mi. */
 export async function kasaDurumu() {
-  const { data, error } = await supabase.from("havastil_ai_kasasi").select("saglayici, sifreli");
+  const { data, error } = await d1.from("havastil_ai_kasasi").select("saglayici, sifreli");
   if (error) throw new Error(tabloHatasi(error));
   const satirlar = data || [];
   return { kayitSayisi: satirlar.length, eskiVar: satirlar.some((r) => !sifreliV2(r)), hesapKasasi: await hesapKasasiHazirMi() };
@@ -116,7 +117,7 @@ export async function kasaDurumu() {
 /** Var olan (eski, kasa parolalı v1) kasayı aç. Hesap kasası hazırsa açılınca anahtarlar v2'ye taşınır. Yanlış parola → "Kasa parolası yanlış". */
 export async function kasaAc(parola) {
   const uid = await kullaniciKimligi();
-  const { data, error } = await supabase.from("havastil_ai_kasasi").select("saglayici, sifreli");
+  const { data, error } = await d1.from("havastil_ai_kasasi").select("saglayici, sifreli");
   if (error) throw new Error(tabloHatasi(error));
   const eski = (data || []).filter((r) => !sifreliV2(r));
   if (!eski.length) throw new Error("Kasada kayıtlı anahtar yok.");
@@ -131,14 +132,14 @@ export async function kasaAc(parola) {
 /** Bellekteki (çözülmüş) anahtarları hesap kasasına yeniden şifreleyip v2 olarak yazar; ayrı kasa parolası artık gerekmez. */
 async function hesapKasasinaTasi() {
   const anahtarlar = new Map(kasa.anahtarlar), uid = kasa.uid;
-  const { data: m } = await supabase.from("havastil_ai_kasasi").select("saglayici, model");
+  const { data: m } = await d1.from("havastil_ai_kasasi").select("saglayici, model");
   const modeller = Object.fromEntries((m || []).map((r) => [r.saglayici, r.model]));
   for (const [sag, a] of anahtarlar) await v2Yaz(uid, sag, a, modeller[sag] || null);
   kasa = { mod: "dek", anahtarlar, uid }; kilidiYenile(); duyur();
 }
 async function v2Yaz(uid, saglayici, anahtar, model) {
   const { sarili, iv } = await NotKasa.dekIleSar(enc.encode(anahtar), dekEtiketi(saglayici));
-  const { error } = await supabase.from("havastil_ai_kasasi").upsert({ user_id: uid, saglayici, sifreli: { v: 2, mod: "dek", iv, ct: sarili }, model: model || null, guncelleme: new Date().toISOString() }, { onConflict: "user_id,saglayici" });
+  const { error } = await d1.from("havastil_ai_kasasi").upsert({ user_id: uid, saglayici, sifreli: { v: 2, mod: "dek", iv, ct: sarili }, model: model || null, guncelleme: new Date().toISOString() }, { onConflict: "user_id,saglayici" });
   if (error) throw new Error(tabloHatasi(error));
 }
 /** İlk anahtar için yeni kasa kur (parola en az 8 karakter). Zaten kayıt varsa kasaAc kullanılmalıdır. */
@@ -155,23 +156,23 @@ export async function anahtarKaydet(saglayici, anahtar, model) {
   if (kasa.mod === "dek") await v2Yaz(kasa.uid, saglayici, anahtar, model);
   else {
     const sifreli = await sifrele(kasa.key, kasa.tuz, anahtar, aadOlustur(kasa.uid, saglayici));
-    const { error } = await supabase.from("havastil_ai_kasasi").upsert({ user_id: kasa.uid, saglayici, sifreli, model: model || null, guncelleme: new Date().toISOString() }, { onConflict: "user_id,saglayici" });
+    const { error } = await d1.from("havastil_ai_kasasi").upsert({ user_id: kasa.uid, saglayici, sifreli, model: model || null, guncelleme: new Date().toISOString() }, { onConflict: "user_id,saglayici" });
     if (error) throw new Error(tabloHatasi(error));
   }
   kasa.anahtarlar.set(saglayici, anahtar); kilidiYenile(); duyur();
 }
 export async function modelKaydet(saglayici, model) {
-  const { error } = await supabase.from("havastil_ai_kasasi").update({ model: model || null, guncelleme: new Date().toISOString() }).eq("saglayici", saglayici);
+  const { error } = await d1.from("havastil_ai_kasasi").update({ model: model || null, guncelleme: new Date().toISOString() }).eq("saglayici", saglayici);
   if (error) throw new Error(tabloHatasi(error));
 }
 export async function anahtarSil(saglayici) {
-  const { error } = await supabase.from("havastil_ai_kasasi").delete().eq("saglayici", saglayici);
+  const { error } = await d1.from("havastil_ai_kasasi").delete().eq("saglayici", saglayici);
   if (error) throw new Error(tabloHatasi(error));
   kasa?.anahtarlar.delete(saglayici); duyur();
 }
 /** Parola unutuldu / başka cihazda değişti: TÜM şifreli anahtarlar silinir, kasa kapanır. */
 export async function kasayiSifirla() {
-  const { error } = await supabase.from("havastil_ai_kasasi").delete().neq("saglayici", "");
+  const { error } = await d1.from("havastil_ai_kasasi").delete().neq("saglayici", "");
   if (error) throw new Error(tabloHatasi(error));
   kilitle();
 }

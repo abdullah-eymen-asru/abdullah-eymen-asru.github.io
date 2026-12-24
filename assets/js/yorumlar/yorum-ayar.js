@@ -1,5 +1,6 @@
 /*
- * Yetki Ayarları › Özellikler: yorum kapatma anahtarları ve spam sınırları (migration 0199). Yalnızca Site Sahibi.
+ * Yorum kapatma anahtarları ve spam sınırları (migration 0199). Yalnızca Site Sahibi.
+ * İki yerde görünür: Yetki Ayarları › Özellikler ve Yorumlarım › Yorum yönetimi.
  * Her değişiklikten sonra ekranda, veritabanının döndürdüğü GERÇEK durum gösterilir. innerHTML/inline stil yok.
  */
 import { supabase } from "../core/supabase-client.js";
@@ -20,29 +21,32 @@ const SINIRLAR = [
   ["hesap_yasi_dakika", "Yeni hesap bekleme süresi (dakika)", 0, 43200],
 ];
 
-export async function kur() {
+/** hedef verilmezse Yetki Ayarları tablosunun üstüne, verilirse o kutunun içine kurulur. */
+export async function kur(hedef = null, onEk = "ya-yorum") {
   const tablo = document.getElementById("ya-tablo-alani");
-  if (!tablo || document.getElementById("ya-yorum-ayar")) return;
-  const kutu = el("section"); kutu.id = "ya-yorum-ayar";
+  if (!hedef && (!tablo || document.getElementById(`${onEk}-ayar`))) return;
+  const kutu = el("section"); kutu.id = `${onEk}-ayar`;
   const durum = el("p", "muted"); durum.setAttribute("role", "status"); durum.setAttribute("aria-live", "polite");
-  tablo.before(kutu);
-  kutu.append(el("h3", null, "💬 Yorum ayarları"), durum);
+  if (hedef) { hedef.append(kutu); kutu.append(durum); }
+  else { tablo.before(kutu); kutu.append(el("h3", null, "💬 Yorum ayarları"), durum); }
   const { data, error } = await supabase.rpc("yorum_ayarlarini_getir");
   if (error) { durum.textContent = /yorum_ayarlarini_getir/.test(error.message) ? "Yorum ayarları için 0199 numaralı veritabanı güncellemesini çalıştır." : trHata(error); return; }
 
   const uygula = [];
   const yaz = (a) => uygula.forEach((f) => f(a));
   let ayar = data;
+  // Diğer yerdeki kopya da aynı durumu göstersin.
+  document.addEventListener("yorum-ayar-degisti", (o) => { if (kutu.isConnected) { ayar = o.detail; yaz(ayar); } });
   const kaydet = async (degisiklik) => {
     durum.textContent = "Kaydediliyor…";
     const r = await supabase.rpc("yorum_ayarlarini_kaydet", { p: degisiklik });
     if (r.error) { durum.textContent = "Kaydedilemedi: " + trHata(r.error); yaz(ayar); return; }
-    ayar = r.data; yaz(ayar); durum.textContent = "✔ Kaydedildi ve sunucuda uygulanıyor.";
+    ayar = r.data; document.dispatchEvent(new CustomEvent("yorum-ayar-degisti", { detail: ayar })); durum.textContent = "✔ Kaydedildi ve sunucuda uygulanıyor.";
   };
 
   for (const [ad, baslik, aciklama] of ANAHTARLAR) {
     const satir = el("div", "ya-ek-ayar"), sw = el("label", "ya-mini-toggle"), g = el("input"), iz = el("span", "ya-mini-track"), metin = el("span", "ya-ek-ayar-metin");
-    g.type = "checkbox"; g.id = `ya-yorum-${ad}`; g.setAttribute("aria-label", baslik); iz.append(el("span", "ya-mini-thumb")); sw.append(g, iz);
+    g.type = "checkbox"; g.id = `${onEk}-${ad}`; g.setAttribute("aria-label", baslik); iz.append(el("span", "ya-mini-thumb")); sw.append(g, iz);
     metin.append(el("strong", null, baslik), el("span", "muted", aciklama));
     satir.append(sw, metin); kutu.append(satir);
     g.addEventListener("change", () => kaydet({ [ad]: g.checked }));

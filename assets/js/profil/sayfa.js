@@ -4,7 +4,7 @@
  * kayıt herkese açık" olanı görür; yetkili oturum gizlileri de 🔒 rozetiyle görür. Sayfa KAPALIysa ziyaretçi hiçbir veri almaz ve ana sayfaya yönlendirilir (sayfa noindex,nofollow).
  * CSP: innerHTML yok, satır içi stil/olay yok.
  */
-import { belgeTurleriUygula, el, BOLUMLER, BELGE_TURLERI, VARSAYILAN_AYAR, aramaMetni, aramaEslesir, sirala } from "./ortak.js";
+import { belgeTurleriUygula, el, BOLUMLER, BELGE_TURLERI, VARSAYILAN_AYAR, aramaMetni, aramaEslesir, sirala, yonetimOnizlemesiniAc } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 
 const kok = document.getElementById("profil-uygulama");
@@ -92,6 +92,7 @@ async function basla() {
   AYAR = { ...VARSAYILAN_AYAR, sayfa_acik: false, ...(v.ayar || {}) };
   belgeTurleriUygula(AYAR.belge_turleri);
   const yetkili = v.yetkili, sayfaAcik = AYAR.sayfa_acik !== false;
+  if (yetkili) yonetimOnizlemesiniAc();               // kapalı sayfa/bölümde herkese açık dosya adresi 404 verir; yetkili imzalı adresten okur
   robotsMetasi(sayfaAcik && AYAR.arama_motoru_acik === true);   // kapalı ya da "arama motorlarına açık" kapalıysa noindex; ikisi de açıksa indekslenebilir
   const h1 = document.querySelector(".pf-ust h1"); if (h1 && sayfaAcik) h1.textContent = AYAR.baslik || "Profil";
   if (!sayfaAcik && !yetkili) {                       // KAPALI: ziyaretçi hiçbir veri görmez; ana sayfaya yönlendirilir (noindex zaten sayfada)

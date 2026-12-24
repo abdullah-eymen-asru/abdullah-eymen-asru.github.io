@@ -23,8 +23,8 @@ async function kur() {
   const liste = el("div", "yk-liste"), anaForm = el("div", "yk-form"), baslikSayi = el("h2", null, "Yorumlar");
   let yorumlar = [], gorunen = SAYFA; const acik = new Set();
   // Kapatma anahtarları (0199). Okunamazsa açık varsayılır; asıl denetim sunucudadır.
-  let kapali = false, acil = false;
-  try { const { data } = await supabase.rpc("yorum_durumu", { p_anahtar: anahtar }); kapali = data?.acik === false; acil = data?.acil === true; } catch { /* 0199 yok */ }
+  let kapali = false, acil = false, engelli = false, sayfaKapali = false;
+  try { const { data } = await supabase.rpc("yorum_durumu", { p_anahtar: anahtar }); kapali = data?.acik === false; acil = data?.acil === true; engelli = data?.engelli === true; sayfaKapali = data?.sayfa === true; } catch { /* 0199 yok */ }
   const daha = dg("Daha fazla yorum göster", "", () => { gorunen += SAYFA; ciz(); });
 
   async function yukle() {
@@ -39,7 +39,7 @@ async function kur() {
 
   function formKur(ust, hedef, bitince) {
     hedef.replaceChildren();
-    if (kapali) { hedef.append(el("p", "yk-soluk", acil ? "Yorumlar geçici olarak kapatıldı." : "Bu bölümde yorumlar kapalı.")); return; }
+    if (kapali) { hedef.append(el("p", "yk-soluk", acil ? "Yorumlar geçici olarak kapatıldı." : engelli ? "Yorum yazman geçici olarak kapatıldı." : sayfaKapali ? "Bu sayfada yorumlar kapalı." : "Bu bölümde yorumlar kapalı.")); return; }
     if (!oturum) { const g = el("a", "yk-btn yk-birincil", "Yorum yazmak için giriş yap"); g.href = `/hesap/giris.html?geri=${encodeURIComponent(location.pathname)}`; hedef.append(el("p", "yk-soluk", "Yorumları herkes okuyabilir; yazmak için giriş yapmalısın."), g); return; }
     const t = el("textarea", "yk-girdi"); t.rows = ust ? 3 : 4; t.placeholder = ust ? `${ust.ad} kişisine yanıt…` : "Yorumun…"; t.setAttribute("aria-label", "Yorum");
     let tercih = "gercek", takma = ""; try { const k = JSON.parse(localStorage.getItem(LS) || "null"); if (k) { tercih = k.tercih || "gercek"; takma = k.takma || ""; } } catch { /* yok say */ }
@@ -66,7 +66,7 @@ async function kur() {
     if (oturum && !kapali) eylem.append(dg("↩ Yanıtla", "yk-kucuk", () => { yanitKutu.hidden = !yanitKutu.hidden; if (!yanitKutu.hidden) { formKur(y, yanitKutu, () => { yanitKutu.hidden = true; }); yanitKutu.querySelector("textarea")?.focus(); } }));
     if (cocuklar.length) { const a = acik.has(y.id); eylem.append(dg(a ? `▲ Yanıtları gizle (${cocuklar.length})` : `▼ ${cocuklar.length} yanıtı göster`, "yk-kucuk yk-ac", () => { if (acik.has(y.id)) acik.delete(y.id); else acik.add(y.id); ciz(); })); }
     if (y.benim) {
-      if (!acil) eylem.append(dg("✏️ Düzenle", "yk-kucuk", () => {
+      if (!acil && !engelli) eylem.append(dg("✏️ Düzenle", "yk-kucuk", () => {
         const t = el("textarea", "yk-girdi"); t.value = y.metin; t.rows = 4; t.setAttribute("aria-label", "Yorumu düzenle");
         const kaydet = dg("Kaydet", "yk-birincil", async () => { const r = await supabase.rpc("yorum_duzenle", { p_id: y.id, p_metin: t.value }); if (r.error) bildir(trHata(r.error), true); else { bildir("✔ Yorum güncellendi."); await yukle(); } });
         m.replaceWith(t); eylem.replaceChildren(kaydet, dg("Vazgeç", "", () => ciz())); t.focus();

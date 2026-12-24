@@ -1,11 +1,12 @@
 /*
- * assets/js/sistem-durumu/d1-kota.js — Sistem Durumu › "D1 Veritabanı"
+ * assets/js/sistem-durumu/d1-kota.js — "D1 Veritabanı" bölümü (Sistem Durumu ve Sistem Yedeği › Depolama). Her D1 ayrı seçilir.
  *   • Sağlık: Worker D1'e gerçekten yazar ve geri okur.
  *   • Kullanım: günlük okunan/yazılan satır ve depolama (Cloudflare Analytics, birkaç dakika gecikmeli).
  *   • Sınırlar: varsayılan Workers Free; panelden "1 GB 400 MB" gibi değiştirilip veritabanına kaydedilir.
  * CSP: innerHTML yok, inline stil yok (çubuk genişliği CSSOM ile).
  */
 import { workerUrl } from "../core/worker-envanteri.js";
+import { D1_LISTESI } from "../core/d1-listesi.js";
 
 const el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m != null) e.textContent = m; return e; };
 const BIRIM = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 };
@@ -54,9 +55,16 @@ export function d1KotaKutusu({ supabase }) {
   const kok = el("section", "kt-kutu");
   const govde = el("div", "kt-govde");
   const yenile = el("button", "sd-btn", "⟳ D1'i sına ve yenile"); yenile.type = "button";
+  const secim = el("div", "sd-eylemler"); secim.setAttribute("role", "group"); secim.setAttribute("aria-label", "Veritabanı seç");
+  let secili = D1_LISTESI[0], okundu = false, sira = 0;
+  const secBtn = D1_LISTESI.map((d) => {
+    const b = el("button", "sd-btn", d.ad); b.type = "button";
+    b.addEventListener("click", () => { secili = d; ciz(); });
+    return [d, b];
+  });
+  secim.append(...secBtn.map(([, b]) => b));
   const eylem = el("div", "sd-eylemler"); eylem.append(yenile);
-  kok.append(el("h3", "sd-bolum-baslik", "Cloudflare D1"), eylem, govde);
-  let okundu = false, calisiyor = false;
+  kok.append(el("h3", "sd-bolum-baslik", "Cloudflare D1"), secim, eylem, govde);
 
   async function istek(worker, yol, govdeNesnesi) {
     const jeton = (await supabase.auth.getSession()).data?.session?.access_token || "";
@@ -67,17 +75,27 @@ export function d1KotaKutusu({ supabase }) {
   }
 
   async function ciz() {
-    if (calisiyor) return;
-    calisiyor = true; yenile.disabled = true; govde.replaceChildren(el("p", "muted", "D1 sınanıyor…"));
-    const [d, k] = await Promise.allSettled([istek("izleme-okuma-yonetim-worker", "/d1-durum"), istek("sistem-yedek-worker", "/d1-kota")]);
-    calisiyor = false; yenile.disabled = false;
+    const bu = ++sira, vt = secili;
+    for (const [d, b] of secBtn) { b.setAttribute("aria-pressed", String(d === vt)); b.textContent = d === vt ? `✓ ${d.ad}` : d.ad; }
+    yenile.disabled = true; govde.replaceChildren(el("p", "muted", `${vt.ad} sınanıyor…`));
+    // Sınırlar hesap genelidir ve tek yerde (izleme veritabanında) saklanır.
+    const [d, k, s] = await Promise.allSettled([
+      istek(vt.worker, "/d1-durum"), istek("sistem-yedek-worker", "/d1-kota"),
+      vt.id === "izleme" ? Promise.resolve(null) : istek(D1_LISTESI[0].worker, "/d1-durum"),
+    ]);
+    if (bu !== sira) return;                       // bu arada başka veritabanı seçildi
+    yenile.disabled = false;
     if (d.status === "rejected") {
-      govde.replaceChildren(el("p", "auth-message error", `❌ D1'e ulaşılamadı: ${d.reason.message}`),
-        el("p", "muted", "izleme-okuma-yonetim-worker'ın güncel sürümünün yayında ve IZLEME_DB bağlantısının ekli olduğunu kontrol et."));
+      govde.replaceChildren(el("p", "auth-message error", `❌ ${vt.ad} veritabanına ulaşılamadı: ${d.reason.message}`),
+        el("p", "muted", `${vt.worker} yayında mı ve ${vt.baglanti} (D1) bağlantısı ekli mi, kontrol et.`));
       return;
     }
     okundu = true;
-    const v = d.value, parcalar = [];
+    const v = d.value, ana = vt.id === "izleme" ? v : s.value || null, parcalar = [];
+    if (!v?.saglik?.okuma || !v.saglik.yazma) {      // eski Worker sürümü ya da beklenmeyen yanıt
+      govde.replaceChildren(el("p", "auth-message error", `❌ ${vt.worker} beklenen yanıtı vermedi. Worker'ın güncel kodunu yayımla.`));
+      return;
+    }
     const saglam = v.saglik.okuma.ok && v.saglik.yazma.ok;
     parcalar.push(el("p", `auth-message ${saglam ? "success" : "error"}`, saglam
       ? `✅ D1 çalışıyor · yazma ${v.saglik.yazma.ms} ms · okuma ${v.saglik.okuma.ms} ms`
@@ -86,23 +104,56 @@ export function d1KotaKutusu({ supabase }) {
     const kota = k.status === "fulfilled" ? k.value : null;
     const vtler = kota?.veritabanlari || [];
     const olculdu = !!kota && !kota.yapilandirilmadi;
+    const bunun = olculdu && v.vt_id ? vtler.find((x) => x.id === v.vt_id) || { okuma: 0, yazma: 0 } : null;
     const topla = (a) => (olculdu ? vtler.reduce((t, x) => t + (x[a] || 0), 0) : null);
-    const enBuyuk = Math.max(v.boyut_bayt || 0, ...vtler.map((x) => x.boyut || 0)) || null;
-    parcalar.push(
-      cubuk("Bugün okunan satır (UTC)", topla("okuma"), v.sinirlar.okuma_gun, sayi),
-      cubuk("Bugün yazılan satır (UTC)", topla("yazma"), v.sinirlar.yazma_gun, sayi),
-      cubuk("Toplam depolama", olculdu && vtler.length ? topla("boyut") : v.boyut_bayt, v.sinirlar.depo_toplam_bayt, boyutYaz),
-      cubuk("En büyük veritabanı", enBuyuk, v.sinirlar.vt_bayt, boyutYaz));
-    parcalar.push(el("p", "muted", !olculdu
-      ? `Günlük okuma/yazma ölçülemiyor: ${k.status === "rejected" ? k.reason.message : "sistem-yedek-worker'da CF_ACCOUNT_ID ve CF_API_TOKEN (Account Analytics: Read) tanımlı değil."}`
-      : `Kaynak: Cloudflare Analytics (${kota.gun}, birkaç dakika gecikmeli). Hesaptaki ${vtler.length} veritabanının toplamıdır. Sayaçlar Türkiye saatiyle 03:00'te sıfırlanır.`));
+    const sinir = ana?.sinirlar;
+    if (sinir) {
+      parcalar.push(cubuk(`Bu veritabanının boyutu`, v.boyut_bayt, sinir.vt_bayt, boyutYaz));
+      if (bunun) parcalar.push(cubuk("Bu veritabanı: bugün okunan satır (UTC)", bunun.okuma, sinir.okuma_gun, sayi), cubuk("Bu veritabanı: bugün yazılan satır (UTC)", bunun.yazma, sinir.yazma_gun, sayi));
+      parcalar.push(el("h4", null, "Hesap toplamı (tüm D1'ler aynı kotayı paylaşır)"),
+        cubuk("Bugün okunan satır (UTC)", topla("okuma"), sinir.okuma_gun, sayi),
+        cubuk("Bugün yazılan satır (UTC)", topla("yazma"), sinir.yazma_gun, sayi),
+        cubuk("Toplam depolama", olculdu && vtler.length ? topla("boyut") : null, sinir.depo_toplam_bayt, boyutYaz));
+    } else parcalar.push(el("p", "muted", `Boyut: ${boyutYaz(v.boyut_bayt)} · Sınırlar okunamadı (izleme-okuma-yonetim-worker yanıt vermiyor).`));
+    if (!olculdu) parcalar.push(el("p", "muted", `Günlük okuma/yazma ölçülemiyor: ${k.status === "rejected" ? k.reason.message : "sistem-yedek-worker'da CF_ACCOUNT_ID ve CF_API_TOKEN (Account Analytics: Read) tanımlı değil."}`));
+    else {
+      parcalar.push(el("p", "muted", `Kaynak: Cloudflare Analytics (${kota.gun}, birkaç dakika gecikmeli). Sayaçlar Türkiye saatiyle 03:00'te sıfırlanır.`));
+      if (!v.vt_id) parcalar.push(el("p", "muted", `Yalnız bu veritabanının günlük okuma/yazmasını görmek için ${vt.worker}'a D1_KIMLIK değişkeni olarak veritabanının Database ID'sini ekle.`));
+    }
 
     const tablo = el("details", "kt-satir");
     tablo.append(el("summary", null, `Tablolar (${v.tablolar.length}) · ${boyutYaz(v.boyut_bayt)}`));
     const liste = el("ul");
     for (const t of v.tablolar) liste.append(el("li", null, `${t.ad}: ${sayi(t.satir)} satır`));
-    tablo.append(liste); parcalar.push(tablo, sinirFormu(v));
+    tablo.append(liste); parcalar.push(tablo);
+    if (ana) parcalar.push(sinirFormu(ana));
+    if (vt.id === "icerik") parcalar.push(yedekKutusu());
     govde.replaceChildren(...parcalar);
+  }
+
+  function yedekKutusu() {
+    const kutu = el("div", "kt-satir"), durum = el("p", "muted"); durum.setAttribute("role", "status");
+    const indir = el("button", "sd-btn", "⬇ Yedeğini indir (JSON)"); indir.type = "button";
+    const dosya = el("input"); dosya.type = "file"; dosya.accept = ".json,application/json"; dosya.setAttribute("aria-label", "Geri yüklenecek D1 yedeği (JSON)");
+    indir.addEventListener("click", async () => {
+      if (!window.confirm("HavaStil konumları, tercihleri ve şifreli API anahtarları (tüm üyeler) indirilsin mi?")) return;
+      try {
+        const [json] = await (await import("../sistem-yedek/d1-yedek.js")).icerikYedekDosyalari();
+        const u = URL.createObjectURL(new Blob([json.icerik], { type: "application/json" })), a = el("a");
+        a.href = u; a.download = `d1-icerik-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+        durum.textContent = "Yedek indirildi.";
+      } catch (h) { durum.textContent = `İndirilemedi: ${h.message}`; }
+    });
+    dosya.addEventListener("change", async () => {
+      const f = dosya.files?.[0]; dosya.value = "";
+      if (!f || !window.confirm(`${f.name}: yalnızca eksik kayıtlar eklenecek, var olanlar değişmeyecek. Devam edilsin mi?`)) return;
+      try {
+        const sayilar = await (await import("../sistem-yedek/d1-yedek.js")).icerikGeriYukle(await f.text());
+        durum.textContent = Object.entries(sayilar).map(([t, s]) => `${t}: ${s.eklenen} eklendi, ${s.atlanan} atlandı`).join(" · ");
+      } catch (h) { durum.textContent = `Geri yüklenemedi: ${h.message}`; }
+    });
+    kutu.append(el("strong", null, "Yedek ve geri yükleme"), indir, el("label", "muted", "Geri yükle (yalnızca eksikler eklenir):"), dosya, durum);
+    return kutu;
   }
 
   function sinirFormu(v) {
@@ -136,6 +187,6 @@ export function d1KotaKutusu({ supabase }) {
     return form;
   }
 
-  yenile.addEventListener("click", ciz);
+  yenile.addEventListener("click", () => ciz());
   return { kok, ac: () => { if (!okundu) ciz(); } };
 }

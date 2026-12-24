@@ -11,6 +11,7 @@ import { gundemYonetimKarti } from "./gundem-yonetim.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, bayt, hataMetni, workerFetch, workerJson, dugme, aramaliListe, ikon, VARSAYILAN_DB_KOTA, VARSAYILAN_R2_KOTA } from "./ortak.js";
 import { kotaAnaliziKarti } from "./kota-analitigi.js";
+import { d1KotaKutusu } from "../sistem-durumu/d1-kota.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const KAYNAK_ADLARI = { arsiv: "Dosya Yöneticisi", akademik: "Akademik Kütüphane", notek: "Not ekleri" };
@@ -61,8 +62,9 @@ const TABLO_BILGI = {
   akademik_eklenti_ayarlari: ["notlar", "PDF okuyucu eklenti tercihleri."],
   akademik_paylasimlari: ["notlar", "Kütüphane paylaşım bağlantıları ve ayarları."],
   akademik_okuyucu_ayarlari: ["notlar", "PDF okuyucu tercihleri."],
-  havastil_konumlari: ["notlar", "HavaStil kayıtlı konumları (yalnızca üye “hesabımda sakla” derse; ≈100 m’ye yuvarlanmış)."],
-  havastil_tercihleri: ["notlar", "HavaStil tercihleri (sıcaklık algısı, günün planı)."],
+  havastil_konumlari: ["notlar", "ESKİ kopya: HavaStil konumları artık Cloudflare D1'de."],
+  havastil_tercihleri: ["notlar", "ESKİ kopya: HavaStil tercihleri artık Cloudflare D1'de."],
+  havastil_ai_kasasi: ["notlar", "ESKİ kopya: şifreli API anahtar kasası artık Cloudflare D1'de."],
   conversations: ["mesaj", "Mesajlaşma konuşmaları."],
   messages: ["mesaj", "Mesaj içerikleri (KVKK açısından hassas)."],
   konusma_gizlemeleri: ["mesaj", "Üyelerin kendi tarafında gizlediği konuşmalar."],
@@ -277,6 +279,12 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
   return kart;
 }
 
+function d1Karti() {
+  const d1Kutu = d1KotaKutusu({ supabase });
+  d1Kutu.ac();
+  return el("article", { class: "sy-kart sy-kota" }, d1Kutu.kok);
+}
+
 export async function depolamaCiz(kok) {
   kok.replaceChildren(el("p", { class: "muted", text: "Depolama durumu yükleniyor…" }));
   const { data: d, error } = await supabase.rpc("sistem_depolama_durumu");
@@ -328,6 +336,7 @@ export async function depolamaCiz(kok) {
     el("div", { class: "sy-izgara" },
       kota("Supabase Veritabanı", "🗄️", Number(d.db_bayt) || 0, dbKota, dbAlt),
       kota("Cloudflare R2 Depolama", "☁️", r2Bayt, r2Kota, r2Alt),
+      d.owner ? d1Karti() : null,
       workerKotaKarti(),
       kotaAnaliziKarti(),
       workerAnahtarKarti(),

@@ -18,6 +18,7 @@ import {
 } from "./ortak.js";
 import { tabloBilgisi, KATEGORILER } from "./depolama.js";
 import { workerUrl } from "../core/worker-envanteri.js";
+import { D1_LISTESI } from "../core/d1-listesi.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const sayi = (n) => Number(n || 0).toLocaleString("tr-TR");
@@ -580,11 +581,13 @@ function r2Paneli(mesaj) {
 /* ====================================================================== */
 
 function d1Paneli() {
-  const kok = el("div"), govde = el("div", {}, el("p", { class: "muted", text: "D1 okunuyor…" }));
-  kok.append(el("p", { class: "sy-bilgi" }, ikon("kalkan"), el("span", { text: "İzlediklerim / Okuduklarım kayıtlarının tutulduğu Cloudflare D1. Burası yalnızca okur; kayıtlar kendi yönetim sayfasından düzenlenip silinir." })), govde);
+  const kok = el("div"), govde = el("div");
+  const secim = el("div", { class: "sy-cipler", role: "group", "aria-label": "Veritabanı seç" });
+  let secili = D1_LISTESI[0], sira = 0;
+  kok.append(el("p", { class: "sy-bilgi" }, ikon("kalkan"), el("span", { text: "Cloudflare D1 veritabanları. Burası yalnızca okur; kayıtlar kendi sayfalarından düzenlenip silinir." })), secim, govde);
   async function iste(yol) {
     const jeton = (await supabase.auth.getSession()).data?.session?.access_token || "";
-    const r = await fetch(`${workerUrl("izleme-okuma-yonetim-worker")}${yol}`, { cache: "no-store", headers: { Authorization: `Bearer ${jeton}` } });
+    const r = await fetch(`${workerUrl(secili.worker)}${yol}`, { cache: "no-store", headers: { Authorization: `Bearer ${jeton}` } });
     const j = await r.json().catch(() => null);
     if (!r.ok) throw new Error(j?.message || `HTTP ${r.status}`);
     return j;
@@ -603,18 +606,27 @@ function d1Paneli() {
       ciz(0);
     });
   }
-  (async () => {
+  async function yukle() {
+    const bu = ++sira;
+    secim.replaceChildren(...D1_LISTESI.map((d) => {
+      const b = el("button", { type: "button", class: "sy-sec", "aria-pressed": String(d === secili), text: d.ad });
+      b.addEventListener("click", () => { secili = d; yukle(); });
+      return b;
+    }));
+    govde.replaceChildren(el("p", { class: "muted", text: "D1 okunuyor…" }));
     try {
       await adlariYukle();
       const d = await iste("/d1-durum");
+      if (bu !== sira) return;
       govde.replaceChildren(el("p", { class: "muted", text: `${d.tablolar.length} tablo · veritabanı boyutu ${d.boyut_bayt == null ? "ölçülemedi" : bayt(d.boyut_bayt)}` }),
         el("ul", { class: "sy-liste" }, d.tablolar.map((t) => {
           const b = dugme({ metin: "İçeriği gör", ikonAdi: "goz", tur: "hayalet", kucuk: true });
           b.addEventListener("click", () => satirlar(t.ad, t.satir));
           return el("li", {}, el("code", { text: t.ad }), el("span", { class: "muted", text: `${sayi(t.satir)} satır` }), b);
         })));
-    } catch (h) { govde.replaceChildren(el("p", { class: "auth-message error", text: `D1 okunamadı: ${trHata(h)}` })); }
-  })();
+    } catch (h) { if (bu === sira) govde.replaceChildren(el("p", { class: "auth-message error", text: `${secili.ad} okunamadı: ${trHata(h)}` })); }
+  }
+  yukle();
   return kok;
 }
 

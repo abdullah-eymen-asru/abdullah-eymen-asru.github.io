@@ -4,7 +4,8 @@
 |---|---|---|---|
 | D1 #1 | `izleme-okuma-db` (İzlediklerim / Okuduklarım) | `IZLEME_DB` | **Hazır** |
 | D1 #2 | Notlarım | — | Henüz yapılmadı (Supabase'te çalışmaya devam ediyor) |
-| D1 #3 | Akademik Kütüphane, Profil, Havastil, Medya, Gündem 360 | — | Henüz yapılmadı (Supabase'te çalışmaya devam ediyor) |
+| D1 #3 `icerik` | HavaStil (konum, tercih) ve yapay zekâ/medya anahtar kasası | `ICERIK_DB` | **Hazır** |
+| D1 #3 `icerik` | Akademik Kütüphane, Profil Belgeler & Bağlantılar, Gündem 360 | — | Henüz yapılmadı (Supabase'te çalışmaya devam ediyor) |
 
 ## D1 #1 kurulum sırası (bu sırayla)
 
@@ -83,3 +84,33 @@ Panel → İzleme ve Okuma Yönetimi → **Sütunlar**: metin, sayı, tarih ya d
   (Account Analytics: Read) gerekir (bkz. `04-cloudflare-secretlar.md`).
 - **Sistem Yedeği › Depolama gezgini › D1 veritabanı:** tabloları yalnızca okur.
 - Güncellenen Worker'lar: `izleme-okuma-yonetim-worker`, `sistem-yedek-worker`, `r2-arsiv-worker`.
+
+## D1 #3 `icerik`: HavaStil ve anahtar kasası (24.12.2026)
+
+**Yayın sırası** (Worker hazır olmadan dosyaları yükleme; yüklersen HavaStil bulut kaydı hata verir)
+
+1. Supabase SQL Editor: `supabase/migrations/0199`, `0200` (çalıştırmadıysan), sonra `0201_yorum_sayfa_kapatma_ve_uye_engeli.sql`.
+2. Cloudflare › Storage & Databases › D1 › **Create**: ad `icerik`.
+3. Workers › **Create**: ad `veri-api-worker`, kod `cloudflare worker/veri_api_worker/worker.js` (tamamını yapıştır), Deploy.
+4. Settings › Bindings › D1 database: ad `ICERIK_DB`, veritabanı `icerik`.
+5. Settings › Variables and Secrets (ikisi de **Secret**): `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`.
+6. Settings › Triggers › Cron: `17 3 * * *` (silinmiş hesapların D1 satırlarını temizler).
+7. `https://veri-api-worker.aeymena.workers.dev/saglik` yanıtında üç değer de `true` olmalı.
+8. `izleme-okuma-yonetim-worker`'ı yeniden yayımla, sonra site dosyalarını yükle.
+
+İsteğe bağlı `D1_KIMLIK` (Text): veritabanının kimliği (Database ID). `veri-api-worker` ve `izleme-okuma-yonetim-worker`'a
+eklenirse Sistem Durumu her veritabanı için günlük okuma/yazma sayısını ayrı gösterir (`sistem-yedek-worker`'da `CF_ACCOUNT_ID`, `CF_API_TOKEN` gerekir).
+
+**Mevcut veriler:** Tablolar kendiliğinden oluşur. Her üyenin Supabase'teki eski kayıtları, D1'e ilk erişiminde bir kez kopyalanır.
+Supabase'teki eski satırlar **silinmez**; henüz siteye girmemiş üyelerin verisi yalnızca oradadır. Bu yüzden eski tabloları şimdilik silme.
+
+**Yedek:** Sistem Durumu › D1 Veritabanı › "HavaStil ve anahtar kasası" veya Sistem Yedeği › Dışa aktar. Geri yükleme yalnızca eksik satırları ekler.
+Yapay zekâ anahtarları yedekte şifreli durur.
+
+## Yorum yönetimi (24.12.2026, migration 0201)
+
+Panel › Yorumlarım › **Yorum yönetimi**:
+- **Acil koruma ve yorum ayarları** (yalnızca Site Sahibi).
+- Bir sayfayı yoruma kapatma / açma. Kapalı sayfada yeni yorum ve yanıt yazılamaz; eskiler görünür.
+- Üyeyi 1, 7, 30 gün ya da süresiz yorumdan engelleme. Site Sahibi engellenemez; yöneticiyi yalnızca Site Sahibi engelleyebilir.
+- Gizli / görünen yorum süzgeci.

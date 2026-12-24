@@ -11,6 +11,8 @@ import { hata as trHata } from "../core/hata-metni.js";
 import { belgeTurleriUygula, el, BELGE_TURLERI, BOLUMLER, aramaMetni, aramaEslesir, sirala, yeniId, dosyaAdiYap, dosyaIkon, boyutYaz, guvenliUrl, mdYerlestir } from "./ortak.js";
 import { belgeKarti, baglantiKarti, ayrintiAc } from "./gorunum.js";
 import * as depo from "./depo.js";
+import { yonetimOnizlemesiniAc } from "./ortak.js";
+yonetimOnizlemesiniAc();
 import { belgeAraclariPaneli, dosyaIndir } from "./belge-araclari.js";
 
 const kok = document.getElementById("profil-yonetim-kok");

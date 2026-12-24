@@ -1,12 +1,13 @@
 /**
  * bulut.js — HavaStil isteğe bağlı bulut senkronu (migration 0099 + 0100 + 0101: havastil_konumlari / havastil_tercihleri).
  * BULUT ÖNCELİKLİ (v7, migration 0104): kullanıcı eşitlemeyi onayladıysa (ya da bulutta zaten kaydı varsa) konumlar hesabında tutulur; kapalıyken yalnızca cihazda durur. Eşitleme AÇIKKEN kaydettiği konumların adı (etiketi), yer adı, simgesi ve
- * koordinatı (v4: YUVARLANMADAN, numeric(9,6); migration 0101) RLS ile yalnızca kendi satırı olarak Supabase'e yazılır; kapatınca isteğe bağlı silinir.
+ * koordinatı (v4: YUVARLANMADAN, numeric(9,6); migration 0101) RLS ile yalnızca kendi satırı olarak Cloudflare D1'e yazılır; kapatınca isteğe bağlı silinir.
  * Anlık GPS konumu ve arama metinleri ASLA kaydedilmez — yalnızca kullanıcının "⭐ Kaydet" dediği konumlar.
  * DB sütunu `ad` = kullanıcıya görünen isim (etiket, yoksa yer adı; kullanıcı başına benzersiz); `yer_adi` = coğrafi yer adı (yalnızca etiket farklıysa dolar).
  * Not: 0101 çalıştırılmadıysa yeni sütunlar yoktur; bu durumda yazma/okuma eski sütunlarla (geriye uyumlu) yapılır.
  */
 import { supabase } from "../core/supabase-client.js";
+import { d1 } from "../core/d1-veri.js";
 
 const duz = (x) => Math.round(Number(x) * 1e6) / 1e6;
 export const konumAnahtari = (k) => `${String(k.etiket || k.ad).trim().toLowerCase()}|${duz(k.lat)}|${duz(k.lon)}`;
@@ -30,7 +31,7 @@ const eskiSatir = ({ yer_adi, mahalle, sokak, ...r }) => r;
 export async function bulutKonumlariCek() {
   let error, data;
   for (const [sutun, sirali] of [[SIRALI_SUTUNLAR, true], [SUTUNLAR, false], [ESKI_SUTUNLAR, false]]) {
-    let q = supabase.from("havastil_konumlari").select(sutun);
+    let q = d1.from("havastil_konumlari").select(sutun);
     if (sirali) q = q.order("sira", { ascending: true });
     ({ data, error } = await q.order("created_at", { ascending: true }));
     if (!error || !sutunYok(error)) break;
@@ -41,10 +42,10 @@ export async function bulutKonumlariCek() {
 
 /** Bulutta kayıt var mı? (Yeni cihazda önceki rızanın kanıtı: başka cihazdan ⭐ ile kaydedilmiş konum/tercih.) */
 export async function bulutVarMi() {
-  const a = await supabase.from("havastil_konumlari").select("id", { count: "exact", head: true });
+  const a = await d1.from("havastil_konumlari").select("id", { count: "exact", head: true });
   if (a.error) throw a.error;
   if ((a.count || 0) > 0) return true;
-  const b = await supabase.from("havastil_tercihleri").select("user_id", { count: "exact", head: true });
+  const b = await d1.from("havastil_tercihleri").select("user_id", { count: "exact", head: true });
   if (b.error) throw b.error;
   return (b.count || 0) > 0;
 }
@@ -53,7 +54,7 @@ export async function bulutVarMi() {
 export async function bulutSiraYaz(liste) {
   const sirali = liste.filter((k) => k.bid);
   for (let i = 0; i < sirali.length; i++) {
-    const { error } = await supabase.from("havastil_konumlari").update({ sira: i }).eq("id", sirali[i].bid);
+    const { error } = await d1.from("havastil_konumlari").update({ sira: i }).eq("id", sirali[i].bid);
     if (error) { if (sutunYok(error)) return; throw error; }
   }
 }
@@ -62,7 +63,7 @@ export async function bulutKonumEkle(k) {
   const { data: o } = await supabase.auth.getSession();
   const uid = o?.session?.user?.id;
   if (!uid) throw new Error("Oturum yok.");
-  const yaz = (satir) => supabase.from("havastil_konumlari").upsert(satir, { onConflict: "user_id,ad" }).select("id").single();
+  const yaz = (satir) => d1.from("havastil_konumlari").upsert(satir, { onConflict: "user_id,ad" }).select("id").single();
   let { data, error } = await yaz(konumdanSatir(k, uid));
   if (error && sutunYok(error)) ({ data, error } = await yaz(eskiSatir(konumdanSatir(k, uid))));
   if (error) throw error;
@@ -71,7 +72,7 @@ export async function bulutKonumEkle(k) {
 
 /** Düzenleme: etiket / simge / koordinat güncellemesi → UPDATE (satır kimliği `bid` ile; RLS yalnızca sahibine izin verir). */
 export async function bulutKonumGuncelle(bid, k) {
-  const gun = (satir) => supabase.from("havastil_konumlari").update(satir).eq("id", bid).select("id").single();
+  const gun = (satir) => d1.from("havastil_konumlari").update(satir).eq("id", bid).select("id").single();
   let { data, error } = await gun(konumdanSatir(k));
   if (error && sutunYok(error)) ({ data, error } = await gun(eskiSatir(konumdanSatir(k))));
   if (error) throw error;
@@ -79,7 +80,7 @@ export async function bulutKonumGuncelle(bid, k) {
 }
 
 export async function bulutKonumSil(bid) {
-  const { error } = await supabase.from("havastil_konumlari").delete().eq("id", bid);
+  const { error } = await d1.from("havastil_konumlari").delete().eq("id", bid);
   if (error) throw error;
 }
 
@@ -87,12 +88,12 @@ export async function bulutTumunuSil() {
   const { data: o } = await supabase.auth.getSession();
   const uid = o?.session?.user?.id;
   if (!uid) return;
-  await supabase.from("havastil_konumlari").delete().eq("user_id", uid);
-  await supabase.from("havastil_tercihleri").delete().eq("user_id", uid);
+  await d1.from("havastil_konumlari").delete().eq("user_id", uid);
+  await d1.from("havastil_tercihleri").delete().eq("user_id", uid);
 }
 
 export async function bulutTercihOku() {
-  const { data, error } = await supabase.from("havastil_tercihleri").select("tolerans, senaryo, stil, canta").maybeSingle();
+  const { data, error } = await d1.from("havastil_tercihleri").select("tolerans, senaryo, stil, canta").maybeSingle();
   if (error) throw error;
   return data || null;
 }
@@ -101,7 +102,7 @@ export async function bulutTercihYaz({ tolerans, senaryo, stil, canta }) {
   const { data: o } = await supabase.auth.getSession();
   const uid = o?.session?.user?.id;
   if (!uid) return;
-  const { error } = await supabase.from("havastil_tercihleri").upsert({ user_id: uid, tolerans, senaryo, stil: stil || "auto", canta: canta || "el", updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  const { error } = await d1.from("havastil_tercihleri").upsert({ user_id: uid, tolerans, senaryo, stil: stil || "auto", canta: canta || "el", updated_at: new Date().toISOString() }, { onConflict: "user_id" });
   if (error) throw error;
 }
 

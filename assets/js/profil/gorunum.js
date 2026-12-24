@@ -5,7 +5,7 @@
  * CSP: innerHTML yok, satır içi stil/olay yok (görünüm assets/css/profil.css).
  */
 import { belgeIndirDialogu } from "./belge-disa-aktar.js";
-import { el, BELGE_TURLERI, tarihYaz, boyutYaz, guvenliUrl, alanAdi, dosyaTuru, dosyaIkon, acikDosyaUrl, dosyaUrlCoz, mdYerlestir, medyaDurumu, R2_WORKER } from "./ortak.js";
+import { el, BELGE_TURLERI, tarihYaz, boyutYaz, guvenliUrl, alanAdi, dosyaTuru, dosyaIkon, acikDosyaUrl, dosyaUrlCoz, mdYerlestir, medyaDurumu, imzaliGerekli, R2_WORKER } from "./ortak.js";
 
 /* ------------------------------ kapak (kart küçük resmi) ------------------------------ */
 const KAPAK_ONBELLEK = "pf_kapak:";
@@ -47,7 +47,7 @@ function kapakKur(kap, oge) {
         img.src = await dosyaUrlCoz(oge, gorsel, { satirIci: true });
         img.addEventListener("load", () => kap.replaceChildren(img), { once: true });
       } else if (pdf) {
-        const veri = await pdfKapakUret(oge.gizli ? await dosyaUrlCoz(oge, pdf, { satirIci: true }) : acikDosyaUrl(oge, pdf), `${oge.id}/${pdf.ad}`);
+        const veri = await pdfKapakUret(await dosyaUrlCoz(oge, pdf, { satirIci: true }), `${oge.id}/${pdf.ad}`);
         const img = el("img", { class: "pf-kapak-img", alt: "", src: veri }); kap.replaceChildren(img);
       }
     } catch { /* kapak yoksa ikon kalır */ }
@@ -122,11 +122,11 @@ async function onizlemeKur(alan, oge, dosya) {
     const url = await dosyaUrlCoz(oge, dosya, { satirIci: true });
     if (tur === "gorsel") {
       const img = el("img", { class: "pf-onizleme-img", alt: dosya.orijinal || dosya.ad, referrerpolicy: "no-referrer" });
-      img.addEventListener("error", () => alan.replaceChildren(el("p", { class: "pf-not", text: "Görsel yüklenemedi." })), { once: true });
+      img.addEventListener("error", () => alan.replaceChildren(el("p", { class: "pf-not", text: "Görsel yüklenemedi. Dosya R2'de bulunamıyor olabilir; kaydı düzenleyip dosyayı yeniden yükle." })), { once: true });
       img.src = url; alan.replaceChildren(img);
     } else if (tur === "pdf") {
       const cerceve = () => alan.replaceChildren(el("iframe", { class: "pf-onizleme-pdf", src: url, title: dosya.orijinal || dosya.ad, loading: "lazy", referrerpolicy: "no-referrer" }));
-      if (oge.gizli) { cerceve(); return; }                                    // imzalı adres CORS ile okunamayabilir → tarayıcının kendi okuyucusu
+      if (imzaliGerekli(oge)) { cerceve(); return; }                                    // imzalı adres CORS ile okunamayabilir → tarayıcının kendi okuyucusu
       try {
         const kapsayici = el("div", { class: "pf-pdf-okuyucu" }); alan.replaceChildren(kapsayici);
         if (!document.querySelector("link[data-eo-css]")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = new URL("../../css/pdf-okuyucu.css", import.meta.url).href; l.setAttribute("data-eo-css", "1"); document.head.append(l); }

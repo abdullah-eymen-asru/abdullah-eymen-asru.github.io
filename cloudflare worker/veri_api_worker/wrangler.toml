@@ -1,0 +1,12 @@
+name = "veri-api-worker"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "ICERIK_DB"
+database_name = "icerik"
+database_id = "BURAYA-D1-KIMLIGI"
+
+[triggers]
+crons = ["17 3 * * *"]
+# Secret: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (wrangler secret put ...)

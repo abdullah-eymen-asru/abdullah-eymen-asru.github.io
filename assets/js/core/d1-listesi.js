@@ -1,0 +1,5 @@
+/* Sitedeki D1 veritabanları (tek kaynak): Sistem Durumu, Sistem Yedeği ve depolama gezgini buradan okur. */
+export const D1_LISTESI = [
+  { id: "izleme", ad: "İzlediklerim / Okuduklarım", worker: "izleme-okuma-yonetim-worker", baglanti: "IZLEME_DB" },
+  { id: "icerik", ad: "HavaStil ve anahtar kasası", worker: "veri-api-worker", baglanti: "ICERIK_DB" },
+];

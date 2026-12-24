@@ -18,6 +18,7 @@ const el = (t, oz = {}, ...c) => {
   return n;
 };
 
+import { d1 } from "../core/d1-veri.js";
 import { workerUrl } from "../core/worker-envanteri.js";
 const WORKER = workerUrl("havastil-worker");   // merkezi envanter (assets/js/core/worker-envanteri.js)
 const ATAS = { ad: "Ataşehir", lat: 40.9923, lon: 29.1244, ulke: "TR", il: "İstanbul", admin1: "İstanbul", ilce: "Ataşehir" };   // sınama noktası (kayıtlı konum yoksa)
@@ -59,7 +60,7 @@ function kontroller(ctx) {
   };
   const tablo = (ad) => async () => {
     const t0 = performance.now();
-    try { const { count, error } = await supabase.from(ad).select("*", { count: "exact", head: true }); const ms = Math.round(performance.now() - t0); return error ? { ok: false, ms, yazi: `Hata: ${error.message}` } : { ok: true, ms, yazi: `Okunuyor · senin ${count ?? 0} kaydın var` }; }
+    try { const { count, error } = await d1.from(ad).select("*", { count: "exact", head: true }); const ms = Math.round(performance.now() - t0); return error ? { ok: false, ms, yazi: `Hata: ${error.message}` } : { ok: true, ms, yazi: `Okunuyor · senin ${count ?? 0} kaydın var` }; }
     catch (h) { return { ok: false, ms: Math.round(performance.now() - t0), yazi: `Hata: ${h.message}` }; }
   };
   const L = [];
@@ -217,7 +218,7 @@ const COZUM_OZEL = {
   "w-mgm": ["MGM'nin ücretsiz, belgesiz servisi zaman zaman yanıt vermez; HavaStil model verisine döner, tahmin etkilenmez.", "Kırmızı sürerse satırdaki 'Resmî site' bağlantısını aç: sayfa da açılmıyorsa sorun MGM'dedir, beklemek yeterli."],
   "w-metar": ["NOAA servisi geçici yanıt vermemiş olabilir; ⟳ ile tekrar dene.", "Havalimanı kodunun doğru olduğunu 'Resmî rapor' bağlantısından kontrol et."],
   "w-ai": ["'Çok sık sınadın' görürsen bir dakika bekle (dakikada 6 sınırı var).", "Groq anahtarı eksik/süresi dolmuşsa Worker'da GROQ_API_KEY sırrını yenile.", "Günlük Groq hakkı bittiyse ertesi gün (UTC) kendiliğinden döner."],
-  "db-tercih": ["Migration 0099 (havastil_tercihleri tablosu) çalıştırılmış olmalı.", "Hata sürerse çıkış yapıp yeniden giriş yap."],
+  "db-tercih": ["veri-api-worker yayında ve ICERIK_DB (D1) bağlantısı eklenmiş olmalı.", "Hata sürerse çıkış yapıp yeniden giriş yap."],
 };
 const cozumun = (k) => COZUM_OZEL[k.id] || COZUM_GRUP[k.grup] || [];
 
@@ -317,7 +318,7 @@ export function havastilSaglikBolumu({ supabase, oturum, yonetici = false }) {
 
   async function kur() {
     // Sınama noktası: kullanıcının İLK kayıtlı konumu (yoksa Ataşehir): her kullanıcı KENDİ verisiyle sınar.
-    try { const { data } = await supabase.from("havastil_konumlari").select("*").order("sira", { ascending: true }).limit(1); const k = data?.[0];
+    try { const { data } = await d1.from("havastil_konumlari").select("*").order("sira", { ascending: true }).limit(1); const k = data?.[0];
       if (k && Number.isFinite(Number(k.lat ?? k.enlem)) && Number.isFinite(Number(k.lon ?? k.boylam))) konum = { ...ATAS, ad: k.ad || k.name || "Kayıtlı konum", lat: Number(k.lat ?? k.enlem), lon: Number(k.lon ?? k.boylam), ulke: k.ulke || k.country_code || "TR" };
     } catch { /* sınama noktası Ataşehir kalır */ }
     kontrolListesi = kontroller({ konum, supabase }); workerListesi = workerKontrolleri({ konum, supabase });

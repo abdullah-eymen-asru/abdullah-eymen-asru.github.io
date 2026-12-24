@@ -4,6 +4,7 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { workerUrl } from "../core/worker-envanteri.js";
+import { d1Istek } from "../core/d1-veri.js";
 
 const ADLAR = { izleme: "İzlediklerim", okuma: "Okuduklarım" };
 const gun = () => new Date().toISOString().slice(0, 10);
@@ -47,6 +48,19 @@ export async function d1YedekDosyalari(bolumSecimi = "hepsi") {
     dosyalar.push({ ad: `d1/izleme-okuma/${k}.csv`, icerik: csvUret(paket[k]) }, { ad: `d1/izleme-okuma/${k}.md`, icerik: mdUret(ADLAR[k], paket[k]) });
   }
   return dosyalar;
+}
+
+/** İkinci D1 (HavaStil + şifreli anahtar kasası): geri yüklenebilir JSON + okunabilir CSV. Anahtarlar yalnızca şifreli hâlleriyle yer alır. */
+export async function icerikYedekDosyalari() {
+  const paket = await d1Istek("/yedek?kapsam=hepsi");
+  const sutun = ["user_id", "ad", "yer_adi", "enlem", "boylam", "ikon"];
+  const csv = "\uFEFF" + [sutun, ...(paket.tablolar.havastil_konumlari || []).map((k) => sutun.map((a) => k[a]))].map((r) => r.map(csvHucre).join(",")).join("\r\n") + "\r\n";
+  return [{ ad: "d1/icerik/icerik.json", icerik: JSON.stringify(paket, null, 2) + "\n" }, { ad: "d1/icerik/havastil_konumlari.csv", icerik: csv }];
+}
+export async function icerikGeriYukle(metin) {
+  const p = JSON.parse(metin);
+  if (p.tur !== "d1-icerik") throw new Error("Bu dosya HavaStil / anahtar kasası (D1) yedeği değil.");
+  return (await d1Istek("/geri-yukle", p)).sayilar;
 }
 
 /** Konu başına kayıt sayısı (indirme öncesi boyut tahmini ve özet için). */

@@ -244,3 +244,4 @@ body.pnl-cv-modal-acik { overflow: hidden; }
 .kt-sinirlar summary { cursor: pointer; font-weight: 600; }
 .kt-sinir-satir { display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: 8px; align-items: center; margin: 6px 0; }
 @media (max-width: 560px) { .kt-sinir-satir { grid-template-columns: 1fr; } }
+.kt-kutu .sd-btn[aria-pressed="true"] { border-width: 2px; font-weight: 700; }
