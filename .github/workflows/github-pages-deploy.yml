@@ -38,6 +38,8 @@
 name: GitHub Pages Build ve Deploy (plugin destekli)
 
 on:
+  schedule:
+    - cron: "25 */6 * * *"
   push:
     branches: ["main"]
   workflow_dispatch: {}
