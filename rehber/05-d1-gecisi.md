@@ -75,7 +75,7 @@ Panel → İzleme ve Okuma Yönetimi → **Sütunlar**: metin, sayı, tarih ya d
 
 **Kaybolan satır sonlarını onarma:** Aynı ekranda `izleme-okuma-yedek.json` dosyasını seç. "Yalnızca satır/boşluk farkı (onarım)" grubu varsayılan olarak güncellenir. "Aynı ad, farklı içerik" grubunu varsayılan "Atla" hâlinde bırakırsan sonradan yaptığın düzenlemeler korunur.
 
-## D1 sağlık, kota ve gezgin (24.12.2026)
+## D1 sağlık, kota ve gezgin 
 
 - **Sistem Durumu › D1 Veritabanı:** D1'e gerçekten yazıp geri okur; tablo/satır sayıları ve boyut gösterir.
   Sınırlar (varsayılan: ücretsiz plan) panelden değiştirilir ve D1'de `sistem_limitleri` tablosunda saklanır.
@@ -107,7 +107,7 @@ Supabase'teki eski satırlar kendiliğinden silinmez. Silmek için aşağıdaki 
 **Yedek:** Sistem Durumu › D1 Veritabanı › "HavaStil ve anahtar kasası" veya Sistem Yedeği › Dışa aktar. Geri yükleme yalnızca eksik satırları ekler.
 Yapay zekâ anahtarları yedekte şifreli durur.
 
-## Yorum yönetimi (24.12.2026, migration 0201)
+## Yorum yönetimi (migration 0201)
 
 Panel › Yorumlarım › **Yorum yönetimi**:
 - **Acil koruma ve yorum ayarları** (yalnızca Site Sahibi).
@@ -115,7 +115,7 @@ Panel › Yorumlarım › **Yorum yönetimi**:
 - Üyeyi 1, 7, 30 gün ya da süresiz yorumdan engelleme. Site Sahibi engellenemez; yöneticiyi yalnızca Site Sahibi engelleyebilir.
 - Gizli / görünen yorum süzgeci.
 
-## D1 `notlar`: Notlarım (25.12.2026)
+## D1 `notlar`: Notlarım 
 
 D1'e taşınan: not metinleri, klasörler (`notlar`) ve not kasası (`not_kasasi`). Metinler zaten tarayıcıda şifreli.
 Supabase'te **kalan**: not eki kayıtları (`not_ek_kayitlari`). R2 artık dosya temizliği ve kota bu kayıtlara bakar; taşınsaydı ekler "artık dosya" sanılabilirdi.
