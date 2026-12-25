@@ -10,6 +10,7 @@
 import { supabase } from "../core/supabase-client.js";
 import { el, bayt, hataMetni, dugme, onayIste, silOnayiIste, tarihMetni, workerJson } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { d1Istek } from "../core/d1-veri.js";
 
 const KAYNAKLAR = [["arsiv", "Dosya Yöneticisi (arsiv/)"], ["notek", "Not ekleri (notlar/)"], ["akademik", "Akademik kütüphane (PDF)"]];
 const NEDEN_ETIKET = {
@@ -183,7 +184,23 @@ export async function kilitliKasalariCiz(kok, mesaj) {
     el("p", { class: "muted", text: "Parolası/kurtarma kodu kaybolup açılamayan kullanıcıların not kasasını, notlarını ve R2 eklerini KALICI siler. Geri alınamaz; içerik şifreli olduğu için sen de okuyamazsın. İşlem denetim günlüğüne yazılır." }),
     liste);
   async function yukle() {
-    const { data, error } = await supabase.rpc("kilitli_kasa_listesi");
+    const listeSonucu = await supabase.rpc("kilitli_kasa_listesi");
+    const { error } = listeSonucu;
+    let data = listeSonucu.data;
+    // Notlar ve kasalar D1'de: sayılar oradan alınır; Supabase yalnızca ad/rol/ek bilgisini (ek kayıtları orada) verir.
+    if (!error) {
+      try {
+        const { kasalar } = await d1Istek("/kasa-listesi");
+        const d1Harita = new Map(kasalar.map((k) => [k.user_id, k]));
+        data = (data || []).map((k) => (d1Harita.has(k.user_id) ? { ...k, not_sayisi: d1Harita.get(k.user_id).not_sayisi } : k));
+        const adsiz = kasalar.filter((k) => !data.some((x) => x.user_id === k.user_id));
+        if (adsiz.length) {
+          const { data: profiller } = await supabase.from("profiles").select("id, full_name, role").in("id", adsiz.map((k) => k.user_id));
+          const p = new Map((profiller || []).map((x) => [x.id, x]));
+          data.push(...adsiz.map((k) => ({ ...k, ad: p.get(k.user_id)?.full_name || k.user_id, rol: p.get(k.user_id)?.role || "", ek_sayisi: "?", ek_bayt: 0 })));
+        }
+      } catch (h) { mesaj(`D1'deki kasalar okunamadı: ${hataMetni(h)}`); }
+    }
     if (error) { liste.replaceChildren(el("li", { class: "muted", text: `Liste alınamadı: ${trHata(error)}` })); return; }
     if (!data?.length) { liste.replaceChildren(el("li", { class: "muted", text: "Temizlenebilecek başka bir not kasası yok." })); return; }
     liste.replaceChildren(...data.map((k) => {
@@ -199,6 +216,7 @@ export async function kilitliKasalariCiz(kok, mesaj) {
         try {
           const r = await workerJson("/kasa/temizle", { yontem: "POST", govde: { hedef: k.user_id } });
           if (r.error) throw new Error(r.error);
+          r.not = (await d1Istek("/kasa-sil", { hedef: k.user_id })).not || r.not;
           mesaj(`${k.ad}: ${r.not ?? 0} not, ${r.ek ?? 0} ek ve ${r.r2_silinen ?? 0} R2 nesnesi silindi.`, "success");
         } catch (h) { mesaj(`Kasa temizlenemedi: ${hataMetni(h)}`); }
         await yukle();

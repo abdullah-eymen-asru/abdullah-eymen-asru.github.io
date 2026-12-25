@@ -52,8 +52,8 @@ const TABLO_BILGI = {
   r2_islem_sayaci: ["icerik", "R2 işlem kotası sayacı."],
   indirme_loglari: ["icerik", "Dosya indirme günlüğü."],
   ozel_icerik_anahtarlar: ["icerik", "Özel içerik ve dosya paylaşımı için sarılı şifre anahtarları."],
-  notlar: ["notlar", "Üyelerin kişisel notları (metinler uçtan uca şifreli)."],
-  not_kasasi: ["notlar", "Not kasası: sarılı şifreleme anahtarları ve kasa ayarları."],
+  notlar: ["notlar", "ESKİ kopya: notlar artık Cloudflare D1'de (Notlarım)."],
+  not_kasasi: ["notlar", "ESKİ kopya: not kasası artık Cloudflare D1'de."],
   not_ek_kayitlari: ["notlar", "Not eklerinin kayıtları (dosyalar R2'de, şifreli)."],
   akademik_kaynaklar: ["notlar", "Akademik Kütüphane kaynakları (PDF'lerin R2 yolu dahil)."],
   akademik_notlar: ["notlar", "Kaynaklara bağlı akademik notlar."],
@@ -280,9 +280,14 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
 }
 
 function d1Karti() {
+  // Uzun bölüm ızgaranın İÇİNDE durursa yanındaki kartları da uzatıp sayfayı taşırır: tam genişlikte, kapalı başlayan
+  // ve açılınca kendi içinde kayan ayrı bir bölüm. İçerik ilk açılışta yüklenir (boşuna istek atılmaz).
   const d1Kutu = d1KotaKutusu({ supabase });
-  d1Kutu.ac();
-  return el("article", { class: "sy-kart sy-kota" }, d1Kutu.kok);
+  const detay = el("details", { class: "sy-kart sy-d1" },
+    el("summary", { text: "🧱 Cloudflare D1 veritabanları (taşıma, boyut, günlük kullanım, sınırlar)" }),
+    el("div", { class: "sy-d1-govde" }, d1Kutu.kok));
+  detay.addEventListener("toggle", () => { if (detay.open) d1Kutu.ac(); });
+  return detay;
 }
 
 export async function depolamaCiz(kok) {
@@ -336,12 +341,12 @@ export async function depolamaCiz(kok) {
     el("div", { class: "sy-izgara" },
       kota("Supabase Veritabanı", "🗄️", Number(d.db_bayt) || 0, dbKota, dbAlt),
       kota("Cloudflare R2 Depolama", "☁️", r2Bayt, r2Kota, r2Alt),
-      d.owner ? d1Karti() : null,
       workerKotaKarti(),
       kotaAnaliziKarti(),
       workerAnahtarKarti(),
       gundemAyarKarti(),
       d.owner ? gundemYonetimKarti() : null
-    )
+    ),
+    ...(d.owner ? [d1Karti()] : [])
   );
 }

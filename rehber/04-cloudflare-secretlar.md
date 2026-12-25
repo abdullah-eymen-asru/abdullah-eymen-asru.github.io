@@ -63,7 +63,7 @@ dosyasındaki adresi de güncellemen gerekir.
 |---|---|---|---|---|---|
 | 4.1 | `izleme_okuma_api` | `izleme-okuma-api` | — | — | D1: `IZLEME_DB` |
 | 4.2 | `izleme_okuma_yonetim_worker` | `izleme-okuma-yonetim-worker` | `SUPABASE_URL` | `SUPABASE_SERVICE_ROLE_KEY` | D1: `IZLEME_DB` |
-| 4.2b | `veri_api_worker` | `veri-api-worker` | *(isteğe bağlı `D1_KIMLIK`)* | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | D1: `ICERIK_DB` · Cron: `17 3 * * *` |
+| 4.2b | `veri_api_worker` | `veri-api-worker` | *(isteğe bağlı `D1_KIMLIK`, `D1_KIMLIK_NOTLAR`)* | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | D1: `ICERIK_DB`, `NOTLAR_DB` · Cron: `17 3 * * *` |
 | 4.3 | `github_icerik_yonetim_worker` | `github-icerik-yonetim` | `GITHUB_OWNER`, `GITHUB_REPO`, `SUPABASE_URL` | `GITHUB_PAT`, `SUPABASE_SERVICE_ROLE_KEY` | — |
 | 4.4 | `r2_imza_worker` | `r2-imza-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `MY_R2_BUCKET` |
 | 4.5 | `r2_arsiv_worker` | `r2-arsiv-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` *(+ isteğe bağlı `MAX_DOSYA_BAYT`, `R2_SINIF_A_LIMIT`, `R2_SINIF_B_LIMIT`)* | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `E2EE_KASA_SECRET` | `MY_R2_BUCKET` |

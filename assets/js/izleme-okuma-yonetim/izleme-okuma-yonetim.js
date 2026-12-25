@@ -226,9 +226,11 @@ async function teshisiCalistir() {
   }
 }
 
+/** Sütunlar her yerde (liste, ekleme ve düzenleme formu) Türkçe/İngilizce uyumlu alfabetik sırada. */
+const ALFABE = new Intl.Collator("tr", { sensitivity: "base", numeric: true });
 async function alanlariGetir() {
   const { fields } = await workerRequest(`/alanlar?project=${aktifKoleksiyon}`);
-  aktifAlanlar = fields || [];
+  aktifAlanlar = [...(fields || [])].sort((a, b) => ALFABE.compare(a.name, b.name));
   return aktifAlanlar;
 }
 
@@ -562,7 +564,7 @@ function listeyiCiz(items, { yakinMod = false } = {}) {
 
     const meta = document.createElement("div");
     meta.className = "gy-icerik-kart-meta";
-    const metaBits = Object.entries(item.alanlar || {})
+    const metaBits = Object.entries(item.alanlar || {}).sort(([a], [b]) => ALFABE.compare(a, b))
       .slice(0, 4)
       .map(([k, v]) => `${k}: ${v}`);
     meta.textContent = metaBits.join(" · ");
@@ -857,12 +859,18 @@ function sutunFormunuBagla() {
     const ad = document.getElementById("iy-sutun-ad").value.trim();
     const btn = document.getElementById("iy-sutun-ekle-btn");
     btn.disabled = true;
+    // Kayıt sürerken yeni sütun EN ÜSTTE "kaydediliyor" diye bekler; kaydedilince liste yeniden çizilir ve alfabetik yerine geçer.
+    const bekleyen = document.createElement("div");
+    bekleyen.className = "gy-icerik-kart";
+    bekleyen.setAttribute("role", "status");
+    bekleyen.textContent = `⏳ ${ad} — kaydediliyor…`;
+    document.getElementById("iy-sutun-liste").prepend(bekleyen);
     const oldu = await sutunIstegi("/alan-ekle", {
       project: aktifKoleksiyon, ad, tip: tip.value,
       secenekler: document.getElementById("iy-sutun-secenekler").value.split(",").map((x) => x.trim()).filter(Boolean),
     }, `"${ad}" sütunu eklendi.`);
     btn.disabled = false;
-    if (oldu) { form.reset(); secenekAlani.hidden = true; }
+    if (oldu) { form.reset(); secenekAlani.hidden = true; } else bekleyen.remove();
   });
 }
 
@@ -932,7 +940,7 @@ function sablonDugmesiniBagla() {
     try {
       const { fields } = await workerRequest(`/alanlar?project=${aktifKoleksiyon}`);
       const q = (x) => `"${String(x).replaceAll('"', '""')}"`;
-      dosyaIndir(`${aktifKoleksiyon}-sablon.csv`, "\uFEFF" + ["Başlık", ...fields.map((x) => x.name), "Açıklama"].map(q).join(",") + "\r\n");
+      dosyaIndir(`${aktifKoleksiyon}-sablon.csv`, "\uFEFF" + ["Başlık", ...fields.map((x) => x.name).sort(ALFABE.compare), "Açıklama"].map(q).join(",") + "\r\n");
     } catch (h) { showMessage(mesaj, "Şablon hazırlanamadı: " + hataMetni(h), "error"); }
   });
 }

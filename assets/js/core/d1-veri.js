@@ -4,6 +4,7 @@
  * Yalnızca sitede kullanılan işlemler vardır. Kullanıcı kimliği sunucuda oturumdan belirlenir.
  */
 import { supabase } from "./supabase-client.js";
+import { isDemoMode } from "../demo/demo-durum.js";
 import { workerUrl } from "./worker-envanteri.js";
 
 export async function d1Istek(yol, govde) {
@@ -24,6 +25,8 @@ class Sorgu {
   delete() { this.g.islem = "delete"; return this; }
   eq(s, d) { this.g.filtreler.push([s, "eq", d]); return this; }
   neq(s, d) { this.g.filtreler.push([s, "neq", d]); return this; }
+  in(s, d) { this.g.filtreler.push([s, "in", d]); return this; }
+  range(bas, son) { this.g.ofset = bas; this.g.limit = son - bas + 1; return this; }
   order(s, { ascending = true } = {}) { this.g.sira.push([s, ascending]); return this; }
   limit(n) { this.g.limit = n; return this; }
   single() { this.tek = 2; return this; }
@@ -42,4 +45,5 @@ class Sorgu {
   }
   then(coz, red) { return this.calistir().then(coz, red); }
 }
-export const d1 = { from: (tablo) => new Sorgu(tablo) };
+// Demo modunda hiçbir Worker'a gidilmez: aynı çağrı sahte Supabase istemcisinden yanıtlanır.
+export const d1 = { from: (tablo) => (isDemoMode ? supabase.from(tablo) : new Sorgu(tablo)) };

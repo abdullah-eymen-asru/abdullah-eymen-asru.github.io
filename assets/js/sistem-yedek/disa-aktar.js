@@ -7,6 +7,8 @@
  * -----------------------------------------------------------------------
  */
 import { supabase } from "../core/supabase-client.js";
+import { d1Istek } from "../core/d1-veri.js";
+import { isDemoMode } from "../demo/demo-durum.js";
 import { AkisliZip, zipGirisleri, zipGirisOku } from "./zip-yazici.js";
 import { workerFetch, hataMetni, bugunDamga } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -50,7 +52,23 @@ function insertSatirlari(tablo, kolonlar, satirlar) {
 
 /* ------------------------------------ tablo okuma ------------------------------------ */
 
-async function sayfalar(oturum, tablo, kolonSayisi, sinyal, her) {
+/* Not metinleri ve not kasası artık Cloudflare D1'de (veri-api-worker). Yedek bu iki tabloyu oradan okur; Worker yanıt vermezse
+   yedek SESSİZCE eksik kalmaz, hata verir. `uyeler`: undefined = yalnız kendi, "hepsi" ya da üye kimlikleri (yalnız Site Sahibi). */
+const D1_TABLOLARI = new Set(["notlar", "not_kasasi"]);
+async function d1Sayfalar(tablo, uyeler, sinyal, her) {
+  const adet = tablo === "notlar" ? 25 : 300;
+  for (let ofset = 0, toplam = 0; ; ofset += adet) {
+    if (sinyal?.aborted) throw new DOMException("İptal edildi", "AbortError");
+    let satirlar;
+    try { ({ satirlar } = await d1Istek("/satirlar", { tablo, ofset, adet, uyeler })); } catch (h) { throw new Error(`${tablo} (D1): ${h.message}`); }
+    if (satirlar.length) await her(satirlar);
+    toplam += satirlar.length;
+    if (satirlar.length < adet) return toplam;
+  }
+}
+
+async function sayfalar(oturum, tablo, kolonSayisi, sinyal, her, uyeler) {
+  if (D1_TABLOLARI.has(tablo) && !isDemoMode) return d1Sayfalar(tablo, uyeler, sinyal, her);
   const adet = SAYFA[tablo] || 300;
   let ofset = 0;
   let toplam = 0;
@@ -118,7 +136,7 @@ function akAgacMetni() {
   return satir.join("\n");
 }
 
-async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, ozet) {
+async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, ozet, kapsamUyeleri) {
   AK.kaynak.length = 0; AK.klasor.length = 0; AK.oge.length = 0; AK.uye.clear(); YK.length = 0;
   const gruplar = new Map();
   for (const t of tablolar) {
@@ -128,6 +146,7 @@ async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, 
   for (const [hedef, liste] of gruplar) {
     liste.sort((a, b) => siraNo(a.tablo) - siraNo(b.tablo) || a.tablo.localeCompare(b.tablo));
     const say = {};
+    const uyeler = hedef === "notlar" ? undefined : kapsamUyeleri;   // "notlar" klasörü yalnız paketi alanın kendi kayıtlarıdır
 
     if (bicimler.json) {
       for (const t of liste) {
@@ -140,7 +159,7 @@ async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, 
           const metin = satirlar.map((s) => JSON.stringify(s)).join(",\n");
           await giris.yaz(kodla.encode((ilk ? "" : ",\n") + metin));
           ilk = false;
-        });
+        }, uyeler);
         await giris.yaz(kodla.encode("\n]\n"));
         await giris.bitir();
         say[t.tablo] = n;
@@ -158,7 +177,7 @@ async function veritabaniYaz(zip, oturum, tablolar, bicimler, ilerleme, sinyal, 
         await giris.yaz(kodla.encode(`-- Tablo: ${t.tablo}\n`));
         const n = await sayfalar(oturum, t.tablo, t.kolonlar.length, sinyal, (satirlar) =>
           { if (!bicimler.json) akTopla(t.tablo, satirlar); return giris.yaz(kodla.encode(insertSatirlari(t.tablo, t.kolonlar, satirlar))); }
-        );
+        , uyeler);
         await giris.yaz(kodla.encode(`-- ${n} satır\n\n`));
         say[t.tablo] = n;
       }
@@ -339,7 +358,7 @@ export async function yedekAl({ bilesenler, kapsam, hedefler = [], hedefAdlari =
       if (te) throw new Error(hataMetni(te));
       if (!bicimler.json && !bicimler.sql) throw new Error("Veritabanı için en az bir biçim (JSON / SQL) seç.");
       tabloAdet = Math.max(1, (tablolar || []).length * ((bicimler.json ? 1 : 0) + (bicimler.sql ? 1 : 0)));
-      await veritabaniYaz(zip, oturum, tablolar || [], bicimler, ilerleme, sinyal, ozet);
+      await veritabaniYaz(zip, oturum, tablolar || [], bicimler, ilerleme, sinyal, ozet, kapsam === "tum" ? "hepsi" : kapsam === "secili" ? hedefler : undefined);
     }
     if (!sadeceEk && (secili.has("r2") || secili.has("notlar") || secili.has("akademik"))) {
       await r2Yaz(zip, oturum, ilerleme, sinyal, ozet);

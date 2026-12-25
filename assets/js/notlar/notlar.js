@@ -22,6 +22,7 @@
  * -----------------------------------------------------------------------
  */
 import { supabase, showMessage, kucukHarfeCevirTr, guvenliDisUrlMi, sifreKuraliHatasi } from "../core/supabase-client.js";
+import { d1 } from "../core/d1-veri.js";
 import { requireAuthOrShowError } from "../auth/auth-guard.js";
 import { captchaKur } from "../auth/turnstile.js";
 import * as Kasa from "./kasa.js";
@@ -454,7 +455,7 @@ class CakismaHatasi extends Error {}
 async function modeliKaydet(m, yeni) {
   const { ciphertext, iv } = await Kasa.notuSifrele(yukuHazirla(m), m.id);
   if (yeni) {
-    const { data, error } = await supabase
+    const { data, error } = await d1
       .from("notlar")
       .insert({ id: m.id, ciphertext, iv })
       .select("rev, created_at, updated_at")
@@ -462,7 +463,7 @@ async function modeliKaydet(m, yeni) {
     if (error) throw error;
     return { ...m, rev: data.rev, olusturma: m.kokenOlusturma || data.created_at, guncelleme: data.updated_at };
   }
-  const { data, error } = await supabase
+  const { data, error } = await d1
     .from("notlar")
     .update({ ciphertext, iv })
     .eq("id", m.id)
@@ -474,7 +475,7 @@ async function modeliKaydet(m, yeni) {
 }
 
 async function cakismadaOnayVeYenidenDene(m) {
-  const { data } = await supabase.from("notlar").select("rev").eq("id", m.id).maybeSingle();
+  const { data } = await d1.from("notlar").select("rev").eq("id", m.id).maybeSingle();
   if (!data) throw new Error("Bu not başka bir cihazda silinmiş.");
   const tamam = window.confirm(
     "Bu not başka bir cihazda ya da sekmede değişmiş.\n\nTamam: benim sürümümle üzerine yaz\nİptal: kaydetme (listeyi yenileyip sunucudaki sürümü gör)"
@@ -524,7 +525,7 @@ async function notlariYukle({ sessiz = false } = {}) {
   if (!sessiz) $("nt-liste").replaceChildren(el("p", { class: "muted", text: "Notlar yükleniyor ve çözülüyor…" }));
   const tum = [];
   for (let bas = 0; ; bas += 500) {
-    const { data, error } = await supabase
+    const { data, error } = await d1
       .from("notlar")
       .select("id, ciphertext, iv, rev, silindi_at, created_at, updated_at")
       .order("updated_at", { ascending: false })
@@ -1496,7 +1497,7 @@ async function hizliGuncelle(m, degisiklik) {
 
 async function copeAt(m) {
   const ts = new Date().toISOString();
-  const { data, error } = await supabase.from("notlar").update({ silindi_at: ts }).eq("id", m.id).select("rev, updated_at");
+  const { data, error } = await d1.from("notlar").update({ silindi_at: ts }).eq("id", m.id).select("rev, updated_at");
   if (error || !data?.length) return bildir("Çöpe atılamadı: " + (trHata(error, "not bulunamadı")), "error");
   haritayaIsle({ ...m, rev: data[0].rev, guncelleme: data[0].updated_at, silindiAt: ts });
   bildir(`“${m.baslik || "Başlıksız not"}” çöpe atıldı. Sen silene kadar çöp kutusunda durur; istediğin an geri alabilirsin.`);
@@ -1505,7 +1506,7 @@ async function copeAt(m) {
 }
 
 async function copTenGeriAl(m) {
-  const { data, error } = await supabase.from("notlar").update({ silindi_at: null }).eq("id", m.id).select("rev, updated_at");
+  const { data, error } = await d1.from("notlar").update({ silindi_at: null }).eq("id", m.id).select("rev, updated_at");
   if (error || !data?.length) return bildir("Geri alınamadı: " + (trHata(error, "not bulunamadı")), "error");
   haritayaIsle({ ...m, rev: data[0].rev, guncelleme: data[0].updated_at, silindiAt: null });
   const klasorGitti = m.klasor && !klasorVarMi(m.klasor);
@@ -1542,7 +1543,7 @@ async function kayitlariKaliciSil(klasorler, notlar) {
   const hepsi = [...klasorler, ...silinecekNotlar];
   for (let i = 0; i < hepsi.length; i += 100) {
     const parca = hepsi.slice(i, i + 100);
-    const { error } = await supabase.from("notlar").delete().in("id", parca.map((x) => x.id));
+    const { error } = await d1.from("notlar").delete().in("id", parca.map((x) => x.id));
     if (error) throw error;
     for (const x of parca) (x.tur === "klasor" ? S.klasorler : S.notlar).delete(x.id);
   }
@@ -1564,7 +1565,7 @@ async function kaliciSil(m) {
 async function topluSilindiAyarla(kayitlar, ts) {
   for (let i = 0; i < kayitlar.length; i += 100) {
     const parca = kayitlar.slice(i, i + 100);
-    const { data, error } = await supabase
+    const { data, error } = await d1
       .from("notlar")
       .update({ silindi_at: ts })
       .in("id", parca.map((x) => x.id))
@@ -1815,7 +1816,7 @@ async function tanimiKaydet() {
       yeni = await modeliKaydet(m, !S.tanimSatir);
     } catch (h) {
       if (!(h instanceof CakismaHatasi)) throw h;
-      const { data } = await supabase.from("notlar").select("rev").eq("id", m.id).maybeSingle();
+      const { data } = await d1.from("notlar").select("rev").eq("id", m.id).maybeSingle();
       yeni = await modeliKaydet({ ...m, rev: data?.rev ?? m.rev }, false);
     }
     S.tanimSatir = yeni;
@@ -3193,7 +3194,7 @@ async function bosKasaBaslatTiklandi() {
 }
 
 async function kasaVarMi() {
-  const { data } = await supabase.from("not_kasasi").select("user_id").maybeSingle();
+  const { data } = await d1.from("not_kasasi").select("user_id").maybeSingle();
   return { kasaVar: !!data };
 }
 
@@ -3236,8 +3237,13 @@ function dosyaIndir(ad, icerik, tur) {
 }
 
 async function sifreliYedekIndir() {
-  const { data, error } = await supabase.from("notlar").select("id, ciphertext, iv, rev, silindi_at, created_at, updated_at");
-  if (error) return bildir("Yedek alınamadı: " + trHata(error), "error");
+  const data = [];
+  for (let bas = 0; ; bas += 500) {
+    const s = await d1.from("notlar").select("id, ciphertext, iv, rev, silindi_at, created_at, updated_at").order("created_at").range(bas, bas + 499);
+    if (s.error) return bildir("Yedek alınamadı: " + trHata(s.error), "error");
+    data.push(...s.data);
+    if (s.data.length < 500) break;
+  }
   const kasa = Kasa.sifreliYedekIcinKasaSatiri();
   dosyaIndir(
     `notlar-sifreli-yedek-${new Date().toISOString().slice(0, 10)}.json`,

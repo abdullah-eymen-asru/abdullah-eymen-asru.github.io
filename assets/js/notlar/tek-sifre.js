@@ -6,6 +6,7 @@
  * Kurtarma Kodu kurulumda her zaman üretilir (kasa anahtarı parola ve kodla AYRI AYRI sarılır — kit.js).
  */
 import { supabase, sifreKuraliHatasi, turkceSifreHatasi, zayifSifreBayragiTemizle } from "../core/supabase-client.js";
+import { d1 } from "../core/d1-veri.js";
 import * as Kasa from "./kasa.js";
 
 export const TEK_SIFRE_NOTU =
@@ -42,7 +43,9 @@ export async function bosKasaBaslat() {
   const uid = data?.session?.user?.id;
   if (!uid) throw new Error("Oturum gerekli.");
   for (const tablo of ["not_ek_kayitlari", "notlar", "not_kasasi"]) {
-    const { error } = await supabase.from(tablo).delete().eq("user_id", uid);
+    // Not metinleri ve kasa D1'de; ek dosya kayıtları Supabase'te (R2 temizliği ve kota oradan okur).
+    const istemci = tablo === "not_ek_kayitlari" ? supabase : d1;
+    const { error } = await istemci.from(tablo).delete().eq("user_id", uid);
     if (error) throw new Error(`Kasa sıfırlanamadı (${tablo}): ${error.message}`);
   }
   await Kasa.tumAnahtarlariTemizle();

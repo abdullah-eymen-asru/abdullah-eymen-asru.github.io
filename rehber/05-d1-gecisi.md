@@ -102,7 +102,7 @@ Panel → İzleme ve Okuma Yönetimi → **Sütunlar**: metin, sayı, tarih ya d
 eklenirse Sistem Durumu her veritabanı için günlük okuma/yazma sayısını ayrı gösterir (`sistem-yedek-worker`'da `CF_ACCOUNT_ID`, `CF_API_TOKEN` gerekir).
 
 **Mevcut veriler:** Tablolar kendiliğinden oluşur. Her üyenin Supabase'teki eski kayıtları, D1'e ilk erişiminde bir kez kopyalanır.
-Supabase'teki eski satırlar **silinmez**; henüz siteye girmemiş üyelerin verisi yalnızca oradadır. Bu yüzden eski tabloları şimdilik silme.
+Supabase'teki eski satırlar kendiliğinden silinmez. Silmek için aşağıdaki "D1 `notlar`" bölümünün 7-8. adımlarını kullan (henüz siteye girmemiş üyelerin verisi de önce kopyalanır).
 
 **Yedek:** Sistem Durumu › D1 Veritabanı › "HavaStil ve anahtar kasası" veya Sistem Yedeği › Dışa aktar. Geri yükleme yalnızca eksik satırları ekler.
 Yapay zekâ anahtarları yedekte şifreli durur.
@@ -114,3 +114,26 @@ Panel › Yorumlarım › **Yorum yönetimi**:
 - Bir sayfayı yoruma kapatma / açma. Kapalı sayfada yeni yorum ve yanıt yazılamaz; eskiler görünür.
 - Üyeyi 1, 7, 30 gün ya da süresiz yorumdan engelleme. Site Sahibi engellenemez; yöneticiyi yalnızca Site Sahibi engelleyebilir.
 - Gizli / görünen yorum süzgeci.
+
+## D1 `notlar`: Notlarım (25.12.2026)
+
+D1'e taşınan: not metinleri, klasörler (`notlar`) ve not kasası (`not_kasasi`). Metinler zaten tarayıcıda şifreli.
+Supabase'te **kalan**: not eki kayıtları (`not_ek_kayitlari`). R2 artık dosya temizliği ve kota bu kayıtlara bakar; taşınsaydı ekler "artık dosya" sanılabilirdi.
+
+**Yayın sırası** (sırayı bozma: Worker hazır olmadan site dosyalarını yüklersen Notlarım ve mesaj şifrelemesi açılmaz)
+
+1. Sistem Yedeği › Dışa aktar ile tam yedek al.
+2. Cloudflare › Storage & Databases › D1 › **Create**: ad `notlar`. (Tablolar kendiliğinden oluşur; elle kurmak istersen `d1/notlar/schema.sql`.)
+3. `veri-api-worker` › Settings › Bindings › D1 database: ad `NOTLAR_DB`, veritabanı `notlar`.
+4. Aynı Worker'ın kodunu `cloudflare worker/veri_api_worker/worker.js` ile değiştir, Deploy.
+5. `https://veri-api-worker.aeymena.workers.dev/saglik` yanıtında dört değer de `true` olmalı.
+6. Site dosyalarını GitHub'a yükle.
+7. Panel › Yedekleme & Verilerim › Depolama › "Cloudflare D1 veritabanları" › **Notlarım**: `1) Kopyala`, `2) Doğrula`.
+8. Notlarını açıp kontrol et. Sorun yoksa `3) Supabase kopyalarını sil`. Aynı adımları "HavaStil ve anahtar kasası" için de yapabilirsin.
+
+`3)` yalnızca o anda D1'de olduğu doğrulanan satırları siler; tabloların kendisini silmez (SQL işlevleri onlara bağlı). Elle SQL çalıştırman gerekmez.
+
+**D1_KIMLIK nerede?** Cloudflare › Storage & Databases › D1 › veritabanını aç › **Database ID** (ya da `npx wrangler d1 list`).
+Workers › ilgili Worker › Settings › Variables and Secrets › Text olarak ekle: `veri-api-worker` için `D1_KIMLIK` (`icerik`) ve `D1_KIMLIK_NOTLAR` (`notlar`); `izleme-okuma-yonetim-worker` için `D1_KIMLIK`. İsteğe bağlıdır; yalnızca veritabanı başına günlük okuma/yazmayı gösterir.
+
+**Bilinen sınır:** Supabase'teki kripto geçiş istatistiği (Kripto sekmesi) not kasalarını artık saymaz.

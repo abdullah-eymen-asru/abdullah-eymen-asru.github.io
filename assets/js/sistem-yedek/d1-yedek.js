@@ -50,17 +50,21 @@ export async function d1YedekDosyalari(bolumSecimi = "hepsi") {
   return dosyalar;
 }
 
-/** İkinci D1 (HavaStil + şifreli anahtar kasası): geri yüklenebilir JSON + okunabilir CSV. Anahtarlar yalnızca şifreli hâlleriyle yer alır. */
-export async function icerikYedekDosyalari() {
-  const paket = await d1Istek("/yedek?kapsam=hepsi");
-  const sutun = ["user_id", "ad", "yer_adi", "enlem", "boylam", "ikon"];
-  const csv = "\uFEFF" + [sutun, ...(paket.tablolar.havastil_konumlari || []).map((k) => sutun.map((a) => k[a]))].map((r) => r.map(csvHucre).join(",")).join("\r\n") + "\r\n";
-  return [{ ad: "d1/icerik/icerik.json", icerik: JSON.stringify(paket, null, 2) + "\n" }, { ad: "d1/icerik/havastil_konumlari.csv", icerik: csv }];
+/** veri-api-worker veritabanları ("icerik", "notlar"): geri yüklenebilir JSON; anahtarlar ve not metinleri yalnızca şifreli hâlleriyle. */
+export async function veriYedekDosyalari(vt) {
+  const paket = await d1Istek(`/yedek?vt=${vt}&kapsam=hepsi`);
+  const dosyalar = [{ ad: `d1/${vt}/${vt}.json`, icerik: JSON.stringify(paket, null, 2) + "\n" }];
+  if (paket.tablolar.havastil_konumlari) {
+    const sutun = ["user_id", "ad", "yer_adi", "enlem", "boylam", "ikon"];
+    const csv = "\uFEFF" + [sutun, ...paket.tablolar.havastil_konumlari.map((k) => sutun.map((a) => k[a]))].map((r) => r.map(csvHucre).join(",")).join("\r\n") + "\r\n";
+    dosyalar.push({ ad: "d1/icerik/havastil_konumlari.csv", icerik: csv });
+  }
+  return dosyalar;
 }
-export async function icerikGeriYukle(metin) {
+export async function veriGeriYukle(metin, mod = "eksikleri") {
   const p = JSON.parse(metin);
-  if (p.tur !== "d1-icerik") throw new Error("Bu dosya HavaStil / anahtar kasası (D1) yedeği değil.");
-  return (await d1Istek("/geri-yukle", p)).sayilar;
+  if (!/^d1-(icerik|notlar)$/.test(p.tur)) throw new Error("Bu dosya bir HavaStil / anahtar kasası / Notlarım (D1) yedeği değil.");
+  return (await d1Istek("/geri-yukle", { ...p, mod })).sayilar;
 }
 
 /** Konu başına kayıt sayısı (indirme öncesi boyut tahmini ve özet için). */

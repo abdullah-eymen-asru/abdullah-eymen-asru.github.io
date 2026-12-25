@@ -17,6 +17,8 @@
  * -----------------------------------------------------------------------
  */
 import { supabase } from "../core/supabase-client.js";
+import { d1Istek } from "../core/d1-veri.js";
+import { isDemoMode } from "../demo/demo-durum.js";
 import { zipAc } from "./zip-oku.js";
 import { MESAJ_YEDEK_YOLU, mesajYedegiMi, mesajYedegiKodluMu, mesajYedeginiIceAktar } from "./mesaj-yedek.js";
 import { kodSor } from "../kurtarma-kiti/kit-arayuz.js";
@@ -30,6 +32,15 @@ const MAKBUZ_TABLOLARI = new Set(["silme_makbuzlari", "silme_makbuzu_silme_gunlu
 // yeniden çalıştırma / kısmi yedek çakışmada patlamaz. Listede olmayan tablolar en sona (999) gider; FK hatası alanlar sonraki turda yeniden denenir.
 const SIRA = ["profiles", "e2ee_kullanici_anahtarlari", "conversations", "konusma_uyeleri", "konusma_zarflari", "messages", "mesaj_sabitleri", "mesaj_yildizlari", "konusma_gizlemeleri", "mesaj_gizlemeleri", "konusma_durumlari", "not_kasasi", "notlar", "not_ek_kayitlari", "akademik_kaynaklar", "akademik_koleksiyonlar", "akademik_koleksiyon_ogeleri", "akademik_notlar", "akademik_eklenti_ayarlari", "akademik_paylasimlari", "r2_arsiv", "ozel_icerik_anahtarlar", "taslak_icerikler", "special_content", "content_access", "yorumlar"];
 const SAYFA = 200;
+/** Not tabloları D1'e yüklenir; dönüş biçimi Supabase geri yükleme RPC'leriyle aynıdır. `kendiKimligi` verilirse satırlar o hesaba bağlanır. */
+async function d1Yukle(tablo, satirlar, mod, kendiKimligi) {
+  try {
+    const liste = kendiKimligi ? satirlar.map((s) => ({ ...s, user_id: kendiKimligi })) : satirlar;
+    const r = (await d1Istek("/geri-yukle", { tur: "d1-notlar", mod, tablolar: { [tablo]: liste } })).sayilar[tablo];
+    return { data: { ...r, hatali: 0, hatalar: [] }, error: null };
+  } catch (h) { return { data: null, error: h }; }
+}
+
 /** replaceChildren(null) ekrana "null" yazıyordu (ekran görüntüsündeki "null"/"nullnull"): boş çocukları ayıklar. */
 const doldur = (kap, ...c) => kap.replaceChildren(...c.flat(Infinity).filter((x) => x != null && x !== false));
 const MESAJ_TABLOLARI = new Set(["conversations", "messages", "mesaj_sabitleri", "mesaj_yildizlari", "konusma_zarflari", "konusma_gizlemeleri", "mesaj_gizlemeleri", "konusma_durumlari", "konusma_uyeleri"]);
@@ -413,16 +424,20 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
           const m = tur === 1 ? mod : "eksikleri";
           const top = rapor.tablolar[t.tablo] || { eklenen: 0, guncellenen: 0, atlanan: 0, hatali: 0, hatalar: [] };
           let hataliBu = 0;
-          for (let i = 0; i < t.satirlar.length; i += SAYFA) {
+          const d1Tablo = !isDemoMode && (t.tablo === "notlar" || t.tablo === "not_kasasi");   // bu ikisi D1'de
+          const adim = d1Tablo ? 10 : SAYFA;
+          for (let i = 0; i < t.satirlar.length; i += adim) {
             iptalKontrol();
-            asama.textContent = `Tablo ${t.tablo} (tur ${tur}) — ${Math.min(i + SAYFA, t.satirlar.length)}/${t.satirlar.length}`;
+            asama.textContent = `Tablo ${t.tablo} (tur ${tur}) — ${Math.min(i + adim, t.satirlar.length)}/${t.satirlar.length}`;
             const yorumOwner = !uye && t.tablo === "yorumlar";   // 0140: başka veritabanına da dönebilir (olmayan kullanıcı → sahipsiz; imzayla eşleşme; yanıt zinciri)
-            const { data, error } = yorumOwner
+            const { data, error } = d1Tablo
+              ? await d1Yukle(t.tablo, t.satirlar.slice(i, i + adim), m, uye ? uid : null)
+              : yorumOwner
               ? await supabase.rpc("yorum_geri_yukle", { p_satirlar: yorumSirala(t.satirlar).slice(i, i + SAYFA), p_mod: m === "uzerine" ? "uzerine" : "eksikleri" })
               : await supabase.rpc(uye ? "uye_geri_yukle_tablo" : "sistem_geri_yukle_tablo", { p_tablo: t.tablo, p_satirlar: t.satirlar.slice(i, i + SAYFA), p_mod: m });
             if (error) throw new Error(`${t.tablo}: ${hataMetni(error)}`);
             top.eklenen += data.eklenen; top.guncellenen += data.guncellenen; hataliBu += data.hatali;
-            if (tur === 1) { bitenIs += Math.min(SAYFA, t.satirlar.length - i); cubuk.value = bitenIs; }
+            if (tur === 1) { bitenIs += Math.min(adim, t.satirlar.length - i); cubuk.value = bitenIs; }
             if (tur === 1) top.atlanan += data.atlanan;
             for (const h of data.hatalar || []) if (top.hatalar.length < 5 && !top.hatalar.includes(h)) top.hatalar.push(h);
           }

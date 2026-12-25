@@ -56,6 +56,7 @@
  * -----------------------------------------------------------------------
  */
 import { supabase } from "../core/supabase-client.js";
+import { d1 } from "../core/d1-veri.js";
 import { demoModuAktifMi, DEMO_UID, DEMO_EPOSTA } from "../demo/demo-durum.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -377,7 +378,7 @@ async function onbellekliKekiAl(uid) {
 }
 
 async function kasaSatiriniGetir(uid) {
-  const { data, error } = await supabase.from("not_kasasi").select("*").eq("user_id", uid).maybeSingle();
+  const { data, error } = await d1.from("not_kasasi").select("*").eq("user_id", uid).maybeSingle();
   if (error) throw error;
   return data;
 }
@@ -410,7 +411,7 @@ async function yeniKasaKur(uid, baz, { parolaTur = "giris", kurtarma = true } = 
   // 'giris' türünde sütunu hiç göndermiyoruz: 0082 çalıştırılmamış veritabanında da klasik akış bozulmasın.
   if (parolaTur !== "giris") satir.parola_tur = parolaTur;
 
-  const { data, error } = await supabase.from("not_kasasi").insert(satir).select("*").single();
+  const { data, error } = await d1.from("not_kasasi").insert(satir).select("*").single();
   if (error) throw hataCevir(error);
 
   const dek = await dekAc(data.dek_parola, kek, uid, "dek-parola", false);
@@ -550,7 +551,7 @@ async function kdfYukselt(uid, satir, eskiKek, baz) {
     const dekGecici = await dekAc(satir.dek_parola, eskiKek, uid, "dek-parola", true);
     const tuz = rastgele(16);
     const yeniKek = await kekTuret(baz, tuz, KDF_TUR, KDF_ALG_YENI);
-    const { data, error } = await supabase
+    const { data, error } = await d1
       .from("not_kasasi")
       .update({
         kdf_alg: KDF_ALG_YENI,
@@ -709,7 +710,7 @@ export async function kurtarmaIleAc(session, kurtarmaMetni, parola) {
 async function zarfiYenile(uid, satir, dekGecici, yeniBaz, ekAlanlar = {}) {
   const tuz = rastgele(16);
   const yeniKek = await kekTuret(yeniBaz, tuz, KDF_TUR, KDF_ALG_YENI);
-  const { data, error } = await supabase
+  const { data, error } = await d1
     .from("not_kasasi")
     .update({
       kdf_alg: KDF_ALG_YENI,
@@ -765,7 +766,7 @@ export async function kurtarmaAnahtariniYenile() {
   const kurtarmaKek = await kurtarmaKekiOlustur(baytlar);
   baytlar.fill(0);
 
-  const { data, error } = await supabase
+  const { data, error } = await d1
     .from("not_kasasi")
     .update({ dek_kurtarma: await dekSar(dekGecici, kurtarmaKek, uid, "dek-kurtarma") })
     .eq("user_id", uid)
@@ -938,7 +939,7 @@ export async function kitIcinDekHamAl() {
 /** Kit'ten gelen ham DEK, bu hesabın kasasına gerçekten ait mi? Bir notu çözmeyi dener (not yoksa doğrulanamaz → null). */
 export async function dekHamBuHesabaAitMi(dekHam) {
   const uid = oturum?.uid || (await supabase.auth.getUser()).data?.user?.id;
-  const { data } = await supabase.from("notlar").select("id, ciphertext, iv").eq("user_id", uid).limit(1);
+  const { data } = await d1.from("notlar").select("id, ciphertext, iv").eq("user_id", uid).limit(1);
   if (!data?.length) return null;
   try { await eskiDekIleNotCoz(dekHam, uid, data[0].id, data[0].ciphertext, data[0].iv); return true; } catch { return false; }
 }

@@ -616,7 +616,7 @@ function d1Paneli() {
     govde.replaceChildren(el("p", { class: "muted", text: "D1 okunuyor…" }));
     try {
       await adlariYukle();
-      const d = await iste("/d1-durum");
+      const d = await iste(`/d1-durum${secili.sorgu ? `?${secili.sorgu}` : ""}`);
       if (bu !== sira) return;
       govde.replaceChildren(el("p", { class: "muted", text: `${d.tablolar.length} tablo · veritabanı boyutu ${d.boyut_bayt == null ? "ölçülemedi" : bayt(d.boyut_bayt)}` }),
         el("ul", { class: "sy-liste" }, d.tablolar.map((t) => {

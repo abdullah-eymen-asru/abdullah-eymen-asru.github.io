@@ -274,5 +274,6 @@ export const BILESENLER = [
   { id: "d1_izleme", ikon: "🎬", ad: "İzlediklerim (Cloudflare D1)", aciklama: "JSON (geri yüklenebilir) + CSV + Markdown. Geri yükleme: İzleme ve Okuma Yönetimi › Yedek." },
   { id: "d1_okuma", ikon: "📖", ad: "Okuduklarım (Cloudflare D1)", aciklama: "JSON (geri yüklenebilir) + CSV + Markdown. Geri yükleme: İzleme ve Okuma Yönetimi › Yedek." },
   { id: "d1_icerik", ikon: "🌦️", ad: "HavaStil ve anahtar kasası (Cloudflare D1)", aciklama: "Üyelerin HavaStil konumları, tercihleri ve ŞİFRELİ API anahtarları (JSON + CSV). Geri yükleme: D1 Veritabanı bölümü › HavaStil ve anahtar kasası." },
+  { id: "d1_notlar", ikon: "🗒️", ad: "Notlarım — tüm üyeler (Cloudflare D1)", aciklama: "Üyelerin ŞİFRELİ notları ve not kasaları (JSON). Geri yükleme: D1 Veritabanı bölümü › Notlarım." },
   { id: "github", ikon: "🐙", ad: "GitHub Kaynak Kodu (.zip)", aciklama: "Site deposunun güncel kodu, tek zip olarak." },
 ];

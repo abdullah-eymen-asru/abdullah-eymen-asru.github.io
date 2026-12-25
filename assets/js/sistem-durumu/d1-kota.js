@@ -7,6 +7,7 @@
  */
 import { workerUrl } from "../core/worker-envanteri.js";
 import { D1_LISTESI } from "../core/d1-listesi.js";
+import { d1TasimaKutusu } from "./d1-tasima.js";
 
 const el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m != null) e.textContent = m; return e; };
 const BIRIM = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 };
@@ -80,7 +81,7 @@ export function d1KotaKutusu({ supabase }) {
     yenile.disabled = true; govde.replaceChildren(el("p", "muted", `${vt.ad} sınanıyor…`));
     // Sınırlar hesap genelidir ve tek yerde (izleme veritabanında) saklanır.
     const [d, k, s] = await Promise.allSettled([
-      istek(vt.worker, "/d1-durum"), istek("sistem-yedek-worker", "/d1-kota"),
+      istek(vt.worker, `/d1-durum${vt.sorgu ? `?${vt.sorgu}` : ""}`), istek("sistem-yedek-worker", "/d1-kota"),
       vt.id === "izleme" ? Promise.resolve(null) : istek(D1_LISTESI[0].worker, "/d1-durum"),
     ]);
     if (bu !== sira) return;                       // bu arada başka veritabanı seçildi
@@ -118,7 +119,7 @@ export function d1KotaKutusu({ supabase }) {
     if (!olculdu) parcalar.push(el("p", "muted", `Günlük okuma/yazma ölçülemiyor: ${k.status === "rejected" ? k.reason.message : "sistem-yedek-worker'da CF_ACCOUNT_ID ve CF_API_TOKEN (Account Analytics: Read) tanımlı değil."}`));
     else {
       parcalar.push(el("p", "muted", `Kaynak: Cloudflare Analytics (${kota.gun}, birkaç dakika gecikmeli). Sayaçlar Türkiye saatiyle 03:00'te sıfırlanır.`));
-      if (!v.vt_id) parcalar.push(el("p", "muted", `Yalnız bu veritabanının günlük okuma/yazmasını görmek için ${vt.worker}'a D1_KIMLIK değişkeni olarak veritabanının Database ID'sini ekle.`));
+      if (!v.vt_id) parcalar.push(el("p", "muted", `Yalnız bu veritabanının günlük okuma/yazmasını görmek için: Cloudflare › Storage & Databases › D1 › ilgili veritabanı › "Database ID" değerini kopyala; sonra Workers › ${vt.worker} › Settings › Variables and Secrets'a ${vt.id === "notlar" ? "D1_KIMLIK_NOTLAR" : "D1_KIMLIK"} adıyla (Text) ekle.`));
     }
 
     const tablo = el("details", "kt-satir");
@@ -127,20 +128,20 @@ export function d1KotaKutusu({ supabase }) {
     for (const t of v.tablolar) liste.append(el("li", null, `${t.ad}: ${sayi(t.satir)} satır`));
     tablo.append(liste); parcalar.push(tablo);
     if (ana) parcalar.push(sinirFormu(ana));
-    if (vt.id === "icerik") parcalar.push(yedekKutusu());
+    if (vt.sorgu) parcalar.push(yedekKutusu(vt), d1TasimaKutusu(vt));
     govde.replaceChildren(...parcalar);
   }
 
-  function yedekKutusu() {
+  function yedekKutusu(vt) {
     const kutu = el("div", "kt-satir"), durum = el("p", "muted"); durum.setAttribute("role", "status");
     const indir = el("button", "sd-btn", "⬇ Yedeğini indir (JSON)"); indir.type = "button";
     const dosya = el("input"); dosya.type = "file"; dosya.accept = ".json,application/json"; dosya.setAttribute("aria-label", "Geri yüklenecek D1 yedeği (JSON)");
     indir.addEventListener("click", async () => {
-      if (!window.confirm("HavaStil konumları, tercihleri ve şifreli API anahtarları (tüm üyeler) indirilsin mi?")) return;
+      if (!window.confirm(`${vt.ad}: tüm üyelerin kayıtları (şifreli alanlar şifreli hâliyle) indirilsin mi?`)) return;
       try {
-        const [json] = await (await import("../sistem-yedek/d1-yedek.js")).icerikYedekDosyalari();
+        const [json] = await (await import("../sistem-yedek/d1-yedek.js")).veriYedekDosyalari(vt.id);
         const u = URL.createObjectURL(new Blob([json.icerik], { type: "application/json" })), a = el("a");
-        a.href = u; a.download = `d1-icerik-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+        a.href = u; a.download = `d1-${vt.id}-${new Date().toISOString().slice(0, 10)}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
         durum.textContent = "Yedek indirildi.";
       } catch (h) { durum.textContent = `İndirilemedi: ${h.message}`; }
     });
@@ -148,7 +149,7 @@ export function d1KotaKutusu({ supabase }) {
       const f = dosya.files?.[0]; dosya.value = "";
       if (!f || !window.confirm(`${f.name}: yalnızca eksik kayıtlar eklenecek, var olanlar değişmeyecek. Devam edilsin mi?`)) return;
       try {
-        const sayilar = await (await import("../sistem-yedek/d1-yedek.js")).icerikGeriYukle(await f.text());
+        const sayilar = await (await import("../sistem-yedek/d1-yedek.js")).veriGeriYukle(await f.text());
         durum.textContent = Object.entries(sayilar).map(([t, s]) => `${t}: ${s.eklenen} eklendi, ${s.atlanan} atlandı`).join(" · ");
       } catch (h) { durum.textContent = `Geri yüklenemedi: ${h.message}`; }
     });

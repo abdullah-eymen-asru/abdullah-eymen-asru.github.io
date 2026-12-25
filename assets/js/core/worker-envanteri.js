@@ -29,6 +29,7 @@ export const KATEGORILER = Object.freeze({
  */
 export const SECRETLAR = Object.freeze({
   D1_KIMLIK: { kategori: "worker", aciklama: "Bu Worker'ın D1 veritabanının Database ID'si (değişken, gizli değil).", nereden: "Cloudflare › Storage & Databases › D1 › veritabanı › Database ID" },
+  D1_KIMLIK_NOTLAR: { kategori: "worker", aciklama: "Notlarım D1 veritabanının Database ID'si (değişken, gizli değil).", nereden: "Cloudflare › Storage & Databases › D1 › notlar › Database ID" },
   ICERIK_DB: { kategori: "worker", aciklama: "İkinci D1 veritabanı (HavaStil kayıtları ve anahtar kasası) bağlantısı.", nereden: "Worker › Settings › Bindings › Add › D1 database" },
   GITHUB_PAT: { kategori: "api", aciklama: "Depoya içerik yazar / yedek alır (GitHub API).", nereden: "GitHub › Settings › Developer settings › Personal access tokens › Generate new token (Contents: Read & Write; classic: repo)" },
   GITHUB_OWNER: { kategori: "api", aciklama: "GitHub kullanıcı/organizasyon adı (değişken).", nereden: "Depo adresinde github.com/<BURASI>/…" },
@@ -103,7 +104,7 @@ export const WORKERLAR = Object.freeze([
     saglik: ["/saglik"], saglikAnahtar: { supabase_url_var: ["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], supabase_anon_var: ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"] },
     secretlar: [["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"]] },
   { ad: "veri-api-worker", klasor: "veri_api_worker", etiket: "HavaStil kayıtları ve anahtar kasası (D1)", tur: "worker",
-    saglik: ["/saglik"], secretlar: [["ICERIK_DB", true, "HavaStil bulut kaydı ve kayıtlı API anahtarları çalışmaz (D1 binding)"], ["SUPABASE_URL", true, "oturum doğrulanamaz"], ["SUPABASE_SERVICE_ROLE_KEY", true, "oturum doğrulanamaz"], ["D1_KIMLIK", false, "bu veritabanının günlük okuma/yazması ayrı gösterilemez"]] },
+    saglik: ["/saglik"], secretlar: [["ICERIK_DB", true, "HavaStil bulut kaydı ve kayıtlı API anahtarları çalışmaz (D1 binding)"], ["NOTLAR_DB", true, "Notlarım ve not kasası (mesaj şifrelemesi dahil) açılmaz (D1 binding)"], ["D1_KIMLIK_NOTLAR", false, "Notlarım veritabanının günlük okuma/yazması ayrı gösterilemez"], ["SUPABASE_URL", true, "oturum doğrulanamaz"], ["SUPABASE_SERVICE_ROLE_KEY", true, "oturum doğrulanamaz"], ["D1_KIMLIK", false, "bu veritabanının günlük okuma/yazması ayrı gösterilemez"]] },
   { ad: "izleme-okuma-api", klasor: "izleme_okuma_api", etiket: "İzleme/Okuma — herkese açık liste API", tur: "worker", yapilandirmaMeta: "cloudflare-worker",
     saglik: ["/saglik"], secretlar: [["IZLEME_DB", true, "Listelerim yüklenmez (D1 binding)"]] },
   { ad: "izleme-okuma-yonetim-worker", klasor: "izleme_okuma_yonetim_worker", etiket: "İzleme/Okuma — yönetim", tur: "worker",

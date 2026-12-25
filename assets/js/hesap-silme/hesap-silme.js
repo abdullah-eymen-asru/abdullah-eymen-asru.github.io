@@ -287,6 +287,12 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
         const kapsam = Object.fromEntries(kutular.map(([k, c]) => [k, c.checked]));
         const sonuc = await silIstegi(s.access_token, { mod: kismi ? "kismi" : "tam", kapsam: kismi ? kapsam : undefined, dogrulama, kaynak });
         bekleyenYaz(null);
+        // Not metinleri ve kasa D1'de: "Yorumlarım ve notlarım" seçildiyse oradan da silinir (tam silmede günlük temizlik yapar).
+        if (sonuc.kismi && kapsam.yorumlar_notlar) {
+          const { d1 } = await import("../core/d1-veri.js");
+          const { error: d1Hata } = await d1.from("notlar").delete();
+          if (d1Hata) window.alert(`Diğer veriler silindi ancak not metinleri silinemedi: ${d1Hata.message}. Notlarım sayfasından silebilir ya da işlemi tekrarlayabilirsin.`);
+        }
         sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi, askida: !!sonuc.askida, otomatik_silme_tarihi: sonuc.otomatik_silme_tarihi || null });
         if (!sonuc.kismi) {
           try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.warn("Oturum zaten kapatıldı:", e); }
