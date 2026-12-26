@@ -62,7 +62,7 @@ değerler burada. En sık dokunacağın dosya.
 | `url` | Sitenin birincil adresi (Cloudflare Pages domainin) |
 | `github_username` | GitHub kullanıcı adın |
 | `substack_url` | Substack blog adresin |
-| `substack_feed` | RSS feed adresin — **sadece referans amaçlı**, blog sayfasının kullandığı asıl adres `cloudflare worker/substack_feed_proxy_worker/worker.js` içindeki `FEED_URL` sabitinde (bkz. bölüm 5 ve `03-fork-kurulumu.md` Bölüm 6b) |
+| `substack_feed` | RSS feed adresin — **sadece referans amaçlı**, blog sayfasının kullandığı asıl adres `cloudflare worker/substack-feed-proxy-worker/worker.js` içindeki `FEED_URL` sabitinde (bkz. bölüm 5 ve `03-fork-kurulumu.md` Bölüm 6b) |
 | `google_analytics_id` | Google Analytics ölçüm kimliği |
 | `profile_image` | Profil fotoğrafın (`assets/`e yükleyip yolunu buraya yaz) |
 | `cloudflare_worker_url` | İzleme/okuma verisini çeken Worker'ın adresi |
@@ -103,7 +103,7 @@ Gönder > `<>` ikonu > `src=` değerini kopyala).
 
 Veri artık GitHub'da değil Cloudflare D1'dedir. Kurulum, aktarım ve yedek: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
-## 5.2 `cloudflare worker/substack_feed_proxy_worker/worker.js` — Substack RSS feed proxy'si
+## 5.2 `cloudflare worker/substack-feed-proxy-worker/worker.js` — Substack RSS feed proxy'si
 
 Substack'in RSS feed'i tarayıcıdan doğrudan çekilemiyor (CORS izni
 vermiyor); bu Worker feed'i sunucu tarafında çekip CORS başlığı ekleyerek
@@ -509,7 +509,7 @@ durmaz.**
 ### GitHub bağlantısı ve token güvenliği
 
 **Mimari değişti — artık PAT tarayıcına hiç girmiyor.** Panel GitHub'a
-doğrudan değil, bir Cloudflare Worker (`cloudflare worker/github_icerik_worker/`)
+doğrudan değil, bir Cloudflare Worker (`cloudflare worker/github-icerik-worker/`)
 üzerinden konuşur:
 
 - Worker, GitHub'a yazma izinli PAT'ı **kendi Cloudflare secret'ı** olarak
@@ -724,7 +724,7 @@ alma/oy kullanma/kalıcı düşürme gibi) karşılıklı kontrol ettiği bir si
 panelidir (bkz. `supabase/migrations/0021_admin_karsilikli_denetim_owner_rolu.sql`).
 Bu vakalarda bir şey olduğunda (askıya alındı, oy kullanıldı, kalıcı
 düşürüldü, iptal edildi, süresi doldu) veritabanı bunu **anlık olarak** sana
-haber vermek ister — bunu yapan parça `cloudflare worker/admin_guvenlik_bildirim_worker/worker.js`.
+haber vermek ister — bunu yapan parça `cloudflare worker/admin-guvenlik-bildirim-worker/worker.js`.
 
 **Nasıl çalışıyor:**
 
@@ -799,14 +799,14 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 ---
 ## Tur 9: Acil Kilit, Yönetici şalteri, Supabase Kotaları (migration 0195)
 - **Yetki Ayarları › Özellikler** altında (yalnız Site Sahibi) iki yeşil sürgü: **ACİL KİLİT** (Site Sahibi dışı herkes kapanır; yalnız Ana Ekran, Panelim, Yedekleme, Yorumlarım kalır) ve **Yönetici sistem erişimi** (kapalıyken yöneticiler üye gibi). İkisinde de onay penceresi; kilitte doğrulama (özellik×rol taraması).
-- **Sistem Durumu › Supabase Kotaları:** DB/depolama boyutu, aylık aktif kullanıcı, bağlantılar, en büyük tablolar (canlı) + egress/edge/realtime (elle). Yalnız Site Sahibi; Yönetici için "Sistem Durumu: Supabase Kotaları" sürgüsü.
+- **Sistem Durumu › Supabase Kotaları:** DB/depolama boyutu, aylık aktif kullanıcı, bağlantılar, en büyük tablolar (canlı); Edge Function çağrıları otomatik (rehber/04 §4.10f); egress, log ve realtime değerlerini Supabase API ile vermez. Yalnız Site Sahibi; Yönetici için "Sistem Durumu: Supabase Kotaları" sürgüsü.
 - **Yeni özellik sürgüleri:** onay_kutusu, admin_guvenligi, uye_ayarlari, github_baglantisi, mesajlar_modulu, yorumlarim_sekmesi, hesap_tehlikeli_bolge. Worker sınaması artık Admin için de sürgü.
 - Sınır: kilit, 0195'te yamalanan fonksiyonlar ve menü üzerinden uygulanır; `profiles.role`'ü doğrudan okuyan başka SQL varsa kapsanmaz.
 
 ## Tur 9 (son): Yetki Ayarları üst şalter kartı, kota sınırları (migration 0198)
 - **Yetki Ayarları'nın EN ÜSTÜNDE** (yalnız Site Sahibi) tek kompakt kart, 3 kademe: **1 · ACİL KİLİT** (Site Sahibi dışı herkes) › **2 · Yöneticiler (ana şalter)** (yalnız Yöneticiler üye gibi olur) › **└ Yetki Ayarları sayfasını kullanabilsinler** (eski "Adminler Yetki Ayarları'na erişebilsin"; yalnızca bu sayfa; ana şalter kapalı/acil kilit açıkken soluk ve etkisiz). Eski sayfa-altı kopyalar kaldırıldı; artık iki ayrı belirsiz düğme yok.
 - **Onay pencereleri:** metin artık harf harf alt alta dizilmiyor (`onayIste` tek metin veya liste kabul eder).
-- **Supabase Kotaları › "Plan ve sınırlar":** plan adı + 7 sınır (DB, depolama, MAU, egress, edge, realtime mesaj, eşzamanlı) düzenlenip kaydedilir; "Ücretsiz plana dön" ile sıfırlanır. Egress/edge/realtime kullanım değerleri yine elle girilir. (`0198`)
+- **Supabase Kotaları › "Plan ve sınırlar":** plan adı + 7 sınır (DB, depolama, MAU, egress, edge, realtime mesaj, eşzamanlı) düzenlenip kaydedilir; "Ücretsiz plana dön" ile sıfırlanır. Güncel kalem listesi ve fatura dönemi için aşağıdaki «Supabase kotaları ve temizlik» bölümüne bak. (`0198`)
 - **Açılış hızı:** `izinleriYukle` ikinci RPC turu birinci turla aynı anda başlatılıyor (ardışık bekleme kalktı).
 - **Sistem yedeği:** TÜM SİSTEM kapsamında `profil_ayar` + `profil_kayitlari` (veritabanı) ve profil belge dosyaları (R2) pakete girer (`0198`, yalnız Profil yetkilisi). Geri yükleme tarafı bu tabloları henüz otomatik yazmaz; paket içeriğinden elle/SQL ile dönülür.
 
@@ -818,3 +818,11 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 
 ## Tur 12
 - Profil indirme mimarisi yenilendi (tek İndir penceresi, gerçek PDF, Dışa/İçe aktar, Sistem Yedeği'nde Profil bileşeni, kota giriş biçimi, tam boy önizleme). Ayrıntı: `rehber/12-profil-sekmesi.md` › Tur 12.
+
+---
+## Supabase kotaları ve temizlik (migration 0202)
+- **Sistem Durumu › Supabase Kotaları:** kalemler Supabase Dashboard › Usage ile aynıdır, İngilizce adları parantez içindedir. Her kartta değerin kaynağı yazar: *anlık*, *otomatik*, *yaklaşık* ya da *API vermiyor*.
+- **Veritabanı boyutu:** Dashboard ile aynı ölçüm (Postgres kümesindeki tüm veritabanlarının toplamı); sistem veritabanları yüzünden sitenin kendi verisinden büyüktür.
+- **Sistem Durumu › Supabase Temizlik** (yalnız Site Sahibi): veritabanındaki kayıt tabloları klasör → ay → kayıt düzeninde; tek tek, ay, klasör ya da tümü silinebilir. Her silme «sistem işlemleri» kaydına yazılır.
+- **Silinemeyenler:** Supabase platform logları (Dashboard › Logs) hiçbir yerden silinemez, süresi dolunca kendiliğinden kaybolur. Rıza geçmişi ve silme makbuzları yasal kanıt olduğu için listede yoktur.
+- **Alan hemen küçülmeyebilir:** Postgres boşalan yeri yeniden kullanır. Hemen küçültmek gerekirse SQL Editor'da tek tek `vacuum full public.denetim_kayitlari;` gibi çalıştır (o sırada tablo kilitlenir).

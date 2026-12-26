@@ -108,7 +108,7 @@ export function r2KotaKartiKur(yer, { baslik = "R2 kullanımı (bu ay)" } = {}) 
         satir("Yazma + listeleme (Class A)", a.a, s.a, `Bugün: ${sayi(g?.a)} · yükleme, kopyalama, listeleme sayılır`),
         satir("Okuma + indirme (Class B)", a.b, s.b, `Bugün: ${sayi(g?.b)} · her dosya açma/indirme/HEAD bir okumadır`),
       );
-      if (v.depolama) satirlar.append(satir("Depolama", v.depolama.bayt, s.depolamaBayt, `${sayi(v.depolama.nesne)} nesne · ${Object.entries(v.depolama.kovalar).map(([b, x]) => `${b}: ${bayt(x.bayt)}`).join(" · ")}`, "bayt"));
+      if (v.depolama) satirlar.append(satir("Depolama", v.depolama.bayt, s.depolamaBayt, `${sayi(v.depolama.nesne)} nesne · ${Object.entries(v.depolama.kovalar).filter(([b]) => b !== "?").map(([b, x]) => `${b}: ${bayt(x.bayt)}`).join(" · ")}`, "bayt"));
       kart.append(satirlar, el("p", { class: "rk-not", text: `Silme işlemleri ücretsizdir (bu ay ${sayi(a.ucretsiz)}). Çıkış (egress/indirme trafiği) R2'de ücretsizdir; yalnızca işlem sayısı sayılır. Bu limitler tüm kovalar için ORTAK hesap limitleridir (kova başına ayrı kota yoktur). Aylık kotalar her ayın 1'inde (UTC) sıfırlanır; depolama kotası sürekli toplamdır. Yalnızca site sahibi ve yetkili yöneticiler görür.` }));
     }
     yer.replaceChildren(kart); yer.hidden = false;

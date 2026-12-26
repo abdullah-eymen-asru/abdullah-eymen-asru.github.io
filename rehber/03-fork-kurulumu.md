@@ -21,7 +21,7 @@ Bu dosyadaki `# ---- BURAYI DOLDUR ----` ile başlayan blok içindeki
 | `url` | Kendi Cloudflare Pages adresin (örn. `https://kullaniciadin.pages.dev`) |
 | `github_username` | Kendi GitHub kullanıcı adın |
 | `substack_url` | Kendi Substack adresin (kullanmıyorsan bkz. "Bölüm 4") |
-| `substack_feed` | **Sadece bilgi amaçlı** — asıl RSS adresi `cloudflare worker/substack_feed_proxy_worker/worker.js` içindeki `FEED_URL` sabitinde; onu da kendi feed'inle güncellemen gerekiyor (bkz. "Bölüm 6b") |
+| `substack_feed` | **Sadece bilgi amaçlı** — asıl RSS adresi `cloudflare worker/substack-feed-proxy-worker/worker.js` içindeki `FEED_URL` sabitinde; onu da kendi feed'inle güncellemen gerekiyor (bkz. "Bölüm 6b") |
 | `google_analytics_id` | Kendi Google Analytics Measurement ID'in (G-XXXXXXX) |
 | `profile_image` | `assets/` klasörüne kendi fotoğrafını yükleyip yolunu yaz |
 | `cloudflare_worker_url` | Kendi Cloudflare Worker adresin (kullanmıyorsan bkz. "Bölüm 4") |
@@ -105,7 +105,7 @@ Cloudflare Worker'ı) kaldırmak istersen:**
 - `assets/js/github-yonetim/` klasörünü (3 dosya: `github-yonetim.js`,
   `onizleme.js`, `supabase-yazi.js`) tamamen sil
 - `assets/css/github-yonetim.css` dosyasını sil
-- `cloudflare worker/github_icerik_yonetim_worker/` klasörünü sil (ve
+- `cloudflare worker/github-icerik-yonetim-worker/` klasörünü sil (ve
   Cloudflare Dashboard'da o Worker'ı deploy ettiysen orada da sil)
 - `_layouts/default.html` içindeki "Hesabım" menüsünde (admin/editor/
   manager'a görünen) GitHub İçerik Yönetimi linkini sil — bkz.
@@ -189,13 +189,13 @@ Worker'ın sunucu-taraflı bir secret'ı olarak duruyor. Panel, GitHub'a değil
 bu Worker'a, kimlik kanıtı olarak Supabase oturum token'ını göndererek
 istek atıyor; Worker o token'ı doğrulayıp rolünü (`editor`/`manager`/
 `admin`) kontrol ettikten SONRA kendi PAT'ıyla GitHub'a yazıyor. Tam
-mimari gerekçe için `cloudflare worker/github_icerik_yonetim_worker/worker.js`
+mimari gerekçe için `cloudflare worker/github-icerik-yonetim-worker/worker.js`
 dosyasının başındaki yorumu oku — burada sadece KURULUM adımları var.
 
 | Adım | Ne yapmalısın |
 |---|---|
 | 1. Worker'ı oluştur | [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages → Create → Create Worker** → bir isim ver (ör. `github-icerik-yonetim`) → Deploy (şimdilik varsayılan kodla) |
-| 2. Kodu yapıştır | Worker sayfası → **Edit code** (Quick Edit) → varsayılan kodu sil, `cloudflare worker/github_icerik_yonetim_worker/worker.js` dosyasının TAMAMINI yapıştır → **Deploy** |
+| 2. Kodu yapıştır | Worker sayfası → **Edit code** (Quick Edit) → varsayılan kodu sil, `cloudflare worker/github-icerik-yonetim-worker/worker.js` dosyasının TAMAMINI yapıştır → **Deploy** |
 | 3. Fine-grained GitHub PAT oluştur | [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new) → **Resource owner**: kendi kullanıcı adın → **Repository access**: "Only select repositories" → sadece kendi fork'unu seç → **Repository permissions → Contents**: "Read and write" → oluştur, token'ı (bir kez gösterilir) kopyala |
 | 4. Secret'ları gir | Worker → **Settings → Variables and Secrets → Add** (aşağıdaki tablo) |
 | 5. Worker URL'ini al ve panele yaz | Worker sayfasının üstündeki adresi (`https://<isim>.<hesabın>.workers.dev`) kopyala → `assets/js/github-yonetim/github-yonetim.js` içindeki `GITHUB_PROXY_WORKER_URL` sabitini bu adresle değiştir → commit'le |
@@ -228,21 +228,21 @@ Yönetimi'ni kaldırmak istersen" bloğuna bak (dosyaları/klasörü siler).
 Blog sayfasındaki "Substack Yazıları" sütunu, Substack'in RSS feed'ini
 CORS izni vermediği için tarayıcıdan doğrudan çekemiyor — bu yüzden feed'i
 senin adına çekip CORS başlığı ekleyen küçük bir Worker'a ihtiyaç var
-(neden gerektiğine dair ayrıntı için `cloudflare worker/substack_feed_proxy_worker/worker.js`
+(neden gerektiğine dair ayrıntı için `cloudflare worker/substack-feed-proxy-worker/worker.js`
 dosyasının başındaki açıklamaya bak). Secret gerekmez, herkese açık bir
 feed olduğu için kimlik doğrulama da yok.
 
 | Adım | Ne yapmalısın |
 |---|---|
 | 1. Worker'ı oluştur | [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages → Create → Create Worker** → bir isim ver (ör. `substack-feed-proxy`) → Deploy (şimdilik varsayılan kodla) |
-| 2. Kodu yapıştır | Worker sayfası → **Edit code** (Quick Edit) → varsayılan kodu sil, `cloudflare worker/substack_feed_proxy_worker/worker.js` dosyasının TAMAMINI yapıştır — ama önce dosyanın başındaki `FEED_URL` sabitini KENDİ Substack feed adresinle değiştir → **Deploy** |
+| 2. Kodu yapıştır | Worker sayfası → **Edit code** (Quick Edit) → varsayılan kodu sil, `cloudflare worker/substack-feed-proxy-worker/worker.js` dosyasının TAMAMINI yapıştır — ama önce dosyanın başındaki `FEED_URL` sabitini KENDİ Substack feed adresinle değiştir → **Deploy** |
 | 3. Worker URL'ini al ve blog sayfasına yaz | Worker sayfasının üstündeki adresi (`https://<isim>.<hesabın>.workers.dev`) kopyala → `icerik/blog.md` içindeki `SUBSTACK_FEED_PROXY_WORKER_URL` sabitini bu adresle değiştir → commit'le |
 
 **Bu özelliği istemiyorsan** (Substack kullanmıyorsan) yukarıdaki adımları
 hiç uygulama — "Substack Yazıları" sütunu sadece bir hata mesajı gösterir,
 sitenin geri kalanı etkilenmez. Kalıcı olarak kaldırmak istersen
 `icerik/blog.md`'deki Substack sütununu ve ilgili `<script>` bloğunu,
-`cloudflare worker/substack_feed_proxy_worker/` klasörünü ve `_config.yml`
+`cloudflare worker/substack-feed-proxy-worker/` klasörünü ve `_config.yml`
 içindeki `substack_url`/`substack_feed` satırlarını sil.
 
 ### 7. Secret / Gizli Anahtarlar — Nerede, Nasıl Tanımlanır
@@ -259,8 +259,8 @@ ayarları secret değildir, herkese açık görünebilir bilgilerdir, bu yüzden
 | Secret adı | Nerede kullanılır | Nasıl oluşturulur | Nereye eklenir |
 |---|---|---|---|
 | `CLOUDFLARE_DEPLOY_HOOK_URL` | `.github/workflows/zamanlanmis-yayin.yml` | Cloudflare Pages projeni aç → **Settings → Builds & deployments → Deploy Hooks** → yeni bir hook oluştur, verdiği URL'i kopyala | GitHub repo'nda **Settings → Secrets and variables → Actions → New repository secret** → isim: `CLOUDFLARE_DEPLOY_HOOK_URL`, değer: kopyaladığın URL |
-| `GITHUB_PAT` | `cloudflare worker/github_icerik_yonetim_worker/worker.js` | Bkz. Bölüm 6, adım 3 | Worker → **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
-| `SUPABASE_SERVICE_ROLE_KEY` | `cloudflare worker/github_icerik_yonetim_worker/worker.js` (ve diğer Worker'ların — `r2_imza_worker`, `r2_arsiv_worker`, `izleme_okuma_yonetim_worker`; hangisine ne girileceği için bkz. [☁️ Cloudflare Secret & Ayarlar](./04-cloudflare-secretlar.md)) | Supabase Dashboard → **Project Settings → API** | İlgili Worker'ın **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
+| `GITHUB_PAT` | `cloudflare worker/github-icerik-yonetim-worker/worker.js` | Bkz. Bölüm 6, adım 3 | Worker → **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
+| `SUPABASE_SERVICE_ROLE_KEY` | `cloudflare worker/github-icerik-yonetim-worker/worker.js` (ve diğer Worker'ların — `r2_imza_worker`, `r2_arsiv_worker`, `izleme_okuma_yonetim_worker`; hangisine ne girileceği için bkz. [☁️ Cloudflare Secret & Ayarlar](./04-cloudflare-secretlar.md)) | Supabase Dashboard → **Project Settings → API** | İlgili Worker'ın **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
 
 **Turnstile:** Site Key (`_config.yml` → `turnstile_sitekey`) herkese açıktır; **Secret Key** ise sitede/GitHub'da/Worker'da DEĞİL, yalnızca Supabase Dashboard → Authentication → Attack Protection → *Captcha secret* alanında tutulur (doğrulamayı Supabase yapar).
 

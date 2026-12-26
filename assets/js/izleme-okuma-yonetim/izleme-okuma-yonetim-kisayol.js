@@ -10,7 +10,7 @@
  * /panel/dashboard.html#media-izleme adresine gidebilir, ama o sayfa kendi
  * requireAuth({role:'owner'}) kontrolünden geçer (bkz. izleme-okuma-
  * yonetim.js) ve arkasındaki Worker de AYRICA sunucu tarafında owner
- * kontrolü yapar (bkz. cloudflare worker/izleme_okuma_yonetim_worker/
+ * kontrolü yapar (bkz. cloudflare worker/izleme-okuma-yonetim-worker/
  * worker.js). Yani owner olmayan biri bu butonu hiçbir şekilde göremez VE
  * URL'yi elle yazsa bile içeri giremez.
  *

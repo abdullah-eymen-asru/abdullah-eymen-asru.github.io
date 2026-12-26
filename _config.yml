@@ -54,7 +54,7 @@ cv_dis_url: ""
 # Boş bırakılırsa istemci tarafı kapalı kalır (Supabase'de captcha AÇIKSA giriş/kayıt reddedilir — bkz. rehber/02-supabase-sistemi.md).
 turnstile_sitekey: "0x4AAAAAAGSRI92tqTkTWYdG"   # herkese açık Site Key (Secret DEĞİL)
 # Turnstile merkezi yönetim (Kontrol Merkezi › Turnstile Güvenliği; migration 0157).
-# turnstile_worker_url: Bot Kalkanı doğrulama Worker'ının adresi (cloudflare worker/turnstile_dogrulama_worker). BOŞSA Bot Kalkanı hata moduna göre davranır.
+# turnstile_worker_url: Bot Kalkanı doğrulama Worker'ının adresi (cloudflare worker/turnstile-dogrulama-worker). BOŞSA Bot Kalkanı hata moduna göre davranır.
 # Örnek: turnstile_worker_url: "https://turnstile-dogrulama-worker.<hesap>.workers.dev"  (sonda / yok; kurulum: rehber/04-cloudflare-secretlar.md › 4.15)
 turnstile_worker_url: "https://turnstile-dogrulama-worker.aeymena.workers.dev"
 

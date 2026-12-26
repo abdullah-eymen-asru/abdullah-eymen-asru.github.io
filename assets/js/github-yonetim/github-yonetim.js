@@ -81,7 +81,7 @@
  *   BELLEĞİNDE tutup GitHub API'sine doğrudan istek atıyordu (localStorage'a
  *   yazılmıyordu ama sekme açıkken bellekte duruyordu — bir XSS açığında ya
  *   da kötü niyetli bir tarayıcı uzantısında risk taşıyordu). Artık PAT
- *   SADECE `cloudflare worker/github_icerik_worker/worker.js`'in Cloudflare
+ *   SADECE `cloudflare worker/github-icerik-worker/worker.js`'in Cloudflare
  *   secret'ı olarak duruyor; bu dosyanın hiçbir satırında PAT YOK ve hiçbir
  *   zaman olmayacak. Bu modül GitHub'a değil, o Worker'a istek atıyor —
  *   kimlik kanıtı olarak kullanıcının zaten sahip olduğu Supabase oturum
@@ -3477,7 +3477,7 @@ async function icerikIcerigiZenginlestir(item) {
  * eski, hiçbir kimlik alanı taşımayan içerikler) isim eşleşmesine düşülür —
  * TEK amacı editörün KENDİ eski içeriğini erişilemez hâle getirmemektir, bir
  * GÜVENLİK sınırı olarak kullanılmaz (gerçek sunucu taraflı sınır
- * Worker'dadır, bkz. cloudflare worker/github_icerik_yonetim_worker/worker.js).
+ * Worker'dadır, bkz. cloudflare worker/github-icerik-yonetim-worker/worker.js).
  */
 function icerikKendisineMiAit(item) {
   if (!GIRIS_YAPAN_PROFIL) return false;
@@ -3942,7 +3942,7 @@ function icerikKartiCiz(item, tur) {
   // içerik sorumlusunun ya da admin'in yayındaki bir yazısını) DÜZENLEYEMEZ
   // / SİLEMEZ / yayın durumunu DEĞİŞTİREMEZ — sadece görebilir (yayındaysa).
   // Gerçek sınır Supabase RLS'i (migration 0014/0018) ve Worker'dadır (bkz.
-  // cloudflare worker/github_icerik_yonetim_worker/worker.js); bu sadece
+  // cloudflare worker/github-icerik-yonetim-worker/worker.js); bu sadece
   // butonları önceden gizleyerek kullanıcıyı zaten reddedilecek bir isteği
   // denemekten caydıran bir kolaylık katmanıdır.
   const editorKisitliMi = GIRIS_YAPAN_PROFIL?.role === "editor" && !icerikKendisineMiAit(item);
@@ -4515,7 +4515,7 @@ async function icerikDuzenlemeyeYukle(item, tur) {
 /* güvenlik sınırı artık GERÇEKTEN de burada: assets/ altına yazma isteği  */
 /* editor/manager'ın Supabase oturum token'ıyla Worker'a ulaşsa bile,      */
 /* Worker rolü tekrar kontrol edip SADECE admin için izin veriyor (bkz.    */
-/* cloudflare worker/github_icerik_worker/worker.js — "YOL (PATH)          */
+/* cloudflare worker/github-icerik-worker/worker.js — "YOL (PATH)          */
 /* KISITLARI"). Eskiden burada, editor/manager'a verilen bir GitHub PAT'ın */
 /* bu paneli atlayıp assets/'e doğrudan yazabileceğine dair bir uyarı      */
 /* vardı — artık geçerli değil, çünkü PAT hiçbir zaman onların tarayıcısına*/

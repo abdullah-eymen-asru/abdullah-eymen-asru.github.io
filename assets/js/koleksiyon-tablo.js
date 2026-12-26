@@ -316,7 +316,7 @@ async function koleksiyonTablosuOlustur(config) {
   // alanlar — bunlar hiçbir zaman ayrı sütun olarak gösterilmemeli, "url"
   // zaten Başlık sütununun linki için kullanılıyor. Kullanıcının verdiği
   // gizliAlanlar listesi bunun ÜSTÜNE ekleniyor (örn. "Durum", "Title").
-  const gizliAlanlar = new Set(["id", "url", "state", "_not", ...(config.gizliAlanlar || [])]);
+  const gizliAlanlar = new Set(["id", "url", "state", "_not", "_adres", ...(config.gizliAlanlar || [])]);
   const sayfaBasinaKayit = config.sayfaBasinaKayit || 25;
 
   // Sekme filtreleri: Tür, (varsa) Durum/Okuma Durumu ve (varsa) Yıl için
@@ -407,7 +407,7 @@ async function koleksiyonTablosuOlustur(config) {
       const gorulenler = new Set();
       items.forEach(item => {
         Object.keys(item).forEach(key => {
-          if (key === "id" || key === "title" || key === "url" || key === "state" || key === "_not") return;
+          if (key === "id" || key === "title" || key === "url" || key === "state" || key === "_not" || key === "_adres") return;
           if (gizliAlanlar.has(key)) return;
           if (!gorulenler.has(key)) {
             gorulenler.add(key);
@@ -457,8 +457,8 @@ async function koleksiyonTablosuOlustur(config) {
       rows += `
         <tr class="searchable" data-search="${escapeHtml(searchTextKucuk)}"${filtreDataAttrs}>
           <td class="col-index" data-no="${index + 1}">${index + 1}</td>
-          <td><a class="koleksiyon-baslik-link" href="/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/">${escapeHtml(item.title)}</a>
-            <a class="koleksiyon-detay-btn" href="/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/">${item._not ? "📖 Açıklamayı oku" : "💬 Ayrıntı ve yorumlar"}</a></td>
+          <td><a class="koleksiyon-baslik-link" href="${escapeHtml(item._adres || `/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/`)}">${escapeHtml(item.title)}</a>
+            <a class="koleksiyon-detay-btn" href="${escapeHtml(item._adres || `/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/`)}">${item._not ? "📖 Açıklamayı oku" : "💬 Ayrıntı ve yorumlar"}</a></td>
           ${hucreler}
         </tr>`;
     });

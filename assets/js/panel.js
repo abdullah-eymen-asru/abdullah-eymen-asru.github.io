@@ -14,7 +14,6 @@ import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { zayifSifreSeridiKur } from "./core/zayif-sifre-serit.js";
 import { hata as trHata } from "./core/hata-metni.js";
 import { silmeFormuKur } from "./hesap-silme/hesap-silme.js";
-import { topluSifirlaKarti } from "./core/toplu-bellek-sifirla.js";
 import { d1AdEsitle } from "./core/d1-veri.js";
 // NOT (TAŞINDI): Mesajlaşma (wireUserChat) artık bu sayfada değil — bkz.
 // panel/mesajlar.md + assets/js/mesajlar.js. "Yöneticiyle Mesajlaş" linki
@@ -56,7 +55,6 @@ async function init() {
     ["KVKK", () => wireKvkk(profile)],
     ["2FA", () => wireMfa()],
     ["özel içerikler", () => loadOzelIcerikler()],
-    ["bellek sıfırlama hatırlatması", () => { const h = document.getElementById("panel-bellek-sifirla"); if (h) h.replaceChildren(topluSifirlaKarti({ hatirlatma: true })); }],
   ];
 
   // HIZ: ilk 3 adım yalnızca DOM doldurur → sıralı ve anında. Geri kalanlar AĞ bekleyen işlerdir; eskiden tek tek beklenirdi

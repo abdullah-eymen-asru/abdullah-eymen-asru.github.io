@@ -12,7 +12,7 @@ module AsruListeler
     priority :low   # jekyll-sitemap'ten (:lowest) önce
 
     AD = { "izleme" => "İzlediklerim", "okuma" => "Okuduklarım" }.freeze
-    HARIC = %w[id title url state _not].freeze
+    HARIC = %w[id title url state _not _adres].freeze
 
     def generate(site)
       api = site.config["cloudflare_worker_url"].to_s
@@ -20,13 +20,46 @@ module AsruListeler
       veri = indir("#{api}?project=hepsi")
       AD.each_key do |konu|
         bolum = veri[konu] || {}
-        Array(bolum["items"]).each { |k| site.pages << sayfa(site, konu, k, Array(bolum["fieldOrder"])) }
+        kayitlar = Array(bolum["items"])
+        kayitlar.each { |k| site.pages << sayfa(site, konu, k, Array(bolum["fieldOrder"])) }
+        yonlendirmeler(site, konu, kayitlar, bolum["eskiAdresler"] || {})
       end
     rescue StandardError => e
       Jekyll.logger.warn "Listeler:", "kayıt sayfaları üretilemedi (#{e.class}: #{e.message})"
     end
 
     private
+
+    # API'nin verdiği adres yalnızca beklenen biçimdeyse kullanılır (dosya yolu olarak da yazıldığı için).
+    def adres_of(konu, k)
+      a = k["_adres"].to_s
+      a.match?(%r{\A/icerik/(izlediklerim|okuduklarim)/[a-z0-9-]+/\z}) ? a : "/kayit/#{konu}/#{k['id'].to_i}/"
+    end
+
+    # Numaralı eski adres ve adı değişen kayıtların eski adresleri, güncel adrese yönlendirilir.
+    def yonlendirmeler(site, konu, kayitlar, eski)
+      hedefler = kayitlar.to_h { |k| [k["id"].to_i, k] }
+      kok = konu == "izleme" ? "/icerik/izlediklerim/" : "/icerik/okuduklarim/"
+      kaynaklar = kayitlar.map { |k| ["/kayit/#{konu}/#{k['id'].to_i}/", k] }
+      eski.each { |parca, no| kaynaklar << ["#{kok}#{parca}/", hedefler[no.to_i]] if parca.match?(/\A[a-z0-9-]+\z/) && hedefler[no.to_i] }
+      kaynaklar.each do |yol, k|
+        hedef = adres_of(konu, k)
+        next if hedef == yol
+        s = Jekyll::PageWithoutAFile.new(site, site.source, yol, "index.html")
+        s.data.merge!("layout" => nil, "sitemap" => false, "render_with_liquid" => false)
+        goreli = h("#{site.config['baseurl']}#{hedef}")
+        tam = h("#{site.config['url']}#{site.config['baseurl']}#{hedef}")
+        s.content = <<~HTML
+          <!doctype html>
+          <html lang="tr"><head><meta charset="utf-8">
+          <meta http-equiv="refresh" content="0; url=#{goreli}">
+          <link rel="canonical" href="#{tam}">
+          <title>#{h(k['title'])}</title></head>
+          <body><p><a href="#{goreli}">#{h(k['title'])}</a> sayfasına yönlendiriliyorsun…</p></body></html>
+        HTML
+        site.pages << s
+      end
+    end
 
     def indir(adres)
       u = URI(adres)
@@ -127,8 +160,8 @@ module AsruListeler
     def tarih(v) = v =~ /\A\d{4}-\d{2}-\d{2}\z/ ? v.split("-").reverse.join(".") : v
 
     def sayfa(site, konu, k, sira)
-      yol = "/kayit/#{konu}/#{k['id'].to_i}/"
-      s = Jekyll::PageWithoutAFile.new(site, site.source, yol, "index.html")
+      anahtar = "/kayit/#{konu}/#{k['id'].to_i}/"   # yorum anahtarı ada bağlı değildir: ad değişince yorumlar kalır
+      s = Jekyll::PageWithoutAFile.new(site, site.source, adres_of(konu, k), "index.html")
       sutunlar = sira.reject { |a| HARIC.include?(a) }
       alanlar = sutunlar.reject { |a| k[a].to_s.strip.empty? }
       ozet = k["_not"].to_s.gsub(/!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)/, "").gsub(/[#*>`~|\[\]^]/, "").gsub(/\s+/, " ").strip
@@ -143,13 +176,13 @@ module AsruListeler
       s.content = <<~HTML
         <link rel="stylesheet" href="#{taban}/assets/css/listeler-kayit.css">
         <link rel="stylesheet" href="#{taban}/assets/css/yorumlar.css">
-        <article class="kayit-sayfa" id="kayit-kok">
+        <article class="kayit-sayfa" id="kayit-kok" data-konu="#{konu}" data-no="#{k['id'].to_i}">
           <a class="kayit-geri" href="#{taban}/icerik/#{liste}.html">← #{AD[konu]}</a>
           <h1>#{h(k['title'])}</h1>
           <dl class="kayit-bilgi">#{bilgi}</dl>
           <div class="kayit-aciklama">#{not_html}</div>
         </article>
-        <div class="comments-section" id="yorumlar-kok" data-anahtar="#{yol}"><h2>Yorumlar</h2></div>
+        <div class="comments-section" id="yorumlar-kok" data-anahtar="#{anahtar}"><h2>Yorumlar</h2></div>
         <script type="module" src="#{taban}/assets/js/listeler/kayit.js"></script>
       HTML
       s

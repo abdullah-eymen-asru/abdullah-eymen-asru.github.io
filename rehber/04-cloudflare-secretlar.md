@@ -466,7 +466,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 1. **Supabase:** `supabase/migrations/0072_akademik_kutuphane.sql` dosyasını SQL Editor'de **tek seferde** çalıştır. (Önceki 0001–0071 uygulanmış olmalı.)
 2. **R2 kovası:** Cloudflare → **R2 object storage** → **Create bucket** → ad: `akademik-kutuphane` (öneri; **ayrı bir kova** kullan ki arşiv/not dosyalarıyla karışmasın). Kovaya kota ya da boyut sınırı **koyma**.
-3. **Worker:** Bölüm 4'teki ortak başlangıçla `akademik-kutuphane-worker` oluştur, `cloudflare worker/akademik_kutuphane_worker/worker.js` içeriğini yapıştır, **Deploy**.
+3. **Worker:** Bölüm 4'teki ortak başlangıçla `akademik-kutuphane-worker` oluştur, `cloudflare worker/akademik-kutuphane-worker/worker.js` içeriğini yapıştır, **Deploy**.
 4. **Variables:** yukarıdaki tablodan `SUPABASE_URL` ve `SUPABASE_ANON_KEY`'i gir. **Deploy.**
 5. **Binding:** Worker → **Settings → Bindings → + Add → R2 bucket** → *Variable name:* `AKADEMIK_BUCKET` (harfi harfine) → kova: `akademik-kutuphane` → **Deploy**.
 6. **Adresi istemciye yaz:** Worker adresini (`https://akademik-kutuphane-worker.<hesap>.workers.dev`) `assets/js/akademik/ortak.js` → `AKADEMIK_WORKER_URL` sabitine yaz (varsayılan değer `aeymena` hesabına göredir), commit'le.
@@ -536,7 +536,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | *(Bu Worker'a GİRİLMEZ — Supabase tarafı)* | `SISTEM_YEDEK_WORKER_URL` | Bu Worker'ın adresi: `https://sistem-yedek-worker.<hesap>.workers.dev` (sonda `/` yok) | **Cloudflare'e değil, Supabase › Edge Functions › Secrets'a** eklenir; `delete-account` fonksiyonu R2 dosyalarını silmek için bu Worker'ı bu adresle çağırır. (Tarayıcı kodundaki `SISTEM_YEDEK_WORKER_URL` sabiti ayrıdır: `assets/js/sistem-yedek/ortak.js`.) |
 
 > 📊 **Bu iki değer ne işe yarar?** Panelde **R2 kullanımı** kartı (Class A/B işlem sayıları, depolama) ve Worker istek sayaçları `GET /r2/kota`, `/kota`, `/kota/analitik` uçlarından gelir; bunlar Cloudflare'in **GraphQL Analytics** API'sini bu token'la sorgular (kodda doğrulandı: `sistem_yedek_worker/worker.js › r2Kota`). İkisi yoksa uç `yapilandirilmadi` döner, kartlar "yapılandırılmadı" der; başka hiçbir şey bozulmaz. Token'da **Account Analytics: Read** yoksa kartta *"Analytics yanıtı alınamadı (token izni: Account Analytics › Read olmalı)"* hatası görünür.
-> 🔁 **Worker'ı yeniden yayınla:** `/r2/kota` ucu bu Worker'ın güncel sürümünde bulunur. Eski sürümü yayınlıysa kart boş kalır → `cloudflare worker/sistem_yedek_worker/worker.js` içeriğini Worker'a yapıştırıp **Deploy** et, ardından yukarıdaki iki değeri ekleyip **tekrar Deploy** et.
+> 🔁 **Worker'ı yeniden yayınla:** `/r2/kota` ucu bu Worker'ın güncel sürümünde bulunur. Eski sürümü yayınlıysa kart boş kalır → `cloudflare worker/sistem-yedek-worker/worker.js` içeriğini Worker'a yapıştırıp **Deploy** et, ardından yukarıdaki iki değeri ekleyip **tekrar Deploy** et.
 
 - **Binding'ler (hepsi isteğe bağlı):** Her biri, ilgili Worker'ın kullandığı kovanın **aynısına** bağlanır. Bağlamadığın kaynak pakete girmez (pakette `MANIFEST.json`'a "binding yok" notu düşer), hata vermez.
 
@@ -555,7 +555,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 **Kurulum adımları (sırayla):**
 
 1. **Supabase:** `supabase/migrations/0074_sistem_yedekleme_ve_depolama.sql` dosyasını SQL Editor'de **tek seferde** çalıştır. (Önceki 0001–0073 uygulanmış olmalı.)
-2. **Worker:** Bölüm 4'teki ortak başlangıçla `sistem-yedek-worker` oluştur, `cloudflare worker/sistem_yedek_worker/worker.js` içeriğini yapıştır, **Deploy**.
+2. **Worker:** Bölüm 4'teki ortak başlangıçla `sistem-yedek-worker` oluştur, `cloudflare worker/sistem-yedek-worker/worker.js` içeriğini yapıştır, **Deploy**.
 3. **Variables:** Yukarıdaki tablodan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GITHUB_OWNER`, `GITHUB_REPO`'yu gir (repo özelse `GITHUB_PAT`'ı **Secret** olarak ekle). **Deploy.**
 4. **Binding'ler:** Worker → **Settings → Bindings → + Add → R2 bucket** ile yukarıdaki üç binding'i (kullanacaklarını) ekle → **Deploy**.
 5. **Adresi istemciye yaz:** Worker adresini `assets/js/sistem-yedek/ortak.js` → `SISTEM_YEDEK_WORKER_URL` sabitine yaz (varsayılan değer `aeymena` hesabına göredir), commit'le.
@@ -592,23 +592,24 @@ Ekledikten sonra **Deploy**'a bas. Panelde: Yedekleme & Verilerim → Depolama D
 
 #### 4.10d Worker başına GÜNLÜK (UTC) sert sınır — migration 0143 + Cron
 
-Yedekleme & Verilerim › Worker anahtarları'nda her Worker satırında **günlük istek sınırı** girilebilir (boş = sınırsız). Sınır **mutlaktır**: o UTC gününde Worker'a zaten 20 istek geldiyse ve sınırı 23 yaparsan **3 hakkı kalır** (20 + 23 = 43 değil). Sınır dolunca Worker'ın `workers.dev` adresi **Cloudflare'de kesilir** (sert kapatma → istek Worker'a ulaşmaz, kotaya SAYILMAZ). UTC 00:00'da (Türkiye saatiyle 03:00) ya da sınırı yükseltince/kaldırınca **1 dk içinde kendiliğinden yeniden açılır**. Elle kapattığın (Kapalı) servise bu mekanizma dokunmaz.
+Yedekleme & Verilerim › Worker anahtarları'nda her Worker satırında **günlük istek sınırı** girilebilir (boş = sınırsız). Sınır **mutlaktır**: o UTC gününde Worker'a zaten 20 istek geldiyse ve sınırı 23 yaparsan **3 hakkı kalır** (20 + 23 = 43 değil). Sınır dolunca Worker'ın `workers.dev` adresi **Cloudflare'de kesilir** (sert kapatma → istek Worker'a ulaşmaz, kotaya SAYILMAZ). UTC 00:00'da (Türkiye saatiyle 03:00) ya da sınırı yükseltince/kaldırınca **bir sonraki cron çalışmasında (önerilen ayarla en geç 5 dk içinde) kendiliğinden yeniden açılır**. Elle kapattığın (Kapalı) servise bu mekanizma dokunmaz.
 
 Kurulum (bir kez):
 1. Supabase SQL Editor'da `0143_worker_gunluk_limit.sql` çalıştır.
 2. `sistem-yedek-worker` kodunu yeniden dağıt (cron işleyicisi eklendi).
-3. Cloudflare › Workers › `sistem-yedek-worker` › **Settings › Triggers › Cron Triggers › Add** → `* * * * *` (her dakika; ücretsizdir, günde 1.440 istek sayar).
+3. Cloudflare › Workers › `sistem-yedek-worker` › **Settings › Triggers › Cron Triggers › Add** → `*/5 * * * *` (5 dakikada bir; günde 288 istek). `* * * * *` de çalışır ama günde 1.440 Worker isteği harcar.
 4. Gerekli secret'lar zaten 4.10c'de: `CF_ACCOUNT_ID`, `CF_API_TOKEN` (Account Analytics › Read), `CF_WORKERS_TOKEN` (Workers Scripts › Edit), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
 
 #### 4.10b-2 Cron (zamanlanmış çalışma) ne işe yarar, nasıl eklenir? — sade anlatım
 
 **Cron nedir?** Worker'ın kimse istek atmasa bile belirli aralıklarla kendi kendine çalışmasıdır. Sen eklemezsen Worker yalnızca biri çağırınca çalışır; yani **bekleyen üye silmeleri süresi dolsa bile silinmez** ve günlük istek sınırı kontrolü yapılmaz.
 
-**Bu Worker'daki cron iki iş yapar (her çalışmada):**
+**Bu Worker'daki cron üç iş yapar:**
 1. Günlük istek sınırlarını kontrol eder (sınır dolan Worker'ı kapatır).
-2. `delete-account` Edge Function'ını çağırıp (`{"mod":"otomatik"}`) süresi dolan hesap silmelerini uygular: 30 günü dolan kendi-silme talepleri ve süresi dolan "bekleyen üye silmeleri". Silinecek bir şey yoksa fonksiyon hemen "yapılacak iş yok" döner; bedeli yok denecek kadar azdır.
+2. 10 dakikada bir `delete-account` Edge Function'ını çağırıp (`{"mod":"otomatik"}`) süresi dolan hesap silmelerini uygular: 30 günü dolan kendi-silme talepleri ve süresi dolan "bekleyen üye silmeleri". Silinecek bir şey yoksa fonksiyon hemen "yapılacak iş yok" döner; her çağrı Supabase'in Edge Function, log ve çıkış trafiği kotalarından düşer (bu yüzden her dakika değil, 10 dakikada bir).
+3. `SUPABASE_YONETIM_TOKEN` tanımlıysa, saatte bir Edge Function çağrı sayısını Supabase'ten okuyup D1 `notlar` veritabanına yazar (aşağıdaki **4.10f**).
 
-**Nereye yazılır?** Kod içine DEĞİL, Cloudflare paneline: Cloudflare › Workers & Pages › `sistem-yedek-worker` › **Settings › Triggers › Cron Triggers › Add** → değer olarak `* * * * *` yaz (her dakika; "dakikada bir" demektir) › Save. Ücretsizdir.
+**Nereye yazılır?** Kod içine DEĞİL, Cloudflare paneline: Cloudflare › Workers & Pages › `sistem-yedek-worker` › **Settings › Triggers › Cron Triggers › Add** → değer olarak `*/5 * * * *` yaz ("5 dakikada bir" demektir) › Save. Eskiden `* * * * *` eklediysen aynı yerden bununla değiştir.
 
 **Cloudflare secret/variable bölümüne eklenecekler (Settings › Variables and Secrets):**
 
@@ -618,9 +619,22 @@ Kurulum (bir kez):
 | `SUPABASE_ANON_KEY` | Variable | Supabase › Project Settings › API › **anon public** (herkese açıktır; service_role DEĞİL) |
 | `HESAP_SILME_ANAHTARI` | **Secret** | `openssl rand -hex 32` ile ürettiğin uzun rastgele değer. **Aynı değeri** Supabase › Edge Functions › Secrets › `HESAP_SILME_ANAHTARI` olarak da gir (iki yerde birebir aynı olmalı) |
 
-**Kontrol:** Cloudflare › Worker › **Logs** (Observability) açıkken 1 dakika bekle; hata yoksa çalışıyordur. `HESAP_SILME_ANAHTARI` ya da `SUPABASE_URL` eksikse Worker sessizce atlar (hata vermez) ve silmeler uygulanmaz. Hemen denemek istersen Site Sahibi olarak Üye Ayarları › "Bekleyen üye silmeleri" bölümündeki "Şimdi uygula" kullanılabilir (cron olmadan da çalışır).
+**Kontrol:** Cloudflare › Worker › **Logs** (Observability) açıkken 5 dakika bekle; hata yoksa çalışıyordur. `HESAP_SILME_ANAHTARI` ya da `SUPABASE_URL` eksikse Worker sessizce atlar (hata vermez) ve silmeler uygulanmaz. Hemen denemek istersen Site Sahibi olarak Üye Ayarları › "Bekleyen üye silmeleri" bölümündeki "Şimdi uygula" kullanılabilir (cron olmadan da çalışır).
 
 Dürüst sınırlar: kullanım Cloudflare Analytics'ten okunur ve **1–3 dk gecikmelidir**; çok yoğun bir Worker'da sınır birkaç istek aşılabilir. Yalnızca Worker'lar için geçerlidir (Pages Function `workers.dev` ile kesilemez; korumalı servislere sınır konamaz).
+
+#### 4.10f Supabase kullanım sayımı (Edge Function çağrıları otomatik) — migration 0202
+
+**Sistem Durumu › Supabase Kotaları** ekranında veritabanı, depolama, aylık aktif kullanıcı ve bağlantılar kurulum gerektirmeden otomatik gelir. Edge Function çağrı sayısı yalnızca Supabase'in log API'sinden okunabilir; bunun için:
+
+1. Supabase SQL Editor'da `0202_supabase_gercek_boyut_kotalar_log_temizligi.sql` çalıştır.
+2. Supabase › sağ üstteki hesap menüsü › **Account › Access Tokens** › yeni, **kapsamı daraltılmış (scoped)** token: yalnızca bu proje, yalnızca log/analytics **okuma** izni. (Tam yetkili token verme: o token tüm hesabını yönetebilir.)
+3. Cloudflare › `sistem-yedek-worker` › **Settings › Variables and Secrets** › **Secret**: `SUPABASE_YONETIM_TOKEN` = bu token. `NOTLAR_DB` bağlantısı da ekli olmalı (yukarıdaki D1 binding).
+4. Worker'ın güncel kodunu yayımla. Ekranı açtığında sayı gelir.
+
+Sınırlar: ücretsiz planda Supabase logları 1 gün saklar, bu yüzden toplam **kurulumdan itibaren** birikir; öncesi alınamaz. Cron kapalı kalırsa o günler eksik kalır. Sayı yalnızca bu projeyi kapsar.
+
+**API'nin vermediği değerler:** çıkış trafiği (Egress, Cached Egress), Log Ingestion, Log Query ve Realtime. Bunlar yalnızca Supabase Dashboard › Usage sayfasında görünür; panele istersen elle not edilir.
 
 #### 4.10c Worker anahtarları (kota koruması) — migration 0088
 
@@ -673,14 +687,14 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 
 **Kurulum adımları (sırayla):**
 
-1. Cloudflare → **Workers & Pages → Create → Create Worker**, adı **`havastil-worker`** (ad, `worker_anahtarlari` satırı ve istemci kapısıyla aynı olmalı) → **Deploy** → **Edit code** → `cloudflare worker/havastil_worker/worker.js` içeriğini yapıştır → **Deploy**.
+1. Cloudflare → **Workers & Pages → Create → Create Worker**, adı **`havastil-worker`** (ad, `worker_anahtarlari` satırı ve istemci kapısıyla aynı olmalı) → **Deploy** → **Edit code** → `cloudflare worker/havastil-worker/worker.js` içeriğini yapıştır → **Deploy**.
 2. **Settings → Variables and Secrets**: tablodaki değerleri ekle (`GROQ_API_KEY` mutlaka **Secret**). R2 binding yok.
 3. Supabase SQL Editor'de **`0099_havastil.sql`**, sonra **`0100_havastil_konum_etiket.sql`** çalıştır.
 4. Siteyi yayınla (**`_headers`** dosyasında `geolocation=(self)` olmalı; yoksa GPS düğmesi çalışmaz).
 5. Panel → HavaStil → **Ayarlar › Yapay zekâ › Bağlantıyı test et**: tüm adımlar ✅ olmalı. ❌ olan adım nedenini yazar (örn. “Groq anahtarı geçersiz”, “model kabul edilmedi”).
 6. **Yetki Ayarları › Özellikler › HavaStil**: varsayılan tüm roller **kapalı**; yalnızca Site Sahibi kullanır.
 
-**Haber kaynakları hakkında dürüst not:** Varsayılan kaynaklar doğrudan RSS'tir (AA, TRT Haber, NTV, Hürriyet, CNN Türk, Habertürk; dünya için BBC, Al Jazeera, DW, Guardian, NYT, NPR). MGM ve AFAD'ın herkese açık, kararlı bir RSS adresi **doğrulanamadı**; onların uyarıları AA/TRT haberlerinde “Meteoroloji”/“AFAD” atfıyla geldiği için uygulama bunları **resmî kurum kaynaklı** sayar. Önceki sürümde kullanılan Google Haberler `site:` yöntemi Cloudflare çıkışlarını engellediği için (`zaman_asimi`, `hata_503`) kaldırıldı. Her kaynağın canlı durumu: HavaStil › Ayarlar › Teşhis. Bir kaynak hep ulaşılamıyorsa `HABER_KAYNAKLARI` ile doğru adresi yaz. Katalog (giysi parçaları) değişirse: `node "cloudflare worker/havastil_worker/katalog-esitle.mjs"` ile Worker sözlüğünü yeniden üret.
+**Haber kaynakları hakkında dürüst not:** Varsayılan kaynaklar doğrudan RSS'tir (AA, TRT Haber, NTV, Hürriyet, CNN Türk, Habertürk; dünya için BBC, Al Jazeera, DW, Guardian, NYT, NPR). MGM ve AFAD'ın herkese açık, kararlı bir RSS adresi **doğrulanamadı**; onların uyarıları AA/TRT haberlerinde “Meteoroloji”/“AFAD” atfıyla geldiği için uygulama bunları **resmî kurum kaynaklı** sayar. Önceki sürümde kullanılan Google Haberler `site:` yöntemi Cloudflare çıkışlarını engellediği için (`zaman_asimi`, `hata_503`) kaldırıldı. Her kaynağın canlı durumu: HavaStil › Ayarlar › Teşhis. Bir kaynak hep ulaşılamıyorsa `HABER_KAYNAKLARI` ile doğru adresi yaz. Katalog (giysi parçaları) değişirse: `node "cloudflare worker/havastil-worker/katalog-esitle.mjs"` ile Worker sözlüğünü yeniden üret.
 
 **Worker aç/kapa (kota koruması):** `havastil-worker`, **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları** listesinde (migration 0099 ekler). Kapatınca tarayıcılar istek göndermez, Worker 503 döner; HavaStil çalışmaya devam eder (haber ve yapay zekâ yorumu yerel özete düşer).
 ---
@@ -707,7 +721,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 | Variable *(ops.)* | `GROQ_CEVIRI_MODELI` | örn. `openai/gpt-oss-120b` | Boş: `openai/gpt-oss-20b` → `openai/gpt-oss-120b` zinciri |
 | Variable *(ops.)* | `TRANSKRIPT_ORIGINLERI` | `https://siteadresin.com` (virgülle çoklu) | Kendi alan adını kullanıyorsan şart (varsayılan: `abdullah-eymen-asru.github.io`, `localhost:5500`, `127.0.0.1:5500`) |
 
-**Kurulum:** Workers & Pages → Create Worker → ad **`transkript-worker`** → Deploy → Edit code → `cloudflare worker/transkript_worker/worker.js` → Deploy → Settings → Variables and Secrets (Bölüm 3.1). **Önce Supabase'de `0140_…sql` çalışmış olmalı** (yetki + kota RPC'leri). **Kapatma anahtarı:** Yedekleme & Verilerim › Worker anahtarları listesinde `transkript-worker` satırından açılıp kapatılır (kapalıyken tarayıcılar Worker'a hiç istek göndermez).
+**Kurulum:** Workers & Pages → Create Worker → ad **`transkript-worker`** → Deploy → Edit code → `cloudflare worker/transkript-worker/worker.js` → Deploy → Settings → Variables and Secrets (Bölüm 3.1). **Önce Supabase'de `0140_…sql` çalışmış olmalı** (yetki + kota RPC'leri). **Kapatma anahtarı:** Yedekleme & Verilerim › Worker anahtarları listesinde `transkript-worker` satırından açılıp kapatılır (kapalıyken tarayıcılar Worker'a hiç istek göndermez).
 **Test hataları:** `403` = alan adın `TRANSKRIPT_ORIGINLERI`'nde yok · `403 "erişim yetkin yok"` = `arac_transkript` kapalı · `403 "Sistem anahtarı kapalı"` = Site Sahibi sistem anahtarını kapatmış · `429` = günlük kota ya da Groq sınırı · `503` = `GROQ_API_KEY` (döküm) ya da `GEMINI_API_KEY` (konuşmacı ayrımı) yok — kendi anahtarınla dene ya da secret'ı ekle.
 
 ### 4.13 `medya-indirici-worker` — Evrensel Medya İndirici (Araçlar › Medya Araçları › Medya İndirici)
@@ -718,7 +732,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 
 **Yetki ve kota (0140):** `arac_medya_indir` yetkisi (varsayılan kapalı) + günlük kota (kişi başı 15, site 200 istek/gün; Site Sahibi aracın içinden değiştirir). Üye kendi çözümleyici adresini (ör. kendi Hugging Face Space'i) şifreli kasaya girerse sistem kotasına sayılmaz.
 
-> ⚠️ **Dürüst not:** YouTube/Instagram/X gibi siteler için bir çözümleyici (Cobalt ya da yt-dlp) gerekir; tarayıcı/Worker tek başına bunu yapamaz. **Ücretsiz ve kurulumsuz yol:** `cloudflare worker/medya_indirici_worker/ytdlp-hf-space/` klasörünü ücretsiz **Hugging Face Space (Docker)** olarak yayınla (aşağıda). YouTube bazı bulut IP'lerini engelleyebilir; çalışmazsa Space'i yeniden başlat ya da farklı bir Cobalt örneği kullan.
+> ⚠️ **Dürüst not:** YouTube/Instagram/X gibi siteler için bir çözümleyici (Cobalt ya da yt-dlp) gerekir; tarayıcı/Worker tek başına bunu yapamaz. **Ücretsiz ve kurulumsuz yol:** `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/` klasörünü ücretsiz **Hugging Face Space (Docker)** olarak yayınla (aşağıda). YouTube bazı bulut IP'lerini engelleyebilir; çalışmazsa Space'i yeniden başlat ya da farklı bir Cobalt örneği kullan.
 > **Yasal:** Yalnızca indirme hakkına sahip olduğun ya da lisansı serbest içerikleri indir.
 
 | Tip | Ad | Değer | Nereden? |
@@ -735,7 +749,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 
 **Hugging Face Space kurulumu (ücretsiz, tarayıcıdan, Docker kurulumu yok):**
 1. [huggingface.co](https://huggingface.co) → hesap aç → **New Space** → **SDK: Docker → Blank** → Public.
-2. `cloudflare worker/medya_indirici_worker/ytdlp-hf-space/` içindeki 4 dosyayı (`README.md`, `Dockerfile`, `app.py`, `requirements.txt`) Space'e yükle (Files → Add file). Hugging Face bulutta derler.
+2. `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/` içindeki 4 dosyayı (`README.md`, `Dockerfile`, `app.py`, `requirements.txt`) Space'e yükle (Files → Add file). Hugging Face bulutta derler.
 3. Space → **Settings → Variables and secrets → New secret**: `API_KEY` = uzun rastgele değer.
 4. Adres: `https://<kullanici>-<space-adi>.hf.space` → Worker'a `YTDLP_API_URL` (sonunda `/`) ve `YTDLP_API_KEY` olarak gir. Ücretsiz Space boştayken uyur (ilk istek ~30 sn).
 Aynı Space'i **üyeler kendi hesaplarında** da kurup kendi adreslerini araçta “Kendi çözümleyicim” olarak girebilir.
@@ -746,7 +760,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 **(A) yt-dlp + belge dönüştürme servisi**
 1. Render → **New → Web Service** → deponu bağla (GitHub) → **Language: Docker**.
-2. **Root Directory:** `cloudflare worker/medya_indirici_worker/ytdlp-hf-space` · **Dockerfile Path:** `./Dockerfile` · **Instance Type: Free**.
+2. **Root Directory:** `cloudflare worker/medya-indirici-worker/ytdlp-hf-space` · **Dockerfile Path:** `./Dockerfile` · **Instance Type: Free**.
 3. **Docker Command** (Dockerfile'daki komutu ezmek istersen; boş bırakırsan Dockerfile'ınki kullanılır):
    `python3 -m uvicorn app:app --host 0.0.0.0 --port 7860`
 4. **Environment Variables:**
@@ -775,7 +789,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 - Hiçbir belge/medya diskte kalıcı tutulmaz; her iş geçici klasörde yapılır ve biter bitmez silinir. Araçlardaki **“Belleği ve sunucuyu temizle”** düğmesi sunucudaki geçici klasörleri hemen siler (`POST /temizle`).
 - Sağlık/izleme: **Sistem ve Güvenlik › Sistem Durumu › Render servislerini sına** (yalnızca Site Sahibi).
 
-**Worker kurulumu:** Create Worker → ad **`medya-indirici-worker`** → kod: `cloudflare worker/medya_indirici_worker/worker.js` → Deploy → Variables and Secrets. Adres `assets/js/medya-indir/medya-indir.js` içindeki `WORKER` sabitiyle aynı olmalı. **Kapatma anahtarı:** Worker anahtarları listesinde `medya-indirici-worker`.
+**Worker kurulumu:** Create Worker → ad **`medya-indirici-worker`** → kod: `cloudflare worker/medya-indirici-worker/worker.js` → Deploy → Variables and Secrets. Adres `assets/js/medya-indir/medya-indir.js` içindeki `WORKER` sabitiyle aynı olmalı. **Kapatma anahtarı:** Worker anahtarları listesinde `medya-indirici-worker`.
 
 
 ### 4.14 `belge-donusturucu-worker` — Sunucuda (LibreOffice) birebir dönüştürme: Word · Excel · PowerPoint · PDF · ODF · RTF · HTML · TXT · CSV (Araçlar › PDF & Belge › Dönüştürücü › “Sunucuda (LibreOffice)” yöntemi)
@@ -801,7 +815,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 **Yöntem seçimi:** Dönüştürücüde kullanıcı **💻 Tarayıcıda** (dosya cihazdan çıkmaz; düzen birebir olmayabilir) ya da **🖥️ Sunucuda (LibreOffice)** (en sadık; dosya yalnızca o işlem için gönderilir, saklanmaz, kota düşer) yöntemini açıkça seçer. Sunucu desteği: Word/ODT/RTF/HTML/TXT ⇄ PDF ve birbirleri, Excel/ODS/CSV ⇄ PDF ve birbirleri, PowerPoint/ODP ⇄ PDF ve birbirleri, PDF → Word/ODT/RTF/HTML/PowerPoint/ODP. (PDF → düz metin ve çapraz aileler — Word→Excel gibi — anlamsız olduğundan yoktur; PDF→TXT tarayıcı yöntemindedir.) **Belleği ve Sunucuyu Sıfırla** düğmesi `POST /temizle` ile sunucudaki geçici klasörleri anında sildirir. Sağlık: `GET /saglik`.
 
-**Kurulum:** (1) Servisin `Dockerfile` ve `app.py` dosyalarını bu sürümle **güncelle** (LibreOffice eklendi; ilk derleme ~10 dk). (2) Cloudflare → Workers → Create → adı **`belge-donusturucu-worker`** → `cloudflare worker/belge_donusturucu_worker/worker.js` içeriğini yapıştır → yukarıdaki değişkenleri ekle → Deploy. (3) Worker adresi farklıysa `assets/js/donusturucu/sunucu-donustur.js` içindeki `BELGE_WORKER` sabitini düzelt.
+**Kurulum:** (1) Servisin `Dockerfile` ve `app.py` dosyalarını bu sürümle **güncelle** (LibreOffice eklendi; ilk derleme ~10 dk). (2) Cloudflare → Workers → Create → adı **`belge-donusturucu-worker`** → `cloudflare worker/belge-donusturucu-worker/worker.js` içeriğini yapıştır → yukarıdaki değişkenleri ekle → Deploy. (3) Worker adresi farklıysa `assets/js/donusturucu/sunucu-donustur.js` içindeki `BELGE_WORKER` sabitini düzelt.
 
 ### 4.15 `turnstile-dogrulama-worker` — Bot Kalkanı ön doğrulaması (Sistem ve Güvenlik › Turnstile Güvenliği)
 
@@ -833,7 +847,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 **Adım adım kurulum**
 1. Cloudflare → **Workers & Pages → Create → Create Worker** → ad: **`turnstile-dogrulama-worker`** → **Deploy**.
-2. **Edit code** → varsayılan kodu sil → `cloudflare worker/turnstile_dogrulama_worker/worker.js` dosyasının **tamamını** yapıştır → **Deploy**.
+2. **Edit code** → varsayılan kodu sil → `cloudflare worker/turnstile-dogrulama-worker/worker.js` dosyasının **tamamını** yapıştır → **Deploy**.
 3. Worker › **Settings › Variables and Secrets › Add** → Type: **Secret** olarak sırayla **beş** değişkeni ekle: `TURNSTILE_SECRET`, `SUPABASE_MANAGEMENT_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` (değerler yukarıdaki tabloda) → **Deploy**. (Secret eklemek yeni deploy tetikler; değişiklik bitince "Deploy" düğmesine bastığından emin ol.) Yalnızca Bot Kalkanı'nı kullanacaksan sadece `TURNSTILE_SECRET` yeterlidir; Supabase eşitlemesi için diğer dördü de gerekir.
 3b. *(İsteğe bağlı ama zamanlanmış UTC saatiyle otomatik açma/kapama için gerekli)* Worker › **Settings › Triggers › Cron Triggers › Add** → `*/5 * * * *` (her 5 dakika; günde ~288 çağrı, ücretsiz plan 100.000). Cron eklemezsen eşitleme yalnızca panelde **Kaydet** ya da **Şimdi Eşitle**'ye bastığında yapılır; zamanlanmış saat gelince Supabase kendiliğinden değişmez.
 4. **Turnstile widget'ının Hostname listesine** iki adresi de ekle: `abdullah-eymen-asru.github.io` ve `abdullah-eymen-asru.pages.dev` (Turnstile › widget › Settings › Hostname Management). Eksikse Site Key "alan adına izinli değil" (hata 110200) der.
@@ -885,7 +899,7 @@ Worker bunları yalnızca (1) gelen kullanıcı JWT'sini doğrulamak ve (2) `gun
 
 #### Cloudflare Secret nasıl tanımlanır? (Wrangler CLI)
 ```bash
-cd "cloudflare worker/gundem_360_worker"
+cd "cloudflare worker/gundem-360-worker"
 npx wrangler login                          # tarayıcıdan bir kez yetkilendir
 npx wrangler secret put SUPABASE_URL        # istemde değeri yapıştır (ekranda görünmez)
 npx wrangler secret put SUPABASE_ANON_KEY

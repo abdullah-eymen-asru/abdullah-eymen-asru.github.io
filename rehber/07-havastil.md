@@ -103,7 +103,7 @@ Amaç hava + CLO ile giyim kararıdır; **konum toplamak amaç değildir**. GPS,
 
 ## v5 — Kar & Don, 16 gün, misafir akışı, Groq sayacı (migration 0102)
 
-**Kurulum sırası:** (1) Supabase SQL Editor'de `supabase/migrations/0102_havastil_misafir_groq_sayac.sql` çalıştır. (2) Worker'ı yeniden yayınla (`cloudflare worker/havastil_worker/worker.js`). (3) Siteyi yayınla; servis çalışanı sürümü `havastil-v6` olduğundan eski önbellek kendiliğinden temizlenir.
+**Kurulum sırası:** (1) Supabase SQL Editor'de `supabase/migrations/0102_havastil_misafir_groq_sayac.sql` çalıştır. (2) Worker'ı yeniden yayınla (`cloudflare worker/havastil-worker/worker.js`). (3) Siteyi yayınla; servis çalışanı sürümü `havastil-v6` olduğundan eski önbellek kendiliğinden temizlenir.
 
 **Kar & Don:** WMO 71/73/75/77/85/86 + snowfall → sıvı eşdeğerden (SWE) taze kar cm; SLR 1:10 (T > −3 °C) / 1:15 (T ≤ −3 °C). Sıfır izotermi (m) ↔ konum rakımı; zemin yüzey sıcaklığı (`soil_temperature_0cm`) ile gizli buzlanma (Dikkat / Yüksek / Çok yüksek). Kar veya buzlanma ≥ Yüksek algılanınca şemsiye iptal; derin kauçuk dişli kar botu, termal içlik, yün/polar ara kat, dış kabuk, bere ve eldiven zorunlu. Derin analizde **🌧️ Yağmur Fiziği / ❄️ Kar & Don Dinamiği** alt sekmeleri vardır (seçilmezse gün fazına göre otomatik).
 

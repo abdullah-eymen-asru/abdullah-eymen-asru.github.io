@@ -510,11 +510,7 @@
 .sy-al-ad { overflow-wrap: anywhere; }
 .ka-acilir-ust { cursor: pointer; }
 
-/* Kart ızgarası: kartlar birbirini uzatmaz, uzun kart kendi içinde kayar (sayfa taşmasına karşı genel kural). */
-.sy-izgara { align-items: start; }
-.sy-izgara > .sy-kart { max-height: min(80vh, 46rem); overflow: auto; overscroll-behavior: auto; }
-.sy-d1 { margin-top: 14px; }
-.sy-d1 > summary { cursor: pointer; font-weight: 700; }
-.sy-d1-govde { max-height: 75vh; overflow: auto; margin-top: 12px; }
-.sy-d1-govde .kt-govde { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; }
-.sy-d1-govde .kt-govde > p, .sy-d1-govde .kt-govde > h4 { grid-column: 1 / -1; margin: 0; }
+/* Kart ızgarası: aynı sıradaki kartlar EŞİT yüksekliktedir; uzun içerik kartın kendi içinde kayar (sayfa taşmaz). */
+.sy-izgara { align-items: stretch; }
+.sy-izgara > .sy-kart { box-sizing: border-box; max-height: min(80vh, 46rem); overflow: auto; overscroll-behavior: auto; }
+.sy-d1-yonlendirme { margin-top: 12px; }

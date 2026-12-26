@@ -479,7 +479,7 @@ görebilir/düzenleyebilir/silebilir; içerik sorumlusu (manager) ve admin'in
 gizli taslakları editöre hiç görünmez. manager ve admin bu kısıttan
 etkilenmez. GitHub'a commit edilmiş içerikler için AYNI kural hem panelde
 (`assets/js/github-yonetim/github-yonetim.js`) hem de sunucu tarafında
-(`cloudflare worker/github_icerik_yonetim_worker/worker.js`) uygulanır —
+(`cloudflare worker/github-icerik-yonetim-worker/worker.js`) uygulanır —
 Worker'ı güncellediysen yeniden deploy etmeyi unutma.
 
 **Mesajlarda "sil" artık sadece kendi tarafından siler:**
@@ -900,9 +900,9 @@ Kod, Supabase'e şu adresleri gönderir (`assets/js/auth/auth-pages.js`, `assets
   3. **Cloudflare'e gir (aynı değer):** Cloudflare Dashboard → **Workers & Pages** → `sistem-yedek-worker` → **Settings → Variables and Secrets → Add** → Type: **Secret**, Variable name: `HESAP_SILME_ANAHTARI`, Value: aynı değer → **Deploy**. Değer tek karakter bile farklıysa silme "yetkisiz" hatası verir.
   4. **Worker adresini Supabase'e gir:** Yine Supabase → Edge Functions → Secrets → **Add new secret**. Name: `SISTEM_YEDEK_WORKER_URL`, Value: Worker'ın adresi, **sonunda `/` olmadan**. Bu projede: `https://sistem-yedek-worker.aeymena.workers.dev`. Kendi adresini Cloudflare'de Workers & Pages → `sistem-yedek-worker` sayfasının üstünde (*Visit* bağlantısı) bulursun; biçimi `https://sistem-yedek-worker.<hesap-alt-alanın>.workers.dev`'dir. (Bu secret site koduna değil, **yalnızca Supabase**'e girilir; istemcideki `SISTEM_YEDEK_WORKER_URL` sabiti ayrı bir şeydir, rehber/04'e bak.)
   5. **Edge Function'ı yeniden deploy et:** Dashboard'dan `delete-account` deploy (kodun tamamını yapıştır → Deploy) (Dashboard'dan yapıyorsan Edge Functions → delete-account → güncel `index.ts`'i yapıştırıp **Deploy**). Secret'lar yeni deploy/yeniden başlatmadan sonra aktif olur.
-  6. **Worker'ı güncel `worker.js` ile yeniden deploy et** (`cloudflare worker/sistem_yedek_worker/worker.js` → Workers sayfasında *Edit code* → yapıştır → **Deploy**).
+  6. **Worker'ı güncel `worker.js` ile yeniden deploy et** (`cloudflare worker/sistem-yedek-worker/worker.js` → Workers sayfasında *Edit code* → yapıştır → **Deploy**).
   7. **Doğrula:** `https://sistem-yedek-worker.aeymena.workers.dev/saglik` açılmalı (`{"ok":true,...}`). Sonra bir **test hesabı** aç, birkaç dosya yükle, hesabı sil; Supabase → Edge Functions → delete-account → **Logs**'ta hata olmamalı ve R2 kovasında o kullanıcının klasörü kalmamalı. "SISTEM_YEDEK_WORKER_URL tanımlı değil" hatası → 4. adım eksik; "yetkisiz/401/403" → anahtarlar iki tarafta aynı değil.
-- **30 günlük otomatik silme (zamanlanmış):** `sistem-yedek-worker` zaten her dakika çalışan bir Cron Trigger'a sahiptir (Workers & Pages → sistem-yedek-worker → Settings → Triggers → Cron: `* * * * *`). Worker günde bir kez (02:00–02:09 UTC) `delete-account` fonksiyonunu **aynı `HESAP_SILME_ANAHTARI`** ile çağırıp süresi dolan (30 gün) talepleri kalıcı sildirir. Worker'da `SUPABASE_URL`, `SUPABASE_ANON_KEY` ve `HESAP_SILME_ANAHTARI` tanımlı olmalıdır (rehber/04). Elle denemek için: `curl -X POST "$SUPABASE_URL/functions/v1/delete-account" -H "Authorization: Bearer $ANON_KEY" -H "apikey: $ANON_KEY" -H "X-Hesap-Silme-Anahtari: $HESAP_SILME_ANAHTARI" -d '{"mod":"otomatik"}'` → `{"success":true,"islenen":N,...}`.
+- **30 günlük otomatik silme (zamanlanmış):** `sistem-yedek-worker`'da bir Cron Trigger bulunur (Workers & Pages → sistem-yedek-worker → Settings → Triggers → Cron: `*/5 * * * *`). Worker 10 dakikada bir `delete-account` fonksiyonunu **aynı `HESAP_SILME_ANAHTARI`** ile çağırıp süresi dolan (30 gün) talepleri kalıcı sildirir. Worker'da `SUPABASE_URL`, `SUPABASE_ANON_KEY` ve `HESAP_SILME_ANAHTARI` tanımlı olmalıdır (rehber/04). Elle denemek için: `curl -X POST "$SUPABASE_URL/functions/v1/delete-account" -H "Authorization: Bearer $ANON_KEY" -H "apikey: $ANON_KEY" -H "X-Hesap-Silme-Anahtari: $HESAP_SILME_ANAHTARI" -d '{"mod":"otomatik"}'` → `{"success":true,"islenen":N,...}`.
   - Hiç R2 dosyası olmayan üyeler için bu iki secret olmadan da silme çalışır; ama dosyası olan üyede, secret yoksa **hiçbir şey silinmez** (güvenli taraf) ve hata gösterilir.
 - **Önemli:** Üye kendi hesabını silmek isteyince hesap **hemen askıya alınır** (oturumlar kapanır, içerik gizlenir) ve **30 gün** içinde iptal edilmezse R2 dosyaları dahil kalıcı silinir; Site Sahibi onayı gerekmez. Kısmi veri silme ve boş hesap silme hemen yapılır. Her işlemde anonim silme makbuzu üretilir.
 - **SQL sırası:** `0164` → `0165_rol_hiyerarsisi_standardi.sql` (rol hatası düzeltmesi) → `0166_silme_askiya_alma_ve_makbuz_arama.sql` → `0167` → `0168_rol_tetikleyici_hiyerarsi_makbuz_sekme_yetkisi_davet_sinirsiz_silme_kapsam.sql` (rol tetikleyici sertleştirme, Yetki Ayarları › Silme Makbuzları Sekmesi anahtarı, davet sınırı, silme kapsam taraması, makbuz yedeği RPC'si). Hepsi tekrar çalıştırılabilir; ardından `admin-invite-user` Edge Function'ını yeniden yayınla.
@@ -1020,7 +1020,7 @@ Panel → **Üye Ayarları → ✉ Kullanıcı Davet Et**. Yönetici/Site Sahibi
 
 ## İzlediklerim/Okuduklarım — "Something went wrong" (GraphQL)
 Worker, tek issue'nun proje öğesini hafif sorguyla bulur ve geçici GitHub hatalarında 3 kez yeniden dener.
-Worker kodunu (`cloudflare worker/izleme_okuma_yonetim_worker/worker.js`) değiştirirsen Cloudflare'e yeniden deploy et (`wrangler deploy` veya paneldeki Quick edit).
+Worker kodunu (`cloudflare worker/izleme-okuma-yonetim-worker/worker.js`) değiştirirsen Cloudflare'e yeniden deploy et (`wrangler deploy` veya paneldeki Quick edit).
 
 ## Güvenlik Özeti — Neden Güvenli?
 
@@ -1196,13 +1196,13 @@ Site sahibi/yönetici bir üyeyi silme sürecine aldığında (bekliyor / onay b
 **Tur 18 — ek adımlar (yine yalnız Dashboard):**
 1. Supabase › SQL Editor: `0191_sorgu_makbuzu_tam_eposta_eslesmesi.sql` (Veri Sorgu Makbuzları'nda tam e-posta ile arama; adres saklanmaz, Silme Makbuzu'ndaki gibi tuzlu özetle eşleşir. Bu migration'dan önceki makbuzlar özetsizdir).
 2. Cloudflare › `belge_donusturucu_worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `islem=ses` yolu: Ses Kesici'nin Sunucu modu). İsteğe bağlı değişken: `SES_MAX_MB` (varsayılan 150).
-3. Hugging Face/Render Space: `cloudflare worker/medya_indirici_worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat (ffmpeg ile ses dönüştürme/kesme; isteğe bağlı değişken `SES_MAX_MB`).
+3. Hugging Face/Render Space: `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat (ffmpeg ile ses dönüştürme/kesme; isteğe bağlı değişken `SES_MAX_MB`).
 4. Transkript Worker'ını (Tur 17) henüz deploy etmediysen onu da deploy et.
 Not: Sunucu modunu kullanmayan (yalnız tarayıcıda çalışan) kullanıcılar için 2–3. adımlar gerekmez.
 
 **Tur 21 — ek adımlar (yalnız Sunucu modunda Ses Kesici kullanacaksan):**
 1. Cloudflare › `belge_donusturucu_worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `edl` parametresi).
-2. Hugging Face/Render Space: `cloudflare worker/medya_indirici_worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat. Böylece sunucu, tek kaynak dosyada kesme + parça sırası + sessizlik + ses düzeyi + yumuşak geçişi (en çok 80 parça) ffmpeg ile yapar. Tarayıcı modu için bir şey gerekmez.
+2. Hugging Face/Render Space: `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat. Böylece sunucu, tek kaynak dosyada kesme + parça sırası + sessizlik + ses düzeyi + yumuşak geçişi (en çok 80 parça) ffmpeg ile yapar. Tarayıcı modu için bir şey gerekmez.
 
 **Tur 19 — ek adımlar (yine yalnız Dashboard):**
 1. Supabase › SQL Editor: `0191_...` dosyasını (Tur 18'de çalıştırmadıysan) ve ardından `0192_yedek_kapsami_sorgu_makbuzlari_ve_ayarlar.sql` dosyasını yapıştırıp Run. 0191: eski (0191 öncesi) makbuzlarda e-posta özeti olmadığı için tam adres araması bunları **maske eşleşmesiyle** ("olası eşleşme") bulur; yeni makbuzlar tam özetle eşleşir. 0192: Veri Sorgu Makbuzları, ayarları, Silme Makbuzu ayarları ve medya dosya sınırı "Tüm Site Yedeği"ne girer ve korumalı tablo olur (geri yüklemede üzerine yazılmaz, Depolama Gezgini'nden silinemez). Geçici `hesap_var_mi_istekleri` tablosu bilerek yedeğe girmez.

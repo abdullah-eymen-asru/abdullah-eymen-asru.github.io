@@ -53,6 +53,10 @@ const SEMA = KONULAR.flatMap((k) => [
   `CREATE TABLE IF NOT EXISTS ${k}_alanlar (ad TEXT PRIMARY KEY, tip TEXT NOT NULL CHECK (tip IN ('TEXT','NUMBER','DATE','SINGLE_SELECT')), secenekler TEXT NOT NULL DEFAULT '[]', sira INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS ${k}_surum (id INTEGER PRIMARY KEY CHECK (id = 1), surum INTEGER NOT NULL DEFAULT 1)`,
   `INSERT OR IGNORE INTO ${k}_surum (id, surum) VALUES (1, 1)`,
+  // Ad değişince eski ad saklanır: kayda özel adres ada göre üretildiği için eski bağlantılar yenisine yönlendirilir.
+  `CREATE TABLE IF NOT EXISTS ${k}_eski_adlar (numara INTEGER NOT NULL, ad TEXT NOT NULL, PRIMARY KEY (numara, ad))`,
+  `CREATE TRIGGER IF NOT EXISTS ${k}_ad_gecmisi AFTER UPDATE OF baslik ON ${k}_kayitlari WHEN OLD.baslik <> NEW.baslik BEGIN INSERT OR IGNORE INTO ${k}_eski_adlar (numara, ad) VALUES (NEW.numara, OLD.baslik); END`,
+  `CREATE TRIGGER IF NOT EXISTS ${k}_ad_gecmisi_sil AFTER DELETE ON ${k}_kayitlari BEGIN DELETE FROM ${k}_eski_adlar WHERE numara = OLD.numara; END`,
 ]);
 const kurulanlar = new WeakSet();
 async function semayiKur(db) {

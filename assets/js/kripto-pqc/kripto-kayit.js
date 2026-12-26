@@ -63,7 +63,7 @@ export const OZELLIKLER = [
       { rol: "Anahtar zarflama", alg: "RSA-OAEP-2048", kuantum: "uyari", sonda: "rsa-oaep" },
       { rol: "R2 istek imzası (AWS SigV4)", alg: "HMAC-SHA-256", kuantum: "ok", not: "Protokol gereği SHA-256; Grover payı yeterli." },
     ],
-    dosyalar: ["assets/js/r2-arsiv/e2ee.js", "cloudflare worker/r2_imza_worker/worker.js"],
+    dosyalar: ["assets/js/r2-arsiv/e2ee.js", "cloudflare worker/r2-imza-worker/worker.js"],
   },
   {
     id: "yedek", ad: "Yedekleme & Verilerim", ikon: "💾", grup: "Yedek", panel: ["sys-yedek"],
@@ -101,7 +101,7 @@ export const OZELLIKLER = [
       { rol: "Anahtar türetme", alg: "HKDF-SHA-384 (v2) / SHA-256 türevi (v1, yalnızca okunur)", kuantum: "ok", sonda: "hkdf-384" },
       { rol: "Şifreleme", alg: "AES-256-GCM", kuantum: "ok", sonda: "aes-gcm" },
     ],
-    dosyalar: ["cloudflare worker/havastil_worker/worker.js", "assets/js/havastil/ai-kasa.js"],
+    dosyalar: ["cloudflare worker/havastil-worker/worker.js", "assets/js/havastil/ai-kasa.js"],
   },
   {
     id: "gundem360", ad: "Gündem 360", ikon: "🧭", grup: "Araçlar", panel: ["tool-gundem360"],
@@ -113,7 +113,7 @@ export const OZELLIKLER = [
     ],
     risk: "Yeni bir kripto ilkeli EKLENMEDİ (RSA/ECDH/ECDSA yok). Tek PQC-ilgili nokta TLS: “şimdi topla, sonra çöz” yalnızca TLS yakalamasıyla olur; edge'de hibrit ML-KEM ile hafifler. Uçtan uca gizlilik gerekirse Not Kasası modeli (AES-256-GCM + PBKDF2-SHA384) uygulanabilir.",
     eskiUyum: "Geçiş gerektiren eski kayıt yok (simetrik/özet ilkeller).",
-    dosyalar: ["assets/js/gundem/depo.js", "cloudflare worker/gundem_360_worker/worker.js", "supabase/migrations/0176_*.sql", "supabase/migrations/0177_*.sql"],
+    dosyalar: ["assets/js/gundem/depo.js", "cloudflare worker/gundem-360-worker/worker.js", "supabase/migrations/0176_*.sql", "supabase/migrations/0177_*.sql"],
   },
   {
     id: "gatekeeper", ad: "Gizli İçerik Çerezi (Gatekeeper)", ikon: "🚪", grup: "Erişim", panel: ["content-private"],

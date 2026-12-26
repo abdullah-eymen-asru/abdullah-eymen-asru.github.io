@@ -245,3 +245,35 @@ body.pnl-cv-modal-acik { overflow: hidden; }
 .kt-sinir-satir { display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: 8px; align-items: center; margin: 6px 0; }
 @media (max-width: 560px) { .kt-sinir-satir { grid-template-columns: 1fr; } }
 .kt-kutu .sd-btn[aria-pressed="true"] { border-width: 2px; font-weight: 700; }
+
+/* D1 sınır formu: geniş ekranda iki sütun, dar ekranda tek sütun. */
+form.kt-manuel { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: end; }
+form.kt-manuel > strong, form.kt-manuel > p, form.kt-manuel > button { grid-column: 1 / -1; margin: 0; }
+
+/* Supabase kotaları: eşit yükseklikte kart ızgarası */
+.kt-izgara { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); align-items: stretch; }
+.kt-izgara > div:not(.kt-satir) { display: grid; }
+.kt-izgara .kt-satir { align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.kt-rozet { display: inline-block; font-size: .72rem; font-weight: 600; padding: .05rem .45rem; border: 1px solid var(--border, rgba(127,127,127,.4)); border-radius: 999px; vertical-align: middle; }
+.kt-rozet-oto { border-color: #16a34a; }
+.kt-elle summary { cursor: pointer; font-size: .85rem; }
+.kt-elle .kt-form { margin-top: 8px; }
+
+/* Supabase temizlik: klasör ağacı */
+.tz-agac { display: grid; gap: 10px; min-width: 0; }
+.tz-klasor { border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 12px; padding: 4px 12px; min-width: 0; }
+.tz-klasor summary { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 8px 0; flex-wrap: wrap; }
+.tz-klasor input[type="checkbox"] { width: 1.15rem; height: 1.15rem; flex: none; margin: 0; }
+.tz-ad { font-weight: 600; flex: 1 1 12rem; min-width: 0; }
+.tz-say { margin-left: auto; font-size: .82rem; opacity: .75; white-space: nowrap; }
+.tz-ay { margin-left: 1.2rem; border-left: 2px solid var(--border, rgba(127,127,127,.3)); padding-left: 10px; }
+.tz-liste { list-style: none; margin: 0 0 8px; padding: 0; }
+.tz-kayit { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border, rgba(127,127,127,.2)); }
+.tz-kayit input { margin-top: .2rem; }
+.tz-kayit-govde { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.tz-kayit-govde details summary { padding: 2px 0; font-size: .82rem; }
+.tz-alan { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: 8px; font-size: .82rem; padding: 2px 0; }
+.tz-alan code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tz-cubuk { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 12px; background: var(--card-bg, var(--bg, #fff)); z-index: 2; }
+.tz-sil:not(:disabled) { border-color: #dc2626; color: #dc2626; }
+@media (max-width: 560px) { .tz-alan { grid-template-columns: 1fr; gap: 0; } .tz-ay { margin-left: .4rem; padding-left: 8px; } }

@@ -67,6 +67,32 @@ function notMetni(metin, adlar, degerler = {}) {
   return [kalan.join("\n"), govde].filter(Boolean).join("\n\n");
 }
 
+/** Addan adres parçası: Türkçe ve aksanlı harfler sadeleşir ("Kış Uykusu" → "kis-uykusu"). */
+export function adParcasi(ad) {
+  return String(ad || "").replace(/[ıİ]/g, "i").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").slice(0, 80).replace(/^-+|-+$/g, "");
+}
+const ADRES_KOKU = { izleme: "/icerik/izlediklerim/", okuma: "/icerik/okuduklarim/" };
+/** Her kayda benzersiz `_adres` verir; artık kullanılmayan eski adresleri { parça: numara } olarak döndürür. */
+function adresle(konu, items, eskiAdlar) {
+  const kullanilan = new Set();
+  for (const k of [...items].sort((a, b) => a.id - b.id)) {
+    const temel = adParcasi(k.title) || `kayit-${k.id}`;      // Latin dışı adlar numarayla ayrılır
+    let p = temel;
+    for (let i = 1; kullanilan.has(p); i++) p = i === 1 ? `${temel}-${k.id}` : `${temel}-${k.id}-${i}`;
+    kullanilan.add(p);
+    k._adres = `${ADRES_KOKU[konu]}${p}/`;
+  }
+  const eski = {};
+  const varOlan = new Set(items.map((k) => k.id));
+  for (const { numara, ad } of eskiAdlar) {
+    const p = adParcasi(ad);
+    if (!p || !varOlan.has(numara)) continue;
+    for (const aday of [p, `${p}-${numara}`]) if (!kullanilan.has(aday)) eski[aday] = numara;
+  }
+  return eski;
+}
+
 async function paketUret(db, konu) {
   const [alanlar, kayitlar] = await db.batch([
     db.prepare(`SELECT ad FROM ${konu}_alanlar ORDER BY sira, ad`),
@@ -78,7 +104,11 @@ async function paketUret(db, konu) {
     try { a = JSON.parse(k.alanlar) || {}; } catch { /* bozuk satır: alansız göster */ }
     return { ...a, id: k.numara, title: k.baslik, url: null, state: k.durum, _not: notMetni(k.aciklama, adlar, a) };
   });
-  return { projectTitle: BASLIKLAR[konu], count: items.length, fieldOrder: alanlar.results.map((x) => x.ad), items };
+  let eskiAdlar = [];
+  // Tablo yönetim Worker'ının ilk isteğinde kurulur; o güncellenmeden önce yoksa yalnız eski adres listesi boş kalır.
+  try { eskiAdlar = (await db.prepare(`SELECT numara, ad FROM ${konu}_eski_adlar`).all()).results; } catch { /* henüz yok */ }
+  const eskiAdresler = adresle(konu, items, eskiAdlar);
+  return { eskiAdresler, projectTitle: BASLIKLAR[konu], count: items.length, fieldOrder: alanlar.results.map((x) => x.ad), items };
 }
 
 const ASIL_ISLEYICI = {
@@ -104,7 +134,7 @@ const ASIL_ISLEYICI = {
 
     try {
       const surumler = await Promise.all(konular.map((k) => surumOku(db, k)));
-      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "4")}`);
+      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "5")}`);
       const cache = caches.default;
       const tarayici = { "Cache-Control": "public, max-age=60" };
       const onbellekte = await cache.match(anahtar);

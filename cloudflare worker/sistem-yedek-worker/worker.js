@@ -61,6 +61,7 @@
  *   AKADEMIK_BUCKET → Akademik Kütüphane kovası   (akademik_kutuphane_worker ile AYNI kova)
  *   ARSIV_BUCKET    → Dosya Yöneticisi kovası      (r2_arsiv_worker'daki MY_R2_BUCKET ile AYNI kova)
  *   NOT_EK_BUCKET   → Not ekleri kovası            (r2_not_ek_worker ile AYNI kova)
+ * SUPABASE_YONETIM_TOKEN (Secret, isteğe bağlı): Edge Function çağrı sayısını otomatik toplar (yalnızca okuma yetkili token).
  * D1 Binding:
  *   NOTLAR_DB       → D1 `notlar` (veri-api-worker'daki NOTLAR_DB ile AYNI veritabanı): not eki kayıtları orada.
  * -----------------------------------------------------------------------
@@ -829,6 +830,71 @@ async function d1Kota(env, kimlik, cors) {
   return json({ gun: bugun, veritabanlari: Object.values(vt) }, 200, cors);
 }
 
+/* ----------------------- Supabase kullanım toplayıcı ----------------------- *
+ * Edge Function çağrı sayısı yalnızca Supabase Management API'nin log ucundan okunabilir (istek başına en çok 24 saat,
+ * ücretsiz planda log saklama 1 gün). Bu yüzden gün gün sayılıp D1'de biriktirilir; fatura dönemi toplamı buradan çıkar.
+ * Secret: SUPABASE_YONETIM_TOKEN (Supabase › Account › Access Tokens; yalnızca bu proje + log/analytics OKUMA yetkisi).
+ */
+const SB_TABLO = "CREATE TABLE IF NOT EXISTS _supabase_gunluk (gun TEXT PRIMARY KEY, edge INTEGER NOT NULL, guncelleme TEXT NOT NULL)";
+const SB_TAZELIK_MS = 55 * 60 * 1000;
+
+const projeRef = (env) => (String(env.SUPABASE_URL || "").match(/^https:\/\/([a-z0-9]+)\.supabase\.co/i) || [])[1] || "";
+
+async function edgeSay(env, bas, bit) {
+  const u = new URL(`https://api.supabase.com/v1/projects/${projeRef(env)}/analytics/endpoints/logs`);
+  u.searchParams.set("sql", "select count() as adet from logs where source = 'function_edge_logs'");
+  u.searchParams.set("iso_timestamp_start", bas);
+  u.searchParams.set("iso_timestamp_end", bit);
+  const r = await fetch(u, { headers: { Authorization: `Bearer ${env.SUPABASE_YONETIM_TOKEN}` } });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || j?.error || !Array.isArray(j?.result)) {
+    const neden = j?.error?.message || j?.message || (typeof j?.error === "string" ? j.error : "");
+    throw new Error(`Supabase API ${r.status}${neden ? `: ${String(neden).slice(0, 160)}` : ""}`);
+  }
+  const adet = Number(j.result[0]?.adet ?? 0);
+  if (!Number.isFinite(adet)) throw new Error("Supabase API beklenmeyen yanıt verdi.");
+  return adet;
+}
+
+/** Bugünü (ve gün yeni döndüyse dünü) sayıp yazar. zorla=false → son ölçüm tazeyse hiçbir istek yapılmaz. */
+async function supabaseKullanimTopla(env, { tazelik = SB_TAZELIK_MS } = {}) {
+  if (!env.SUPABASE_YONETIM_TOKEN || !env.NOTLAR_DB || !projeRef(env)) return { atlandi: true };
+  await env.NOTLAR_DB.prepare(SB_TABLO).run();
+  const simdi = new Date(), bugun = simdi.toISOString().slice(0, 10);
+  const son = await env.NOTLAR_DB.prepare("SELECT guncelleme FROM _supabase_gunluk WHERE gun = ?").bind(bugun).first();
+  if (son && simdi - new Date(son.guncelleme) < tazelik) return { taze: true };
+  const gunler = [[bugun, `${bugun}T00:00:00Z`, simdi.toISOString().slice(0, 19) + "Z"]];
+  // Günün ilk ölçümü: dünün son saatleri eksik kalmasın diye dün bir kez daha, tam gün olarak sayılır.
+  if (!son) { const dun = new Date(simdi - 86400000).toISOString().slice(0, 10); gunler.push([dun, `${dun}T00:00:00Z`, `${bugun}T00:00:00Z`]); }
+  for (const [gun, bas, bit] of gunler) {
+    const adet = await edgeSay(env, bas, bit);
+    // MAX: log saklama süresi dolunca sayı AZALIR; daha önce ölçülen değer ezilmez.
+    await env.NOTLAR_DB.prepare("INSERT INTO _supabase_gunluk (gun, edge, guncelleme) VALUES (?, ?, ?) ON CONFLICT(gun) DO UPDATE SET edge = MAX(edge, excluded.edge), guncelleme = excluded.guncelleme")
+      .bind(gun, adet, simdi.toISOString()).run();
+  }
+  return { yazildi: gunler.length };
+}
+
+async function supabaseKullanim(env, kimlik, url, cors) {
+  const y = await rpc(env, kimlik, "sistem_kota_yetkili", {});
+  if (y.veri !== true) return json({ error: "Bu istatistikleri görme yetkin yok." }, 403, cors);
+  if (!env.SUPABASE_YONETIM_TOKEN) return json({ yapilandirildi: false, eksik: "SUPABASE_YONETIM_TOKEN" }, 200, cors);
+  if (!env.NOTLAR_DB) return json({ yapilandirildi: false, eksik: "NOTLAR_DB" }, 200, cors);
+  const bas = url.searchParams.get("bas") || "";
+  const donem = /^\d{4}-\d{2}-\d{2}$/.test(bas) ? bas : new Date().toISOString().slice(0, 8) + "01";
+  let hata = null;
+  try { await supabaseKullanimTopla(env, { tazelik: 60 * 1000 }); } catch (h) { hata = h.message; }
+  await env.NOTLAR_DB.prepare(SB_TABLO).run();
+  const gunler = (await env.NOTLAR_DB.prepare("SELECT gun, edge, guncelleme FROM _supabase_gunluk WHERE gun >= ? ORDER BY gun").bind(donem).all()).results || [];
+  return json({
+    yapilandirildi: true, hata, donem,
+    edge: gunler.length ? gunler.reduce((t, g) => t + g.edge, 0) : null,
+    bugun: gunler.find((g) => g.gun === new Date().toISOString().slice(0, 10))?.edge ?? null,
+    ilk_gun: gunler[0]?.gun || null, gun_sayisi: gunler.length,
+    guncelleme: gunler.at(-1)?.guncelleme || null,
+  }, 200, cors);
+}
+
 /* -------------------------------- giriş -------------------------------- */
 
 /**
@@ -944,7 +1010,7 @@ async function r2Kota(env, kimlik, cors) {
   if (!(ky.hata ? await istatistikYetkiliMi(env, kimlik) : ky.veri === true)) return json({ error: "Bu istatistikleri gorme yetkin yok." }, 403, cors);
   const sinirlar = { a: 1000000, b: 10000000, depolamaBayt: 10 * 1024 * 1024 * 1024 };
   if (!env.CF_ACCOUNT_ID || !env.CF_API_TOKEN) return json({ yapilandirilmadi: true, sinirlar }, 200, cors);
-  const anahtar = new Request(`https://r2kota.invalid/v2/${env.CF_ACCOUNT_ID}`);
+  const anahtar = new Request(`https://r2kota.invalid/v3/${env.CF_ACCOUNT_ID}`);
   const onb = caches.default;
   const var_ = await onb.match(anahtar);
   if (var_) return new Response(var_.body, { status: 200, headers: { ...cors, "Content-Type": "application/json", "X-Onbellek": "hit" } });
@@ -969,11 +1035,12 @@ async function r2Kota(env, kimlik, cors) {
   const topla = (r) => {
     const satirlar = r.g?.data?.viewer?.accounts?.[0]?.r2OperationsAdaptiveGroups;
     if (!r.ok || !Array.isArray(satirlar)) return null;
-    const o = { a: 0, b: 0, ucretsiz: 0, ayrinti: {}, kovalar: {} };
+    const o = { a: 0, b: 0, ucretsiz: 0, ayrinti: {}, kovalar: {}, kovasiz: { a: 0, b: 0 } };
     for (const x of satirlar) {
       const ad = x.dimensions?.actionType || "?", n = Number(x.sum?.requests) || 0;
       o.ayrinti[ad] = (o.ayrinti[ad] || 0) + n;
-      const kv = (o.kovalar[x.dimensions?.bucketName || "?"] ||= { a: 0, b: 0 });
+      const kovaAdi = x.dimensions?.bucketName;   // boş ad = hesap geneli işlem (kova listeleme vb.), kova DEĞİL
+      const kv = kovaAdi ? (o.kovalar[kovaAdi] ||= { a: 0, b: 0 }) : o.kovasiz;
       if (R2_UCRETSIZ.has(ad)) o.ucretsiz += n; else if (R2_SINIF_A.has(ad)) { o.a += n; kv.a += n; } else { o.b += n; kv.b += n; }
     }
     return o;
@@ -984,7 +1051,7 @@ async function r2Kota(env, kimlik, cors) {
   const sr = st.g?.data?.viewer?.accounts?.[0]?.r2StorageAdaptiveGroups;
   if (st.ok && Array.isArray(sr) && sr.length) {
     const son = {};
-    for (const x of sr) { const b = x.dimensions?.bucketName || "?"; if (!son[b]) son[b] = x.max; }
+    for (const x of sr) { const b = x.dimensions?.bucketName; if (b && !son[b]) son[b] = x.max; }
     depolama = { bayt: 0, nesne: 0, kovalar: {} };
     for (const [b, m] of Object.entries(son)) { const by = (Number(m.payloadSize) || 0) + (Number(m.metadataSize) || 0); depolama.bayt += by; depolama.nesne += Number(m.objectCount) || 0; depolama.kovalar[b] = { bayt: by, nesne: Number(m.objectCount) || 0 }; }
   }
@@ -1015,11 +1082,12 @@ async function otomatikHesapSilmeyiTetikle(env) {
 
 export default {
   /** Cron Trigger (Cloudflare › Workers › sistem-yedek-worker › Triggers › Cron: "* * * * *"): günlük Worker limitlerini uygular. */
-  async scheduled(_olay, env, ctx) {
+  async scheduled(olay, env, ctx) {
     ctx.waitUntil(limitleriUygula(env).catch(() => {}));
-    // Her dakika: süresi dolan BEKLEYEN silmeler (geri alma süresi / yönetici talebi onay süresi — migration 0183) ve 30 günlük silme talepleri (0166) uygulanır.
-    // Edge Function boş iş yoksa çok hafiftir (tek RPC sorgusu); dakikada 1 çağrı = günde 1440 çağrı.
-    ctx.waitUntil(otomatikHesapSilmeyiTetikle(env).catch(() => {}));
+    // Süresi dolan BEKLEYEN silmeler (0183) ve 30 günlük silme talepleri (0166). Her dakika Edge Function çağırmak Supabase'in
+    // Edge/Log/Egress kotalarını boşuna harcıyordu (günde 1440 çağrı); artık 10 dakikada bir (günde 144).
+    if (new Date(olay?.scheduledTime ?? Date.now()).getUTCMinutes() % 10 === 0) ctx.waitUntil(otomatikHesapSilmeyiTetikle(env).catch(() => {}));
+    ctx.waitUntil(supabaseKullanimTopla(env).catch((h) => console.error("Supabase kullanım toplanamadı:", h.message)));
   },
 
   async fetch(istek, env) {
@@ -1033,7 +1101,7 @@ export default {
         ok: true,
         kaynaklar: Object.fromEntries(Object.entries(KAYNAKLAR).map(([k, b]) => [k, !!env[b]])),
         github: !!(env.GITHUB_OWNER && env.GITHUB_REPO),
-        secretlar: Object.fromEntries(["CF_ACCOUNT_ID", "CF_API_TOKEN", "CF_WORKERS_TOKEN", "GITHUB_PAT", "GITHUB_OWNER", "GITHUB_REPO", "NOTLAR_DB", "SUPABASE_URL", "SUPABASE_ANON_KEY"].map((ad) => [ad, !!env[ad]])),
+        secretlar: Object.fromEntries(["CF_ACCOUNT_ID", "CF_API_TOKEN", "CF_WORKERS_TOKEN", "GITHUB_PAT", "GITHUB_OWNER", "GITHUB_REPO", "NOTLAR_DB", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_YONETIM_TOKEN"].map((ad) => [ad, !!env[ad]])),
       }, 200, cors);
     }
 
@@ -1083,6 +1151,7 @@ export default {
       if (yol === "/kota/analitik") return await kotaAnalitik(env, kimlik, cors);
       if (yol === "/r2/kota") return await r2Kota(env, kimlik, cors);
       if (yol === "/d1-kota") return await d1Kota(env, kimlik, cors);
+      if (yol === "/supabase-kullanim") return await supabaseKullanim(env, kimlik, url, cors);
       if (yol === "/worker-limit/kullanim") return await workerLimitKullanim(env, kimlik, cors);
       if (yol === "/worker-sert/durum") return json({ yapilandirildi: !!(env.CF_ACCOUNT_ID && env.CF_WORKERS_TOKEN) }, 200, cors);
       if (yol === "/r2/gezgin") return await r2Gezgin(env, kimlik, url, cors);

@@ -11,7 +11,6 @@ import { gundemYonetimKarti } from "./gundem-yonetim.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, bayt, hataMetni, workerFetch, workerJson, dugme, aramaliListe, ikon, VARSAYILAN_DB_KOTA, VARSAYILAN_R2_KOTA } from "./ortak.js";
 import { kotaAnaliziKarti } from "./kota-analitigi.js";
-import { d1KotaKutusu } from "../sistem-durumu/d1-kota.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
 const KAYNAK_ADLARI = { arsiv: "Dosya Yöneticisi", akademik: "Akademik Kütüphane", notek: "Not ekleri" };
@@ -279,17 +278,6 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
   return kart;
 }
 
-function d1Karti() {
-  // Uzun bölüm ızgaranın İÇİNDE durursa yanındaki kartları da uzatıp sayfayı taşırır: tam genişlikte, kapalı başlayan
-  // ve açılınca kendi içinde kayan ayrı bir bölüm. İçerik ilk açılışta yüklenir (boşuna istek atılmaz).
-  const d1Kutu = d1KotaKutusu({ supabase });
-  const detay = el("details", { class: "sy-kart sy-d1" },
-    el("summary", { text: "🧱 Cloudflare D1 veritabanları (taşıma, boyut, günlük kullanım, sınırlar)" }),
-    el("div", { class: "sy-d1-govde" }, d1Kutu.kok));
-  detay.addEventListener("toggle", () => { if (detay.open) d1Kutu.ac(); });
-  return detay;
-}
-
 export async function depolamaCiz(kok) {
   kok.replaceChildren(el("p", { class: "muted", text: "Depolama durumu yükleniyor…" }));
   const { data: d, error } = await supabase.rpc("sistem_depolama_durumu");
@@ -347,6 +335,6 @@ export async function depolamaCiz(kok) {
       gundemAyarKarti(),
       d.owner ? gundemYonetimKarti() : null
     ),
-    ...(d.owner ? [d1Karti()] : [])
+    ...(d.owner ? [el("p", { class: "muted sy-not sy-d1-yonlendirme" }, "Cloudflare D1 veritabanları (sağlık, boyut, günlük kullanım, sınırlar, taşıma ve yedek): ", el("a", { href: "#sys-durum/d1", text: "Sistem & Güvenlik › Sistem Durumu › D1 Veritabanı" }))] : [])
   );
 }

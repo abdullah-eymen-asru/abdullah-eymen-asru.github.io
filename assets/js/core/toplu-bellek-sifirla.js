@@ -2,7 +2,7 @@
  * assets/js/core/toplu-bellek-sifirla.js — "BELLEĞİ GÜVENLE SIFIRLA" (toplu kart + her araçtaki düğmenin ortak davranışı).
  *
  * İKİ PARÇA:
- *  1) topluSifirlaKarti({hatirlatma}) → Ana Ekran ve Panelim'de gösterilen kart: tüm araçların (PDF/Belge ve Medya) dosya, sonuç, önizleme ve
+ *  1) topluSifirlaKarti() → Ana Ekran'da gösterilen kart: tüm araçların (PDF/Belge ve Medya) dosya, sonuç, önizleme ve
  *     bellek kayıtlarını TEK düğmeyle siler; sayfa sıfırdan kurulur (sanki hiç dosya eklenmemiş, hiçbir işlem yapılmamış gibi).
  *  2) Her araçtaki "Belleği … sıfırla/temizle" düğmesi: kullanıcı tıklayınca önce açık bir onay sorulur; onaydan sonra aracın kendi temizliği (sunucudaki
  *     geçici klasörler dâhil) çalışır, ardından — başka bir araçta iş sürmüyorsa — sayfa aynı sekmeyle SIFIRDAN yüklenir. Böylece ekranda eski işlemden

@@ -76,7 +76,10 @@ export function r2KovaLimitleriKutusu({ supabase, duzenleyebilir }) {
     if (!v || v.yapilandirilmadi || kota.hata) { liste.replaceChildren(el("p", { class: "rk-not rk-hata", text: kota?.hata === "yetki" ? "Yetkin yok." : v?.yapilandirilmadi ? "R2 kota izleme kurulu değil (Worker'da CF_ACCOUNT_ID ve CF_API_TOKEN gerekir)." : "Kullanım verisi henüz okunamadı." })); return; }
     const gs = gecerliSinirlar(v);
     const hesapSinir = { kapasite_gb: Number(gs.depolamaBayt || 0) / GB, aylik_a: Number(gs.a || 0), aylik_b: Number(gs.b || 0) };
-    const kovalar = new Set([...Object.keys(v.depolama?.kovalar || {}), ...Object.keys(v.aylik?.kovalar || {})]);
+    // Cloudflare, bir kovaya ait olmayan hesap işlemlerini (ör. kova listeleme) kova adı BOŞ döndürür: bunlar kova değildir.
+    const gercek = (k) => k && k !== "?";
+    const kovalar = new Set([...Object.keys(v.depolama?.kovalar || {}), ...Object.keys(v.aylik?.kovalar || {})].filter(gercek));
+    const bossa = v.aylik?.kovasiz || v.aylik?.kovalar?.["?"];
     const butceler = [...limitler.values()];
     const asim = [];
     const topla = (alan) => butceler.reduce((t, x) => t + Number(x[alan] || 0), 0);
@@ -85,6 +88,7 @@ export function r2KovaLimitleriKutusu({ supabase, duzenleyebilir }) {
     if (topla("aylik_b") > hesapSinir.aylik_b) asim.push("Class B");
     const toplam = el("div", { class: "rk-kova rk-kova-toplam" }, el("h4", { text: "Hesap toplamı (tüm kovalar)" }),
       olcu("Depolama", v.depolama?.bayt || 0, hesapSinir.kapasite_gb, "gb"), olcu("Class A (ay)", v.aylik?.a || 0, hesapSinir.aylik_a), olcu("Class B (ay)", v.aylik?.b || 0, hesapSinir.aylik_b),
+      bossa && (bossa.a || bossa.b) ? el("div", { class: "rk-not", text: `Toplamın ${sayi(bossa.a)} Class A ve ${sayi(bossa.b)} Class B işlemi belirli bir kovaya ait değil (kova listeleme gibi hesap işlemleri).` }) : null,
       el("div", { class: "rk-not", text: r2HesapLimitleri() ? "Limit kaynağı: yukarıdaki hesap limitleri (düzenlenebilir)." : "Limit kaynağı: Cloudflare ücretsiz katman varsayılanı (hesap limitleri henüz kaydedilmedi)." }));
     const uyari = asim.length ? el("p", { class: "rk-not rk-hata", text: `Dikkat: kova bütçelerinin toplamı hesap limitini aşıyor (${asim.join(", ")}). Cloudflare gerçek limiti hesap geneline uygular.` }) : null;
     liste.replaceChildren(...[toplam, uyari].filter(Boolean), ...[...kovalar].sort((x, y) => x.localeCompare(y, "tr")).map((k) => satirCiz(k, v.depolama?.kovalar?.[k]?.bayt || 0, v.aylik?.kovalar?.[k], limitler.get(k), hesapSinir)));

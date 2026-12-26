@@ -11,7 +11,7 @@ gizli_sayfa: true
 
 ## Kurulum (bir kez)
 1. Supabase SQL Editor'da sırayla `0193_profil_belgeler_ve_baglantilar.sql`, sonra **`0194_profil_cv_supabase_r2.sql`** çalıştır.
-2. **Yeni kova/Worker YOK.** Mevcut `r2-arsiv-worker` (binding `MY_R2_BUCKET`, değişken `BUCKET_NAME`, secret'lar: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, değişkenler `ACCOUNT_ID`, `SUPABASE_URL`) kodunu yeniden deploy et (`cloudflare worker/r2_arsiv_worker/worker.js`). Yeni secret/binding gerekmez.
+2. **Yeni kova/Worker YOK.** Mevcut `r2-arsiv-worker` (binding `MY_R2_BUCKET`, değişken `BUCKET_NAME`, secret'lar: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, değişkenler `ACCOUNT_ID`, `SUPABASE_URL`) kodunu yeniden deploy et (`cloudflare worker/r2-arsiv-worker/worker.js`). Yeni secret/binding gerekmez.
 3. Kova CORS kuralın (Rehber 04 › 4.5) `PUT` içeriyorsa ek ayar gerekmez (yükleme imzalı `PUT` ile yapılır).
 4. Panelde *Sayfa & Görünürlük* › "Profil sayfası herkese açık" anahtarını aç (varsayılan KAPALI).
 

@@ -45,7 +45,7 @@ Sırayı bozma: Worker hazır olmadan site dosyalarını yüklersen Notlarım ve
 1. Panel › Yedekleme & Verilerim › Dışa aktar ile **tam yedek** al.
 2. Supabase SQL Editor'da, daha önce çalıştırmadıysan, sırayla: `supabase/migrations/0199…`, `0200…`, `0201…`.
 3. Bölüm 2'ye göre üç D1 veritabanını oluştur.
-4. `veri-api-worker`: kodu `cloudflare worker/veri_api_worker/worker.js` dosyasından al. Bindings `ICERIK_DB`, `NOTLAR_DB`; Secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; Triggers › Cron `17 3 * * *`. Deploy.
+4. `veri-api-worker`: kodu `cloudflare worker/veri-api-worker/worker.js` dosyasından al. Bindings `ICERIK_DB`, `NOTLAR_DB`; Secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; Triggers › Cron `17 3 * * *`. Deploy.
 5. `r2-not-ek-worker`: `NOTLAR_DB` bağlantısını ekle, sonra yeni kodu yayımla. **Bu bağlantı yoksa not ekleri açılmaz.**
 6. `sistem-yedek-worker`: `NOTLAR_DB` bağlantısını ekle, yeni kodu yayımla.
 7. `izleme-okuma-api` ve `izleme-okuma-yonetim-worker`: `IZLEME_DB` bağlı olduğundan emin ol, yeni kodu yayımla. İkisi **aynı** veritabanına bağlı olmalı.
@@ -56,7 +56,7 @@ Sırayı bozma: Worker hazır olmadan site dosyalarını yüklersen Notlarım ve
 
 Her üyenin eski kayıtları D1'e **ilk erişiminde bir kez** kendiliğinden kopyalanır. Hepsini bir kerede taşıyıp Supabase'i boşaltmak için:
 
-1. Panel › Yedekleme & Verilerim › Depolama › **Cloudflare D1 veritabanları**.
+1. Panel › Sistem Durumu › **D1 Veritabanı**.
 2. **Notlarım** kartında `1) Kopyala` → `2) Doğrula`. Notlarını ve eklerini açıp kontrol et.
 3. Sorun yoksa `3) Supabase kopyalarını sil`.
 4. Aynısını **HavaStil ve anahtar kasası** kartında yap.
@@ -89,7 +89,7 @@ npx wrangler d1 execute izleme-okuma-db --remote --file=veri.sql
 
 **Sütunlar:** Panel › İzleme ve Okuma Yönetimi › **Sütunlar**. Yalnızca boş sütun silinebilir.
 
-**Kayıt sayfaları:** her kaydın `/kayit/<izleme|okuma>/<no>/` sayfası site derlenirken oluşur. İş akışı günde 4 kez yeniden derler; henüz derlenmemiş kayıt `404.html` üzerinden gösterilir.
+**Kayıt sayfaları:** her kaydın adresi adından üretilir (`/icerik/izlediklerim/<kayit-adi>/`, `/icerik/okuduklarim/<kayit-adi>/`). Adı değiştirince adres de değişir; eski adres ve eski `/kayit/…/<no>/` adresi yenisine yönlendirilir, yorumlar kalır. Sayfalar site derlenirken oluşur (iş akışı günde 4 kez); henüz derlenmemiş adres `404.html` üzerinden gösterilir.
 
 **Geri yükleme:** dosya seçilince önce önizleme çıkar; "Seçilenleri uygula" demeden hiçbir şey yazılmaz. Birebir aynı kayıt eklenmez, boş alanlar mevcut veriyi silmez.
 

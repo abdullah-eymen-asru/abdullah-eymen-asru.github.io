@@ -42,3 +42,11 @@ CREATE TABLE IF NOT EXISTS okuma_alanlar (
 );
 CREATE TABLE IF NOT EXISTS okuma_surum (id INTEGER PRIMARY KEY CHECK (id = 1), surum INTEGER NOT NULL DEFAULT 1);
 INSERT OR IGNORE INTO okuma_surum (id, surum) VALUES (1, 1);
+
+-- Ad değişince eski adres yenisine yönlendirilsin diye eski adlar saklanır.
+CREATE TABLE IF NOT EXISTS izleme_eski_adlar (numara INTEGER NOT NULL, ad TEXT NOT NULL, PRIMARY KEY (numara, ad));
+CREATE TRIGGER IF NOT EXISTS izleme_ad_gecmisi AFTER UPDATE OF baslik ON izleme_kayitlari WHEN OLD.baslik <> NEW.baslik BEGIN INSERT OR IGNORE INTO izleme_eski_adlar (numara, ad) VALUES (NEW.numara, OLD.baslik); END;
+CREATE TRIGGER IF NOT EXISTS izleme_ad_gecmisi_sil AFTER DELETE ON izleme_kayitlari BEGIN DELETE FROM izleme_eski_adlar WHERE numara = OLD.numara; END;
+CREATE TABLE IF NOT EXISTS okuma_eski_adlar (numara INTEGER NOT NULL, ad TEXT NOT NULL, PRIMARY KEY (numara, ad));
+CREATE TRIGGER IF NOT EXISTS okuma_ad_gecmisi AFTER UPDATE OF baslik ON okuma_kayitlari WHEN OLD.baslik <> NEW.baslik BEGIN INSERT OR IGNORE INTO okuma_eski_adlar (numara, ad) VALUES (NEW.numara, OLD.baslik); END;
+CREATE TRIGGER IF NOT EXISTS okuma_ad_gecmisi_sil AFTER DELETE ON okuma_kayitlari BEGIN DELETE FROM okuma_eski_adlar WHERE numara = OLD.numara; END;

@@ -7,7 +7,7 @@
  *           a=ağır/kalın (sıcak ofis çekirdeğinde yasak) · y=yün · o=ofis/klasik ortamla uyumlu · u=UV'ye karşı kapalı/koruyucu ·
  *           h=katlanır/hafif · k=kaymaz taban · x=ıslakta uygunsuz (süet/bez)
  *   stil : K=klasik · S=sportif · C=sokak/günlük · M=minimalist · D=dış mekân/teknik
- * Worker'daki yapay zekâ sözlüğü bu dosyadan ÜRETİLİR: `node "cloudflare worker/havastil_worker/katalog-esitle.mjs"`.
+ * Worker'daki yapay zekâ sözlüğü bu dosyadan ÜRETİLİR: `node "cloudflare worker/havastil-worker/katalog-esitle.mjs"`.
  */
 const SATIRLAR = [
   // ---- b: çekirdek ----

@@ -5,7 +5,7 @@
  * kayıt eklemeyi VE mevcut kayıtları arayıp güncellemeyi sağlar.
  * `github-yonetim.js`'in izlediği AYNI güvenlik mimarisini kullanır:
  * D1'e bir Cloudflare Worker üzerinden (bkz.
- * cloudflare worker/izleme_okuma_yonetim_worker/worker.js) konuşur; kimlik
+ * cloudflare worker/izleme-okuma-yonetim-worker/worker.js) konuşur; kimlik
  * kanıtı olarak kullanıcının Supabase oturum token'ını gönderir.
  *
  * ÖNEMLİ — BU SAYFA SADECE 'owner' (Site Sahibi) İÇİNDİR: hem bu dosya
