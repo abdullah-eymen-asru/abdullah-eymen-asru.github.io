@@ -33,7 +33,7 @@
 --   assets/js/github-yonetim.js içindeki ayrı commit (icerikKendisineMiAit /
 --   icerikEditoreKapaliMi), o dosyalarda front-matter'a artık eklenen
 --   `yazar_id` alanına göre panel TARAFINDA ayrıca filtreleniyor VE
---   Worker'da (cloudflare worker/github_icerik_yonetim_worker/worker.js)
+--   Worker'da (cloudflare worker/github-icerik-yonetim-worker/worker.js)
 --   editor için o dosyaları DÜZENLEME/SİLME de sunucu tarafında engelleniyor.
 -- ============================================================================
 

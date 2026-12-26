@@ -122,7 +122,7 @@ create policy "ozel_dosya_delete"
 --   - "dosya_paylasimi_yonetimi" kapatılırsa: o rol artık r2-imza-worker'dan
 --     BLANKET (content_access aranmadan) link alamaz; sadece kendisine
 --     content_access ile AÇIKÇA atanmış dosyaları indirebilir (bkz.
---     cloudflare worker/r2_storage_worker/worker.js — bu dosyanın AYRICA
+--     cloudflare worker/r2-storage-worker/worker.js — bu dosyanın AYRICA
 --     elle yeniden deploy edilmesi gerekiyor, migration bunu OTOMATİK
 --     güncellemez).
 -- Owner hiçbir şey değiştirmezse (tablo bu iki özellik için boşsa) site

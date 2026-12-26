@@ -41,7 +41,7 @@
 --        içerikleri görüntüleyebiliyor/indirebiliyor — istenen hiyerarşi:
 --        Site Sahibi > Yönetici > İçerik Sorumlusu > Editör > Özel Üye > Üye.
 --        (R2 Worker tarafındaki karşılığı ayrı bir commit'te güncellendi,
---        bkz. cloudflare worker/r2_storage_worker/worker.js.)
+--        bkz. cloudflare worker/r2-storage-worker/worker.js.)
 --
 -- Bu dosyayı Supabase Dashboard > SQL Editor içine yapıştırıp TEK SEFERDE
 -- çalıştır (Run). 0001-0022 sırayla daha önce çalıştırılmış olmalı.
@@ -519,5 +519,5 @@ $$;
 --      bir atama YAPMAN GEREKMEZ. R2 Worker'ın (Cloudflare) kendi rol
 --      kontrolü AYRI bir kod tabanında olduğu için o dosyayı da ayrıca
 --      güncelleyip yeniden deploy etmen gerekiyor, bkz.
---      cloudflare worker/r2_storage_worker/worker.js.
+--      cloudflare worker/r2-storage-worker/worker.js.
 -- ============================================================================

@@ -50,7 +50,7 @@
 -- ayrı bir haktır. [GÜNCELLEME: bu artık "klasor_yonetimi" anahtarıyla
 -- kapsama dahil edildi — aşağıdaki "EK" bölümüne bakın.]
 --
--- Gerçek/bağlayıcı kontrol cloudflare worker/github_icerik_yonetim_worker/
+-- Gerçek/bağlayıcı kontrol cloudflare worker/github-icerik-yonetim-worker/
 -- worker.js içinde YAPILMALI (bu migration'ın parçası DEĞİL, elle deploy
 -- edilmesi gerekiyor — ayrı dosya) ve panel JS'inde (github-yonetim.js
 -- OZELLIK_KATALOGU'na 3 yeni satır + ilgili wireX() fonksiyonlarında buton
@@ -138,7 +138,7 @@ end $$;
 --                        rolSutunlari: editor, manager, admin.
 --
 -- Karşılık gelen kod değişiklikleri (AYRI, bu migration'ın parçası değil):
---   - cloudflare worker/github_icerik_yonetim_worker/worker.js: "icerikYolu"
+--   - cloudflare worker/github-icerik-yonetim-worker/worker.js: "icerikYolu"
 --     bloğunun başında, sahiplik kontrolünden ÖNCE, .gitkeep ise
 --     "klasor_yonetimi", değilse yeni dosya mı (PUT + GitHub'da yok =
 --     "yazi_ekleme") yoksa mevcut dosya mı (PUT + var = "yazi_duzenleme",

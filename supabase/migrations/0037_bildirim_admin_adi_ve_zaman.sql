@@ -2,7 +2,7 @@
 -- _denetim_bildirim_gonder() fonksiyonuna hedef adminin ad-soyad ve e-posta
 -- bilgisini ekliyoruz, böylece Telegram/SMS bildiriminde "hangi admin"
 -- olduğu görünür hale geliyor. (worker.js tarafındaki mesaj formatlama da
--- ayrıca güncellendi — bkz. cloudflare worker/admin_guvenlik_bildirim_worker)
+-- ayrıca güncellendi — bkz. cloudflare worker/admin-guvenlik-bildirim-worker)
 
 create or replace function public._denetim_bildirim_gonder(p_denetim_id uuid, p_olay text)
  returns void

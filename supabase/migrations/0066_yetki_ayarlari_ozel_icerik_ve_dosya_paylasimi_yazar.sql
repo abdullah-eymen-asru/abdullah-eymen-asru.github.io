@@ -24,7 +24,7 @@
 --     özellik anahtarı hâlâ aranmaz, bkz. 0051).
 --
 -- R2 Dosya Paylaşımı (dosya_paylasimi_yonetimi) için SQL gerekmez: sınır
--- Cloudflare worker'dadır (cloudflare worker/r2_imza_worker/worker.js) —
+-- Cloudflare worker'dadır (cloudflare worker/r2-imza-worker/worker.js) —
 -- o dosya ayrıca elle yeniden deploy edilmeli.
 --
 -- 0001..0065 çalıştırılmış olmalı. Tekrar çalıştırmak güvenlidir (idempotent).

@@ -573,7 +573,7 @@ grant execute on function public.admin_denetim_zaman_asimini_isle() to service_r
 --     aynı) — webhook URL'i deploy/redeploy gerekmeden panelden
 --     değiştirilebilsin diye. Gerçek SMS/Telegram/Slack YÖNLENDİRMESİ,
 --     bu URL'in gösterdiği bir Cloudflare Worker'da yapılır (bkz.
---     cloudflare worker/admin_guvenlik_bildirim_worker/worker.js) — pg_net
+--     cloudflare worker/admin-guvenlik-bildirim-worker/worker.js) — pg_net
 --     doğrudan Twilio/Telegram sırlarını (secrets) TUTMAMALI, o yüzden
 --     araya bir worker konuyor (r2_storage_worker / github_icerik_yonetim_worker
 --     ile AYNI desen: sır Cloudflare Worker ortam değişkeninde durur).
@@ -767,7 +767,7 @@ create policy "bildirim_ayar_update_owner_only"
 --      set webhook_url = 'https://<worker-adresin>.workers.dev/', aktif = true
 --      where id = 1;
 --
---      (bkz. cloudflare worker/admin_guvenlik_bildirim_worker/worker.js)
+--      (bkz. cloudflare worker/admin-guvenlik-bildirim-worker/worker.js)
 --
 --   3) supabase/functions/admin-denetim-zaman-asimi Edge Function'ını
 --      deploy et ve .github/workflows/admin-denetim-zaman-asimi.yml

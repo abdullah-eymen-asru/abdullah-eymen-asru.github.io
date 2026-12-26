@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 0034_guvenlik_bildirim_paylasilan_sir.sql
 --
--- GÜVENLİK AÇIĞI DÜZELTMESİ: cloudflare worker/admin_guvenlik_bildirim_worker
+-- GÜVENLİK AÇIĞI DÜZELTMESİ: cloudflare worker/admin-guvenlik-bildirim-worker
 -- ÖNCEDEN sadece tahmin edilmesi zor bir URL path'i (GIZLI_YOL) ile
 -- korunuyordu — kriptografik bir doğrulama YOKTU. Bu URL bir şekilde
 -- sızarsa (tarayıcı geçmişi, Cloudflare Analytics/Logs ekranı, yanlışlıkla
