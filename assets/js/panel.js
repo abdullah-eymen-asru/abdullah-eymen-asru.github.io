@@ -15,6 +15,7 @@ import { zayifSifreSeridiKur } from "./core/zayif-sifre-serit.js";
 import { hata as trHata } from "./core/hata-metni.js";
 import { silmeFormuKur } from "./hesap-silme/hesap-silme.js";
 import { topluSifirlaKarti } from "./core/toplu-bellek-sifirla.js";
+import { d1AdEsitle } from "./core/d1-veri.js";
 // NOT (TAŞINDI): Mesajlaşma (wireUserChat) artık bu sayfada değil — bkz.
 // panel/mesajlar.md + assets/js/mesajlar.js. "Yöneticiyle Mesajlaş" linki
 // artık doğrudan o sayfaya gider (bkz. panel.md), bu yüzden
@@ -136,6 +137,7 @@ function wireProfileForm(profile) {
       showMessage(msg, "Kaydedilemedi: değişiklik veritabanına yansımadı, lütfen tekrar dene.");
       return;
     }
+    d1AdEsitle();
     // Kaydedilen değerleri hem yerel "profile" nesnesine hem de üstteki
     // başlık satırına YANSITIYORUZ — önceden bu satır sadece sayfa ilk
     // açıldığında dolduruluyordu, kullanıcı adını değiştirip kaydedince

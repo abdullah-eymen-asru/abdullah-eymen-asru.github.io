@@ -84,6 +84,7 @@ async function workerRequest(path, options = {}) {
     console.error("İzleme/Okuma Worker hatası:", res.status, body);
     throw e;
   }
+  if (options.method === "POST") { try { sessionStorage.removeItem("aea_listeler_v1"); } catch { /* depo kapalı */ } }
   return body;
 }
 
@@ -493,6 +494,8 @@ function ekleFormGonderimiBagla() {
       // Yeni eklenen kaydı, aynı oturumda hemen başka bir benzer başlık
       // girilirse de yakalanabilsin diye yerel önbelleğe ekle (tekrar
       // /liste çağırmaya gerek kalmadan).
+      const ekleMedya = document.getElementById("ym-panel-iy-aciklama");
+      if (ekleMedya) ekleMedya.open = false;
       ekleIcinKayitlar.push({ number: sonuc.issue.number, title, body: aciklama, url: sonuc.issue.url, alanlar });
 
       projeUyarisiGoster(sonuc.projeUyarisi, "iy-proje-uyari-ekle");
@@ -564,9 +567,9 @@ function listeyiCiz(items, { yakinMod = false } = {}) {
 
     const meta = document.createElement("div");
     meta.className = "gy-icerik-kart-meta";
-    const metaBits = Object.entries(item.alanlar || {}).sort(([a], [b]) => ALFABE.compare(a, b))
-      .slice(0, 4)
-      .map(([k, v]) => `${k}: ${v}`);
+    // Tüm sütunlar (alfabetik) görünür; girilmemiş olan "—" ile gösterilir.
+    const metaBits = [...new Set([...listeSutunlari, ...Object.keys(item.alanlar || {})])].sort(ALFABE.compare)
+      .map((k) => `${k}: ${String(item.alanlar?.[k] ?? "").trim() || "—"}`);
     meta.textContent = metaBits.join(" · ");
     bilgi.appendChild(meta);
 
@@ -642,6 +645,23 @@ function listeyiFiltreleVeCiz() {
   listeyiCiz(yakinlar, { yakinMod: yakinlar.length > 0 });
 }
 
+/* Herkese açık okuma Worker'ı ile yönetim Worker'ı AYNI D1'e bağlı olmalı; değilse kaydedilenler ziyaretçiye hiç görünmez.
+ * İkisinin sürüm numarasını karşılaştırır (oturumda koleksiyon başına bir kez). */
+const d1Denetlenen = new Set();
+async function ayniD1Denetle(koleksiyon, surum) {
+  const api = document.querySelector('meta[name="aea-liste-api"]')?.content;
+  if (!api || surum === undefined || d1Denetlenen.has(koleksiyon)) return;
+  d1Denetlenen.add(koleksiyon);
+  try {
+    const acik = await (await fetch(`${api.replace(/\/+$/, "")}/saglik`, { cache: "no-store" })).json();
+    if (acik?.surum && acik.surum[koleksiyon] !== surum) {
+      d1Denetlenen.delete(koleksiyon);
+      projeUyarisiGoster({ message: "izleme-okuma-api ile izleme-okuma-yonetim Worker'ları farklı D1 veritabanına bağlı görünüyor: burada kaydettiklerin herkese açık sayfada çıkmaz. Cloudflare'de iki Worker'ın IZLEME_DB bağlantısı aynı veritabanını göstermeli." }, "iy-proje-uyari-liste");
+    }
+  } catch { /* denetim yapılamadı: sessiz */ }
+}
+
+let listeSutunlari = [];
 async function listeyiYukle() {
   const container = document.getElementById("iy-liste");
   container.innerHTML = '<p class="muted">Yükleniyor…</p>';
@@ -655,7 +675,9 @@ async function listeyiYukle() {
     // Projects V2 okunamadıysa kayıtlar yine de issue olarak listelenir; sorun ayrı bilgi mesajıdır.
     const ek = yanit.kategorisiz > 0 ? { message: `${yanit.kategorisiz} issue ne izleme/okuma etiketi taşıyor ne de bu panoda; listeye alınmadı.`, detay: "" } : null;
     projeUyarisiGoster(yanit.projeUyarisi || ek, "iy-proje-uyari-liste");
+    listeSutunlari = yanit.sutunlar || [];
     listeyiFiltreleVeCiz();
+    ayniD1Denetle(koleksiyon, yanit.surum);
     const istenen = sonListe.find((x) => String(x.number) === rotaKimligiAl());
     if (istenen) duzenlemeFormunuAc(istenen);
   } catch (err) {
@@ -677,6 +699,8 @@ async function duzenlemeFormunuAc(item) {
   const aciklamaAlani = document.getElementById("iy-duzenle-aciklama");
   if (aciklamaAlani.hidden) aciklamaAlani.parentElement.querySelector(".me-gor")?.click();   // önizleme açık kaldıysa yazmaya dön
   aciklamaAlani.value = item.body || "";
+  const medyaPaneli = document.getElementById("ym-panel-iy-duzenle-aciklama");
+  if (medyaPaneli) medyaPaneli.open = false;
   document.getElementById("iy-duzenle-sayfa").href = `/kayit/${aktifKoleksiyon}/${item.number}/`;
 
   const alanlarContainer = document.getElementById("iy-duzenle-alanlar-container");

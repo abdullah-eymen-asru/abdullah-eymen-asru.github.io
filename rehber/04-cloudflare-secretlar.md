@@ -67,11 +67,11 @@ dosyasındaki adresi de güncellemen gerekir.
 | 4.3 | `github_icerik_yonetim_worker` | `github-icerik-yonetim` | `GITHUB_OWNER`, `GITHUB_REPO`, `SUPABASE_URL` | `GITHUB_PAT`, `SUPABASE_SERVICE_ROLE_KEY` | — |
 | 4.4 | `r2_imza_worker` | `r2-imza-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `MY_R2_BUCKET` |
 | 4.5 | `r2_arsiv_worker` | `r2-arsiv-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` *(+ isteğe bağlı `MAX_DOSYA_BAYT`, `R2_SINIF_A_LIMIT`, `R2_SINIF_B_LIMIT`)* | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `E2EE_KASA_SECRET` | `MY_R2_BUCKET` |
-| 4.6 | `r2_not_ek_worker` | `r2-not-ek-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `KOTA_BAYT`)* | — *(bilerek yok)* | `NOT_EK_BUCKET` |
+| 4.6 | `r2_not_ek_worker` | `r2-not-ek-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `KOTA_BAYT`)* | — *(bilerek yok)* | `NOT_EK_BUCKET` · **D1:** `NOTLAR_DB` |
 | 4.7 | `admin_guvenlik_bildirim_worker` | `admin-guvenlik-bildirim-worker` | `TELEGRAM_CHAT_ID` | `GIZLI_YOL`, `WEBHOOK_SHARED_SECRET`, `TELEGRAM_BOT_TOKEN` *(+ isteğe bağlı `TWILIO_*`)* | — |
 | 4.8 | `substack_feed_proxy_worker` | `substack-feed-proxy-worker` | — | — | — *(hiçbir şey girilmez)* |
 | 4.9 | `akademik_kutuphane_worker` | `akademik-kutuphane-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ yalnızca çok büyük dosya imzası için: `ACCOUNT_ID`, `BUCKET_NAME`)* | — *(bilerek `service_role` yok)* *(+ yalnızca çok büyük dosya imzası için: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`)* | `AKADEMIK_BUCKET` |
-| 4.10 | `sistem_yedek_worker` | `sistem-yedek-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GITHUB_OWNER`, `GITHUB_REPO` *(+ isteğe bağlı `GITHUB_REF`, `MAX_TARAMA_SAYFA`)* | `GITHUB_PAT` *(yalnızca repo **özel** ise; bilerek `service_role` yok)* | `AKADEMIK_BUCKET`, `ARSIV_BUCKET`, `NOT_EK_BUCKET` *(üçü de isteğe bağlı; bağlamadığın kaynak pakete girmez)* |
+| 4.10 | `sistem_yedek_worker` | `sistem-yedek-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GITHUB_OWNER`, `GITHUB_REPO` *(+ isteğe bağlı `GITHUB_REF`, `MAX_TARAMA_SAYFA`)* | `GITHUB_PAT` *(yalnızca repo **özel** ise; bilerek `service_role` yok)* | `AKADEMIK_BUCKET`, `ARSIV_BUCKET`, `NOT_EK_BUCKET` *(üçü de isteğe bağlı; bağlamadığın kaynak pakete girmez)* · **D1:** `NOTLAR_DB` |
 | 4.11 | `havastil_worker` | `havastil-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `GROQ_MODEL`, `HABER_KAYNAKLARI`)* | `GROQ_API_KEY` *(bilerek `service_role` yok)* | — |
 | 4.12 | `transkript_worker` | `transkript-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `GROQ_SES_MODELI`, `GROQ_CEVIRI_MODELI`, `GEMINI_MODELI`, `TRANSKRIPT_ORIGINLERI`)* | `GROQ_API_KEY` *(isteğe bağlı: boşsa yalnızca kendi anahtarını giren üyeler kullanır)*, `GEMINI_API_KEY` *(isteğe bağlı: konuşmacı ayrımı; bilerek `service_role` yok)* |
 | 4.13 | `medya_indirici_worker` | `medya-indirici-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `YTDLP_API_URL`, `COBALT_API_URL`, `MEDYA_ORIGINLERI`)* | *(isteğe bağlı)* `YTDLP_API_KEY`, `COBALT_API_KEY` |
@@ -256,17 +256,19 @@ Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.2b `veri-api-worker` — HavaStil verisi ve anahtar kasası (D1)
+### 4.2b `veri-api-worker` — Notlarım, HavaStil verisi ve anahtar kasası (D1)
 
 > 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "veri-api-worker"`.
 
 | Tip | Ad | Değer |
 |---|---|---|
 | **D1 binding** | `ICERIK_DB` | `icerik` |
+| **D1 binding** | `NOTLAR_DB` | `notlar` |
 | Secret | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` |
 | **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı (oturum/rol doğrulaması ve bir kerelik taşıma) |
 | Cron | `17 3 * * *` | silinmiş hesapların D1 satırlarını temizler |
-| Text (isteğe bağlı) | `D1_KIMLIK` | veritabanı kimliği (veritabanı başına günlük kullanım) |
+| Text (isteğe bağlı) | `D1_KIMLIK` | `icerik` veritabanının Database ID'si (veritabanı başına günlük kullanım) |
+| Text (isteğe bağlı) | `D1_KIMLIK_NOTLAR` | `notlar` veritabanının Database ID'si |
 
 Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
@@ -387,6 +389,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
 | Variable *(isteğe bağlı)* | `KOTA_BAYT` | Sadece rakam (varsayılan 500 MB) | Bölüm 2.6 |
 
+- **D1 binding (zorunlu):** `NOTLAR_DB` → `notlar` veritabanı (`veri-api-worker`'daki ile **aynı**). Ek kayıtları ve kota buradan okunur; yoksa Worker "yapılandırma eksik" hatası verir.
 - **Binding:** `NOT_EK_BUCKET` → **ayrı, yeni bir kova** öneriyoruz (not ekleri diğer dosyalardan ayrı dursun). Adı serbest (ör. `notlar-ekler`).
 - **Adres nereye yazılır?** `assets/js/notlar/notlar.js` → `EK_WORKER_URL`
 - **Dikkat:** Bu Worker'da **`service_role` YOK ve olmamalı** — kasıtlı tasarım: Worker kullanıcının kendi oturumuyla çalışır; ele geçirilse bile tüm veritabanı açılmaz. Buraya `SUPABASE_SERVICE_ROLE_KEY` ekleme.
@@ -515,6 +518,8 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 - `GET /saglik` — hangi binding'lerin bağlı olduğunu gösterir.
 
 **Mimari notu:** Worker **ZIP üretmez, veritabanı satırı taşımaz.** ZIP tarayıcıda (akışlı, ZIP64) kurulur; veritabanı tabloları doğrudan Supabase RPC'lerinden gelir. Böylece Worker'da CPU/bellek sınırı sorunu yoktur (Free planda da çalışır) ve yeni bir R2 CORS kuralı gerekmez.
+
+**D1 binding:** `NOTLAR_DB` → `notlar` veritabanı (`veri-api-worker`'daki ile **aynı**). Not eki kayıtları oradadır; bağlı değilse not eki taraması çalışmaz. Bkz. [05 — D1](./05-d1-gecisi.md).
 
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|

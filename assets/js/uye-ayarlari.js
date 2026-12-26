@@ -55,6 +55,7 @@ let SAYFA_BOYUTU = 20;
 let GIRIS_YAPAN_PROFIL = null;
 
 import { silmeBeklemeKur } from "./uye-silme-bekleme.js";
+import { d1AdEsitle } from "./core/d1-veri.js";
 
 async function init() {
   const { profile } = await requireAuthOrShowError({ role: "admin" });
@@ -556,6 +557,7 @@ function wireKartOlaylari(liste) {
         console.error("İsim güncellenemedi:", error);
         return;
       }
+      d1AdEsitle(userId);
       const kullanici = TUM_KULLANICILAR.find((u) => u.id === userId);
       if (kullanici) {
         kullanici[alan] = deger || null;

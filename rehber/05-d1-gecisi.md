@@ -1,87 +1,103 @@
-# 05 — Cloudflare D1'e geçiş (aşama aşama)
+# 05 — Cloudflare D1 veritabanları
 
-| Aşama | Veritabanı | Binding | Durum |
+## 1. Hangi veritabanı hangi Worker'a, hangi adla bağlanır?
+
+| D1 veritabanı (Cloudflare'deki adı) | İçinde ne var? | Worker | Bağlantı (binding) adı |
 |---|---|---|---|
-| D1 #1 | `izleme-okuma-db` (İzlediklerim / Okuduklarım) | `IZLEME_DB` | **Hazır** |
-| D1 #2 | Notlarım | — | Henüz yapılmadı (Supabase'te çalışmaya devam ediyor) |
-| D1 #3 `icerik` | HavaStil (konum, tercih) ve yapay zekâ/medya anahtar kasası | `ICERIK_DB` | **Hazır** |
-| D1 #3 `icerik` | Akademik Kütüphane, Profil Belgeler & Bağlantılar, Gündem 360 | — | Henüz yapılmadı (Supabase'te çalışmaya devam ediyor) |
+| **1) `izleme-okuma-db`** | İzlediklerim / Okuduklarım | `izleme-okuma-api` | `IZLEME_DB` |
+| | | `izleme-okuma-yonetim-worker` | `IZLEME_DB` |
+| **2) `notlar`** | Notlarım, klasörler, not kasası, not eki kayıtları | `veri-api-worker` | `NOTLAR_DB` |
+| | | `r2-not-ek-worker` | `NOTLAR_DB` |
+| | | `sistem-yedek-worker` | `NOTLAR_DB` |
+| **3) `icerik`** | HavaStil konumları ve tercihleri, yapay zekâ anahtar kasası | `veri-api-worker` | `ICERIK_DB` |
 
-## D1 #1 kurulum sırası (bu sırayla)
+- **Veritabanı adı** D1'i oluştururken yazdığın addır. **Bağlantı adı** Worker'a bağlarken yazdığın addır; kod yalnızca bu adı görür, birebir aynı yazılmalı.
+- `veri-api-worker` **iki** bağlantı ister: `ICERIK_DB` → `icerik`, `NOTLAR_DB` → `notlar`. Karıştırırsan veriler yanlış veritabanına yazılır.
 
-Aktarımdan sonra GitHub panosuna kayıt ekleme: yeni kayıtlar D1'e gitmez.
+**Henüz D1'de olmayanlar (Supabase'te çalışmaya devam ediyor):** Akademik Kütüphane, Profil Belgeler & Bağlantılar, Gündem 360, medya araçlarının site anahtarı/adres ayarları, R2 arşiv kayıtları, taslaklar ve özel içerikler.
 
-1. Veritabanını oluştur (bir kez), çıkan `database_id` değerini **iki** `wrangler.toml` dosyasına yapıştır:
-   `npx wrangler d1 create izleme-okuma-db`
-2. Şema ve veri (`d1/izleme-okuma` klasöründe):
-   ```bash
-   GITHUB_TOKEN=ghp_xxx node github-tasi.mjs     # classic PAT: repo + read:project
-   npx wrangler d1 execute izleme-okuma-db --remote --file=schema.sql
-   npx wrangler d1 execute izleme-okuma-db --remote --file=veri.sql
-   ```
-   Betiğin yazdığı kayıt sayılarını panolarla karşılaştır; `UYARI` satırı varsa oku. `ham-yedek.json` dosyasını sakla.
-   `veri.sql` ve `ham-yedek.json` dosyalarını **siteye commit etme**.
-3. İki Worker'ı dağıt (`wrangler.toml` bulunan klasörde `npx wrangler deploy`). Panelden düzenliyorsan:
-   kodu yapıştır, **Settings → Bindings → Add → D1 database**, ad `IZLEME_DB`.
-   `wrangler deploy` panelde elle eklediğin düz (Text) değişkenleri siler; `SUPABASE_URL` değişkenini **Secret** olarak ekle
-   (`npx wrangler secret put SUPABASE_URL`). `CACHE_SURUM` kullanıyorsan yeniden ekle.
-4. Siteyi (ön yüz dosyalarını) yayınla.
-5. Kontrol: Listelerim açılıyor mu, panelde “Mevcut Kayıtlar” dolu mu, ekle → düzenle → sil dene.
-6. Her şey doğruysa: iki Worker'dan `GITHUB_TOKEN` secret'ını sil ve GitHub'daki bu token'ları iptal et.
+## 2. Bir D1 veritabanı nasıl oluşturulur ve bağlanır?
 
-## Secret / binding listesi (D1 #1)
+1. Cloudflare › **Storage & Databases › D1 › Create**. Adı tablodaki gibi yaz (`izleme-okuma-db`, `notlar`, `icerik`).
+2. **Workers & Pages** › ilgili Worker › **Settings › Bindings › Add › D1 database**. *Variable name* = bağlantı adı, *D1 database* = veritabanı. Kaydet ve **Deploy** et.
+3. SQL çalıştırman gerekmez: tablolar Worker'ın ilk isteğinde oluşur. Elle kurmak istersen: `d1/izleme-okuma/schema.sql`, `d1/notlar/schema.sql`, `d1/icerik/schema.sql` dosyasının içeriğini o veritabanının **Console** sekmesine yapıştır.
 
-| Worker | Binding | Secret |
+Terminalden yayınlıyorsan `wrangler.toml` dosyalarındaki `database_id` alanlarına kendi kimliklerini yaz. `wrangler deploy`, panelden elle eklenmiş düz (Text) değişkenleri siler.
+
+## 3. Database ID, `D1_KIMLIK` ve `D1_KIMLIK_NOTLAR`
+
+**Database ID nerede?** Cloudflare › Storage & Databases › D1 › veritabanının adına tıkla › sayfadaki **Database ID** (ya da `npx wrangler d1 list`).
+
+`D1_KIMLIK` değişkenleri **isteğe bağlıdır**; yalnızca Sistem Durumu'nun günlük okuma/yazma sayısını her veritabanı için ayrı göstermesini sağlar. Yeri: Worker › Settings › **Variables and Secrets** › Add › tip **Text**.
+
+| Worker | Değişken adı | Değer olarak hangi veritabanının Database ID'si |
 |---|---|---|
-| `izleme-okuma-api` | `IZLEME_DB` | — |
-| `izleme-okuma-yonetim-worker` | `IZLEME_DB` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
+| `veri-api-worker` | `D1_KIMLIK` | `icerik` |
+| `veri-api-worker` | `D1_KIMLIK_NOTLAR` | `notlar` |
+| `izleme-okuma-yonetim-worker` | `D1_KIMLIK` | `izleme-okuma-db` |
 
-## Önbellek ve kota
+Günlük sayaçlar için ayrıca `sistem-yedek-worker`'da `CF_ACCOUNT_ID` ve `CF_API_TOKEN` gerekir (bkz. [04](./04-cloudflare-secretlar.md)).
 
-Okuma Worker'ı veriyi Cache API'de tutar. Konu başına tek satırlık sürüm numarası her Worker örneğinde en çok dakikada bir okunur;
-veri değişmedikçe kayıt tabloları okunmaz. Panelden yapılan değişiklik en geç ~1 dakikada görünür.
-Not: her ziyaret yine 1 **Worker isteği** sayılır (workers.dev üzerinde bunu sıfırlamak mümkün değildir).
+## 4. Yayına alma sırası
 
-## Yedek
+Sırayı bozma: Worker hazır olmadan site dosyalarını yüklersen Notlarım ve HavaStil bulut kaydı hata verir.
 
-Panel → Yedekleme & Verilerim → Tüm Sistem: “İzlediklerim / Okuduklarım (D1)” kartı (ayrı ya da bütünleşik JSON + CSV + Markdown,
-JSON geri yüklenebilir). “Tam Sistem” yedeği `d1/izleme-okuma/` klasörünü kendiliğinden içerir.
-Tek konuyu taşımak için: `npx wrangler d1 export izleme-okuma-db --remote --table=izleme_kayitlari --table=izleme_alanlar --table=izleme_surum --output=izleme.sql`
+1. Panel › Yedekleme & Verilerim › Dışa aktar ile **tam yedek** al.
+2. Supabase SQL Editor'da, daha önce çalıştırmadıysan, sırayla: `supabase/migrations/0199…`, `0200…`, `0201…`.
+3. Bölüm 2'ye göre üç D1 veritabanını oluştur.
+4. `veri-api-worker`: kodu `cloudflare worker/veri_api_worker/worker.js` dosyasından al. Bindings `ICERIK_DB`, `NOTLAR_DB`; Secrets `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`; Triggers › Cron `17 3 * * *`. Deploy.
+5. `r2-not-ek-worker`: `NOTLAR_DB` bağlantısını ekle, sonra yeni kodu yayımla. **Bu bağlantı yoksa not ekleri açılmaz.**
+6. `sistem-yedek-worker`: `NOTLAR_DB` bağlantısını ekle, yeni kodu yayımla.
+7. `izleme-okuma-api` ve `izleme-okuma-yonetim-worker`: `IZLEME_DB` bağlı olduğundan emin ol, yeni kodu yayımla. İkisi **aynı** veritabanına bağlı olmalı.
+8. Her Worker için `https://<worker-adı>.aeymena.workers.dev/saglik` adresini aç: listelenen bağlantı ve secret'ların hepsi `true` olmalı.
+9. Site dosyalarını GitHub'a yükle.
 
-## Sütun ekleme
+## 5. Supabase'teki eski kayıtları taşıma ve silme
 
-Panel → İzleme ve Okuma Yönetimi → **Sütunlar**: metin, sayı, tarih ya da seçim listesi sütunu eklenir. Yalnızca boş sütun silinebilir.
+Her üyenin eski kayıtları D1'e **ilk erişiminde bir kez** kendiliğinden kopyalanır. Hepsini bir kerede taşıyıp Supabase'i boşaltmak için:
 
-## Terminalsiz kurulum
+1. Panel › Yedekleme & Verilerim › Depolama › **Cloudflare D1 veritabanları**.
+2. **Notlarım** kartında `1) Kopyala` → `2) Doğrula`. Notlarını ve eklerini açıp kontrol et.
+3. Sorun yoksa `3) Supabase kopyalarını sil`.
+4. Aynısını **HavaStil ve anahtar kasası** kartında yap.
 
-1. Cloudflare panelinde D1 veritabanını oluştur; **iki** Worker'a da `IZLEME_DB` adıyla bağla ve Deploy et.
-2. `https://<worker>.aeymena.workers.dev/saglik` yanıtında `"IZLEME_DB": true` olmalı. `d1_baglantilari` o Worker'ın gördüğü D1 bağlantı adlarıdır.
-3. Panel → Yedekleme & Verilerim → D1 kartından `izleme-okuma-yedek.json` dosyasını geri yükle. Tablolar kendiliğinden kurulur.
+`3)` yalnızca o anda D1'de olduğu doğrulanan satırları siler; tabloların kendisini silmez (Supabase'teki SQL işlevleri onlara bağlı). Elle SQL çalıştırman gerekmez.
 
-## Kayıt sayfaları, yorumlar ve güvenli geri yükleme (23.12.2026)
+## 6. Üye adları
 
-**Yayına alma sırası**
-1. Supabase SQL Editor'da `supabase/migrations/0199_yorum_kapatma_ve_spam_korumasi.sql` dosyasını çalıştır.
-2. İki worker'ı yeniden yayımla: `izleme_okuma_api/worker.js` ve `izleme_okuma_yonetim_worker/worker.js`.
-3. Site dosyalarını GitHub'a yükle; derleme bitince her kaydın `/kayit/<izleme|okuma>/<no>/` sayfası oluşur.
+`notlar` ve `icerik` tablolarında `kullanici_adi` sütunu vardır; D1 Console'da ve depolama gezgininde satırın kime ait olduğu görünür.
 
-**Kayıt sayfaları:** `_plugins/listeler_sayfalari.rb` derleme anında D1'den okur (arama motorları için). İş akışı günde 4 kez yeniden derler; henüz derlenmemiş yeni kayıt `404.html` üzerinden gösterilir (o sırada HTTP durumu 404'tür, indekslenmez).
+- Yeni satıra ad kendiliğinden yazılır.
+- Üye adını profilinden değiştirdiğinde (ya da yönetici üye kartından değiştirdiğinde) site `veri-api-worker`'a bildirir ve tüm satırlar güncellenir.
+- Adı SQL ile doğrudan Supabase'te değiştirirsen, gece çalışan Cron ya da üyenin sonraki kullanımı güncelleştirir.
 
-**Açıklama biçimi:** `## Başlık`, `**kalın**`, `*italik*`, `- liste`, `1. liste`, `> alıntı`, `[metin](https://…)`, boş satır = yeni paragraf, baştaki boşluklar = girinti.
+`izleme-okuma-db` kayıtları üyelere ait olmadığı için bu sütun orada yoktur.
 
-**Yorum ayarları:** Panel › Yetki Ayarları › Özellikler › "Yorum ayarları". Blog, akademik, Listelerim ayrı ayrı; ACİL anahtarı hepsini durdurur.
+## 7. İzlediklerim / Okuduklarım
 
-**Geri yükleme:** Panel › İzleme ve Okuma Yönetimi › Yedek. Dosya seçilince önce önizleme çıkar; "Seçilenleri uygula" demeden hiçbir şey yazılmaz. Birebir aynı kayıt eklenmez, boş alanlar mevcut veriyi silmez.
+**GitHub panolarından ilk aktarım (bir kez, yalnızca yapmadıysan):** `d1/izleme-okuma` klasöründe
+```bash
+GITHUB_TOKEN=ghp_xxx node github-tasi.mjs     # classic PAT: repo + read:project
+npx wrangler d1 execute izleme-okuma-db --remote --file=schema.sql
+npx wrangler d1 execute izleme-okuma-db --remote --file=veri.sql
+```
+`veri.sql` ve `ham-yedek.json` dosyalarını siteye commit etme. İş bitince token'ı GitHub'dan iptal et ve Worker'larda `GITHUB_TOKEN` secret'ı kaldıysa sil.
+
+**Terminalsiz:** veritabanını panelden oluştur, iki Worker'a bağla, Panel › İzleme ve Okuma Yönetimi › **Yedek** ekranından `izleme-okuma-yedek.json` dosyasını geri yükle.
+
+**Önbellek:** okuma Worker'ı veriyi Cache API'de tutar; panelden yapılan değişiklik en geç ~1 dakikada görünür. `CACHE_SURUM` değişkeninin değerini değiştirmek önbelleği hemen sıfırlar.
+
+**Sütunlar:** Panel › İzleme ve Okuma Yönetimi › **Sütunlar**. Yalnızca boş sütun silinebilir.
+
+**Kayıt sayfaları:** her kaydın `/kayit/<izleme|okuma>/<no>/` sayfası site derlenirken oluşur. İş akışı günde 4 kez yeniden derler; henüz derlenmemiş kayıt `404.html` üzerinden gösterilir.
+
+**Geri yükleme:** dosya seçilince önce önizleme çıkar; "Seçilenleri uygula" demeden hiçbir şey yazılmaz. Birebir aynı kayıt eklenmez, boş alanlar mevcut veriyi silmez.
 
 **Kaybolan satır sonlarını onarma:** Aynı ekranda `izleme-okuma-yedek.json` dosyasını seç. "Yalnızca satır/boşluk farkı (onarım)" grubu varsayılan olarak güncellenir. "Aynı ad, farklı içerik" grubunu varsayılan "Atla" hâlinde bırakırsan sonradan yaptığın düzenlemeler korunur.
 
-## D1 sağlık, kota ve gezgin 
+## D1 sağlık, kota ve gezgin (24.12.2026)
 
-- **Sistem Durumu › D1 Veritabanı:** D1'e gerçekten yazıp geri okur; tablo/satır sayıları ve boyut gösterir.
-  Sınırlar (varsayılan: ücretsiz plan) panelden değiştirilir ve D1'de `sistem_limitleri` tablosunda saklanır.
-  Tablolar ilk açılışta kendiliğinden oluşur, SQL çalıştırman gerekmez.
-- Günlük okuma/yazma sayaçları için `sistem-yedek-worker`'da `CF_ACCOUNT_ID` ve `CF_API_TOKEN`
-  (Account Analytics: Read) gerekir (bkz. `04-cloudflare-secretlar.md`).
+- **Sistem Durumu › D1 Veritabanı:** her veritabanına yazıp geri okur; tablo/satır sayıları ve boyut gösterir. Sınırlar (varsayılan: ücretsiz plan) panelden değiştirilir.
 - **Sistem Yedeği › Depolama gezgini › D1 veritabanı:** tabloları yalnızca okur.
 - Güncellenen Worker'lar: `izleme-okuma-yonetim-worker`, `sistem-yedek-worker`, `r2-arsiv-worker`.
 
@@ -107,7 +123,7 @@ Supabase'teki eski satırlar kendiliğinden silinmez. Silmek için aşağıdaki 
 **Yedek:** Sistem Durumu › D1 Veritabanı › "HavaStil ve anahtar kasası" veya Sistem Yedeği › Dışa aktar. Geri yükleme yalnızca eksik satırları ekler.
 Yapay zekâ anahtarları yedekte şifreli durur.
 
-## Yorum yönetimi (migration 0201)
+## Yorum yönetimi (24.12.2026, migration 0201)
 
 Panel › Yorumlarım › **Yorum yönetimi**:
 - **Acil koruma ve yorum ayarları** (yalnızca Site Sahibi).
@@ -115,7 +131,7 @@ Panel › Yorumlarım › **Yorum yönetimi**:
 - Üyeyi 1, 7, 30 gün ya da süresiz yorumdan engelleme. Site Sahibi engellenemez; yöneticiyi yalnızca Site Sahibi engelleyebilir.
 - Gizli / görünen yorum süzgeci.
 
-## D1 `notlar`: Notlarım 
+## D1 `notlar`: Notlarım (25.12.2026)
 
 D1'e taşınan: not metinleri, klasörler (`notlar`) ve not kasası (`not_kasasi`). Metinler zaten tarayıcıda şifreli.
 Supabase'te **kalan**: not eki kayıtları (`not_ek_kayitlari`). R2 artık dosya temizliği ve kota bu kayıtlara bakar; taşınsaydı ekler "artık dosya" sanılabilirdi.

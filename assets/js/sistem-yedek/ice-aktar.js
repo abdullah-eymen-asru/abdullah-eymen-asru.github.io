@@ -424,7 +424,7 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
           const m = tur === 1 ? mod : "eksikleri";
           const top = rapor.tablolar[t.tablo] || { eklenen: 0, guncellenen: 0, atlanan: 0, hatali: 0, hatalar: [] };
           let hataliBu = 0;
-          const d1Tablo = !isDemoMode && (t.tablo === "notlar" || t.tablo === "not_kasasi");   // bu ikisi D1'de
+          const d1Tablo = !isDemoMode && ["notlar", "not_kasasi", "not_ek_kayitlari"].includes(t.tablo);   // bunlar D1'de
           const adim = d1Tablo ? 10 : SAYFA;
           for (let i = 0; i < t.satirlar.length; i += adim) {
             iptalKontrol();

@@ -57,11 +57,18 @@ export const TABLOLAR = {
       silindi_at: { tip: "zaman" }, created_at: { tip: "olusturma" }, updated_at: { tip: "guncelleme" },
     },
   },
+  // Not eklerinin kayıtları (dosyaların kendisi R2'de, şifreli). Anahtar yalnızca sahibinin klasörü olabilir: notlar/<uid>/<uuid>.
+  not_ek_kayitlari: {
+    vt: "notlar", yetki: "not_modulu_yetkili", anahtar: ["r2_key"], benzersiz: ["r2_key"], siniri: 20000,
+    denetle: (k, uid) => new RegExp(`^notlar/${uid}/[0-9a-f-]{36}$`, "i").test(k.r2_key),
+    sutunlar: { r2_key: metin(200, true), boyut_bayt: { tip: "tamsayi", vars: 0 }, created_at: { tip: "olusturma" } },
+  },
 };
 const ORTAK_SEMA = [
   `CREATE TABLE IF NOT EXISTS _tasinan (tablo TEXT NOT NULL, user_id TEXT NOT NULL, zaman TEXT NOT NULL, PRIMARY KEY (tablo, user_id))`,
   `CREATE TABLE IF NOT EXISTS _silinen (tablo TEXT NOT NULL, anahtar TEXT NOT NULL, PRIMARY KEY (tablo, anahtar))`,
   `CREATE TABLE IF NOT EXISTS sistem_saglik (id INTEGER PRIMARY KEY, zaman TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS _kullanicilar (user_id TEXT PRIMARY KEY, ad TEXT, guncelleme TEXT)`,
 ];
 export const SEMA = {
   icerik: [
@@ -74,6 +81,8 @@ export const SEMA = {
     `CREATE TABLE IF NOT EXISTS not_kasasi (user_id TEXT PRIMARY KEY, sema_ver INTEGER NOT NULL DEFAULT 1, kdf_alg TEXT NOT NULL DEFAULT 'PBKDF2-SHA256', kdf_iter INTEGER NOT NULL DEFAULT 600000, kdf_salt TEXT NOT NULL, dek_parola TEXT NOT NULL, dek_kurtarma TEXT, parola_tur TEXT NOT NULL DEFAULT 'giris', rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT)`,
     `CREATE TABLE IF NOT EXISTS notlar (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, ciphertext TEXT NOT NULL, iv TEXT NOT NULL, sema_ver INTEGER NOT NULL DEFAULT 1, rev INTEGER NOT NULL DEFAULT 1, silindi_at TEXT, created_at TEXT NOT NULL, updated_at TEXT)`,
     `CREATE INDEX IF NOT EXISTS notlar_kullanici_idx ON notlar (user_id, updated_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS not_ek_kayitlari (r2_key TEXT PRIMARY KEY, user_id TEXT NOT NULL, boyut_bayt INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS not_ek_kullanici_idx ON not_ek_kayitlari (user_id, created_at)`,
     ...ORTAK_SEMA,
   ],
 };
@@ -85,10 +94,57 @@ const semaHazir = new WeakSet();
 export async function baglan(env, vt) {
   const db = env[VERITABANLARI[vt]];
   if (!db) throw new Hata(500, `${VERITABANLARI[vt]} bağlantısı eklenmemiş.`, "ayar");
-  if (!semaHazir.has(db)) { await db.batch(SEMA[vt].map((q) => db.prepare(q))); semaHazir.add(db); }
+  if (!semaHazir.has(db)) { await db.batch(SEMA[vt].map((q) => db.prepare(q))); await adSutunuKur(db, vt); semaHazir.add(db); }
   return db;
 }
 const tablolari = (vt) => Object.keys(TABLOLAR).filter((t) => TABLOLAR[t].vt === vt);
+
+/* ------------------------------ kullanıcı adı ------------------------------
+ * Her veri tablosunda `kullanici_adi` sütunu vardır (D1 konsolunda ve gezginde okunur olsun diye). Ad tek yerden,
+ * `_kullanicilar` tablosundan gelir; tetikleyiciler hem yeni satıra yazar hem ad değişince tüm satırları günceller. */
+export function tetikSql(t) {
+  const yay = `BEGIN UPDATE ${t} SET kullanici_adi = NEW.ad WHERE user_id = NEW.user_id; END`;
+  return [
+    `CREATE TRIGGER IF NOT EXISTS ad_yaz_${t} AFTER INSERT ON ${t} BEGIN UPDATE ${t} SET kullanici_adi = (SELECT ad FROM _kullanicilar WHERE user_id = NEW.user_id) WHERE rowid = NEW.rowid; END`,
+    `CREATE TRIGGER IF NOT EXISTS ad_yeni_${t} AFTER INSERT ON _kullanicilar ${yay}`,
+    `CREATE TRIGGER IF NOT EXISTS ad_degisti_${t} AFTER UPDATE OF ad ON _kullanicilar ${yay}`,
+  ];
+}
+async function adSutunuKur(db, vt) {
+  const tetik = [];
+  for (const t of tablolari(vt)) {
+    const { results } = await db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all();
+    if (!results.some((s) => s.name === "kullanici_adi")) {
+      try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN kullanici_adi TEXT`).run(); }
+      catch (h) { if (!/duplicate column/i.test(String(h?.message))) throw h; }
+    }
+    tetik.push(...tetikSql(t));
+  }
+  await db.batch(tetik.map((q) => db.prepare(q)));
+}
+/** Verilen üyelerin güncel adını Supabase'ten okuyup bağlı tüm D1'lere yazar (değişmeyen ada hiç yazılmaz). */
+export async function adEsitle(env, idler) {
+  const liste = [...new Set(idler)].filter((x) => UUID.test(String(x)));
+  const adlar = [];
+  for (let i = 0; i < liste.length; i += 80) {
+    const r = await sb(env, `/rest/v1/profiles?id=in.(${liste.slice(i, i + 80).map(encodeURIComponent).join(",")})&select=id,full_name`);
+    if (!r.ok) return false;
+    adlar.push(...(await r.json()).map((p) => ({ u: p.id, a: (p.full_name || "").trim() || null })));
+  }
+  if (!adlar.length) return true;
+  for (const vt of Object.keys(VERITABANLARI)) {
+    if (!env[VERITABANLARI[vt]]) continue;
+    const db = await baglan(env, vt);
+    await db.prepare("INSERT INTO _kullanicilar (user_id, ad, guncelleme) SELECT json_extract(value,'$.u'), json_extract(value,'$.a'), ? FROM json_each(?) WHERE true ON CONFLICT (user_id) DO UPDATE SET ad = excluded.ad, guncelleme = excluded.guncelleme WHERE _kullanicilar.ad IS NOT excluded.ad")
+      .bind(new Date().toISOString(), JSON.stringify(adlar)).run();
+  }
+  return true;
+}
+const adBakildi = new Map(); // uid → son eşitleme (Worker örneği başına; en çok 10 dakikada bir Supabase'e sorulur)
+async function adTazele(env, uid) {
+  if (Date.now() - (adBakildi.get(uid) || 0) < 600_000) return;
+  try { if (await adEsitle(env, [uid])) adBakildi.set(uid, Date.now()); } catch (h) { console.error("ad eşitleme:", h); }
+}
 
 /* ------------------------------ Supabase ------------------------------ */
 const sb = (env, yol, ek = {}) => fetch(`${env.SUPABASE_URL}${yol}`, { ...ek, headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, ...(ek.headers || {}) } });
@@ -147,7 +203,7 @@ function hazirla(t, ham, uid) {
     }
     k[ad] = v;
   }
-  return k;
+  return t.denetle && !t.denetle(k, uid) ? null : k;
 }
 /** Satırları JSON parçaları hâlinde TEK sorguyla yazar (D1'in istek başına sorgu sınırına takılmaz). Dönüş: değişen satır sayısı. */
 async function topluYaz(db, tablo, satirlar, { uzerine = false, tasinaniAtla = false } = {}) {
@@ -170,8 +226,8 @@ async function topluYaz(db, tablo, satirlar, { uzerine = false, tasinaniAtla = f
     ? ` ON CONFLICT (${t.anahtar.join(",")}) DO UPDATE SET ${guncellenen.map((a) => `${a} = excluded.${a}`).join(", ")} WHERE ${tablo}.user_id = excluded.user_id`
     : " ON CONFLICT DO NOTHING";
   for (const p of parcalar) {
-    const r = await db.prepare(`INSERT INTO ${tablo} (${adlar.join(",")}) SELECT ${adlar.map((a) => `json_extract(value,'$.${a}')`).join(",")} FROM json_each(?) WHERE ${atla}${cakisma}`).bind(`[${p.join(",")}]`).run();
-    degisen += r.meta.changes || 0;
+    const r = await db.prepare(`INSERT INTO ${tablo} (${adlar.join(",")}) SELECT ${adlar.map((a) => `json_extract(value,'$.${a}')`).join(",")} FROM json_each(?) WHERE ${atla}${cakisma} RETURNING 1 AS x`).bind(`[${p.join(",")}]`).all();
+    degisen += r.results?.length || 0;   // meta.changes tetikleyicilerin yazdıklarını da sayar
   }
   return degisen;
 }
@@ -279,7 +335,7 @@ export async function sorguCalistir(db, uid, g) {
   if (g.islem === "update") {
     const kayit = {};
     for (const [ad, v] of Object.entries(g.veri || {})) {
-      if (ad === "user_id" || ad === "id" || (t.surumlu && (ad === "rev" || ad === "created_at"))) continue;
+      if (ad === "user_id" || ad === "kullanici_adi" || ad === "id" || t.anahtar.includes(ad) || (t.surumlu && (ad === "rev" || ad === "created_at"))) continue;
       sutunKontrol(t, ad); kayit[ad] = dogrula(ad, t.sutunlar[ad], v);
     }
     for (const [ad, kural] of Object.entries(t.sutunlar)) if (kural.tip === "guncelleme" && (t.surumlu || !(ad in kayit))) kayit[ad] = new Date().toISOString();
@@ -300,7 +356,8 @@ export async function sorguCalistir(db, uid, g) {
         if (ham?.[ad] !== undefined) kayit[ad] = dogrula(ad, kural, ham[ad]);
         else if (kural.zorunlu) throw new Hata(400, `${ad} boş olamaz.`, "23502");
       }
-      for (const ad of Object.keys(ham || {})) if (ad !== "user_id") sutunKontrol(t, ad);
+      for (const ad of Object.keys(ham || {})) if (ad !== "user_id" && ad !== "kullanici_adi") sutunKontrol(t, ad);
+      if (t.denetle && !t.denetle(kayit, uid)) throw new Hata(403, "Bu anahtar senin klasörüne ait değil.", "42501");
       if (t.sutunlar.id) kayit.id ||= crypto.randomUUID();
       if (t.sutunlar.created_at) kayit.created_at ||= new Date().toISOString();
       if (t.surumlu) { kayit.rev = 1; kayit.updated_at = kayit.created_at; }
@@ -395,7 +452,7 @@ export async function artikTemizle(env) {
   for (const vt of Object.keys(VERITABANLARI)) {
     if (!env[VERITABANLARI[vt]]) continue;
     const db = await baglan(env, vt);
-    const adlar = [...tablolari(vt), "_tasinan"];
+    const adlar = [...tablolari(vt), "_tasinan", "_kullanicilar"];
     const { results } = await db.prepare(adlar.map((t) => `SELECT user_id FROM ${t}`).join(" UNION ")).all();
     const idler = (results || []).map((r) => r.user_id);
     const silinecek = [];
@@ -410,6 +467,8 @@ export async function artikTemizle(env) {
     if (silinecek.length > 1 && silinecek.length === idler.length) return { silinen: toplam, hata: "Hiçbir profil bulunamadı; güvenlik için silinmedi." };
     if (silinecek.length) await db.batch(adlar.map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(silinecek))));
     toplam += silinecek.length;
+    // Gece eşitlemesi: panelden/SQL'den değiştirilen adlar da yakalanır.
+    await adEsitle(env, idler.filter((x) => !silinecek.includes(x)));
   }
   return { silinen: toplam };
 }
@@ -439,9 +498,12 @@ const ASIL_ISLEYICI = {
         }
         const db = await baglan(env, t.vt);
         await tasi(env, db, govde.tablo, o.uid);
+        await adTazele(env, o.uid);
         return json(await sorguCalistir(db, o.uid, govde));
       }
       const sahip = await sahipMi(env, o.uid);
+      // Ad değişince site bunu hemen çağırır; Site Sahibi başka bir üye için de çağırabilir.
+      if (yol === "/ad-esitle" && govde) return json({ ok: await adEsitle(env, [sahip && govde.uid ? govde.uid : o.uid]) });
       const vt = url.searchParams.get("vt") || "icerik";
       if (!Object.hasOwn(VERITABANLARI, vt)) throw new Hata(400, "Geçersiz veritabanı.");
       if (yol === "/yedek") {
@@ -456,7 +518,7 @@ const ASIL_ISLEYICI = {
         if (!(await yetkiSor(env, o, "kilitli_kasa_temizleme_yetkili"))) throw new Hata(403, "Bu işlem için yetkin yok.", "42501");
         const db = await baglan(env, "notlar");
         if (yol === "/kasa-listesi") {
-          const { results } = await db.prepare("SELECT k.user_id, k.created_at AS kasa_tarihi, (SELECT COUNT(*) FROM notlar n WHERE n.user_id = k.user_id) AS not_sayisi FROM not_kasasi k WHERE k.user_id <> ?").bind(o.uid).all();
+          const { results } = await db.prepare("SELECT k.user_id, k.created_at AS kasa_tarihi, (SELECT COUNT(*) FROM notlar n WHERE n.user_id = k.user_id) AS not_sayisi, (SELECT COUNT(*) FROM not_ek_kayitlari e WHERE e.user_id = k.user_id) AS ek_sayisi, (SELECT COALESCE(SUM(boyut_bayt),0) FROM not_ek_kayitlari e WHERE e.user_id = k.user_id) AS ek_bayt FROM not_kasasi k WHERE k.user_id <> ?").bind(o.uid).all();
           const uygun = [];                                  // yönetici, başka yöneticinin / sahibin kasasını göremez
           for (const k of (results || []).slice(0, 40)) if (await yetkiSor(env, o, "_kilitli_kasa_hedef_uygun_mu", { p_user: k.user_id })) uygun.push(k);
           return json({ kasalar: uygun });
@@ -464,7 +526,8 @@ const ASIL_ISLEYICI = {
         const hedef = String(govde.hedef || "");
         if (!UUID.test(hedef) || hedef === o.uid) throw new Hata(400, "Geçersiz hedef.");
         if (!(await yetkiSor(env, o, "_kilitli_kasa_hedef_uygun_mu", { p_user: hedef }))) throw new Hata(403, "Bu kasayı temizleme yetkin yok.", "42501");
-        await tasi(env, db, "notlar", hedef); await tasi(env, db, "not_kasasi", hedef);
+        await tasi(env, db, "notlar", hedef); await tasi(env, db, "not_kasasi", hedef); await tasi(env, db, "not_ek_kayitlari", hedef);
+        await sorguCalistir(db, hedef, { tablo: "not_ek_kayitlari", islem: "delete" });
         const n = await sorguCalistir(db, hedef, { tablo: "notlar", islem: "delete" });
         await sorguCalistir(db, hedef, { tablo: "not_kasasi", islem: "delete" });
         return json({ not: n.veri.length });

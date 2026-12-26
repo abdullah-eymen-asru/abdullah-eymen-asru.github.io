@@ -6,6 +6,7 @@
  * görünür) — bu yüzden "veri gelmedi" durumunu "erişimin yok" olarak
  * ele alıyoruz.
  */
+import { bicimleHtml } from "./core/metin-bicimi.js";
 import { worker } from "./r2-arsiv/ortak.js";
 import { supabase, escapeHtml } from "./core/supabase-client.js";
 import { requireAuth } from "./auth/auth-guard.js";
@@ -229,23 +230,7 @@ async function renderDownloadButton(contentId, filePath) {
  * bugfix notu — birebir aynı düzeltme (H1-H4 hepsi tanınıyor).
  */
 function basitMarkdown(md) {
-  const esc = escapeHtml(md);
-  return esc
-    .split(/\n{2,}/)
-    .map((blok) => {
-      const baslikEslesme = blok.match(/^(#{1,4})[ \t]+(.+)$/);
-      if (baslikEslesme) {
-        const seviye = baslikEslesme[1].length;
-        return `<h${seviye}>${baslikEslesme[2]}</h${seviye}>`;
-      }
-      let satir = blok
-        .replaceAll(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-        .replaceAll(/\*(.+?)\*/g, "<em>$1</em>")
-        .replaceAll(/\[(.+?)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-        .replaceAll(/\n/g, "<br>");
-      return `<p>${satir}</p>`;
-    })
-    .join("\n");
+  return bicimleHtml(md, { enUstBaslik: 1 }); // panelin editörüyle AYNI gösterici
 }
 
 init();

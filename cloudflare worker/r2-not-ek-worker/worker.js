@@ -32,6 +32,7 @@
  *   SUPABASE_ANON_KEY   assets/js/core/supabase-client.js'teki herkese açık anon key (Text)
  *   KOTA_BAYT           (opsiyonel) varsayılan 524288000 (500 MB)               (Text)
  * R2 Binding:  NOT_EK_BUCKET  → bir R2 bucket'ı (önerilen: yeni, ayrı bir bucket)
+ * D1 Binding:  NOTLAR_DB      → D1 `notlar` (veri-api-worker ile AYNI veritabanı; ek kayıtları/kota)
  *
  * NEDEN service_role YOK?  Worker, kullanıcının KENDİ jetonuyla Supabase'e soru sorar;
  * profil ve kota sorguları RLS'ten geçer (0056 migration'ı: sadece kendi satırın).
@@ -57,6 +58,20 @@ function json(govde, durum, cors) {
   });
 }
 
+/** Kota: ek kayıtları D1 `notlar`dadır; henüz taşınmamış eski satırlar Supabase'ten okunur (aynı anahtar iki kez sayılmaz). */
+async function kullanilanBayt(env, servis, uid) {
+  const boyutlar = new Map();
+  const kr = await fetch(`${env.SUPABASE_URL}/rest/v1/not_ek_kayitlari?user_id=eq.${uid}&select=r2_key,boyut_bayt`, { headers: servis });
+  for (const k of kr.ok ? await kr.json() : []) boyutlar.set(k.r2_key, Number(k.boyut_bayt || 0));
+  try {
+    const silinen = await env.NOTLAR_DB.prepare("SELECT anahtar FROM _silinen WHERE tablo = 'not_ek_kayitlari' AND anahtar LIKE ?").bind(`%|${uid}`).all();
+    for (const x of silinen.results || []) boyutlar.delete(x.anahtar.split("|")[0]);
+    const d1 = await env.NOTLAR_DB.prepare("SELECT r2_key, boyut_bayt FROM not_ek_kayitlari WHERE user_id = ?").bind(uid).all();
+    for (const k of d1.results || []) boyutlar.set(k.r2_key, Number(k.boyut_bayt || 0));
+  } catch (h) { if (!/no such table/i.test(String(h?.message))) throw h; }
+  return [...boyutlar.values()].reduce((t, b) => t + b, 0);
+}
+
 const ASIL_ISLEYICI = {
   async fetch(istek, env) {
     const origin = istek.headers.get("Origin") || "";
@@ -73,8 +88,8 @@ const ASIL_ISLEYICI = {
     if (!["GET", "PUT", "DELETE"].includes(istek.method)) return json({ error: "Desteklenmeyen yöntem." }, 405, cors);
     if (!izinli) return json({ error: "Erişim reddedildi: yetkisiz Origin." }, 403, cors);
 
-    if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || !env.NOT_EK_BUCKET) {
-      return json({ error: "Worker yapılandırması eksik (SUPABASE_URL, SUPABASE_ANON_KEY, NOT_EK_BUCKET)." }, 500, cors);
+    if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || !env.NOT_EK_BUCKET || !env.NOTLAR_DB) {
+      return json({ error: "Worker yapılandırması eksik (SUPABASE_URL, SUPABASE_ANON_KEY, NOT_EK_BUCKET, NOTLAR_DB)." }, 500, cors);
     }
 
     // --- 1) Anahtar biçimi ---
@@ -150,11 +165,7 @@ const ASIL_ISLEYICI = {
 
       // Kota: kayıtlı toplam + bu dosya
       const kota = parseInt(env.KOTA_BAYT || "", 10) || VARSAYILAN_KOTA;
-      const kr = await fetch(`${env.SUPABASE_URL}/rest/v1/not_ek_kayitlari?user_id=eq.${kullaniciId}&select=boyut_bayt`, {
-        headers: servis,
-      });
-      const kayitlar = kr.ok ? await kr.json() : [];
-      const toplam = kayitlar.reduce((t, k) => t + Number(k.boyut_bayt || 0), 0);
+      const toplam = await kullanilanBayt(env, servis, kullaniciId);
       if (toplam + bildirilen > kota) {
         return json({ error: `Ek depolama kotan doldu (${Math.round(kota / 1048576)} MB). Eski ekleri sil.` }, 413, cors);
       }
@@ -247,7 +258,7 @@ export default {
     if (istek.method === "GET" && new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik") {
       const origin = istek.headers.get("Origin") || "";
       const secretlar = {};
-      for (const ad of ['SUPABASE_URL', 'SUPABASE_ANON_KEY']) secretlar[ad] = !!env[ad];
+      for (const ad of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'NOTLAR_DB', 'NOT_EK_BUCKET']) secretlar[ad] = !!env[ad];
       return new Response(JSON.stringify({ ok: true, ad: "r2-not-ek-worker", kapali: await wkKapaliMi(), secretlar }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },

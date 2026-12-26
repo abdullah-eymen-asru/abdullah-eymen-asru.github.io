@@ -31,6 +31,7 @@
  * _includes/hakkimda-icerik.md dosyasından, doğrudan koda dokunarak
  * güncellenir.
  */
+import { editorKur } from "./listeler/metin-editoru.js";
 import { supabase, escapeHtml, kucukHarfeCevirTr, kullaniciAramayaUyuyorMu, rolEtiketi, showMessage } from "./core/supabase-client.js";
 import { tekKanal } from "./core/realtime.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
@@ -430,6 +431,7 @@ function turkiyeSaatindenIsoyeCevir(datetimeLocalDegeri) {
 /* ---------------------------------------------------------------------- */
 function wireContentForm() {
   const form = document.getElementById("icerik-form");
+  editorKur(form?.elements.body_md);
   const msg = document.getElementById("icerik-message");
   const iptalBtn = document.getElementById("icerik-duzenle-iptal-btn");
 
@@ -591,6 +593,7 @@ async function loadContents() {
       form.title.value = c.title;
       form.slug.value = c.slug;
       form.summary.value = c.summary ?? "";
+      if (form.body_md.hidden) form.body_md.parentElement.querySelector(".me-gor")?.click();
       form.body_md.value = c.body_md ?? "";
       form.harici_dosya_url.value = c.harici_dosya_url ?? "";
       document.dispatchEvent(new CustomEvent("ozel-icerik:duzenle", { detail: { id: c.id } }));   // R2 ekleri paneli (0131) mevcut ekleri yükler

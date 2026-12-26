@@ -290,7 +290,7 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
         // Not metinleri ve kasa D1'de: "Yorumlarım ve notlarım" seçildiyse oradan da silinir (tam silmede günlük temizlik yapar).
         if (sonuc.kismi && kapsam.yorumlar_notlar) {
           const { d1 } = await import("../core/d1-veri.js");
-          const { error: d1Hata } = await d1.from("notlar").delete();
+          const d1Hata = (await d1.from("notlar").delete()).error || (await d1.from("not_ek_kayitlari").delete()).error;
           if (d1Hata) window.alert(`Diğer veriler silindi ancak not metinleri silinemedi: ${d1Hata.message}. Notlarım sayfasından silebilir ya da işlemi tekrarlayabilirsin.`);
         }
         sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi, askida: !!sonuc.askida, otomatik_silme_tarihi: sonuc.otomatik_silme_tarihi || null });

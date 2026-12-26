@@ -1536,9 +1536,6 @@ main.wrap.wrap--genis { max-width: 1240px; }
 .scroll-list td:nth-child(n+3):last-child {
   border-bottom: none;
 }
-.scroll-list td.hucre-bos { display: none; }
-/* son GÖRÜNEN hücrenin alt çizgisi (sonraki hücreler boş olduğunda) */
-.scroll-list td:nth-child(n+3):not(.hucre-bos):has(~ td.hucre-bos:last-child):not(:has(~ td:not(.hucre-bos))) { border-bottom: none; }
 .scroll-list td:nth-child(n+3)::before {
   content: attr(data-label);
   color: var(--muted);
@@ -2633,3 +2630,14 @@ html.gk-kilitli body > :not(.gk-govde) { visibility: hidden; }
 .eng-koruma-kopya { min-height: 40px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .eng-koruma-gecici { position: fixed; left: -9999px; top: 0; }
 @media (max-width: 560px) { .eng-koruma-oge { grid-template-columns: 1fr auto; } .eng-koruma-ad { grid-column: 1 / -1; } }
+
+/* Markdown gövdesi: panel editörünün ürettiği öğeler (core/metin-bicimi.js) */
+.markdown-body img, .project-body img { max-width: 100%; height: auto; }
+.markdown-body pre, .project-body pre { overflow-x: auto; }
+.markdown-body .md-tablo, .project-body .md-tablo { overflow-x: auto; }
+.markdown-body .md-tablo table, .project-body .md-tablo table { border-collapse: collapse; }
+.markdown-body .md-tablo :is(th, td), .project-body .md-tablo :is(th, td) { border: 1px solid #8886; padding: .35rem .6rem; text-align: left; }
+.markdown-body ul.md-gorev, .project-body ul.md-gorev { list-style: none; padding-left: .25rem; }
+
+/* Girilmemiş liste alanı */
+.bos-deger { color: var(--muted); opacity: .7; }

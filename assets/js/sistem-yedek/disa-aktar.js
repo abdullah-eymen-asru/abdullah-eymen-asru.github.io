@@ -54,7 +54,7 @@ function insertSatirlari(tablo, kolonlar, satirlar) {
 
 /* Not metinleri ve not kasası artık Cloudflare D1'de (veri-api-worker). Yedek bu iki tabloyu oradan okur; Worker yanıt vermezse
    yedek SESSİZCE eksik kalmaz, hata verir. `uyeler`: undefined = yalnız kendi, "hepsi" ya da üye kimlikleri (yalnız Site Sahibi). */
-const D1_TABLOLARI = new Set(["notlar", "not_kasasi"]);
+const D1_TABLOLARI = new Set(["notlar", "not_kasasi", "not_ek_kayitlari"]);
 async function d1Sayfalar(tablo, uyeler, sinyal, her) {
   const adet = tablo === "notlar" ? 25 : 300;
   for (let ofset = 0, toplam = 0; ; ofset += adet) {

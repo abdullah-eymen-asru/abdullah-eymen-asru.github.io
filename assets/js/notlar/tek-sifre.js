@@ -43,9 +43,7 @@ export async function bosKasaBaslat() {
   const uid = data?.session?.user?.id;
   if (!uid) throw new Error("Oturum gerekli.");
   for (const tablo of ["not_ek_kayitlari", "notlar", "not_kasasi"]) {
-    // Not metinleri ve kasa D1'de; ek dosya kayıtları Supabase'te (R2 temizliği ve kota oradan okur).
-    const istemci = tablo === "not_ek_kayitlari" ? supabase : d1;
-    const { error } = await istemci.from(tablo).delete().eq("user_id", uid);
+    const { error } = await d1.from(tablo).delete().eq("user_id", uid);
     if (error) throw new Error(`Kasa sıfırlanamadı (${tablo}): ${error.message}`);
   }
   await Kasa.tumAnahtarlariTemizle();

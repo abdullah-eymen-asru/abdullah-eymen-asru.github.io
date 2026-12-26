@@ -61,6 +61,8 @@
  *   AKADEMIK_BUCKET → Akademik Kütüphane kovası   (akademik_kutuphane_worker ile AYNI kova)
  *   ARSIV_BUCKET    → Dosya Yöneticisi kovası      (r2_arsiv_worker'daki MY_R2_BUCKET ile AYNI kova)
  *   NOT_EK_BUCKET   → Not ekleri kovası            (r2_not_ek_worker ile AYNI kova)
+ * D1 Binding:
+ *   NOTLAR_DB       → D1 `notlar` (veri-api-worker'daki NOTLAR_DB ile AYNI veritabanı): not eki kayıtları orada.
  * -----------------------------------------------------------------------
  */
 
@@ -288,7 +290,42 @@ async function uyeTemizle(env, kimlik, istek, cors, servisYetkili) {
       imlec = l.cursor;
     }
   }
+  if (kapsam.notek && env.NOTLAR_DB) await d1EkSil(env, "user_id = ?", hedef);
   return json({ ok: true, silinen, bagsiz }, 200, cors);
+}
+
+/* ------------------------- Not eki kayıtları artık D1 `notlar` içinde ------------------------- */
+// NOTLAR_DB bağlıyken Supabase'teki yanıtlar D1 ile birleştirilir; aksi halde D1'e yazılmış ekler "kayıtsız/yetim" görünürdü.
+async function d1Ek(env, sql, ...degerler) {
+  try { return (await env.NOTLAR_DB.prepare(sql).bind(...degerler).all()).results || []; }
+  catch (h) { if (/no such table/i.test(String(h?.message))) return []; throw h; } // veri-api-worker henüz tabloyu oluşturmadıysa D1'de kayıt da yoktur
+}
+const d1EkKayitlari = async (env, anahtarlar) => new Map((await d1Ek(env, "SELECT r2_key, user_id FROM not_ek_kayitlari WHERE r2_key IN (SELECT value FROM json_each(?))", JSON.stringify(anahtarlar))).map((x) => [x.r2_key, x.user_id]));
+async function d1EkSil(env, sart, deger) {
+  // _silinen işareti: Supabase'ten taşıma silinen kaydı geri getirmesin.
+  await d1Ek(env, `INSERT OR IGNORE INTO _silinen (tablo, anahtar) SELECT 'not_ek_kayitlari', r2_key || '|' || user_id FROM not_ek_kayitlari WHERE ${sart}`, deger);
+  await d1Ek(env, `DELETE FROM not_ek_kayitlari WHERE ${sart}`, deger);
+}
+
+/** Kilitli not kasası: üyenin R2 eklerini siler, sonra Supabase'teki eski satırları ve denetim kaydını işler (D1'deki satırları panel veri-api-worker'a sildirir). */
+async function kasaTemizle(env, kimlik, istek, cors) {
+  let g;
+  try { g = await istek.json(); } catch { return json({ error: "Geçersiz gövde." }, 400, cors); }
+  const hedef = String(g?.hedef || "");
+  if (!UUID_DESENI.test(hedef)) return json({ error: "Geçersiz hedef." }, 400, cors);
+  const h = await rpc(env, kimlik, "kilitli_kasa_temizleme_hazirla", { p_user: hedef }); // yetki denetimi burada
+  if (h.hata) return json({ error: h.hata }, yetkisizMi(h.durum) ? 403 : 502, cors);
+  if (!env.NOT_EK_BUCKET) return json({ error: "NOT_EK_BUCKET bağlantısı eklenmemiş; hiçbir şey silinmedi." }, 500, cors);
+  let silinen = 0, imlec;
+  for (let tur = 0; tur < 15; tur++) {
+    const l = await env.NOT_EK_BUCKET.list({ prefix: `notlar/${hedef}/`, limit: 1000, cursor: imlec });
+    if (l.objects.length) { await env.NOT_EK_BUCKET.delete(l.objects.map((o) => o.key)); silinen += l.objects.length; }
+    if (!l.truncated) break;
+    imlec = l.cursor;
+  }
+  const s = await rpc(env, kimlik, "kilitli_kasa_temizle", { p_user: hedef });
+  if (s.hata) return json({ error: s.hata }, 502, cors);
+  return json({ ok: true, not: s.veri?.not ?? 0, ek: s.veri?.ek ?? 0, r2_silinen: silinen }, 200, cors);
 }
 
 /* ------------------------- v2: owner uç noktaları (migration 0081) ------------------------- */
@@ -332,6 +369,7 @@ async function r2Gezgin(env, kimlik, url, cors) {
   if (anahtarlar.length) {
     const s = await rpc(env, kimlik, "sistem_r2_kayit_durumu", { p_kaynak: kaynak, p_anahtarlar: anahtarlar });
     if (!s.hata) durum = s.veri || {};
+    if (kaynak === "notek" && env.NOTLAR_DB) for (const [k, uye] of await d1EkKayitlari(env, anahtarlar)) durum[k] = { ...durum[k], kayitli: true, sahip: durum[k]?.sahip || uye, sifreli: true };
   }
   return json({
     kaynak,
@@ -391,6 +429,7 @@ async function r2Sil(env, kimlik, istek, cors) {
 
   const h = await rpc(env, kimlik, "sistem_r2_silme_hazirla", { p_kaynak: kaynak, p_anahtarlar: liste, p_islem: islem });
   if (h.hata) return json({ error: h.hata }, yetkisizMi(h.durum) ? 403 : 502, cors);
+  if (kaynak === "notek" && env.NOTLAR_DB) await d1EkSil(env, "r2_key IN (SELECT value FROM json_each(?))", JSON.stringify(liste));
 
   try {
     await kova.delete(liste);
@@ -457,7 +496,14 @@ async function uyeYukle(env, kimlik, istek, url, cors) {
   if (boy > ust) return json({ error: `Dosya ${Math.round(boy / 1048576)} MB; yükleme sınırı ${Math.round(ust / 1048576)} MB.` }, 413, cors);
   const iz = await rpc(env, kimlik, "uye_r2_yukleme_izinli_mi", { p_kaynak: kaynak, p_anahtar: anahtar });
   if (iz.hata) return json({ error: iz.hata }, yetkisizMi(iz.durum) ? 403 : 502, cors);
-  if (iz.veri !== true) return json({ error: "Bu dosya için kaydın yok: önce tablolar geri yüklenmeli (kayıt olmadan dosya yazılmaz)." }, 403, cors);
+  let izinli = iz.veri === true;
+  if (!izinli && kaynak === "notek" && env.NOTLAR_DB) {
+    // Ek kaydı D1'de: oturum sahibi doğrulanır ve anahtar onun kendi kaydıysa izin verilir.
+    const u = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: kimlik } });
+    const uid = u.ok ? (await u.json())?.id : null;
+    izinli = !!uid && anahtar.startsWith(`notlar/${uid}/`) && (await d1EkKayitlari(env, [anahtar])).get(anahtar) === uid;
+  }
+  if (!izinli) return json({ error: "Bu dosya için kaydın yok: önce tablolar geri yüklenmeli (kayıt olmadan dosya yazılmaz)." }, 403, cors);
   const { kova, hata } = kaynakKovasi(env, kaynak, cors);
   if (hata) return hata;
   if (mod === "eksikleri" && (await kova.head(anahtar))) return json({ ok: true, durum: "atlandi" }, 200, cors);
@@ -858,6 +904,7 @@ async function hayaletTara(env, kimlik, url, cors) {
   const { kova, hata } = kaynakKovasi(env, kaynak, cors);
   if (hata) return hata;
   const imlec = url.searchParams.get("c") || undefined;
+  if (kaynak === "notek" && !env.NOTLAR_DB) return json({ error: "Not eki taraması için sistem-yedek-worker'a NOTLAR_DB (D1 notlar) bağlantısı ekle; kayıtlar artık orada. Eklenmeden taranırsa kullanımdaki dosyalar yetim görünürdü." }, 500, cors);
   const l = await kova.list({ limit: 500, cursor: imlec });
   const sinir = Date.now() - 24 * 3600 * 1000;
   const aday = l.objects.filter((o) => anahtarSilinebilirMi(kaynak, o.key) && new Date(o.uploaded).getTime() < sinir);
@@ -866,12 +913,18 @@ async function hayaletTara(env, kimlik, url, cors) {
     const r = await rpc(env, kimlik, "sistem_r2_bilinmeyenleri", { p_kaynak: kaynak, p_anahtarlar: aday.map((o) => o.key) });
     if (r.hata) return json({ error: r.hata }, yetkisizMi(r.durum) ? 403 : 502, cors);
     const set = new Set(r.veri || []);
+    if (kaynak === "notek" && set.size) for (const k of (await d1EkKayitlari(env, [...set])).keys()) set.delete(k);
     const bilinmeyen = aday.filter((o) => set.has(o.key));
     // "Neden artık dosya?" gerekçesi: sahibin hesabı/kasası var mı? (migration 0107; yoksa gerekçe genel kalır, tarama bozulmaz)
     const kanit = new Map();
     if (bilinmeyen.length) {
       const k = await rpc(env, kimlik, "sistem_r2_artik_aciklama", { p_kaynak: kaynak, p_anahtarlar: bilinmeyen.map((o) => o.key) });
       if (!k.hata && Array.isArray(k.veri)) for (const x of k.veri) kanit.set(x.anahtar, x);
+      // Not kasası da D1'de: "kasa yok" gerekçesi oraya göre verilir.
+      if (kaynak === "notek") {
+        const kasali = new Set((await d1Ek(env, "SELECT user_id FROM not_kasasi")).map((x) => x.user_id));
+        for (const x of kanit.values()) if (kasali.has(x.sahip_id)) x.kasa_var = true;
+      }
     }
     hayalet = bilinmeyen.map((o) => ({ anahtar: o.key, boyut: o.size, yuklenme: o.uploaded, ...artikNeden(kaynak, kanit.get(o.key)) }));
   }
@@ -980,6 +1033,7 @@ export default {
         ok: true,
         kaynaklar: Object.fromEntries(Object.entries(KAYNAKLAR).map(([k, b]) => [k, !!env[b]])),
         github: !!(env.GITHUB_OWNER && env.GITHUB_REPO),
+        secretlar: Object.fromEntries(["CF_ACCOUNT_ID", "CF_API_TOKEN", "CF_WORKERS_TOKEN", "GITHUB_PAT", "GITHUB_OWNER", "GITHUB_REPO", "NOTLAR_DB", "SUPABASE_URL", "SUPABASE_ANON_KEY"].map((ad) => [ad, !!env[ad]])),
       }, 200, cors);
     }
 

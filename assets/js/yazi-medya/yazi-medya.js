@@ -12,6 +12,7 @@ import { dosyalariTopla, kuyrukKur } from "../r2-arsiv/yukleme.js";
 import { worker, boyutYaz } from "../r2-arsiv/ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
 import { anaSiteUrl, yedekSiteUrl } from "../core/site-adresleri.js";
+import { editorKur } from "../listeler/metin-editoru.js";
 
 const GH = anaSiteUrl(), PAGES = yedekSiteUrl() || GH; // adresler _config.yml'den (meta) gelir
 const REZERVE = new Set(["assets", "panel", "icerik", "kurumsal", "blog", "d", "m", "feed", "sitemap", "robots", "api", "auth", "giris", "kayit", "projeler", "akademik", "iletisim"]);
@@ -33,18 +34,25 @@ const ikon = (ad) => (gorselMi(ad) ? "🖼️" : pdfMi(ad) ? "📕" : veriMi(ad)
 function el(etiket, sinif, metin) { const e = document.createElement(etiket); if (sinif) e.className = sinif; if (metin != null) e.textContent = metin; return e; }
 function dugme(metin, sinif, tikla, oz = {}) { const b = el("button", `ym-btn ${sinif || ""}`.trim(), metin); b.type = "button"; for (const [k, v] of Object.entries(oz)) b.setAttribute(k, v); if (tikla) b.addEventListener("click", tikla); return b; }
 
-async function kur() {
-  const govde = document.getElementById("ic-body");
-  if (!govde || document.getElementById("ym-panel")) return;
-  const baslikGirdi = document.getElementById("ic-title"), slugGirdi = document.getElementById("ic-slug");
-  const pdfAlani = document.getElementById("ic-pdf-url"), veriAlani = document.getElementById("ic-veri-url");
+/**
+ * @param {{govde: HTMLTextAreaElement, liste?: boolean, baslikId: string, slugId?: string}} ayar
+ * liste=true: İzlediklerim/Okuduklarım açıklaması — aynı panel, metne düz Markdown (![..](/m/…)) ekler; açılınca yüklenir.
+ */
+async function kur({ govde, liste: listeModu = false, baslikId, slugId }) {
+  if (!govde || govde.dataset.ymPanel) return;
+  govde.dataset.ymPanel = "1";
+  const baslikGirdi = document.getElementById(baslikId), slugGirdi = slugId ? document.getElementById(slugId) : null;
+  const pdfAlani = listeModu ? null : document.getElementById("ic-pdf-url"), veriAlani = listeModu ? null : document.getElementById("ic-veri-url");
+  const KOK = listeModu ? "Listeler" : "Yazılar";
+  const turAd = listeModu ? "kayıt" : "yazı";
+  const toolbar = editorKur(govde);
 
   // Transkript aracından "Taslağa aktar": başlık ve metin forma yazılır (bir kez)
-  try { const ob = JSON.parse(sessionStorage.getItem("gy_onbilgi") || "null"); if (ob) { sessionStorage.removeItem("gy_onbilgi");
+  try { const ob = listeModu ? null : JSON.parse(sessionStorage.getItem("gy_onbilgi") || "null"); if (ob) { sessionStorage.removeItem("gy_onbilgi");
     if (baslikGirdi && !baslikGirdi.value) { baslikGirdi.value = ob.baslik || ""; baslikGirdi.dispatchEvent(new Event("input", { bubbles: true })); }
     if (!govde.value) { govde.value = ob.govde || ""; govde.dispatchEvent(new Event("input", { bubbles: true })); } } } catch { /* yok say */ }
-  const panel = el("details", "ym-panel"); panel.id = "ym-panel"; panel.open = true;
-  panel.append(el("summary", "ym-ozet", "📎 Yazı Medyası (R2) — görsel, PDF, veri seti ve her tür dosya"));
+  const panel = el("details", "ym-panel"); panel.id = listeModu ? `ym-panel-${govde.id}` : "ym-panel"; panel.open = !listeModu;
+  panel.append(el("summary", "ym-ozet", `📎 ${listeModu ? "Açıklama" : "Yazı"} Medyası (R2) — görsel, PDF, veri seti ve her tür dosya`));
   const ic = el("div", "ym-ic"); panel.append(ic);
   const mesaj = el("p", "ym-mesaj"); mesaj.setAttribute("role", "status"); mesaj.setAttribute("aria-live", "polite");
   const bildir = (m, hata = false) => { mesaj.textContent = m || ""; mesaj.classList.toggle("ym-hata", !!hata); if (m) mesaj.scrollIntoView?.({ block: "nearest" }); };
@@ -59,8 +67,9 @@ async function kur() {
   const metindenAnahtar = () => (/data-r2="([a-z0-9][a-z0-9-]{0,119})\//.exec(govde.value) || /\]\(\/m\/([a-z0-9][a-z0-9-]{0,119})\//.exec(govde.value) || /\/m\/([a-z0-9][a-z0-9-]{0,119})\/[A-Za-z0-9]/.exec(govde.value) || [])[1] || "";
   function yerGuncelle() {
     const m = metindenAnahtar();
-    if (!anahtarElle) anahtarGirdi.value = m || anahtarYap(slugGirdi?.value || baslikGirdi?.value || "");
-    yerBilgi.textContent = klasorAdi() ? `📁 Kayıt yeri: Arşiv › Yazılar › ${klasorAdi()}   ·   🔗 Adres: …/${anahtar() || "yazi-adresi"}/dosya-adi` : "Önce yazının başlığını yaz. Dosyalar o başlıkla bir klasöre kaydedilir.";
+    const turetilen = anahtarYap(slugGirdi?.value || baslikGirdi?.value || "");
+    if (!anahtarElle) anahtarGirdi.value = m || (listeModu && turetilen ? anahtarYap(`liste-${turetilen}`) : turetilen);
+    yerBilgi.textContent = klasorAdi() ? `📁 Kayıt yeri: Arşiv › ${KOK} › ${klasorAdi()}   ·   🔗 Adres: …/${anahtar() || "yazi-adresi"}/dosya-adi` : "Önce yazının başlığını yaz. Dosyalar o başlıkla bir klasöre kaydedilir.";
   }
   anahtarGirdi.addEventListener("input", () => { anahtarElle = true; anahtarGirdi.value = anahtarYap(anahtarGirdi.value); yerGuncelle(); listeYenile(); });
   [baslikGirdi, slugGirdi].forEach((g) => { g?.addEventListener("input", yerGuncelle); g?.addEventListener("change", () => { yerGuncelle(); listeYenile(); }); });
@@ -75,14 +84,14 @@ async function kur() {
   const kuyrukListe = el("ul", "ym-kuyruk"), kuyrukOzet = el("p", "ym-soluk"), kuyrukTemizle = dugme("Temizle", "ym-kucuk"); kuyrukOzet.hidden = true; kuyrukTemizle.hidden = true;
   let kuyruk = null;
   const kuyrukHazirla = () => kuyruk ||= kuyrukKur({ liste: kuyrukListe, ozet: kuyrukOzet, temizleBtn: kuyrukTemizle,
-    baglam: () => ({ yukleyebilir: true, klasor: "Yazılar/", sifreli: false, alicilar: [], uid: null }),
+    baglam: () => ({ yukleyebilir: true, klasor: `${KOK}/`, sifreli: false, alicilar: [], uid: null }),
     bitti: async () => { const b = bekleyen; bekleyen = null; try { const yeni = await kaydetYuklenenleri(b?.adlar); b?.cozum?.(yeni); } catch (h) { bildir(trHata(h), true); b?.cozum?.([]); } } });
   /** Dosyaları R2'ye yükler ve yazıya bağlar. adlar: Map(orijinal dosya adı → istenen adres adı). Çözüm: yeni kayıtlar. */
   async function yukleVeKaydet(dosyalar, adlar) {
     if (!hazirMi()) return [];
     if (bekleyen) { bildir("Önceki yükleme sürüyor; bitince tekrar dene.", true); return []; }
     bildir("Klasör hazırlanıyor…");
-    const k = await supabase.rpc("r2_arsiv_klasor_olustur", { p_klasor_yolu: "", p_ad: "Yazılar" });
+    const k = await supabase.rpc("r2_arsiv_klasor_olustur", { p_klasor_yolu: "", p_ad: KOK });
     if (k.error && !/zaten var/i.test(k.error.message || "")) throw new Error(trHata(k.error));
     const girdiler = (await dosyalariTopla({ files: dosyalar })).map((g) => ({ file: g.file, altYol: `${klasorAdi()}/` }));
     bildir("");
@@ -90,7 +99,7 @@ async function kur() {
   }
   async function kaydetYuklenenleri(adlar = new Map()) {
     const k = anahtar();
-    const { data: dosyalar, error } = await supabase.from("r2_arsiv").select("id,ad,boyut").eq("tur", "dosya").eq("sifreli", false).eq("durum", "hazir").eq("klasor_yolu", `Yazılar/${klasorAdi()}/`).limit(500);
+    const { data: dosyalar, error } = await supabase.from("r2_arsiv").select("id,ad,boyut").eq("tur", "dosya").eq("sifreli", false).eq("durum", "hazir").eq("klasor_yolu", `${KOK}/${klasorAdi()}/`).limit(500);
     if (error) throw new Error(trHata(error));
     const { data: mevcut } = await supabase.rpc("yazi_medya_listele", { p_yazi: k });
     const kayitli = new Set((mevcut || []).map((m) => m.arsiv_id)), kullanilan = new Set((mevcut || []).map((m) => m.dosya_ad.toLowerCase()));
@@ -172,7 +181,9 @@ async function kur() {
     const baslik = el("input", "ym-girdi"); baslik.type = "text"; baslik.placeholder = t === "gorsel" ? "Altyazı (görselin altında görünür, isteğe bağlı)" : "Başlık (kartta görünür, isteğe bağlı)"; baslik.setAttribute("aria-label", "Başlık / altyazı");
     const alanlar = [];
     let konum, boyut, gom, yuk;
-    if (t === "gorsel") {
+    if (listeModu) {
+      alanlar.push(el("p", "ym-soluk", t === "gorsel" ? "Görsel açıklamanın içinde gösterilir." : "Açıklamaya indirme bağlantısı olarak eklenir."));
+    } else if (t === "gorsel") {
       konum = secimAlani("Konum", [["orta", "Ortada (satır arası)"], ["sol", "Sola yasla — yazı sağından aksın"], ["sag", "Sağa yasla — yazı solundan aksın"], ["tam", "Tam genişlik"]], "orta");
       boyut = secimAlani("Boyut (sayfa genişliğine göre)", [["25", "Küçük (%25)"], ["50", "Orta (%50)"], ["75", "Büyük (%75)"], ["100", "Tam (%100)"]], "75"); alanlar.push(konum.kok, boyut.kok);
     } else if (t === "pdf") {
@@ -182,6 +193,7 @@ async function kur() {
     const onizleme = el("code", "ym-kod");
     const uret = () => {
       const b = kac(baslik.value);
+      if (listeModu) { const g = (baslik.value.trim() || bos).replace(/[\[\]\n]/g, " "); return `${t === "gorsel" ? "!" : ""}[${g}](/m/${yolu})`; }
       if (t === "gorsel") return `<figure class="r2-fig r2-konum-${konum.deger()} r2-w${boyut.deger()}" data-r2="${yolu}" data-tur="gorsel"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="${kac(b || bos)}">${b ? `<figcaption>${b}</figcaption>` : ""}</figure>`;
       if (t === "pdf") return `<div data-r2="${yolu}" data-tur="pdf" data-gom="${gom.deger()}" data-yukseklik="${yuk.deger()}"${b ? ` data-baslik="${b}"` : ""}></div>`;
       return `<div data-r2="${yolu}" data-tur="${t}"${b ? ` data-baslik="${b}"` : ""}></div>`;
@@ -268,7 +280,7 @@ async function kur() {
   /* ---------- link ile ekle (yedek) ---------- */
   const linkAd = el("input", "ym-girdi"); linkAd.type = "text"; linkAd.placeholder = "Görünen ad (örn. Rapor)"; linkAd.setAttribute("aria-label", "Bağlantı adı");
   const linkUrl = el("input", "ym-girdi"); linkUrl.type = "url"; linkUrl.placeholder = "https://… (Google Drive, Zotero, başka bulut)"; linkUrl.setAttribute("aria-label", "Bağlantı adresi");
-  const linkTur = el("select", "ym-girdi"); [["baglanti", "Metne bağlantı olarak ekle"], ["gorsel", "Metne görsel olarak ekle (doğrudan resim adresi)"], ["pdf", "PDF Bağlantısı alanına yaz"], ["veri", "Veri Seti URL alanına yaz"]].forEach(([v, a]) => { const o = el("option", null, a); o.value = v; linkTur.append(o); });
+  const linkTur = el("select", "ym-girdi"); [["baglanti", "Metne bağlantı olarak ekle"], ["gorsel", "Metne görsel olarak ekle (doğrudan resim adresi)"], ...(listeModu ? [] : [["pdf", "PDF Bağlantısı alanına yaz"], ["veri", "Veri Seti URL alanına yaz"]])].forEach(([v, a]) => { const o = el("option", null, a); o.value = v; linkTur.append(o); });
   const linkKutu = el("div", "ym-link"); linkKutu.append(el("strong", null, "🔗 Dosyayı yüklemek yerine hazır bir bağlantı ekle"), el("p", "ym-soluk", "Dosya zaten Drive, Zotero ya da başka bir bulutta duruyorsa adresini buraya yapıştır; R2 kotası harcanmaz."), linkAd, linkUrl, linkTur,
     dugme("➕ Ekle", "ym-birincil", () => {
       let u; try { u = new URL(linkUrl.value.trim()); } catch { bildir("Geçerli bir adres yaz.", true); return; }
@@ -284,6 +296,7 @@ async function kur() {
   const ayarKutu = el("div", "ym-ayar"); ayarKutu.hidden = true;
   (async () => {
     try {
+      if (listeModu) return;
       const { data: sahip } = await supabase.rpc("is_owner"); if (sahip !== true) return;
       const { data: a } = await supabase.rpc("r2_medya_ayar_oku"); let durum = a || { acik: true, gorsel_otomatik: true };
       const onay = (etiket, ipucu, anahtarAdi) => { const l = el("label", "ym-onay"), c = el("input"); c.type = "checkbox"; c.className = "ui-surgu"; c.setAttribute("data-ui-sessiz", ""); c.checked = durum[anahtarAdi] !== false;
@@ -313,24 +326,41 @@ async function kur() {
   ic.append(
     el("p", "ym-soluk", "Görsel, PDF, ses, video, veri seti — her türlü dosya. Yükle, sonra “Bu yazının dosyaları”ndan metne ekle. Dosyalar R2'de yazıya özel klasörde durur."),
     yerBilgi, kumeSec, kumeNot, sekmeBar, bolumYukle, bolumListe, bolumLink, gelismis, ayarKutu, mesaj);
-  govde.insertAdjacentElement("afterend", panel);
-  panel.addEventListener("toggle", () => { if (panel.open) { yerGuncelle(); listeYenile(); } });
-  yerGuncelle(); listeYenile().catch(() => {});
-  // Düzenleme formu alanları programatik doldurur (input olayı yok): ilk ~12 sn boyunca başlık/adres/metin değişimini izleyip anahtarı ve listeyi güncelle
-  let sonImza = "";
-  const izle = setInterval(() => {
-    if (!document.body.contains(panel)) { clearInterval(izle); return; }
-    const imza = `${baslikGirdi?.value}|${slugGirdi?.value}|${metindenAnahtar()}`;
-    if (imza !== sonImza) { sonImza = imza; if (!anahtarElle) { yerGuncelle(); otomatikEslestir(); listeYenile(); } }
-  }, 600);
-  setTimeout(() => clearInterval(izle), 12000);
-  kumeleriYukle().catch(() => {});
-  govde.addEventListener("input", () => { if (!anahtarElle && metindenAnahtar() && metindenAnahtar() !== anahtarGirdi.value) { yerGuncelle(); listeYenile(); } });
-  const arac = govde.previousElementSibling;
-  if (arac && !arac.querySelector("[data-ym]")) { const grup = el("span", "gy-editor-grup"); grup.append(dugme("📎", "", () => { panel.open = true; panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, { title: "R2 medya: dosya yükle / metne ekle", "aria-label": "R2 medya paneli", "data-ym": "1" })); arac.append(grup); }
+  (govde.nextElementSibling?.classList.contains("me-onizleme") ? govde.nextElementSibling : govde).insertAdjacentElement("afterend", panel);
+  if (listeModu) {
+    // İstek israfı olmasın: panel açılana kadar Supabase'e gidilmez. Her açılışta o anki kayda göre yeniden hesaplanır.
+    panel.addEventListener("toggle", () => {
+      if (!panel.open) return;
+      anahtarElle = false; kayitlar = []; yerGuncelle(); listeYenile().catch(() => {}); kumeleriYukle().catch(() => {});
+    });
+    yerGuncelle();
+  } else {
+    panel.addEventListener("toggle", () => { if (panel.open) { yerGuncelle(); listeYenile(); } });
+    yerGuncelle(); listeYenile().catch(() => {});
+    // Düzenleme formu alanları programatik doldurur (input olayı yok): ilk ~12 sn boyunca başlık/adres/metin değişimini izleyip anahtarı ve listeyi güncelle
+    let sonImza = "";
+    const izle = setInterval(() => {
+      if (!document.body.contains(panel)) { clearInterval(izle); return; }
+      const imza = `${baslikGirdi?.value}|${slugGirdi?.value}|${metindenAnahtar()}`;
+      if (imza !== sonImza) { sonImza = imza; if (!anahtarElle) { yerGuncelle(); otomatikEslestir(); listeYenile(); } }
+    }, 600);
+    setTimeout(() => clearInterval(izle), 12000);
+    kumeleriYukle().catch(() => {});
+    govde.addEventListener("input", () => { if (!anahtarElle && metindenAnahtar() && metindenAnahtar() !== anahtarGirdi.value) { yerGuncelle(); listeYenile(); } });
+  }
+  if (toolbar && !toolbar.querySelector("[data-ym]")) { const grup = el("span", "gy-editor-grup"); grup.append(dugme("📎", "", () => { panel.open = true; panel.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, { title: "R2 medya: dosya yükle / metne ekle", "aria-label": "R2 medya paneli", "data-ym": "1" })); toolbar.insertBefore(grup, toolbar.querySelector(".me-gor")); }
 }
 /* Form bir <template>'ten HER açılışta yeniden klonlanır; gözlemle her görünüşünde paneli ve alan yardımcılarını yeniden ekleriz. */
-let kuruyor = false;
-const dene = () => { if (kuruyor || !document.getElementById("ic-body") || document.getElementById("ym-panel")) return; kuruyor = true; kur().catch((h) => console.error("yazi-medya.js:", h)).finally(() => { kuruyor = false; }); };
+const HEDEFLER = [
+  { id: "ic-body", baslikId: "ic-title", slugId: "ic-slug" },
+  { id: "iy-aciklama", baslikId: "iy-title", liste: true },
+  { id: "iy-duzenle-aciklama", baslikId: "iy-duzenle-title", liste: true },
+];
+const dene = () => {
+  for (const h of HEDEFLER) {
+    const govde = document.getElementById(h.id);
+    if (govde && !govde.dataset.ymPanel) kur({ ...h, govde }).catch((e) => console.error("yazi-medya.js:", e));
+  }
+};
 new MutationObserver(dene).observe(document.documentElement, { childList: true, subtree: true });
 dene();

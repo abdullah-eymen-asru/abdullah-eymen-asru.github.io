@@ -54,7 +54,7 @@ const TABLO_BILGI = {
   ozel_icerik_anahtarlar: ["icerik", "Özel içerik ve dosya paylaşımı için sarılı şifre anahtarları."],
   notlar: ["notlar", "ESKİ kopya: notlar artık Cloudflare D1'de (Notlarım)."],
   not_kasasi: ["notlar", "ESKİ kopya: not kasası artık Cloudflare D1'de."],
-  not_ek_kayitlari: ["notlar", "Not eklerinin kayıtları (dosyalar R2'de, şifreli)."],
+  not_ek_kayitlari: ["notlar", "ESKİ kopya: ek kayıtları artık Cloudflare D1'de (dosyalar R2'de, şifreli)."],
   akademik_kaynaklar: ["notlar", "Akademik Kütüphane kaynakları (PDF'lerin R2 yolu dahil)."],
   akademik_notlar: ["notlar", "Kaynaklara bağlı akademik notlar."],
   akademik_koleksiyonlar: ["notlar", "Akademik Kütüphane klasör ağacı (iç içe klasörler)."],

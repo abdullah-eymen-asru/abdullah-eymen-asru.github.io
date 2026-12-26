@@ -21,7 +21,8 @@
  * robots.txt'teki ikinci "Sitemap:" satırı üzerinden arama motorlarına
  * bildirilir.
  */
-import { r2BloklariAyikla, r2BloklariGeriKoy, r2BaglantilariCevir } from "../core/r2-bloklar.js";
+import { bicimleHtml } from "../core/metin-bicimi.js";
+import { r2BloklariAyikla, r2BloklariGeriKoy } from "../core/r2-bloklar.js";
 import { supabase, escapeHtml, guvenliDisUrlMi } from "../core/supabase-client.js";
 import { okumaSuresiHesapla, kaynakButonlariHtml, tocOlustur } from "../okuma-araclari/okuma-meta-yardimci.js";
 
@@ -556,71 +557,12 @@ async function init() {
   }
 }
 
-/** onizleme.js / ozel-icerik.js ile aynı, bağımlılıksız basit markdown->HTML dönüşümü.
- *
- * BUG FİX ("### şeklinde kalıyor" / H3-H4 içindekilere girmiyor): bkz.
- * onizleme.js'deki AYNI fonksiyonun başındaki bugfix notu — burada da
- * birebir aynı düzeltme uygulandı (H1-H4 hepsi tanınıyor).
- *
- * KRAMDOWN DİPNOT DESTEĞİ — bkz. assets/js/github-yonetim/onizleme.js'
- * deki AYNI çift fonksiyonun (dipnotTanimlariniAyikla /
- * dipnotlariRenderla) başındaki ayrıntılı açıklama; bu sayfa da
- * (GitHub'a hiç commit edilmemiş, "Sadece Supabase'te Yayınla" içeriği)
- * kramdown'ı hiç görmediği için AYNI mantık burada birebir tekrarlanıyor
- * — üretilen sınıf/kimlik adları (`.footnote`, `.footnotes`,
- * `.reversefootnote`) kramdown'ınkiyle BİREBİR aynı.
- */
-function dipnotTanimlariniAyikla(escKacirilmisMd) {
-  const tanimlar = new Map();
-  const govde = escKacirilmisMd.replace(/^\[\^([^\]\s]+)\]:[ \t]*(.+)$/gm, (_tam, etiket, aciklama) => {
-    tanimlar.set(etiket, aciklama.trim());
-    return "";
-  });
-  return { govde, tanimlar };
-}
 
-function dipnotlariRenderla(html, tanimlar) {
-  if (tanimlar.size === 0) return html;
-  const siraNo = new Map();
-  const isaretliHtml = html.replace(/\[\^([^\]\s]+)\]/g, (tamEslesme, etiket) => {
-    if (!tanimlar.has(etiket)) return tamEslesme;
-    if (!siraNo.has(etiket)) siraNo.set(etiket, siraNo.size + 1);
-    const no = siraNo.get(etiket);
-    return `<sup id="fnref:${etiket}"><a href="#fn:${etiket}" class="footnote">${no}</a></sup>`;
-  });
-  if (siraNo.size === 0) return isaretliHtml;
-  const maddeler = [...siraNo.keys()]
-    .map(
-      (etiket) =>
-        `<li id="fn:${etiket}">${tanimlar.get(etiket)} <a href="#fnref:${etiket}" class="reversefootnote">↩</a></li>`
-    )
-    .join("");
-  return `${isaretliHtml}<div class="footnotes"><ol>${maddeler}</ol></div>`;
-}
 
 function basitMarkdown(mdHam) {
-  const { md, bloklar: r2Bloklar } = r2BloklariAyikla(mdHam);          // R2 medya blokları (şema doğrulamalı), ham HTML geçirilmez
-  const esc = escapeHtml(md);
-  const { govde, tanimlar } = dipnotTanimlariniAyikla(esc);
-  const anaHtml = govde
-    .split(/\n{2,}/)
-    .map((blok) => {
-      if (blok.trim() === "") return "";
-      const baslikEslesme = blok.match(/^(#{1,4})[ \t]+(.+)$/);
-      if (baslikEslesme) {
-        const seviye = baslikEslesme[1].length;
-        return `<h${seviye}>${baslikEslesme[2]}</h${seviye}>`;
-      }
-      let satir = blok
-        .replaceAll(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-        .replaceAll(/\*(.+?)\*/g, "<em>$1</em>")
-        .replaceAll(/\[(.+?)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-        .replaceAll(/\n/g, "<br>");
-      return `<p>${satir}</p>`;
-    })
-    .filter((parca) => parca !== "")
-    .join("\n");
-  return r2BloklariGeriKoy(r2BaglantilariCevir(dipnotlariRenderla(anaHtml, tanimlar)), r2Bloklar);
+  // Panelin editörüyle AYNI gösterici (core/metin-bicimi.js); R2 medya blokları şema doğrulamalı ayrıca işlenir.
+  const { md, bloklar } = r2BloklariAyikla(mdHam);
+  return r2BloklariGeriKoy(bicimleHtml(md, { enUstBaslik: 1 }), bloklar);
 }
 
 init();

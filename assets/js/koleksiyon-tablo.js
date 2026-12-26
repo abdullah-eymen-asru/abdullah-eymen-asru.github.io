@@ -450,8 +450,8 @@ async function koleksiyonTablosuOlustur(config) {
       const hucreler = sutunlar.map(sutun => {
         const deger = item[sutun];
         const bos = deger == null || String(deger).trim() === "";
-        // Boş alanlar (ör. başlama/bitiş tarihi) kartta etiket-boş satır olarak kalmasın diye gizlenir.
-        return `<td data-label="${escapeHtml(sutun)}"${bos ? ' class="hucre-bos"' : ""}>${escapeHtml(bos ? "" : deger)}</td>`;
+        // Boş alan da GÖRÜNÜR (sütun adı kaybolmaz): değer yerine soluk bir tire yazılır.
+        return `<td data-label="${escapeHtml(sutun)}"${bos ? ' class="hucre-bos"' : ""}>${bos ? '<span class="bos-deger" title="Girilmemiş">—</span>' : escapeHtml(deger)}</td>`;
       }).join("");
 
       rows += `

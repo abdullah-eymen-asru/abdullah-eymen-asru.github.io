@@ -16,6 +16,12 @@ export async function d1Istek(yol, govde) {
   return j;
 }
 
+/** Ad/soyad değişince D1'deki `kullanici_adi` sütunlarını hemen günceller. Başarısızlık profil kaydını etkilemez (gece eşitlemesi de vardır). */
+export function d1AdEsitle(uid) {
+  if (isDemoMode) return;
+  d1Istek("/ad-esitle", uid ? { uid } : {}).catch((h) => console.warn("D1 ad eşitlemesi yapılamadı:", h.message));
+}
+
 class Sorgu {
   constructor(tablo) { this.g = { tablo, islem: "select", filtreler: [], sira: [] }; this.tek = 0; }
   select(sutunlar = "*", secenek = {}) { this.g.sutunlar = sutunlar; if (secenek.count) this.g.say = true; if (secenek.head) this.g.bas = true; return this; }

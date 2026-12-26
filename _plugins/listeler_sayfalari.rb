@@ -37,22 +37,36 @@ module AsruListeler
 
     def h(metin) = CGI.escapeHTML(metin.to_s)
 
+    R2_WORKER = "https://r2-arsiv-worker.aeymena.workers.dev"
+    ADRES = '(?:https?:\/\/[^\s)]+|\/m\/[a-z0-9][a-z0-9-]*\/[A-Za-z0-9][A-Za-z0-9._-]*)'
+    SATIR_ICI = Regexp.new('(!\[[^\]\n]*\]\(' + ADRES + '\)|\[\^\d+\]|\[[^\]\n]+\]\(' + ADRES + '\)|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|`[^`\n]+`)')
+    GORSEL = Regexp.new('\A!\[([^\]\n]*)\]\((' + ADRES + ')\)\z')
+    BAGLANTI = Regexp.new('\A\[([^\]\n]+)\]\((' + ADRES + ')\)\z')
+
+    def tam_adres(u) = u.start_with?("/m/") ? R2_WORKER + u : u
+
     def satir_ici(metin)
-      metin.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/).map do |p|
-        if p =~ /\A\*\*([^*]+)\*\*\z/ then "<strong>#{h(Regexp.last_match(1))}</strong>"
-        elsif p =~ /\A`([^`]+)`\z/ then "<code>#{h(Regexp.last_match(1))}</code>"
-        elsif p =~ /\A\*([^*]+)\*\z/ then "<em>#{h(Regexp.last_match(1))}</em>"
-        elsif p =~ /\A\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)\z/ then %(<a href="#{h(Regexp.last_match(2))}" rel="noopener nofollow">#{h(Regexp.last_match(1))}</a>)
+      metin.split(SATIR_ICI).map do |p|
+        if (m = p.match(GORSEL)) then %(<img src="#{h(tam_adres(m[2]))}" alt="#{h(m[1])}" loading="lazy" referrerpolicy="no-referrer">)
+        elsif (m = p.match(/\A\[\^(\d+)\]\z/)) then %(<sup class="md-dipnot">#{m[1]}</sup>)
+        elsif (m = p.match(BAGLANTI)) then %(<a href="#{h(tam_adres(m[2]))}" rel="noopener nofollow">#{satir_ici(m[1])}</a>)
+        elsif (m = p.match(/\A\*\*([^*]+)\*\*\z/)) then "<strong>#{satir_ici(m[1])}</strong>"
+        elsif (m = p.match(/\A~~([^~]+)~~\z/)) then "<del>#{satir_ici(m[1])}</del>"
+        elsif (m = p.match(/\A`([^`]+)`\z/)) then "<code>#{h(m[1])}</code>"
+        elsif (m = p.match(/\A\*([^*]+)\*\z/)) then "<em>#{satir_ici(m[1])}</em>"
         else h(p)
         end
       end.join
     end
 
+    def hucreler(s) = s.strip.sub(/\A\|/, "").sub(/\|\z/, "").split("|", -1).map(&:strip)
+
     def bicimle(metin)
       html = +""
       tur = nil
+      dipnotlar = []
       kapat = lambda do
-        html << { p: "</p>", ul: "</ul>", ol: "</ol>", alinti: "</blockquote>" }.fetch(tur, "")
+        html << { p: "</p>", ul: "</ul>", gorev: "</ul>", ol: "</ol>", alinti: "</blockquote>" }.fetch(tur, "")
         tur = nil
       end
       ac = lambda do |yeni, etiket|
@@ -62,21 +76,51 @@ module AsruListeler
         html << "<#{etiket}>"
         true
       end
-      metin.to_s.gsub(/\r\n?/, "\n").split("\n").each do |s|
-        if s.strip.empty? then kapat.call
-        elsif s =~ /\A(\#{1,3})\s+(.*)\z/
-          n = Regexp.last_match(1).length + 1
-          icerik = Regexp.last_match(2)
+      satirlar = metin.to_s.gsub(/\r\n?/, "\n").split("\n")
+      ayrac = /\A\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*\z/
+      i = 0
+      while i < satirlar.length
+        s = satirlar[i]
+        if s =~ /\A\s*```/
+          kod = []
+          i += 1
+          while i < satirlar.length && satirlar[i] !~ /\A\s*```/
+            kod << satirlar[i]
+            i += 1
+          end
           kapat.call
-          html << "<h#{n}>#{satir_ici(icerik)}</h#{n}>"
+          html << "<pre><code>#{h(kod.join("\n"))}</code></pre>"
+        elsif s.strip.empty? then kapat.call
+        elsif (m = s.match(/\A\[\^(\d+)\]:\s*(.*)\z/)) then kapat.call; dipnotlar << [m[1], m[2]]
+        elsif s.include?("|") && satirlar[i + 1].to_s.include?("|") && satirlar[i + 1].to_s =~ ayrac
+          kapat.call
+          html << '<div class="md-tablo"><table><thead><tr>' << hucreler(s).map { |c| "<th>#{satir_ici(c)}</th>" }.join << "</tr></thead><tbody>"
+          i += 2
+          while i < satirlar.length && satirlar[i].include?("|")
+            html << "<tr>" << hucreler(satirlar[i]).map { |c| "<td>#{satir_ici(c)}</td>" }.join << "</tr>"
+            i += 1
+          end
+          html << "</tbody></table></div>"
+          i -= 1
+        elsif (m = s.match(/\A(\#{1,4})\s+(.*)\z/))
+          n = [2, m[1].length].max
+          kapat.call
+          html << "<h#{n}>#{satir_ici(m[2])}</h#{n}>"
         elsif s =~ /\A\s*---+\s*\z/ then kapat.call; html << "<hr>"
-        elsif s =~ /\A\s*[-*]\s+(.*)\z/ then x = Regexp.last_match(1); ac.call(:ul, "ul"); html << "<li>#{satir_ici(x)}</li>"
-        elsif s =~ /\A\s*\d+[.)]\s+(.*)\z/ then x = Regexp.last_match(1); ac.call(:ol, "ol"); html << "<li>#{satir_ici(x)}</li>"
-        elsif s =~ /\A>\s?(.*)\z/ then x = Regexp.last_match(1); html << "<br>" unless ac.call(:alinti, "blockquote"); html << satir_ici(x)
+        elsif (m = s.match(/\A\s*[-*]\s+\[([ xX])\]\s+(.*)\z/))
+          ac.call(:gorev, 'ul class="md-gorev"')
+          html << %(<li><input type="checkbox" disabled#{" checked" if m[1] != " "}> #{satir_ici(m[2])}</li>)
+        elsif (m = s.match(/\A\s*[-*]\s+(.*)\z/)) then ac.call(:ul, "ul"); html << "<li>#{satir_ici(m[1])}</li>"
+        elsif (m = s.match(/\A\s*\d+[.)]\s+(.*)\z/)) then ac.call(:ol, "ol"); html << "<li>#{satir_ici(m[1])}</li>"
+        elsif (m = s.match(/\A>\s?(.*)\z/)) then html << "<br>" unless ac.call(:alinti, "blockquote"); html << satir_ici(m[1])
         else html << "<br>" unless ac.call(:p, "p"); html << satir_ici(s)
         end
+        i += 1
       end
       kapat.call
+      unless dipnotlar.empty?
+        html << '<hr><ol class="md-dipnotlar">' << dipnotlar.map { |no, t| %(<li value="#{no.to_i}">#{satir_ici(t)}</li>) }.join << "</ol>"
+      end
       html
     end
 
@@ -85,11 +129,14 @@ module AsruListeler
     def sayfa(site, konu, k, sira)
       yol = "/kayit/#{konu}/#{k['id'].to_i}/"
       s = Jekyll::PageWithoutAFile.new(site, site.source, yol, "index.html")
-      alanlar = sira.reject { |a| HARIC.include?(a) || k[a].to_s.empty? }
-      ozet = k["_not"].to_s.gsub(/[#*>`\[\]]/, "").gsub(/\s+/, " ").strip
+      sutunlar = sira.reject { |a| HARIC.include?(a) }
+      alanlar = sutunlar.reject { |a| k[a].to_s.strip.empty? }
+      ozet = k["_not"].to_s.gsub(/!\[[^\]]*\]\([^)]*\)|\]\([^)]*\)/, "").gsub(/[#*>`~|\[\]^]/, "").gsub(/\s+/, " ").strip
       ozet = alanlar.map { |a| "#{a}: #{k[a]}" }.join(" · ") if ozet.empty?
       s.data.merge!("layout" => "default", "title" => k["title"].to_s, "summary" => ozet[0, 160], "render_with_liquid" => false)
-      bilgi = alanlar.map { |a| "<div><dt>#{h(a)}</dt><dd>#{h(tarih(k[a].to_s))}</dd></div>" }.join
+      bilgi = sutunlar.map do |a|   # boş sütun da görünür
+        k[a].to_s.strip.empty? ? "<div><dt>#{h(a)}</dt><dd class=\"bos-deger\">—</dd></div>" : "<div><dt>#{h(a)}</dt><dd>#{h(tarih(k[a].to_s))}</dd></div>"
+      end.join
       not_html = k["_not"].to_s.empty? ? '<p class="muted">Bu kayıt için henüz bir açıklama yazılmadı.</p>' : bicimle(k["_not"])
       liste = konu == "izleme" ? "izlediklerim" : "okuduklarim"
       taban = site.config["baseurl"].to_s

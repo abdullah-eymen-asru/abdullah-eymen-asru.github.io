@@ -192,12 +192,12 @@ export async function kilitliKasalariCiz(kok, mesaj) {
       try {
         const { kasalar } = await d1Istek("/kasa-listesi");
         const d1Harita = new Map(kasalar.map((k) => [k.user_id, k]));
-        data = (data || []).map((k) => (d1Harita.has(k.user_id) ? { ...k, not_sayisi: d1Harita.get(k.user_id).not_sayisi } : k));
+        data = (data || []).map((k) => { const d = d1Harita.get(k.user_id); return d ? { ...k, not_sayisi: d.not_sayisi, ek_sayisi: d.ek_sayisi, ek_bayt: d.ek_bayt } : k; });
         const adsiz = kasalar.filter((k) => !data.some((x) => x.user_id === k.user_id));
         if (adsiz.length) {
           const { data: profiller } = await supabase.from("profiles").select("id, full_name, role").in("id", adsiz.map((k) => k.user_id));
           const p = new Map((profiller || []).map((x) => [x.id, x]));
-          data.push(...adsiz.map((k) => ({ ...k, ad: p.get(k.user_id)?.full_name || k.user_id, rol: p.get(k.user_id)?.role || "", ek_sayisi: "?", ek_bayt: 0 })));
+          data.push(...adsiz.map((k) => ({ ...k, ad: p.get(k.user_id)?.full_name || k.user_id, rol: p.get(k.user_id)?.role || "", ek_sayisi: k.ek_sayisi, ek_bayt: k.ek_bayt })));
         }
       } catch (h) { mesaj(`D1'deki kasalar okunamadı: ${hataMetni(h)}`); }
     }

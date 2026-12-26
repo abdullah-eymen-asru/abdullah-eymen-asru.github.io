@@ -1033,10 +1033,9 @@ html { scroll-behavior: auto; overflow-anchor: auto; }
 @keyframes dash-don{to{transform:rotate(360deg)}}
 
 /* Listeler: açıklama editörü ve içe aktarma önizlemesi */
-.me-cubuk, .io-toplu { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .4rem; align-items: center; }
-.me-btn { font: inherit; min-height: 2.2rem; min-width: 2.2rem; padding: .15rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); cursor: pointer; }
-.me-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.me-gor { margin-left: auto; }
+.io-toplu { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .4rem; align-items: center; }
+.gy-editor-toolbar .me-gor { margin-left: auto; }
+.gy-editor-toolbar .me-gor[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .me-alan { width: 100%; box-sizing: border-box; resize: vertical; line-height: 1.6; white-space: pre-wrap; tab-size: 4; }
 .me-onizleme { min-height: 8rem; padding: .7rem .9rem; border: 1px dashed var(--border); border-radius: var(--radius-md, 12px); }
 .iy-tarih { display: flex; gap: .4rem; align-items: center; }

@@ -136,6 +136,47 @@ function alanlariDogrula(tanimlar, gelen, mevcut) {
 
 const secenekSorgulari = (db, konu, tanimlar) => tanimlar.map((t) => db.prepare(`UPDATE ${konu}_alanlar SET secenekler = ? WHERE ad = ?`).bind(JSON.stringify(t.options), t.name));
 
+/* AÇIKLAMA TEMİZLEME (iki izleme/okuma Worker'ında AYNI): GitHub'dan taşınan "Tür: …/Puan: …" şablon satırları sütunları
+ * yineler; not sayılmaz. Eskiden şablondan başka bir şey yoksa TÜM metin gizleniyordu — bir şablon satırının sonuna yazılan
+ * not da kayboluyordu. Artık yalnızca şablon kısmı ayıklanır, sonradan yazılan her şey korunur. */
+const SABLON_DEGERI = [/^[?\d]{1,4}[-./][?\d]{1,2}[-./][?\d]{1,4}/, /^[?\d]+(?:[.,]\d+)?\s*\/\s*10/];
+function sablonArtigi(deger, ad, alanDegeri) {
+  const v = String(alanDegeri ?? "").trim();
+  const adaylar = v ? [v] : [];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) adaylar.push(v.split("-").reverse().join("-"), v.split("-").reverse().join("."));
+  const sinirda = (n) => !/[\p{L}\p{N}]/u.test(deger.charAt(n));
+  let n = adaylar.find((a) => deger.startsWith(a) && sinirda(a.length))?.length || 0;
+  if (!n) n = SABLON_DEGERI.map((r) => deger.match(r)?.[0].length || 0).find(Boolean) || 0;
+  if (!n && /Sayfa|Bölüm|Sezon/.test(ad)) n = deger.match(/^[?\d]+(?![\p{L}\p{N}])/u)?.[0].length || 0;
+  if (!n) return deger.split(/\s+/).length > 4 ? deger : ""; // sütunun eski değeri (kısa) atılır; uzun cümle nottur
+  return deger.slice(n).replace(/^[\s,;.:–—-]+/, "").trim();
+}
+function notMetni(metin, adlar, degerler = {}) {
+  let t = String(metin || "").replace(/\r\n?/g, "\n");
+  if (!t.trim()) return "";
+  const basi = (s) => adlar.find((ad) => s.startsWith(`${ad}:`));
+  // D1 konsolundan yüklenen verilerde satır sonları boşluğa dönebiliyor: tek satırlık "Tür: … Puan: …" yığınını satırlara ayır.
+  if (!t.trim().includes("\n") && basi(t.trim()) && adlar.filter((ad) => t.includes(`${ad}:`)).length >= 3) {
+    const kacis = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    t = t.trim().replace(new RegExp(`\\s+(?=(?:${adlar.map(kacis).join("|")}):)`, "g"), "\n");
+  }
+  const satirlar = t.split("\n");
+  const kalan = [];
+  let i = 0, sablon = 0;
+  for (; i < satirlar.length; i++) {
+    const s = satirlar[i].trim();
+    if (!s) continue;
+    const ad = basi(s);
+    if (!ad) break;
+    sablon++;
+    const artik = sablonArtigi(s.slice(ad.length + 1).trim(), ad, degerler[ad]);
+    if (artik) kalan.push(artik);
+  }
+  const govde = satirlar.slice(i).join("\n").trim();
+  if (!sablon || (sablon === 1 && (kalan.length || govde))) return String(metin); // tek "Ad: …" satırı gerçek notun başlangıcı olabilir
+  return [kalan.join("\n"), govde].filter(Boolean).join("\n\n");
+}
+
 async function listeOku(db, konu) {
   const { results } = await db.prepare(`SELECT numara, baslik, aciklama, alanlar, durum, sira, eski_url, olusturma, guncelleme FROM ${konu}_kayitlari ORDER BY numara DESC`).all();
   return results.map((k) => ({ number: k.numara, title: k.baslik, url: null, body: k.aciklama, state: k.durum, alanlar: coz(k.alanlar, {}), sira: k.sira, eskiUrl: k.eski_url, olusturma: k.olusturma, guncelleme: k.guncelleme }));
@@ -328,8 +369,12 @@ async function yonlendir(request, env, url) {
       const konu = konuDogrula(url.searchParams.get("project"));
       const q = (url.searchParams.get("q") || "").trim().toLocaleLowerCase("tr");
       let items = await listeOku(db, konu);
+      // Editörde görülen = herkese görünen: şablon satırları açıklamadan ayıklanır (yedek/dışa aktarma ham metni korur).
+      const adlar = (await alanlariOku(db, konu)).map((t) => t.name);
+      items = items.map((it) => ({ ...it, body: notMetni(it.body, adlar, it.alanlar) }));
+      const surum = (await db.prepare(`SELECT surum FROM ${konu}_surum WHERE id = 1`).first())?.surum ?? 0;
       if (q) items = items.filter((it) => [it.title, it.body, ...Object.values(it.alanlar)].join(" ").toLocaleLowerCase("tr").includes(q));
-      return { count: items.length, items };
+      return { count: items.length, items, surum, sutunlar: adlar };
     }
     if (yol === "/disa-aktar") {
       const bolum = url.searchParams.get("bolum") || "hepsi";

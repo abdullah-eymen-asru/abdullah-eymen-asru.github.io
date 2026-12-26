@@ -15,8 +15,9 @@ function govdeKur(kok, konu, k, sira) {
   const geri = el("a", "kayit-geri", `← ${AD[konu]}`); geri.href = `/icerik/${konu === "izleme" ? "izlediklerim" : "okuduklarim"}.html`;
   const bilgi = el("dl", "kayit-bilgi");
   for (const ad of sira) {
-    if (HARIC.has(ad) || k[ad] === undefined || k[ad] === "") continue;
-    const d = el("div"); d.append(el("dt", null, ad), el("dd", null, tarih(String(k[ad])))); bilgi.append(d);
+    if (HARIC.has(ad)) continue;
+    const bos = k[ad] === undefined || k[ad] === null || String(k[ad]).trim() === "";   // boş sütun da görünür
+    const d = el("div"); d.append(el("dt", null, ad), el("dd", bos ? "bos-deger" : null, bos ? "—" : tarih(String(k[ad])))); bilgi.append(d);
   }
   const not = el("div", "kayit-aciklama");
   if (k._not) not.append(bicimle(k._not)); else not.append(el("p", "muted", "Bu kayıt için henüz bir açıklama yazılmadı."));

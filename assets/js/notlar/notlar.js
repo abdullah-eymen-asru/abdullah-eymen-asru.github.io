@@ -585,7 +585,7 @@ async function notlariYukle({ sessiz = false } = {}) {
 async function yetimEkleriSupur() {
   if (S.bozukSayisi || S.duz) return;
   const kullanilan = new Set([...S.notlar.values()].flatMap((m) => m.ekler.map((e) => e.anahtar)));
-  const { data, error } = await supabase.from("not_ek_kayitlari").select("r2_key, created_at");
+  const { data, error } = await d1.from("not_ek_kayitlari").select("r2_key, created_at");
   if (error || !data) return;
   const sinir = Date.now() - 2 * 3600 * 1000;
   for (const k of data) {
@@ -1984,7 +1984,7 @@ async function dosyalariEkle(dosyalar) {
       if (!tipiDogrula(new Uint8Array(ham, 0, 16), f.type)) throw new Error("dosya içeriği bildirilen türle uyuşmuyor");
       const sifreli = await Kasa.ekiSifrele(ham, anahtar);
       await ekIstegi("PUT", anahtar, sifreli);
-      const { error } = await supabase.from("not_ek_kayitlari").insert({ r2_key: anahtar, boyut_bayt: sifreli.byteLength });
+      const { error } = await d1.from("not_ek_kayitlari").insert({ r2_key: anahtar, boyut_bayt: sifreli.byteLength });
       if (error) {
         await ekIstegi("DELETE", anahtar).catch(() => {});
         throw error;
@@ -2027,7 +2027,7 @@ async function ekiTamamenSil(anahtar) {
     console.warn("R2 silme:", h);
     return false;                                      // nesne silinemediyse kaydı tut: bir sonraki süpürmede tekrar denenir
   }
-  const { error } = await supabase.from("not_ek_kayitlari").delete().eq("r2_key", anahtar);
+  const { error } = await d1.from("not_ek_kayitlari").delete().eq("r2_key", anahtar);
   return !error;
 }
 
@@ -3482,7 +3482,7 @@ async function ekBaytYukle(bayt, ad, tip) {
   const ham = bayt.buffer.slice(bayt.byteOffset, bayt.byteOffset + bayt.byteLength);
   const sifreli = await Kasa.ekiSifrele(ham, anahtar);
   await ekIstegi("PUT", anahtar, sifreli);
-  const { error } = await supabase.from("not_ek_kayitlari").insert({ r2_key: anahtar, boyut_bayt: sifreli.byteLength });
+  const { error } = await d1.from("not_ek_kayitlari").insert({ r2_key: anahtar, boyut_bayt: sifreli.byteLength });
   if (error) {
     await ekIstegi("DELETE", anahtar).catch(() => {});
     throw error;
