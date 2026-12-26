@@ -59,6 +59,10 @@ social:
     label: "Uygulama (Play Store)"
     category: "yazilim"
     url: "https://play.google.com/store/apps/details?id=com.aeymena.blog"
+  web_of_science_clarivate:
+    label: "Web of Science (Clarivate)"
+    category: "akademik"
+    url: "https://www.webofscience.com/wos/author/record/QDN-7450-2026"
   twitter:
     label: "X (Twitter)"
     category: "sosyal"
