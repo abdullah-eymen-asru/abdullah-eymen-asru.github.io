@@ -508,14 +508,10 @@ permalink: "/panel/dashboard.html"
 
           <section id="iy-mod-yedek" class="panel-section" hidden>
             <h2>Yedek — İzlediklerim / Okuduklarım</h2>
-            <p class="muted">İndirmeden önce ne ineceği gösterilir. JSON dosyası buradan geri yüklenebilir.</p>
-            <div class="csp-flex-gap10-wrap">
-              <button type="button" class="btn-secondary csp-w-auto" data-yedek="izleme">⬇ İzlediklerim</button>
-              <button type="button" class="btn-secondary csp-w-auto" data-yedek="okuma">⬇ Okuduklarım</button>
-              <button type="button" class="btn-primary csp-w-auto" data-yedek="hepsi">⬇ Bütünleşik</button>
-            </div>
+            <p class="muted">İndirmek istediğin dosyaları seç. Geri yüklemede önce karşılaştırma gösterilir; onaylamadan hiçbir şey yazılmaz.</p>
+            <div id="iy-yedek-secim" class="iy-yedek-secim"></div>
             <div class="form-field">
-              <label for="iy-yedek-dosya">Geri yükle (JSON)</label>
+              <label for="iy-yedek-dosya">Geri yükle (JSON, CSV, TSV, Markdown, Excel, ZIP)</label>
               <input id="iy-yedek-dosya" type="file" accept=".json,application/json">
             </div>
             <div id="iy-yedek-message" class="auth-message" role="status" hidden></div>
@@ -770,7 +766,7 @@ permalink: "/panel/dashboard.html"
             <!-- Canlı arama + rol filtresi: yönetici sayısı arttığında liste sayfayı taşırmaz
                  (sabit yükseklik + iç kaydırma; bkz. assets/css/dashboard.css .ag-admin-kaydirma). -->
             <div class="ag-admin-filtre" role="search">
-              <input type="search" id="ag-admin-ara" class="search-box" placeholder="İsim veya e-posta ara…"
+              <input type="search" id="ag-admin-ara" class="search-box" placeholder="Ad veya tam e-posta ile ara"
                      aria-label="Admin ara (isim veya e-posta)" autocomplete="off">
               <select id="ag-admin-rol" class="tur-select" aria-label="Yetki rolüne göre filtrele">
                 <option value="">Tüm roller</option>
@@ -808,7 +804,7 @@ permalink: "/panel/dashboard.html"
           <details class="ui-cekmece panel-section sadece-owner">
             <summary><h2>🚨 Kilit Modu (Acil Durdurma)</h2></summary>
             <div class="ui-cekmece-icerik">
-            <p class="muted">Açıkken Site Sahibi dışında kimse içerik ekleyemez, düzenleyemez veya silemez; yalnızca görüntüleme açık kalır. Hesap ele geçirilirse tüm yazmayı anında durdurur. Yalnızca Site Sahibi kullanır.</p>
+            <p class="muted">Açıkken Site Sahibi dışında kimse ekleme, düzenleme veya silme yapamaz; görüntüleme, oturum açma ve hesap silme talebi açık kalır. Hesap ele geçirilirse yazmayı anında durdurur.</p>
             <p>
               Şu an durum:
               <strong id="ag-kilit-durum">Yükleniyor...</strong>
@@ -817,6 +813,11 @@ permalink: "/panel/dashboard.html"
               <button id="ag-kilit-ac-btn" type="button" class="btn-danger csp-w-auto">🔒 Kilit Modunu Aç — Yazmayı Durdur</button>
               <button id="ag-kilit-kapat-btn" type="button" class="btn-primary csp-w-auto">🔓 Kilit Modunu Kapat — Yazmaya İzin Ver</button>
             </div>
+            <fieldset class="ag-alanlar">
+              <legend>Kilit sırasında açık kalsın (işaretlemediklerin kilitlenir)</legend>
+              <div id="ag-kilit-alanlar"><p class="muted">Yükleniyor...</p></div>
+              <p class="muted">Yönetim işlemleri (içerik, ayar, yetki, yedek) her zaman kilitlenir.</p>
+            </fieldset>
             <div id="ag-kilit-message" class="auth-message" hidden></div>
           </div>
           </details>
@@ -831,8 +832,10 @@ permalink: "/panel/dashboard.html"
             </p>
             <form id="ag-askiya-al-form" novalidate>
               <div class="form-field">
-                <label for="ag-hedef-admin">Askıya alınacak admin</label>
-                <select id="ag-hedef-admin" required></select>
+                <label for="ag-hedef-ara">Askıya alınacak admin</label>
+                <input id="ag-hedef-ara" type="search" placeholder="Ad veya tam e-posta ile ara" autocomplete="off" spellcheck="false">
+                <div id="ag-hedef-sonuc" class="ag-hedef-sonuc" role="group" aria-label="Arama sonuçları"></div>
+                <input id="ag-hedef-admin" type="hidden">
               </div>
               <div class="form-field">
                 <label for="ag-sebep">Sebep (denetim kaydına geçer)</label>
@@ -860,7 +863,8 @@ permalink: "/panel/dashboard.html"
           <details class="ui-cekmece panel-section sadece-owner">
             <summary><h2>📜 Denetim Kaydı (Audit Log)</h2></summary>
             <div class="ui-cekmece-icerik">
-            <p class="muted">Worker'ın her yazma denemesi: kim, ne zaman, hangi dosya, sonuç. Tek tek ya da tarihe göre silebilirsin. Yalnızca Site Sahibi görür.</p>
+            <p class="muted">İçerik yazma denemeleri ile güvenlik ve yetki değişiklikleri: kim, ne yaptı, ne zaman, sonuç. En yeni 500 kayıt. Yalnızca Site Sahibi görür.</p>
+            <input id="ag-denetim-ara" type="search" class="ag-denetim-ara" placeholder="Kişi, dosya, işlem veya tarih ara" autocomplete="off" aria-label="Denetim kaydında ara">
             <div class="csp-flex-gap10">
               <label for="ag-denetim-filtre" class="muted">Göster:</label>
               <select id="ag-denetim-filtre">
@@ -870,7 +874,7 @@ permalink: "/panel/dashboard.html"
               </select>
               <button id="ag-denetim-yenile-btn" type="button" class="btn-secondary csp-w-auto">🔄 Yenile</button>
             </div>
-            <div id="ag-denetim-listesi"><p class="muted">Yükleniyor...</p></div>
+            <div id="ag-denetim-listesi" class="ag-denetim-kaydir" tabindex="0" aria-label="Denetim kayıtları"><p class="muted">Yükleniyor...</p></div>
             <div class="uya-sayfalama" id="ag-denetim-sayfalama"></div>
             <div class="csp-flex-gap10 csp-mt-14">
               <button id="ag-denetim-30gun-temizle-btn" type="button" class="btn-secondary csp-w-auto">🧹 30 Günden Eskisini Sil</button>

@@ -18,6 +18,10 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { d1Istek } from "../core/d1-veri.js";
+import { istek as izlemeIstek } from "./d1-yedek.js";
+import { dosyadanPaket, csvAyristir, xlsxTablolari } from "../listeler/tablo-oku.js";
+import { zipAc as tabloZipAc } from "../listeler/zip-ac.js";
+import { onizlemeKur } from "../listeler/ice-aktar-onizleme.js";
 import { isDemoMode } from "../demo/demo-durum.js";
 import { zipAc } from "./zip-oku.js";
 import { MESAJ_YEDEK_YOLU, mesajYedegiMi, mesajYedegiKodluMu, mesajYedeginiIceAktar } from "./mesaj-yedek.js";
@@ -83,6 +87,38 @@ async function jsonSatirlari(blob) {
   const v = JSON.parse(await blob.text());
   if (!Array.isArray(v)) throw new Error("JSON bir satır dizisi değil (tek tablo yedeği değil).");
   return v;
+}
+
+/** CSV / TSV / Excel tablosu → satır nesneleri (boş hücre null; { ya da [ ile başlayan hücre JSON sayılır). */
+async function tabloSatirlari(f) {
+  if (f.size > MAKS_JSON) throw new Error(`Dosya çok büyük (${bayt(f.size)}).`);
+  const [baslik, ...govde] = /\.xlsx$/i.test(f.name) ? (await xlsxTablolari((await tabloZipAc(f)).oku))[0]?.satirlar || [[]] : csvAyristir(await f.text());
+  const coz = (v) => { const m = String(v ?? "").replace(/^'(?=[=+\-@\t\r])/, ""); if (m === "") return null; if (/^[[{]/.test(m)) { try { return JSON.parse(m); } catch { return m; } } return m; };
+  return govde.map((r) => Object.fromEntries((baslik || []).map((a, i) => [String(a).trim(), coz(r[i])]).filter(([a]) => a)));
+}
+
+const IZLEME_ADI = /(^|[^a-zçğıöşü])(izleme|okuma|izlediklerim|okuduklarim|okuduklarım)([^a-zçğıöşü]|$)/i;
+/** İzleme/Okuma verisi içeren dosyaları ayırır: tekil dosyalar normal akıştan çıkar, tam yedek ZIP'i iki akışta da kullanılır. */
+async function izlemeDosyalariniAyir(liste) {
+  const kalan = [], izleme = [];
+  for (const f of liste) {
+    try {
+      if (/\.zip$/i.test(f.name)) {
+        const z = await tabloZipAc(f);
+        const ic = z.girisler.some((g) => /(^|\/)izleme-okuma\//.test(g.ad) || IZLEME_ADI.test(g.ad.split("/").pop()));
+        if (ic) izleme.push(f);
+        if (!ic || z.girisler.some((g) => !/(^|\/)izleme-okuma\/|\.(csv|md)$/i.test(g.ad))) kalan.push(f);
+        continue;
+      }
+      if (/\.(json|csv|tsv|md|markdown|xlsx)$/i.test(f.name) && f.size < MAKS_JSON) {
+        const adUyuyor = IZLEME_ADI.test(f.name);
+        const paketMi = /\.json$/i.test(f.name) && (await f.slice(0, 200).text()).includes("izleme-okuma-yedek");
+        if (paketMi || adUyuyor) { izleme.push(f); continue; }
+      }
+    } catch { /* ayrıştırılamadı: normal dosya gibi davran */ }
+    kalan.push(f);
+  }
+  return { kalan, izleme };
 }
 
 /* ------------------------------ analiz ------------------------------ */
@@ -178,7 +214,16 @@ async function analizEt(dosyalar, sema, ilerleme, ctx = {}) {
     } else if (/\.json$/i.test(ad)) {
       await jsonIsle(ad, f, ad);
     } else {
-      gevsek.push({ ad, boyut: f.size, al: async () => f, etiket: ad });
+      // CSV/TSV/Excel: sütunları bir tabloyla eşleşiyorsa tablo olarak, değilse tekil dosya (R2 eki) olarak ele alınır.
+      let eslesti = false;
+      if (/\.(csv|tsv|xlsx)$/i.test(ad)) {
+        try {
+          const satirlar = await tabloSatirlari(f);
+          const t = satirlar.length ? tabloTespit(ad.replace(/\.\w+$/, ".json"), satirlar, sema) : null;
+          if (t) { tabloEkle(t.tablo, satirlar, ad, t.yontem); eslesti = true; }
+        } catch (h) { notlar.push(`${ad}: tablo olarak okunamadı — ${trHata(h)}`); }
+      }
+      if (!eslesti) gevsek.push({ ad, boyut: f.size, al: async () => f, etiket: ad });
     }
   }
 
@@ -310,6 +355,20 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
     }
   }
 
+  /** İzlediklerim/Okuduklarım D1'de durur: kendi karşılaştırmalı önizlemesiyle aktarılır (tablo geri yüklemesinden ayrı). */
+  function izlemeKarti(f) {
+    const alan = el("div", { class: "sy-ia-profil" });
+    const b = dugme({ metin: "Karşılaştır…", ikonAdi: "geri", tur: "birincil", kucuk: true });
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        const paket = await dosyadanPaket(f, /okuma|okudu/i.test(f.name) ? "okuma" : "izleme", tabloZipAc);
+        await onizlemeKur(alan, paket, { istek: (yol, govde) => izlemeIstek(yol, JSON.stringify(govde)), bitti: (m) => mesaj(m, "success") });
+      } catch (h) { mesaj(`${f.name}: ${hataMetni(h)}`); b.disabled = false; }
+    });
+    profilKutu.append(el("div", { class: "sy-bilgi" }, ikon("kalkan"), el("span", { text: `${f.name}: İzlediklerim/Okuduklarım verisi bulundu. Onaylamadan hiçbir şey yazılmaz.` }), b), alan);
+  }
+
   async function dosyaAl(liste0) {
     doldur(sonucKutu, );
     doldur(profilKutu, );
@@ -317,7 +376,13 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
     doldur(planKutu, );
     if (!liste0.length) return;
     if (!uye) await profilTara(liste0);
-    const { kalan: liste, yedekler } = await mesajYedekleriniAyir(liste0);
+    let kaynak = liste0;
+    if (!uye) {
+      const a = await izlemeDosyalariniAyir(liste0);
+      kaynak = a.kalan;
+      for (const f of a.izleme) izlemeKarti(f);
+    }
+    const { kalan: liste, yedekler } = await mesajYedekleriniAyir(kaynak);
     for (const y of yedekler) await mesajYedegiAkisi(y);
     if (!liste.length) return;
     try {

@@ -104,6 +104,9 @@ async function paketUret(db, konu) {
     try { a = JSON.parse(k.alanlar) || {}; } catch { /* bozuk satır: alansız göster */ }
     return { ...a, id: k.numara, title: k.baslik, url: null, state: k.durum, _not: notMetni(k.aciklama, adlar, a) };
   });
+  // Görünen sıra numarası saklanmaz: kayıt sırasından hesaplanır, bu yüzden her zaman 1..N boşluksuzdur.
+  const sirali = new Map(items.map((k) => k.id).sort((x, y) => x - y).map((id, i) => [id, i + 1]));
+  for (const k of items) k.no = sirali.get(k.id);
   let eskiAdlar = [];
   // Tablo yönetim Worker'ının ilk isteğinde kurulur; o güncellenmeden önce yoksa yalnız eski adres listesi boş kalır.
   try { eskiAdlar = (await db.prepare(`SELECT numara, ad FROM ${konu}_eski_adlar`).all()).results; } catch { /* henüz yok */ }
@@ -134,7 +137,7 @@ const ASIL_ISLEYICI = {
 
     try {
       const surumler = await Promise.all(konular.map((k) => surumOku(db, k)));
-      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "5")}`);
+      const anahtar = new Request(`${url.origin}/?project=${projectKey}&_v=${surumler.join(".")}-${encodeURIComponent(env.CACHE_SURUM || "6")}`);
       const cache = caches.default;
       const tarayici = { "Cache-Control": "public, max-age=60" };
       const onbellekte = await cache.match(anahtar);

@@ -36,7 +36,10 @@ import { hata as trHata } from "../core/hata-metni.js";
 import { workerUrl } from "../core/worker-envanteri.js";
 import { rotaKimligiAl, rotaKimligiYaz } from "../core/alt-rota.js";
 import { onayIste, bayt } from "../sistem-yedek/ortak.js";
-import { d1YedekDosyalari, d1YedekOku, d1Sayilar, csvPaketi } from "../sistem-yedek/d1-yedek.js";
+import { d1SecmeliDosyalar, YEDEK_SECENEKLERI, d1Sayilar } from "../sistem-yedek/d1-yedek.js";
+import { dosyadanPaket, KABUL } from "../listeler/tablo-oku.js";
+import { zipAc } from "../listeler/zip-ac.js";
+import { AkisliZip, aliciOlustur } from "../sistem-yedek/zip-yazici.js";
 
 // ---- BURAYI DOLDUR: Worker deploy edildikten sonra aldığın URL ----
 const IZLEME_OKUMA_WORKER_URL = workerUrl("izleme-okuma-yonetim-worker");   // adres MERKEZİ envanterden (core/worker-envanteri.js)
@@ -355,11 +358,11 @@ function benzerlikKontrolEtVeGoster() {
   const ogeler = bulunan.map(({ kayit, tur, oran, guclu: g, onay, kayitYil }) => {
     const li = document.createElement("li");
     li.className = "iy-benzer-oge" + (g ? " iy-benzer-oge--guclu" : onay ? " iy-benzer-oge--onay" : "");
-    li.dataset.ara = normallestir(`${kayit.title} ${kayit.number}`);
+    li.dataset.ara = normallestir(`${kayit.title} ${kayit.no ?? kayit.number}`);
     const a = document.createElement("span");
     const no = document.createElement("span");
     no.className = "iy-benzer-no";
-    no.textContent = `#${kayit.number}`;
+    no.textContent = `#${kayit.no ?? kayit.number}`;
     const ad = document.createElement("span");
     ad.className = "iy-benzer-ad";
     vurguParcalari(kayit.title, baslik).forEach((p) => {
@@ -496,7 +499,7 @@ function ekleFormGonderimiBagla() {
       // /liste çağırmaya gerek kalmadan).
       const ekleMedya = document.getElementById("ym-panel-iy-aciklama");
       if (ekleMedya) ekleMedya.open = false;
-      ekleIcinKayitlar.push({ number: sonuc.issue.number, title, body: aciklama, url: sonuc.issue.url, alanlar });
+      ekleIcinKayitlar.push({ number: sonuc.issue.number, no: sonuc.issue.no, title, body: aciklama, url: sonuc.issue.url, alanlar });
 
       projeUyarisiGoster(sonuc.projeUyarisi, "iy-proje-uyari-ekle");
       const basarisizAlanlar = (sonuc.alanSonuclari || []).filter((a) => !a.basarili);
@@ -512,7 +515,7 @@ function ekleFormGonderimiBagla() {
       }
 
       document.getElementById("iy-basari-metin").textContent =
-        `"${title}" başlığıyla #${sonuc.issue.number} numaralı kayıt ${KOLEKSIYONLAR[aktifKoleksiyon].baslikEtiketi} listesine eklendi.`;
+        `"${title}" başlığıyla #${sonuc.issue.no ?? sonuc.issue.number} numaralı kayıt ${KOLEKSIYONLAR[aktifKoleksiyon].baslikEtiketi} listesine eklendi.`;
       basariKutu.hidden = false;
       // Yeni eklenen kayıt hemen benzerlik kontrolüne katılsın (aynı başlığı arka arkaya tekrar eklemeyi önler).
 
@@ -562,7 +565,7 @@ function listeyiCiz(items, { yakinMod = false } = {}) {
 
     const baslik = document.createElement("div");
     baslik.className = "gy-icerik-kart-baslik";
-    baslik.textContent = `#${item.number} — ${item.title}`;
+    baslik.textContent = `#${item.no ?? item.number} — ${item.title}`;
     bilgi.appendChild(baslik);
 
     const meta = document.createElement("div");
@@ -694,7 +697,7 @@ async function duzenlemeFormunuAc(item) {
   const messageEl = document.getElementById("iy-duzenle-message");
   messageEl.hidden = true;
 
-  document.getElementById("iy-duzenle-baslik").textContent = `Kaydı Düzenle — #${item.number}`;
+  document.getElementById("iy-duzenle-baslik").textContent = `Kaydı Düzenle — #${item.no ?? item.number}`;
   document.getElementById("iy-duzenle-title").value = item.title || "";
   const aciklamaAlani = document.getElementById("iy-duzenle-aciklama");
   if (aciklamaAlani.hidden) aciklamaAlani.parentElement.querySelector(".me-gor")?.click();   // önizleme açık kaldıysa yazmaya dön
@@ -910,44 +913,69 @@ function dosyaIndir(ad, icerik) {
 
 function yedekModunuBagla() {
   const mesaj = document.getElementById("iy-yedek-message");
-  document.querySelectorAll("[data-yedek]").forEach((btn) => btn.addEventListener("click", async () => {
-    const bolum = btn.dataset.yedek;
-    btn.disabled = true;
+  const kok = document.getElementById("iy-yedek-secim");
+  const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
+  const kutular = [];
+  const tumu = el("input", { type: "checkbox" });
+  const guncelle = () => {
+    const n = kutular.filter((k) => k.checked).length;
+    tumu.checked = n === kutular.length; tumu.indeterminate = n > 0 && n < kutular.length;
+    indir.disabled = !n; indir.textContent = n ? `⬇ Seçilen ${n} dosyayı indir` : "Dosya seç";
+  };
+  const gruplar = new Map();
+  for (const x of YEDEK_SECENEKLERI) {
+    if (!gruplar.has(x.grup)) gruplar.set(x.grup, el("fieldset", { className: "iy-yedek-grup" }, el("legend", { textContent: x.grup })));
+    const k = el("input", { type: "checkbox", value: x.anahtar, checked: true });
+    k.addEventListener("change", guncelle); kutular.push(k);
+    gruplar.get(x.grup).append(el("label", { className: "io-onay" }, k, x.etiket));
+  }
+  tumu.addEventListener("change", () => { for (const k of kutular) k.checked = tumu.checked; guncelle(); });
+  const zipKutu = el("input", { type: "checkbox", checked: true });
+  const indir = el("button", { type: "button", className: "btn-primary csp-w-auto" });
+  kok.replaceChildren(el("label", { className: "io-onay" }, tumu, "Tümünü seç"), el("div", { className: "iy-yedek-izgara" }, ...gruplar.values()),
+    el("label", { className: "io-onay" }, zipKutu, "Tek ZIP dosyası olarak indir"), indir);
+  guncelle();
+
+  indir.addEventListener("click", async () => {
+    const secim = new Set(kutular.filter((k) => k.checked).map((k) => k.value));
+    indir.disabled = true;
     try {
       const sayilar = await d1Sayilar();
-      const konular = bolum === "hepsi" ? ["izleme", "okuma"] : [bolum];
-      const kayit = konular.reduce((n, k) => n + sayilar[k].kayit, 0);
+      const kayit = sayilar.izleme.kayit + sayilar.okuma.kayit;
       if (!await onayIste({ baslik: "Şunlar indirilecek, onaylıyor musun?", tamam: "Onayla ve indir",
-        metin: [...konular.map((k) => `• ${KOLEKSIYONLAR[k].baslikEtiketi}: ${sayilar[k].kayit} kayıt`), `JSON + CSV + Markdown · yaklaşık ${bayt(kayit * 900)} · birkaç saniye.`] })) return;
-      const dosyalar = await d1YedekDosyalari(bolum);
-      for (let i = 0; i < dosyalar.length; i++) {
-        showMessage(mesaj, `İndiriliyor: %${Math.round(((i + 1) / dosyalar.length) * 100)}`, "success");
-        dosyaIndir(dosyalar[i].ad, dosyalar[i].icerik);
-        await new Promise((c) => setTimeout(c, 400));
+        metin: [...["izleme", "okuma"].map((k) => `• ${KOLEKSIYONLAR[k].baslikEtiketi}: ${sayilar[k].kayit} kayıt`), `${secim.size} dosya${zipKutu.checked ? " · tek ZIP" : ""} · en çok ${bayt(kayit * 900)}.`] })) return;
+      showMessage(mesaj, "Hazırlanıyor…", "success");
+      const dosyalar = await d1SecmeliDosyalar(secim);
+      if (zipKutu.checked) {
+        const z = new AkisliZip(await aliciOlustur("izleme-okuma-yedek.zip", { diskeYaz: false }));
+        for (const f of dosyalar) await z.dosyaEkle(f.ad.split("/").pop(), f.icerik);
+        dosyaIndir(`izleme-okuma-yedek-${new Date().toISOString().slice(0, 10)}.zip`, (await z.bitir()).blob);
+        showMessage(mesaj, `ZIP indirildi (${dosyalar.length} dosya).`, "success");
+      } else {
+        for (const f of dosyalar) { dosyaIndir(f.ad, f.icerik); await new Promise((c) => setTimeout(c, 400)); }
+        showMessage(mesaj, `${dosyalar.length} dosya indirildi.`, "success");
       }
-      showMessage(mesaj, `${dosyalar.length} dosya indirildi.`, "success");
-    } catch (err) { showMessage(mesaj, "Yedek alınamadı: " + hataMetni(err), "error"); } finally { btn.disabled = false; }
-  }));
+    } catch (err) { showMessage(mesaj, "Yedek alınamadı: " + hataMetni(err), "error"); } finally { guncelle(); }
+  });
   dosyadanAktarmayiBagla("iy-yedek-dosya", "iy-yedek-onizleme", "iy-yedek-message");
 }
 
-/** JSON yedeği ya da CSV dosyasını karşılaştırmalı önizlemeyle içe aktarır. "Yeni Kayıt Ekle" ve "Yedek" sekmeleri aynı işlevi kullanır. */
+/** Yedek ya da tablo dosyasını (JSON, CSV, TSV, Markdown, Excel, ZIP) karşılaştırmalı önizlemeyle içe aktarır. */
 function dosyadanAktarmayiBagla(girdiId, onizlemeId, mesajId) {
   const dosya = document.getElementById(girdiId);
   const onizleme = document.getElementById(onizlemeId);
   const mesaj = document.getElementById(mesajId);
+  dosya.accept = KABUL;
   dosya.addEventListener("change", async () => {
     const f = dosya.files?.[0];
     if (!f) return;
     onizleme.replaceChildren();
     try {
-      let metin = await f.text();
-      if (/\.(csv|tsv)$/i.test(f.name)) metin = JSON.stringify(csvPaketi(metin, aktifKoleksiyon));   // CSV, seçili listeye aktarılır
-      d1YedekOku(metin);                                   // dosya türü doğrulaması
+      const paket = await dosyadanPaket(f, aktifKoleksiyon, zipAc);   // konusu dosyadan anlaşılmayan tablo, seçili listeye aktarılır
       showMessage(mesaj, "Karşılaştırılıyor… (henüz hiçbir şey yazılmadı)", "success");
       const mevcut = {};
       for (const k of ["izleme", "okuma"]) mevcut[k] = (await workerRequest(`/liste?project=${k}`)).items || [];
-      await onizlemeKur(onizleme, JSON.parse(metin), {
+      await onizlemeKur(onizleme, paket, {
         istek: (yol, govde) => workerRequest(yol, { method: "POST", body: JSON.stringify(govde) }),
         benzerBul: (baslik, konu) => enBenzerKayitlariBul(baslik, mevcut[konu], 0.55, 5).find((x) => x.onay)?.kayit || null,
         bitti: (m) => showMessage(mesaj, m, "success"),

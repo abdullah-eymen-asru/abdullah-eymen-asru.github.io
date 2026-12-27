@@ -10,6 +10,8 @@ import { isDemoMode } from "../demo/demo-durum.js";
 import { rehberAkordeon } from "./rehber-akordeon.js";
 import { cihazMerkeziKarti } from "../core/cihaz-merkezi.js";
 import { durum as kd, saglikKontrol, kesintiOlay, kesintiOturumu } from "../core/kesinti.js";
+import { durumDegerlendir } from "./durum-degerlendir.js";
+import { d1Sina } from "./d1-sinama.js";
 
 /* HATA İZOLASYONU: bu sekme TEK bir bölümün hatasıyla çökmez.
  *  • İkincil modüller (HavaStil sağlığı, Turnstile sınaması, Worker yardımcıları) statik import DEĞİL, tek tek dinamik yüklenir:
@@ -172,7 +174,7 @@ function guvenliKart(baslik, fn) {
 async function ciz() {
   if (!kok) return;
   const oturum = (await supabase.auth.getSession()).data?.session;
-  const [sb, site, gh, cf, sbs, rnd, rnd2, om, rv, jd] = await izoleSonuclar([
+  const [sb, site, gh, cf, sbs, rnd, rnd2, om, rv, jd, d1d] = await izoleSonuclar([
     saglikKontrol({ zorla: true }),
     sonda(`/surum.json?_=${Date.now()}`, { json: true }),
     sonda("https://www.githubstatus.com/api/v2/summary.json", { json: true }),
@@ -183,6 +185,7 @@ async function ciz() {
     sonda("https://api.open-meteo.com/v1/forecast?latitude=41&longitude=29&current=temperature_2m"),
     sonda("https://api.rainviewer.com/public/weather-maps.json", { json: true }),
     sonda("https://cdn.jsdelivr.net/npm/pdfjs-dist/package.json", { secenek: { method: "HEAD" } }),
+    d1Sina(sonda),
   ]);
   void sb;
   const kartlar = [];
@@ -199,20 +202,15 @@ async function ciz() {
   /* Resmî durum sayfaları (Atlassian Statuspage) → yalnızca BU SİTENİN kullandığı bileşenlere göre durum. Genel gösterge ("Partial System Outage")
    * dünyadaki herhangi bir veri merkezinin sorununu da yansıttığı için sürekli yanlış alarm veriyordu. */
   const BILESEN_DURUM = { operational: "Çalışıyor", degraded_performance: "Yavaş / kısmen bozuk", partial_outage: "Kısmi kesinti", major_outage: "Büyük kesinti", under_maintenance: "Bakımda" };
-  const BILESEN_SEV = { operational: 0, under_maintenance: 1, degraded_performance: 1, partial_outage: 2, major_outage: 3 };
   const baglanti = (url, metin) => el("a", { class: "sd-btn", href: url, target: "_blank", rel: "noopener noreferrer", text: `${metin} ↗` });
   const durumKarti = (baslik, r, ilgili, sayfaUrl, aciklama, oneri) => guvenliKart(baslik, () => durumKartiIc(baslik, r, ilgili, sayfaUrl, aciklama, oneri));
   function durumKartiIc(baslik, r, ilgili, sayfaUrl, aciklama, oneri) {
     if (!r || !r.ok || !r.veri?.components) return kart(baslik, "yok", "Durum sayfasına ulaşılamadı", "Bu kontrol tarayıcından yapılır; ağ ya da reklam/gizlilik engelleyici durum sayfasını engelliyor olabilir.", el("div", { class: "sd-eylemler" }, baglanti(sayfaUrl, "Resmî durum sayfasını aç")));
-    const bilesenler = r.veri.components.filter((c) => !c.group && ilgili.test(c.name));
-    const secili = bilesenler.length ? bilesenler : r.veri.components.filter((c) => !c.group);
-    const kotu = secili.filter((c) => c.status !== "operational");
-    const enKotu = Math.max(0, ...secili.map((c) => BILESEN_SEV[c.status] ?? 0));
-    const olaylar = (r.veri.incidents || []).filter((o) => o.status !== "resolved" && o.status !== "postmortem" && ((o.components || []).some((c) => ilgili.test(c.name)) || ilgili.test(o.name)));   // yalnızca bizi ilgilendiren olaylar
-    const sevi = enKotu >= 2 ? "hata" : enKotu === 1 || olaylar.length ? "uyari" : "ok";
-    const deger = enKotu === 0 && !olaylar.length ? `Kullandığımız ${secili.length} bileşen çalışıyor` : kotu.length ? `${kotu.length} bileşende sorun` : `${olaylar.length} açık olay`;
+    const { secili, kotu, gozardi, olaylar, bayat, seviye: sevi } = durumDegerlendir(r.veri, ilgili);
+    const deger = !kotu.length && !olaylar.length ? `Kullandığımız ${secili.length - gozardi.length} bileşende güncel sorun yok` : kotu.length ? `${kotu.length} bileşende sorun` : `${olaylar.length} açık olay`;
     const ek = el("div", { class: "sd-detay" });
     if (kotu.length) ek.append(el("ul", { class: "sd-liste" }, ...kotu.map((c) => el("li", { text: `${c.name}: ${BILESEN_DURUM[c.status] || c.status}` }))));
+    if (bayat.length) ek.append(el("p", { class: "muted", text: `Uyarıya katılmayan eski kayıt${gozardi.length ? ` (${gozardi.map((c) => c.name).join(", ")} hâlâ “yavaş” işaretli)` : ""}: ${bayat.slice(0, 2).map((o) => `${o.name} — son güncelleme ${new Date(o.updated_at || o.created_at).toLocaleDateString("tr-TR")}`).join("; ")}.` }));
     if (olaylar.length) ek.append(el("ul", { class: "sd-liste" }, ...olaylar.slice(0, 4).map((o) => el("li", {}, el("a", { href: o.shortlink || sayfaUrl, target: "_blank", rel: "noopener noreferrer", text: `${o.name} (${o.status})` })))));
     ek.append(el("p", { class: "muted", text: `Genel durum (tüm dünya, ilgisiz veri merkezleri dahil): ${r.veri.status?.description || "—"}.` }), el("div", { class: "sd-eylemler" }, baglanti(sayfaUrl, "Resmî durum sayfası")));
     return kart(baslik, sevi, deger, aciklama, ek, oneri);
@@ -221,7 +219,7 @@ async function ciz() {
   const ghKart = (r) => durumKarti("GitHub (içerik deposu / Pages)", r, /pages|git operations|api requests|actions|webhooks/i, "https://www.githubstatus.com", "Yalnızca Pages, Git, API ve Actions bileşenleri sayılır.", "Site yayını etkileniyorsa bekle (yayın kuyruğa alınır); acil içerik değişikliği gerekiyorsa Actions'ı Re-run et.");
   sinamali("github", ghKart(gh), async () => ghKart(await sonda(ghUrl, { json: true })));
   const cfUrl = "https://www.cloudflarestatus.com/api/v2/summary.json";
-  const cfKart = (r) => durumKarti("Cloudflare (Workers / R2 / Pages / DNS)", r, /workers|r2|pages|dns|cdn|sites and services|api|dashboard/i, "https://www.cloudflarestatus.com", "Yalnızca Workers, R2, Pages, DNS ve CDN bileşenleri sayılır; tek bir veri merkezindeki yerel sorun alarm vermez.", "Worker/R2 etkileniyorsa Yedekleme & Verilerim › Worker anahtarlarından gereksiz servisleri geçici kapat; resmî sayfadaki olayı izle.");
+  const cfKart = (r) => durumKarti("Cloudflare (Workers / R2 / Pages / DNS)", r, /\bworkers\b|\br2\b|\bd1\b|\bpages\b|\bdns\b|\bcdn\b/i, "https://www.cloudflarestatus.com", "Yalnızca Workers, R2, D1, Pages, DNS ve CDN bileşenleri sayılır; tek bir veri merkezindeki yerel sorun alarm vermez.", "Worker/R2 etkileniyorsa Yedekleme & Verilerim › Worker anahtarlarından gereksiz servisleri geçici kapat; resmî sayfadaki olayı izle.");
   sinamali("cloudflare", cfKart(cf), async () => cfKart(await sonda(cfUrl, { json: true })));
   const sbsUrl = "https://status.supabase.com/api/v2/summary.json";
   const sbsKart = (r) => durumKarti("Supabase platformu (resmî durum sayfası)", r, /database|auth|rest|api|storage|realtime|dashboard|edge|connection pooler|east|west|europe|frankfurt|london|ireland|paris/i, "https://status.supabase.com", "Veritabanı, giriş, API ve depolama bileşenleri sayılır. Yukarıdaki 'Auth' ve 'REST' kartları ise SENİN projenin anlık ölçümüdür.", "Platform kesintisindeyse bekle; yalnızca senin projen yanıt vermiyorsa panelde 'Paused' durumunu ve kotaları kontrol et.");
@@ -252,6 +250,15 @@ async function ciz() {
   const jdKart = (r) => kart("jsDelivr (PDF okuyucu motoru)", sev(r.ok, 3000, r.ms), r.ok ? `Çalışıyor · ${r.ms} ms` : "Ulaşılamıyor", "PDF.js bu CDN'den yüklenir; kapalıysa okuyucu açılmayabilir.", null, "Reklam/gizlilik engelleyiciyi bu site için kapat; değilse jsDelivr kesintisidir, bekle.");
   sinamali("jsdelivr", jdKart(jd), async () => jdKart(await sonda(jdUrl, { secenek: { method: "HEAD" } })));
 
+  /* Cloudflare D1: kendi veritabanlarımız (resmî sayfadan bağımsız, gerçek okuma). */
+  const d1Kart = (r) => {
+    if (!r?.liste) return kart("Cloudflare D1 (kendi veritabanlarımız)", "uyari", "Sınanamadı", "Sına düğmesiyle tekrar dene.");
+    const bozuk = r.liste.filter((x) => x.ok === false), bilinmiyor = r.liste.filter((x) => x.ok === null);
+    const ek = el("ul", { class: "sd-liste" }, ...r.liste.map((x) => el("li", { text: `${x.ok ? "✓" : x.ok === false ? "✕" : "?"} ${x.ad}: ${x.ayrinti}` })));
+    return kart("Cloudflare D1 (kendi veritabanlarımız)", bozuk.length ? "hata" : bilinmiyor.length ? "uyari" : "ok", bozuk.length ? `${bozuk.length} veritabanında sorun` : bilinmiyor.length ? `${bilinmiyor.length} veritabanı doğrulanamadı` : `${r.liste.length} veritabanı okunuyor`, `Son sınama ${new Date(r.zaman).toLocaleTimeString("tr-TR")} · en çok 5 dakikada bir yenilenir.`, ek, "Bağlantı yoksa Cloudflare › Workers › ilgili Worker › Settings › Bindings; 'günlük kota dolmuş' ise gece 00:00 UTC'de sıfırlanır (D1 Veritabanı sekmesinde kullanım görülür).");
+  };
+  sinamali("d1", d1Kart(d1d), async () => d1Kart(await d1Sina(sonda, true)));
+
   /* cihaz */
   const depoKart = async () => { let kota = "—"; try { const e = await navigator.storage?.estimate?.(); if (e?.quota) kota = `${bayt(e.usage)} / ${bayt(e.quota)}`; } catch { /* yok say */ } return kart("Tarayıcı depolaması", "ok", kota, "Önbellek ve kuyruk burada (IndexedDB) şifreli tutulur. Ayrıntı ve temizlik: aşağıdaki Cihaz Depolaması ve Önbellek Merkezi."); };
   const oturumKart = (o) => kart("Oturum", o ? "ok" : "uyari", kesintiOturumu() ? "Kısıtlı (çevrimdışı) oturum" : o ? "Açık" : "Kapalı", o?.user?.email || "");
@@ -277,7 +284,7 @@ async function ciz() {
   };
   let ozet = ozetOlustur([...canli.values()]);
   ozetYenileyici = () => { const yeni = ozetOlustur([...canli.values()]); ozet.replaceWith(yeni); ozet = yeni; };
-  const alt = el("p", { class: "kst-alt", text: `Son kontrol: ${new Date().toLocaleTimeString("tr-TR")}. Tüm kontroller doğrudan tarayıcından yapılır; Cloudflare kotası harcanmaz. Sayfa açıkken 60 sn'de bir otomatik yenilenir.` });
+  const alt = el("p", { class: "kst-alt", text: `Son kontrol: ${new Date().toLocaleTimeString("tr-TR")}. Kontroller tarayıcından yapılır; yalnızca D1 sınaması 5 dakikada bir 2 küçük Worker isteği kullanır. Sayfa açıkken 60 sn'de bir otomatik yenilenir.` });
 
   try { kalici ||= await kaliciKur(oturum); } catch (h) { console.error("Sistem Durumu: kalıcı bölümler kurulamadı:", h); }
   const kaliciKutular = kalici || { r2Yer: el("div", { hidden: true }), workerKutu: kart("Worker sınaması", "yok", "Bu bölüm kurulamadı", "Sayfayı yenileyip tekrar dene; diğer kartlar etkilenmedi."), turnstileKutu: el("div"), renderKutu: el("div"), kesintiRehberi: el("div"), rol: null, yonetici: false, workerIzin: false, havastil: null };

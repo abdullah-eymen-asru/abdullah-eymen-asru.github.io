@@ -407,7 +407,7 @@ async function koleksiyonTablosuOlustur(config) {
       const gorulenler = new Set();
       items.forEach(item => {
         Object.keys(item).forEach(key => {
-          if (key === "id" || key === "title" || key === "url" || key === "state" || key === "_not" || key === "_adres") return;
+          if (key === "id" || key === "title" || key === "url" || key === "state" || key === "_not" || key === "_adres" || key === "no") return;
           if (gizliAlanlar.has(key)) return;
           if (!gorulenler.has(key)) {
             gorulenler.add(key);
@@ -427,7 +427,8 @@ async function koleksiyonTablosuOlustur(config) {
 
     // Tablo satırları
     let rows = "";
-    items.forEach((item, index) => {
+    // İlk eklenenden son eklenene (sıra numarası); numara yoksa gelen düzen korunur.
+    [...items].sort((a, b) => (a.no || 0) - (b.no || 0)).forEach((item, index) => {
       const aramaMetniParcalari = [item.title];
       (config.aramaAlanlari || []).forEach(alan => {
         if (item[alan] != null) aramaMetniParcalari.push(item[alan]);
@@ -456,7 +457,7 @@ async function koleksiyonTablosuOlustur(config) {
 
       rows += `
         <tr class="searchable" data-search="${escapeHtml(searchTextKucuk)}"${filtreDataAttrs}>
-          <td class="col-index" data-no="${index + 1}">${index + 1}</td>
+          <td class="col-index" data-no="${item.no || index + 1}">${item.no || index + 1}</td>
           <td><a class="koleksiyon-baslik-link" href="${escapeHtml(item._adres || `/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/`)}">${escapeHtml(item.title)}</a>
             <a class="koleksiyon-detay-btn" href="${escapeHtml(item._adres || `/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/`)}">${item._not ? "📖 Açıklamayı oku" : "💬 Ayrıntı ve yorumlar"}</a></td>
           ${hucreler}

@@ -166,8 +166,8 @@ onlara dokunmuyorsun.
   GitHub Pages adresini yaz
 - `robots.txt` içindeki `Sitemap:` satırını GitHub Pages adresine güncelle
   (Senaryo A'daki tabloyla aynı satır)
-- Cloudflare Worker'lardaki (`r2_imza_worker`, `r2_arsiv_worker`, `r2_not_ek_worker`, `izleme_okuma_api`,
-  `github_icerik_yonetim_worker`, `substack_feed_proxy_worker`)
+- Cloudflare Worker'lardaki (`r2-imza-worker`, `r2-arsiv-worker`, `r2-not-ek-worker`, `izleme-okuma-api`,
+  `github-icerik-yonetim-worker`, `substack-feed-proxy-worker`)
   ve Edge Function'lardaki (`delete-account`, `admin-change-email`)
   `pages.dev` referanslarını silmen ZORUNLU değil (kullanılmayan bir
   adresin izin listesinde durması zarar vermez), ama istersen temizlik
@@ -260,7 +260,7 @@ ayarları secret değildir, herkese açık görünebilir bilgilerdir, bu yüzden
 |---|---|---|---|
 | `CLOUDFLARE_DEPLOY_HOOK_URL` | `.github/workflows/zamanlanmis-yayin.yml` | Cloudflare Pages projeni aç → **Settings → Builds & deployments → Deploy Hooks** → yeni bir hook oluştur, verdiği URL'i kopyala | GitHub repo'nda **Settings → Secrets and variables → Actions → New repository secret** → isim: `CLOUDFLARE_DEPLOY_HOOK_URL`, değer: kopyaladığın URL |
 | `GITHUB_PAT` | `cloudflare worker/github-icerik-yonetim-worker/worker.js` | Bkz. Bölüm 6, adım 3 | Worker → **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
-| `SUPABASE_SERVICE_ROLE_KEY` | `cloudflare worker/github-icerik-yonetim-worker/worker.js` (ve diğer Worker'ların — `r2_imza_worker`, `r2_arsiv_worker`, `izleme_okuma_yonetim_worker`; hangisine ne girileceği için bkz. [☁️ Cloudflare Secret & Ayarlar](./04-cloudflare-secretlar.md)) | Supabase Dashboard → **Project Settings → API** | İlgili Worker'ın **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
+| `SUPABASE_SERVICE_ROLE_KEY` | `cloudflare worker/github-icerik-yonetim-worker/worker.js` (ve diğer Worker'ların — `r2-imza-worker`, `r2-arsiv-worker`, `izleme-okuma-yonetim-worker`; hangisine ne girileceği için bkz. [☁️ Cloudflare Secret & Ayarlar](./04-cloudflare-secretlar.md)) | Supabase Dashboard → **Project Settings → API** | İlgili Worker'ın **Settings → Variables and Secrets** (Secret/Encrypt olarak) |
 
 **Turnstile:** Site Key (`_config.yml` → `turnstile_sitekey`) herkese açıktır; **Secret Key** ise sitede/GitHub'da/Worker'da DEĞİL, yalnızca Supabase Dashboard → Authentication → Attack Protection → *Captcha secret* alanında tutulur (doğrulamayı Supabase yapar).
 

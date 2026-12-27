@@ -732,11 +732,11 @@ haber vermek ister — bunu yapan parça `cloudflare worker/admin-guvenlik-bildi
    olay olduğunda `pg_net` ile `guvenlik_bildirim_ayarlari` tablosundaki
    `webhook_url`'e async bir HTTP POST atar (yanıt beklenmez, bu yüzden
    webhook kapalı/yavaş olsa bile askıya alma/oylama işlemi asla gecikmez).
-2. Bu POST isteğini karşılayan, deploy ettiğin `admin_guvenlik_bildirim_worker`
+2. Bu POST isteğini karşılayan, deploy ettiğin `admin-guvenlik-bildirim-worker`
    Worker'ıdır — gelen JSON'u okunabilir bir mesaja çevirip Telegram ve/veya
    SMS (Twilio) ile iletir. Gerçek sırlar (bot token'ı, Twilio anahtarları)
    sadece Worker'ın Cloudflare ortam değişkenlerinde durur — veritabanı bu
-   sırları hiç görmez (`r2_storage_worker` / `github_icerik_yonetim_worker`
+   sırları hiç görmez (`r2_storage_worker` / `github-icerik-yonetim-worker`
    ile aynı desen, bkz. bölüm 10).
 
 **Kurulum (özet — ayrıntı için worker dosyasının başındaki yorum):**
@@ -820,6 +820,19 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 - Profil indirme mimarisi yenilendi (tek İndir penceresi, gerçek PDF, Dışa/İçe aktar, Sistem Yedeği'nde Profil bileşeni, kota giriş biçimi, tam boy önizleme). Ayrıntı: `rehber/12-profil-sekmesi.md` › Tur 12.
 
 ---
+## Kilit Modu ve denetim kaydı (migration 0203)
+
+**Kurulum sırası**
+1. Supabase SQL Editor'da `0203_kilit_modu_tam_kapsam_ve_gizli_admin_arama.sql` çalıştır (0202'den sonra).
+2. Şu Worker'ları yeniden yayımla: `veri-api-worker`, `izleme-okuma-yonetim-worker`, `r2-not-ek-worker`, `r2-arsiv-worker`, `akademik-kutuphane-worker`, `sistem-yedek-worker`. Yeni secret gerekmez.
+3. Site dosyalarını GitHub'a yükle.
+
+**Kilit Modu ne yapar?** (Panel › Admin Güvenliği) Site Sahibi dışındaki herkesin ekleme, düzenleme ve silme işlemlerini durdurur. Yorum, mesajlaşma, not kasası, akademik kütüphane, kendi profili ve dosya işlemlerini istersen tek tek açık bırakabilirsin. Görüntüleme, oturum açma, rıza/sözleşme onayı ve hesap silme talebi her zaman açıktır. Belge dönüştürme, medya indirme ve transkript gibi veri değiştirmeyen araçlar kilitten etkilenmez.
+
+Yeni bir veritabanı tablosu eklenirse 0203 dosyasını bir kez daha çalıştır; tetikleyici yeni tabloya da bağlanır.
+
+**Admin araması:** Ad ile ya da e-posta adresinin tamamı yazılarak aranır. E-posta adresleri bu ekranda hiç gösterilmez.
+
 ## Supabase kotaları ve temizlik (migration 0202)
 - **Sistem Durumu › Supabase Kotaları:** kalemler Supabase Dashboard › Usage ile aynıdır, İngilizce adları parantez içindedir. Her kartta değerin kaynağı yazar: *anlık*, *otomatik*, *yaklaşık* ya da *API vermiyor*.
 - **Veritabanı boyutu:** Dashboard ile aynı ölçüm (Postgres kümesindeki tüm veritabanlarının toplamı); sistem veritabanları yüzünden sitenin kendi verisinden büyüktür.

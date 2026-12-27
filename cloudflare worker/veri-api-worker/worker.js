@@ -445,6 +445,30 @@ async function d1Durum(env, vt) {
   for (const ad of tablolari(vt)) tablolar.push({ ad, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM ${ad}`).first()).n });
   return { saglik, boyut_bayt: boyut, tablolar, vt_id: (vt === "notlar" ? env.D1_KIMLIK_NOTLAR : env.D1_KIMLIK) || null, zaman: imza };
 }
+/* ------------------------------ kripto sayacı ------------------------------ */
+/** Kasa kayıtlarının KDF dağılımı (yalnızca sayı). D1'e henüz taşınmamış üyelerin Supabase'teki kasası da sayılır. */
+export async function kasaSayaci(env) {
+  const db = await baglan(env, "notlar");
+  const [d1, tasinan, silinen] = await db.batch([
+    db.prepare("SELECT user_id, kdf_alg FROM not_kasasi"),
+    db.prepare("SELECT user_id FROM _tasinan WHERE tablo = 'not_kasasi'"),
+    db.prepare("SELECT anahtar AS user_id FROM _silinen WHERE tablo = 'not_kasasi'"),
+  ]);
+  const kasa = new Map((d1.results || []).map((x) => [x.user_id, x.kdf_alg]));
+  const atla = new Set([...(tasinan.results || []), ...(silinen.results || [])].map((x) => x.user_id));
+  for (let bas = 0; ; bas += 1000) {
+    const r = await sb(env, `/rest/v1/not_kasasi?select=user_id,kdf_alg&order=user_id&limit=1000&offset=${bas}`);
+    if (r.status === 404) break;                                   // eski tablo kaldırılmış
+    if (!r.ok) throw new Hata(502, "Eski kasa kayıtları okunamadı.", "502");
+    const satirlar = await r.json();
+    for (const s of satirlar) if (!kasa.has(s.user_id) && !atla.has(s.user_id)) kasa.set(s.user_id, s.kdf_alg);
+    if (satirlar.length < 1000) break;
+  }
+  const dagilim = {};
+  for (const alg of kasa.values()) { const a = alg || "PBKDF2-SHA256"; dagilim[a] = (dagilim[a] || 0) + 1; }
+  return dagilim;
+}
+
 /* ------------------------------ silinen hesaplar ------------------------------ */
 /** Profili artık olmayan üyelerin tüm satırlarını siler. Supabase okunamazsa HİÇBİR ŞEY silmez. */
 export async function artikTemizle(env) {
@@ -473,6 +497,18 @@ export async function artikTemizle(env) {
   return { silinen: toplam };
 }
 
+/** Her D1 bağlantısına tek satırlık okuma (kota etkisi yok denecek kadar az). Hata metni dışarı verilmez, yalnızca türü. */
+async function d1Sina(env) {
+  const sonuc = {};
+  for (const ad of Object.values(VERITABANLARI)) {
+    const t = Date.now();
+    if (!env[ad]) { sonuc[ad] = { ok: false, neden: "bağlantı yok" }; continue; }
+    try { await env[ad].prepare("SELECT 1 FROM sqlite_master LIMIT 1").first(); sonuc[ad] = { ok: true, ms: Date.now() - t }; }
+    catch (h) { sonuc[ad] = { ok: false, ms: Date.now() - t, neden: /limit|quota|exceed/i.test(String(h?.message)) ? "günlük kota dolmuş" : "sorgu başarısız" }; }
+  }
+  return sonuc;
+}
+
 /* ------------------------------ giriş ------------------------------ */
 const ASIL_ISLEYICI = {
   async fetch(istek, env) {
@@ -482,7 +518,7 @@ const ASIL_ISLEYICI = {
     const url = new URL(istek.url), yol = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (istek.method === "OPTIONS") return new Response(null, { status: IZINLI.test(origin) ? 204 : 403, headers: cors });
-      if (yol === "/saglik") return json({ ok: true, ad: "veri-api-worker", kapali: await wkKapaliMi(), secretlar: { ICERIK_DB: !!env.ICERIK_DB, NOTLAR_DB: !!env.NOTLAR_DB, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: !!env.SUPABASE_SERVICE_ROLE_KEY } });
+      if (yol === "/saglik") return json({ ok: true, ad: "veri-api-worker", ...(url.searchParams.get("d1") === "1" ? { d1: await d1Sina(env) } : {}), kapali: await wkKapaliMi(), secretlar: { ICERIK_DB: !!env.ICERIK_DB, NOTLAR_DB: !!env.NOTLAR_DB, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: !!env.SUPABASE_SERVICE_ROLE_KEY } });
       if (!IZINLI.test(origin)) return json({ message: "İzin verilmeyen kaynak." }, 403);
       const o = await oturum(env, istek);
       let govde = null;
@@ -500,6 +536,12 @@ const ASIL_ISLEYICI = {
         await tasi(env, db, govde.tablo, o.uid);
         await adTazele(env, o.uid);
         return json(await sorguCalistir(db, o.uid, govde));
+      }
+      // Yetki, Supabase'teki sayaç işleviyle aynı kuralla denetlenir (işlev yetkisize hata döndürür).
+      if (yol === "/kripto-sayac") {
+        const r = await sb(env, "/rest/v1/rpc/kripto_gecis_durumu", { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: "{}" });
+        if (!r.ok) throw new Hata(403, "Bu işlem için yetkin yok.", "42501");
+        return json({ not_kasasi: await kasaSayaci(env) });
       }
       const sahip = await sahipMi(env, o.uid);
       // Ad değişince site bunu hemen çağırır; Site Sahibi başka bir üye için de çağırabilir.
@@ -626,6 +668,37 @@ function wkGuvenlikBasliklari(r) {
   return n;
 }
 
+const kmYol = (istek) => new URL(istek.url).pathname.replace(/\/+$/, "");
+// Hangi istek yazma sayılır: null = okuma, aksi halde kilit alanı.
+async function kmAlan(istek) {
+  if (istek.method !== "POST") return null;
+  const yol = kmYol(istek);
+  if (yol === "/geri-yukle" || yol === "/kasa-sil") return "yonetim";
+  if (yol !== "/sorgu") return null;
+  const g = await istek.clone().json().catch(() => null);
+  if (!g || g.islem === "select") return null;
+  if (!Object.hasOwn(TABLOLAR, g.tablo)) return "yonetim";
+  return TABLOLAR[g.tablo].vt === "notlar" ? "notlar" : "hesap";
+}
+// KİLİT MODU (migration 0203): yazma isteklerinde Supabase'e "bu kullanıcı için kilitli mi?" diye sorulur.
+// Site Sahibi hiçbir zaman engellenmez. İşlev yoksa/ulaşılamazsa istek normal yetki denetimine bırakılır.
+async function kmEngelli(istek, env) {
+  const auth = istek.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) return false;
+  const alan = await kmAlan(istek);
+  if (!alan) return false;
+  try {
+    const anahtar = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY;
+    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/kilit_engeli`, {
+      method: "POST",
+      headers: { apikey: anahtar, Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_alan: alan }),
+    });
+    return r.ok && (await r.json()) === true;
+  } catch {
+    return false;
+  }
+}
 export default {
   async fetch(istek, env, ctx) {
     const origin = istek.headers.get("Origin") || "";
@@ -636,6 +709,13 @@ export default {
     if (wkHizAsildiMi(istek)) return red("Çok fazla istek gönderdin. Bir dakika bekleyip tekrar dene.", 429, {}, "60");
     const saglik = new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik";   // kapalıyken de yanıt verir
     if (!saglik && istek.method !== "OPTIONS" && (await wkKapaliMi())) return red("Bu servis geçici olarak kapatıldı.", 503, { kapali: true }, "300");
+    if (await kmEngelli(istek, env)) {
+      const o = istek.headers.get("Origin") || "";
+      return new Response(JSON.stringify({ error: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", message: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", code: "42501", kilit: true }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(/^(https:\/\/abdullah-eymen-asru\.(github\.io|pages\.dev)|http:\/\/localhost(:\d+)?)$/.test(o) ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : {}) },
+      });
+    }
     return wkGuvenlikBasliklari(await ASIL_ISLEYICI.fetch(istek, env, ctx));
   },
   scheduled: ASIL_ISLEYICI.scheduled,

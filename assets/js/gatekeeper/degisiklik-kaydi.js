@@ -79,7 +79,7 @@ export function bilgiSatiri(etiket, deger) {
   return [el("dt", { text: etiket }), el("dd", { text: deger == null || deger === "" ? "—" : String(deger) })];
 }
 
-export function uyeBilgileri(b, baslik) {
+export function uyeBilgileri(b, baslik, { epostaGizle = false } = {}) {
   const k = b || {};
   return el(
     "div",
@@ -88,8 +88,8 @@ export function uyeBilgileri(b, baslik) {
     el(
       "dl",
       { class: "gk-log-dl" },
-      bilgiSatiri("Ad Soyad", uyeAdi(k) === "Bilinmeyen üye" ? "—" : uyeAdi(k)),
-      bilgiSatiri("E-posta", k.email),
+      bilgiSatiri("Ad Soyad", (() => { const a = uyeAdi(epostaGizle ? { ...k, email: null } : k); return a === "Bilinmeyen üye" ? "—" : a; })()),
+      epostaGizle ? null : bilgiSatiri("E-posta", k.email),
       bilgiSatiri("Rol", ROL_ETIKETI[k.role] || k.role),
       bilgiSatiri("Hesap durumu", k.is_suspended ? "Askıya alınmış" : k.id ? "Aktif" : "—"),
       bilgiSatiri("Üyelik tarihi", k.created_at ? tarihMetni(k.created_at) : "—"),

@@ -182,8 +182,8 @@ function notMetni(metin, adlar, degerler = {}) {
 }
 
 async function listeOku(db, konu) {
-  const { results } = await db.prepare(`SELECT numara, baslik, aciklama, alanlar, durum, sira, eski_url, olusturma, guncelleme FROM ${konu}_kayitlari ORDER BY numara DESC`).all();
-  return results.map((k) => ({ number: k.numara, title: k.baslik, url: null, body: k.aciklama, state: k.durum, alanlar: coz(k.alanlar, {}), sira: k.sira, eskiUrl: k.eski_url, olusturma: k.olusturma, guncelleme: k.guncelleme }));
+  const { results } = await db.prepare(`SELECT numara, baslik, aciklama, alanlar, durum, sira, eski_url, olusturma, guncelleme, ROW_NUMBER() OVER (ORDER BY numara) AS no FROM ${konu}_kayitlari ORDER BY numara DESC`).all();
+  return results.map((k) => ({ number: k.numara, no: k.no, title: k.baslik, url: null, body: k.aciklama, state: k.durum, alanlar: coz(k.alanlar, {}), sira: k.sira, eskiUrl: k.eski_url, olusturma: k.olusturma, guncelleme: k.guncelleme }));
 }
 
 /* ---------------- İÇE AKTARMA: çakışma denetimli (hiçbir şey körlemesine üzerine yazılmaz) ----------------
@@ -195,7 +195,7 @@ async function listeOku(db, konu) {
  *  yeni    : eşleşme yok → varsayılan "ekle" (numara boşsa korunur: sayfa adresi ve yorumlar bozulmaz).
  */
 const AYIRICI_ALANLAR = ["Yazar", "Tür", "Sezon/Bölüm"];
-const sade = (m) => String(m ?? "").normalize("NFC").toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const sade = (m) => String(m ?? "").normalize("NFC").toLocaleLowerCase("tr").replaceAll("ı", "i").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const bosluksuz = (m) => String(m ?? "").replace(/\s+/g, " ").trim();
 const satirSayisi = (m) => (String(m ?? "").trim().match(/\n/g) || []).length;
 const ayriKayitMi = (a, b) => AYIRICI_ALANLAR.some((ad) => sade(a[ad]) && sade(b[ad]) && sade(a[ad]) !== sade(b[ad]));
@@ -243,11 +243,11 @@ async function planla(db, konu, paket, secilenSutunlar) {
       const bicim = !fark.length && satirSayisi(k.body) > satirSayisi(eslesen.body) && bosluksuz(k.body) === bosluksuz(eslesen.body);
       if (bicim) return { sira, k, tur: "bicim", neden: "Satır sonları geri gelecek.", eslesen, farklar: [] };
       if (!fark.length) return { sira, k, tur: "ayni", neden: "Zaten var.", eslesen, farklar: [] };
-      return { sira, k, tur: "farkli", neden: `#${eslesen.number} ile aynı ad.`, eslesen, farklar: fark };
+      return { sira, k, tur: "farkli", neden: `#${eslesen.no} ile aynı ad.`, eslesen, farklar: fark };
     }
     const ayniNumara = numaraya.get(k.number);
     if (ayniNumara && sade(ayniNumara.title) !== sade(k.title)) {
-      return { sira, k, tur: "numara", neden: `#${k.number} şu anda "${ayniNumara.title}".`, eslesen: ayniNumara, farklar: farklar(ayniNumara, k, sutunlar).filter((f) => String(f.yeni ?? "").trim() !== "") };
+      return { sira, k, tur: "numara", neden: `Aynı arka plan numarası şu anda #${ayniNumara.no} "${ayniNumara.title}".`, eslesen: ayniNumara, farklar: farklar(ayniNumara, k, sutunlar).filter((f) => String(f.yeni ?? "").trim() !== "") };
     }
     return { sira, k, tur: "yeni", neden: "", eslesen: null, farklar: [] };
   });
@@ -265,7 +265,7 @@ async function onizle(db, konu, paket, secilenSutunlar) {
   };
 }
 
-async function iceAktar(db, konu, paket, kararlar = {}, secilenSutunlar) {
+async function iceAktar(db, konu, paket, kararlar = {}, secilenSutunlar, alanSecimi = {}) {
   const p = await planla(db, konu, paket, secilenSutunlar);
   const sorgular = [];
   const sayi = { eklendi: 0, guncellendi: 0, atlandi: 0 };
@@ -290,8 +290,11 @@ async function iceAktar(db, konu, paket, kararlar = {}, secilenSutunlar) {
     secenekEkle(k.alanlar);
     if (karar === "guncelle") {
       const e = s.eslesen;
+      // Alan seçimi gönderildiyse yalnızca işaretlenen alanlar değişir; gönderilmediyse dosyadaki dolu alanların tümü.
+      const secili = Array.isArray(alanSecimi?.[s.sira]) ? new Set(alanSecimi[s.sira]) : null;
+      const al = (ad) => !secili || secili.has(ad);
       sorgular.push(db.prepare(`UPDATE ${konu}_kayitlari SET baslik = ?, aciklama = ?, alanlar = ?, guncelleme = datetime('now') WHERE numara = ?`)
-        .bind(k.title, k.body.trim() ? k.body : e.body, JSON.stringify({ ...e.alanlar, ...k.alanlar }), e.number));
+        .bind(al("Başlık") ? k.title : e.title, al("Açıklama") && k.body.trim() ? k.body : e.body, JSON.stringify({ ...e.alanlar, ...Object.fromEntries(Object.entries(k.alanlar).filter(([ad]) => al(ad))) }), e.number));
       sayi.guncellendi++;
       continue;
     }
@@ -409,7 +412,7 @@ async function yonlendir(request, env, url) {
       for (const k of KONULAR) {
         if (!paket[k]) continue;
         sonuc[k] = yol === "/ice-aktar"
-          ? await iceAktar(db, k, paket[k], body.kararlar?.[k], body.sutunlar?.[k])
+          ? await iceAktar(db, k, paket[k], body.kararlar?.[k], body.sutunlar?.[k], body.alanSecimi?.[k])
           : await onizle(db, k, paket[k], body.sutunlar?.[k]);
       }
       return yol === "/ice-aktar" ? { basarili: true, sayilar: sonuc } : { konular: sonuc };
@@ -435,7 +438,7 @@ async function yonlendir(request, env, url) {
         ...secenekSorgulari(db, konu, yeniSecenekler),
         surumArtir(db, konu),
       ]);
-      return { basarili: true, issue: { number: ekle.results[0].numara, url: null }, alanSonuclari: sonuclar };
+      return { basarili: true, issue: { number: ekle.results[0].numara, no: (await db.prepare(`SELECT COUNT(*) AS n FROM ${konu}_kayitlari WHERE numara <= ?`).bind(ekle.results[0].numara).first()).n, url: null }, alanSonuclari: sonuclar };
     }
 
     if (!Number.isInteger(body.number)) throw istekHatasi("Kayıt numarası ('number') zorunludur.");
@@ -600,6 +603,29 @@ function wkGuvenlikBasliklari(r) {
   return n;
 }
 
+const kmYol = (istek) => new URL(istek.url).pathname.replace(/\/+$/, "");
+async function kmAlan(istek) {
+  return istek.method === "POST" && kmYol(istek) !== "/ice-aktar-onizle" ? "yonetim" : null;
+}
+// KİLİT MODU (migration 0203): yazma isteklerinde Supabase'e "bu kullanıcı için kilitli mi?" diye sorulur.
+// Site Sahibi hiçbir zaman engellenmez. İşlev yoksa/ulaşılamazsa istek normal yetki denetimine bırakılır.
+async function kmEngelli(istek, env) {
+  const auth = istek.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) return false;
+  const alan = await kmAlan(istek);
+  if (!alan) return false;
+  try {
+    const anahtar = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY;
+    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/kilit_engeli`, {
+      method: "POST",
+      headers: { apikey: anahtar, Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_alan: alan }),
+    });
+    return r.ok && (await r.json()) === true;
+  } catch {
+    return false;
+  }
+}
 export default {
   async fetch(istek, env, ctx) {
     if (wkHizAsildiMi(istek)) {
@@ -634,6 +660,13 @@ export default {
           "Cache-Control": "no-store",
           ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
         },
+      });
+    }
+    if (await kmEngelli(istek, env)) {
+      const o = istek.headers.get("Origin") || "";
+      return new Response(JSON.stringify({ error: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", message: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", code: "42501", kilit: true }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(/^(https:\/\/abdullah-eymen-asru\.(github\.io|pages\.dev)|http:\/\/localhost(:\d+)?)$/.test(o) ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : {}) },
       });
     }
     return wkGuvenlikBasliklari(await ASIL_ISLEYICI.fetch(istek, env, ctx));

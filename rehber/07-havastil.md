@@ -91,7 +91,7 @@ Amaç hava + CLO ile giyim kararıdır; **konum toplamak amaç değildir**. GPS,
 
 ## v4 — Meteoroloji, UX ve Veri Doğrulama revizyonu
 
-- **Kurulum:** Supabase'de `0101_havastil_dogrulama_vitrin.sql` çalıştır (numeric(9,6) koordinat, `yer_adi/mahalle/sokak`, UPDATE politikası, demo `havastil` bölümü). `havastil_worker/worker.js`'i yeniden deploy et (yeni uç: `GET /yerel-haber?ulke=FR&sehir=Paris`).
+- **Kurulum:** Supabase'de `0101_havastil_dogrulama_vitrin.sql` çalıştır (numeric(9,6) koordinat, `yer_adi/mahalle/sokak`, UPDATE politikası, demo `havastil` bölümü). `havastil-worker/worker.js`'i yeniden deploy et (yeni uç: `GET /yerel-haber?ulke=FR&sehir=Paris`).
 - **Yeni sekmeler:** 🗓️ **Saatlik plan** (`ui-plan.js`, 14 güne kadar, saat saat, dokununca kombin tavsiyesi) ve 🔍 **Veri doğrulama** (`ui-lab.js`, herkese açık: ham Open-Meteo değerleri, ECMWF/ICON/GFS karşılaştırması, adım adım CLO formülü ve tetiklenen kurallar, haber doğrulaması). “10 gün” sekmesi artık **14 gün**.
 - **PoP = Güven × Kapsam:** PoP %5'in altındaysa ayrıştırma yapılmaz (“·”); model oyu PoP'tan düşükse hücre `*` ile “tahmini” işaretlenir. Efektif yağış ve CAPE halk diliyle (şiddet rozeti, 3 kademeli CAPE özeti) gösterilir.
 - **Konum:** koordinat artık yuvarlanmaz; kayıtlarda **konum ismi** (etiket) ve ✏️ düzenle (isim, simge, yeni aramayla koordinat; bulutta UPDATE). Serbest metin ve Ülke → Şehir → İlçe → Mahalle/Cadde araması (Nominatim, yedek Photon); rakım hava yanıtından gelir.

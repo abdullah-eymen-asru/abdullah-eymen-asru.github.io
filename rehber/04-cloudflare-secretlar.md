@@ -52,36 +52,254 @@ Emin değilsen Secret seç; Secret'ın zararı yok.
 
 ## 1. Tek bakışta: hangi Worker'a ne girilecek?
 
-Aşağıdaki tablo sadece **ne gireceğini** özetler. Değerin nereden bulunacağı
-Bölüm 2'de, adım adım kurulum Bölüm 4'te.
+Her Worker'ın **kendi tablosu** var; yalnızca o tabloyu uygulaman yeter. Bir Worker'a yeni bir değer gerektiğinde bu tablo güncellenir.
 
-Önerilen Cloudflare adları, repodaki istemci kodunun (`.js`) şu an beklediği
-adreslerle uyumludur. Farklı bir ad verirsen Bölüm 4'te gösterilen `.js`
-dosyasındaki adresi de güncellemen gerekir.
+**Nereye eklenir?** (menü adımları §3)
 
-| # | Repo klasörü (`cloudflare worker/…`) | Önerilen Worker adı | Variable (Text) | Secret | R2 Binding |
-|---|---|---|---|---|---|
-| 4.1 | `izleme_okuma_api` | `izleme-okuma-api` | — | — | D1: `IZLEME_DB` |
-| 4.2 | `izleme_okuma_yonetim_worker` | `izleme-okuma-yonetim-worker` | `SUPABASE_URL` | `SUPABASE_SERVICE_ROLE_KEY` | D1: `IZLEME_DB` |
-| 4.2b | `veri_api_worker` | `veri-api-worker` | *(isteğe bağlı `D1_KIMLIK`, `D1_KIMLIK_NOTLAR`)* | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | D1: `ICERIK_DB`, `NOTLAR_DB` · Cron: `17 3 * * *` |
-| 4.3 | `github_icerik_yonetim_worker` | `github-icerik-yonetim` | `GITHUB_OWNER`, `GITHUB_REPO`, `SUPABASE_URL` | `GITHUB_PAT`, `SUPABASE_SERVICE_ROLE_KEY` | — |
-| 4.4 | `r2_imza_worker` | `r2-imza-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `MY_R2_BUCKET` |
-| 4.5 | `r2_arsiv_worker` | `r2-arsiv-worker` | `ACCOUNT_ID`, `BUCKET_NAME`, `SUPABASE_URL` *(+ isteğe bağlı `MAX_DOSYA_BAYT`, `R2_SINIF_A_LIMIT`, `R2_SINIF_B_LIMIT`)* | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `E2EE_KASA_SECRET` | `MY_R2_BUCKET` |
-| 4.6 | `r2_not_ek_worker` | `r2-not-ek-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `KOTA_BAYT`)* | — *(bilerek yok)* | `NOT_EK_BUCKET` · **D1:** `NOTLAR_DB` |
-| 4.7 | `admin_guvenlik_bildirim_worker` | `admin-guvenlik-bildirim-worker` | `TELEGRAM_CHAT_ID` | `GIZLI_YOL`, `WEBHOOK_SHARED_SECRET`, `TELEGRAM_BOT_TOKEN` *(+ isteğe bağlı `TWILIO_*`)* | — |
-| 4.8 | `substack_feed_proxy_worker` | `substack-feed-proxy-worker` | — | — | — *(hiçbir şey girilmez)* |
-| 4.9 | `akademik_kutuphane_worker` | `akademik-kutuphane-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ yalnızca çok büyük dosya imzası için: `ACCOUNT_ID`, `BUCKET_NAME`)* | — *(bilerek `service_role` yok)* *(+ yalnızca çok büyük dosya imzası için: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`)* | `AKADEMIK_BUCKET` |
-| 4.10 | `sistem_yedek_worker` | `sistem-yedek-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `GITHUB_OWNER`, `GITHUB_REPO` *(+ isteğe bağlı `GITHUB_REF`, `MAX_TARAMA_SAYFA`)* | `GITHUB_PAT` *(yalnızca repo **özel** ise; bilerek `service_role` yok)* | `AKADEMIK_BUCKET`, `ARSIV_BUCKET`, `NOT_EK_BUCKET` *(üçü de isteğe bağlı; bağlamadığın kaynak pakete girmez)* · **D1:** `NOTLAR_DB` |
-| 4.11 | `havastil_worker` | `havastil-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `GROQ_MODEL`, `HABER_KAYNAKLARI`)* | `GROQ_API_KEY` *(bilerek `service_role` yok)* | — |
-| 4.12 | `transkript_worker` | `transkript-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `GROQ_SES_MODELI`, `GROQ_CEVIRI_MODELI`, `GEMINI_MODELI`, `TRANSKRIPT_ORIGINLERI`)* | `GROQ_API_KEY` *(isteğe bağlı: boşsa yalnızca kendi anahtarını giren üyeler kullanır)*, `GEMINI_API_KEY` *(isteğe bağlı: konuşmacı ayrımı; bilerek `service_role` yok)* |
-| 4.13 | `medya_indirici_worker` | `medya-indirici-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(+ isteğe bağlı `YTDLP_API_URL`, `COBALT_API_URL`, `MEDYA_ORIGINLERI`)* | *(isteğe bağlı)* `YTDLP_API_KEY`, `COBALT_API_KEY` |
-| 4.14 | `belge_donusturucu_worker` | `belge-donusturucu-worker` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BELGE_API_URL` *(+ isteğe bağlı `BELGE_ORIGINLERI`)* | `BELGE_API_KEY` |
-| 4.15 | `turnstile_dogrulama_worker` | `turnstile-dogrulama-worker` | — *(hepsi Secret)* | `TURNSTILE_SECRET`, `SUPABASE_MANAGEMENT_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` *(bilerek `service_role` YOK)* | Cron (isteğe bağlı): `*/5 * * * *` |
+| Tür | Cloudflare'deki yer |
+|---|---|
+| Variable / Secret | Worker › **Settings › Variables and Secrets** |
+| D1 / R2 bağlantısı | Worker › **Settings › Bindings** (ad birebir yazılır) |
+| Cron | Worker › **Settings › Triggers › Cron Triggers** |
 
-> 💡 **"Variable mı Secret mı?" tablodaki sütunlar bir öneridir.** Kod ikisini de
-> aynı şekilde okur (`env.ADI`). Önemli olan, gizli değerlerin **Secret**
-> olması; yanlışlıkla Variable girilmişse değeri silip aynı adla Secret olarak
-> yeniden eklemen yeterli.
+✅ = gerekli · ➖ = isteğe bağlı (eklemezsen o özellik kapalı kalır ya da varsayılan kullanılır). Variable sütunundaki bir değeri Secret olarak girmek de sorun çıkarmaz.
+
+### 4.1 · `izleme-okuma-api`
+
+Klasör: `cloudflare worker/izleme-okuma-api` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.1**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `IZLEME_DB` | D1 bağlantısı | İzleme/okuma veritabanı |
+| ➖ | `CACHE_SURUM` | Variable | Numarayı değiştirince önbellek sıfırlanır |
+
+### 4.2 · `izleme-okuma-yonetim-worker`
+
+Klasör: `cloudflare worker/izleme-okuma-yonetim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.2**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
+| ✅ | `IZLEME_DB` | D1 bağlantısı | 4.1 ile aynı veritabanı |
+| ➖ | `D1_KIMLIK` | Variable | Günlük D1 okuma/yazma sayısı |
+
+### 4.2b · `veri-api-worker`
+
+Klasör: `cloudflare worker/veri-api-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.2b**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
+| ✅ | `ICERIK_DB` | D1 bağlantısı | `icerik` veritabanı |
+| ✅ | `NOTLAR_DB` | D1 bağlantısı | `notlar` veritabanı |
+| ✅ | `17 3 * * *` | Cron | Silinmiş üyelerin D1 kayıtlarını temizler |
+| ➖ | `D1_KIMLIK` | Variable | `icerik` veritabanının kimliği (istatistik) |
+| ➖ | `D1_KIMLIK_NOTLAR` | Variable | `notlar` veritabanının kimliği (istatistik) |
+
+### 4.3 · `github-icerik-yonetim`
+
+Klasör: `cloudflare worker/github-icerik-yonetim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.3**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
+| ✅ | `GITHUB_OWNER` | Variable | §2.3 |
+| ✅ | `GITHUB_REPO` | Variable | §2.3 |
+| ✅ | `GITHUB_PAT` | Secret | İçerik yazma yetkili token (§2.3) |
+
+### 4.4 · `r2-imza-worker`
+
+Klasör: `cloudflare worker/r2-imza-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.4**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
+| ✅ | `ACCOUNT_ID` | Variable | R2 adresi (§2.1) |
+| ✅ | `BUCKET_NAME` | Variable | Kova adı (§2.1) |
+| ✅ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
+| ✅ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
+| ✅ | `MY_R2_BUCKET` | R2 bağlantısı | Dosya kovası |
+
+### 4.5 · `r2-arsiv-worker`
+
+Klasör: `cloudflare worker/r2-arsiv-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.5**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
+| ✅ | `ACCOUNT_ID` | Variable | R2 adresi (§2.1) |
+| ✅ | `BUCKET_NAME` | Variable | Kova adı (§2.1) |
+| ✅ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
+| ✅ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
+| ✅ | `MY_R2_BUCKET` | R2 bağlantısı | Dosya kovası |
+| ➖ | `E2EE_KASA_SECRET` | Secret | Şifreli kasa (§2.4) — kaybetme |
+| ➖ | `MAX_DOSYA_BAYT` | Variable | Tek dosya sınırı |
+| ➖ | `R2_SINIF_A_LIMIT` | Variable | A sınıfı sınırı |
+| ➖ | `R2_SINIF_B_LIMIT` | Variable | B sınıfı sınırı |
+
+### 4.6 · `r2-not-ek-worker`
+
+Klasör: `cloudflare worker/r2-not-ek-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.6**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `NOT_EK_BUCKET` | R2 bağlantısı | Not eki kovası |
+| ✅ | `NOTLAR_DB` | D1 bağlantısı | `notlar` veritabanı |
+| ➖ | `KOTA_BAYT` | Variable | Üye başına ek kotası |
+
+### 4.7 · `admin-guvenlik-bildirim-worker`
+
+Klasör: `cloudflare worker/admin-guvenlik-bildirim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.7**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `GIZLI_YOL` | Secret | Adresin gizli parçası (§2.4) |
+| ✅ | `WEBHOOK_SHARED_SECRET` | Secret | İmza doğrulama (§2.4) |
+| ➖ | `TELEGRAM_BOT_TOKEN` | Secret | Telegram (§2.5) — Telegram ya da SMS'ten biri gerekli |
+| ➖ | `TELEGRAM_CHAT_ID` | Variable | Telegram (§2.5) |
+| ➖ | `TWILIO_ACCOUNT_SID` | Variable | SMS (§2.5) |
+| ➖ | `TWILIO_AUTH_TOKEN` | Secret | SMS (§2.5) |
+| ➖ | `TWILIO_FROM_NUMBER` | Variable | SMS gönderen |
+| ➖ | `TWILIO_TO_NUMBER` | Variable | SMS alıcı |
+
+### 4.8 · `substack-feed-proxy-worker`
+
+Klasör: `cloudflare worker/substack-feed-proxy-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.8**
+
+Hiçbir şey girilmez: yalnızca kodu yayımla.
+
+### 4.9 · `akademik-kutuphane-worker`
+
+Klasör: `cloudflare worker/akademik-kutuphane-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.9**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `AKADEMIK_BUCKET` | R2 bağlantısı | PDF kovası |
+| ➖ | `ACCOUNT_ID` | Variable | R2 adresi (§2.1) |
+| ➖ | `BUCKET_NAME` | Variable | Kova adı (§2.1) |
+| ➖ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
+| ➖ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
+
+### 4.10 · `sistem-yedek-worker`
+
+Klasör: `cloudflare worker/sistem-yedek-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.10**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `*/5 * * * *` | Cron | Silmeler, günlük sınırlar, Supabase sayımı |
+| ✅ | `HESAP_SILME_ANAHTARI` | Secret | Süresi dolan hesap silmeleri; Supabase Edge Function'a da AYNI değer |
+| ✅ | `NOTLAR_DB` | D1 bağlantısı | Not ekleri ve Edge çağrı sayıları |
+| ➖ | `SUPABASE_YONETIM_TOKEN` | Secret | Edge Function sayısını otomatik okur (§4.10f) — yalnız okuma yetkili |
+| ➖ | `CF_ACCOUNT_ID` | Variable | Kota kartları |
+| ➖ | `CF_API_TOKEN` | Secret | Kota kartları (Analytics okuma) |
+| ➖ | `CF_WORKERS_TOKEN` | Secret | Worker aç/kapat (Scripts düzenleme) |
+| ➖ | `GITHUB_OWNER` | Variable | Yedeğin GitHub bölümü |
+| ➖ | `GITHUB_REPO` | Variable | Yedeğin GitHub bölümü |
+| ➖ | `GITHUB_PAT` | Secret | Yalnız repo özelse; salt okunur token |
+| ➖ | `GITHUB_REF` | Variable | Dal adı (`main`) |
+| ➖ | `ARSIV_BUCKET` | R2 bağlantısı | Arşiv dosyaları yedeğe girer |
+| ➖ | `NOT_EK_BUCKET` | R2 bağlantısı | Not ekleri yedeğe girer |
+| ➖ | `AKADEMIK_BUCKET` | R2 bağlantısı | Akademik PDF'ler yedeğe girer |
+| ➖ | `MAX_TARAMA_SAYFA` | Variable | Depolama tarama sınırı |
+| ➖ | `MAX_YUKLEME_MB` | Variable | Geri yükleme dosya sınırı |
+| ➖ | `GUNLUK_ISTEK_LIMITI` | Variable | Kota sayacı üst sınırı |
+
+### 4.11 · `havastil-worker`
+
+Klasör: `cloudflare worker/havastil-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.11**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `GROQ_API_KEY` | Secret | Yapay zekâ yorumu |
+| ✅ | `HAVA_ANAHTAR_SIFRESI` | Secret | Üye AI anahtarlarını şifreler — değiştirme |
+| ➖ | `HAVASTIL_SAYAC_SIRRI` | Secret | Misafir sayacı |
+| ➖ | `IP_TUZ` | Secret | IP özetleme tuzu |
+| ➖ | `OPEN_METEO_API_KEY` | Secret | Ücretli hava kotası |
+| ➖ | `OPENAQ_API_KEY` | Secret | Hava kalitesi |
+| ➖ | `GROQ_MODEL` | Variable | Model adı |
+| ➖ | `HABER_KAYNAKLARI` | Variable | RSS listesi |
+
+### 4.12 · `transkript-worker`
+
+Klasör: `cloudflare worker/transkript-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.12**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ➖ | `GROQ_API_KEY` | Secret | Sistem anahtarıyla transkript |
+| ➖ | `GEMINI_API_KEY` | Secret | Konuşmacı ayrımı |
+| ➖ | `GROQ_SES_MODELI` | Variable | Model |
+| ➖ | `GROQ_CEVIRI_MODELI` | Variable | Model |
+| ➖ | `GEMINI_MODELI` | Variable | Model |
+| ➖ | `TRANSKRIPT_ORIGINLERI` | Variable | İzinli siteler |
+
+### 4.13 · `medya-indirici-worker`
+
+Klasör: `cloudflare worker/medya-indirici-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.13**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ➖ | `YTDLP_API_URL` | Variable | yt-dlp servisi (indirme için gerekli) |
+| ➖ | `YTDLP_API_KEY` | Secret | yt-dlp anahtarı |
+| ➖ | `COBALT_API_URL` | Variable | Cobalt servisi |
+| ➖ | `COBALT_API_KEY` | Secret | Cobalt anahtarı |
+| ➖ | `API_KEY` | Secret | Genel yedek servis anahtarı |
+| ➖ | `MEDYA_ORIGINLERI` | Variable | İzinli siteler |
+| ➖ | `META_MAX_MB` | Variable | Üstveri dosya sınırı |
+| ➖ | `SES_MAX_MB` | Variable | Ses dosya sınırı |
+
+### 4.14 · `belge-donusturucu-worker`
+
+Klasör: `cloudflare worker/belge-donusturucu-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.14**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `BELGE_API_URL` | Variable | LibreOffice servisi |
+| ✅ | `BELGE_API_KEY` | Secret | Servis anahtarı |
+| ➖ | `BELGE_ORIGINLERI` | Variable | İzinli siteler |
+| ➖ | `META_MAX_MB` | Variable | Üstveri dosya sınırı |
+| ➖ | `SES_MAX_MB` | Variable | Ses dosya sınırı |
+
+### 4.15 · `turnstile-dogrulama-worker`
+
+Klasör: `cloudflare worker/turnstile-dogrulama-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.15**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `TURNSTILE_SECRET` | Secret | Bot doğrulama |
+| ✅ | `SUPABASE_MANAGEMENT_TOKEN` | Secret | Captcha ayarını eşitler |
+| ✅ | `SUPABASE_PROJECT_REF` | Secret | Proje kimliği |
+| ✅ | `SUPABASE_URL` | Secret | Yönetim uçları |
+| ✅ | `SUPABASE_ANON_KEY` | Secret | Yönetim uçları |
+| ➖ | `*/5 * * * *` | Cron | Kendi kendine sınama |
+
+### 4.16 · `gundem-360-worker`
+
+Klasör: `cloudflare worker/gundem-360-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.16**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ➖ | `SUPABASE_URL` | Variable | Boşsa koddaki varsayılan |
+| ➖ | `SUPABASE_ANON_KEY` | Variable | Boşsa koddaki varsayılan |
+| ➖ | `ALT_ISTEK_LIMITI` | Variable | İstek başına kaynak sınırı |
 
 ---
 
@@ -132,6 +350,8 @@ bir terminal (Mac/Linux: Terminal, Windows: PowerShell veya WSL):
 
 | Değer | Ne işe yarar? | Nasıl üretilir? | Dikkat |
 |---|---|---|---|
+| `SUPABASE_YONETIM_TOKEN` | Supabase kullanım sayılarını okuyan erişim anahtarı | Supabase › **Account › Access Tokens** › kapsamı daraltılmış token (yalnız bu proje, yalnız log/analytics okuma). `sistem-yedek-worker` | **Secret** |
+| `HESAP_SILME_ANAHTARI` | Zamanlanmış hesap silme için ortak sır | `openssl rand -hex 32`; hem `sistem-yedek-worker` hem Supabase › Edge Functions › Secrets | **Secret** |
 | `WEBHOOK_SHARED_SECRET` | Supabase'in Worker'a gönderdiği isteği doğrular | `openssl rand -hex 32` → 64 karakterlik bir yazı çıkar | **Aynı değer** Supabase'e de yazılacak (Bölüm 4.7, adım 4). Secret. |
 | `GIZLI_YOL` | Worker adresinin sonuna eklenen tahmin edilemez parça | `openssl rand -hex 12` → ör. `a1b2c3...` (sadece harf/rakam/tire; `/` koyma) | Secret. Adresin sonuna `/` ile eklenir. |
 | `GK_COOKIE_SECRET` | Kasa / Erişim Kalkanı uç katmanının yetkili-geçiş cookie'sini **imzalar** (Cloudflare **Pages** projesinde durur, Worker'da değil) | `openssl rand -base64 48` (en az 32 karakter) | Değiştirirsen tüm cookie'ler anında iptal olur (acil durdurma); veri kaybı yok. Secret. Bkz. Bölüm 5.2-B |
@@ -535,7 +755,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | **Secret** *(hesap silme için gerekli)* | `HESAP_SILME_ANAHTARI` | Kendi ürettiğin rastgele uzun değer (`openssl rand -hex 32`) | **Aynı değer iki yere girilir:** (1) burada, bu Worker'a; (2) Supabase › Edge Functions › Secrets'a (aynı ad). İkisi birebir aynı olmalı. Ayrıntı: rehber/02 › *Hesap silme / silme makbuzu kurulumu*. |
 | *(Bu Worker'a GİRİLMEZ — Supabase tarafı)* | `SISTEM_YEDEK_WORKER_URL` | Bu Worker'ın adresi: `https://sistem-yedek-worker.<hesap>.workers.dev` (sonda `/` yok) | **Cloudflare'e değil, Supabase › Edge Functions › Secrets'a** eklenir; `delete-account` fonksiyonu R2 dosyalarını silmek için bu Worker'ı bu adresle çağırır. (Tarayıcı kodundaki `SISTEM_YEDEK_WORKER_URL` sabiti ayrıdır: `assets/js/sistem-yedek/ortak.js`.) |
 
-> 📊 **Bu iki değer ne işe yarar?** Panelde **R2 kullanımı** kartı (Class A/B işlem sayıları, depolama) ve Worker istek sayaçları `GET /r2/kota`, `/kota`, `/kota/analitik` uçlarından gelir; bunlar Cloudflare'in **GraphQL Analytics** API'sini bu token'la sorgular (kodda doğrulandı: `sistem_yedek_worker/worker.js › r2Kota`). İkisi yoksa uç `yapilandirilmadi` döner, kartlar "yapılandırılmadı" der; başka hiçbir şey bozulmaz. Token'da **Account Analytics: Read** yoksa kartta *"Analytics yanıtı alınamadı (token izni: Account Analytics › Read olmalı)"* hatası görünür.
+> 📊 **Bu iki değer ne işe yarar?** Panelde **R2 kullanımı** kartı (Class A/B işlem sayıları, depolama) ve Worker istek sayaçları `GET /r2/kota`, `/kota`, `/kota/analitik` uçlarından gelir; bunlar Cloudflare'in **GraphQL Analytics** API'sini bu token'la sorgular (kodda doğrulandı: `sistem-yedek-worker/worker.js › r2Kota`). İkisi yoksa uç `yapilandirilmadi` döner, kartlar "yapılandırılmadı" der; başka hiçbir şey bozulmaz. Token'da **Account Analytics: Read** yoksa kartta *"Analytics yanıtı alınamadı (token izni: Account Analytics › Read olmalı)"* hatası görünür.
 > 🔁 **Worker'ı yeniden yayınla:** `/r2/kota` ucu bu Worker'ın güncel sürümünde bulunur. Eski sürümü yayınlıysa kart boş kalır → `cloudflare worker/sistem-yedek-worker/worker.js` içeriğini Worker'a yapıştırıp **Deploy** et, ardından yukarıdaki iki değeri ekleyip **tekrar Deploy** et.
 
 - **Binding'ler (hepsi isteğe bağlı):** Her biri, ilgili Worker'ın kullandığı kovanın **aynısına** bağlanır. Bağlamadığın kaynak pakete girmez (pakette `MANIFEST.json`'a "binding yok" notu düşer), hata vermez.
@@ -1185,7 +1405,7 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 - **Rol hatası onarımı**: `0163` profiles rol tetikleyicisini Site Sahibi'ni tanıyacak şekilde yeniden yazar (eski 0001/0002 sürümü 'sadece admin' hatası veriyordu). SQL: `0163_owner_rol_tetikleyici_onarimi_r2_hesap_limitleri.sql`.
 - **Alt sekmeler** URL hash'ine bağlıdır: `#sys-durum~ana`, `~worker`, `~anahtar`, `~kota`.
 - Worker'ların herkese açık `/saglik` ucuna doğrudan gelen istekler Cloudflare tarafından sayılır; kota koruması için Cloudflare WAF'ta **Rate Limiting** kuralı eklemeniz önerilir.
-- SQL: `0162_turnstile_sekme_yetkisi_r2_kova_limitleri_owner_rol.sql` (tekrar çalıştırılabilir). Redeploy: `sistem_yedek_worker`, `medya_indirici_worker`, `belge_donusturucu_worker`.
+- SQL: `0162_turnstile_sekme_yetkisi_r2_kova_limitleri_owner_rol.sql` (tekrar çalıştırılabilir). Redeploy: `sistem-yedek-worker`, `medya-indirici-worker`, `belge-donusturucu-worker`.
 
 ---
 

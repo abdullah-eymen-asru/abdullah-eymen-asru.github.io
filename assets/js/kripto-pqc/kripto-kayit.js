@@ -143,6 +143,7 @@ export const KRIPTOSUZ = {
   "content-new": "İçerik düzenleyici; GitHub API yetkisi ile.",
   "content-onay": "Moderasyon kuyruğu; RLS.",
   "content-folders": "Klasör düzeni; RLS.",
+  "content-profil": "Belge ve bağlantılar uçtan uca şifrelenmez; gizli kayıtlar sunucu yetkisiyle (RLS + Worker denetimi) korunur, aktarım TLS ile.",
   "media-izleme": "Herkese açık izleme/okuma kayıtları; RLS.",
   "media-cv": "Herkese açık CV/profil görseli.",
   "lib-kutuphane": "Akademik kaynak listesi; erişim RLS ile.",

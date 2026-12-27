@@ -42,6 +42,7 @@ import { tekKanal } from "./core/realtime.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { el, tarihMetni, uyeAdi, uyeBilgileri, bilgiSatiri, ROL_ETIKETI } from "./gatekeeper/degisiklik-kaydi.js";
 import { hata as trHata } from "./core/hata-metni.js";
+import { denetimAciklamasi } from "./yonetim/denetim-aciklama.js";
 
 const DURUM_ETIKETLERI = {
   askida: "🔴 Askıda — karar bekleniyor",
@@ -178,7 +179,7 @@ async function loadKilitDurumu() {
   // "settings_select_anyone") — loadKayitDurumu ile AYNI mantık.
   const { data, error } = await supabase
     .from("site_settings")
-    .select("kilit_modu")
+    .select("*")
     .eq("id", 1)
     .single();
 
@@ -187,7 +188,42 @@ async function loadKilitDurumu() {
     return;
   }
 
-  etiket.textContent = data.kilit_modu === true ? "🔴 AKTİF — sadece Site Sahibi yazabilir" : "🟢 Kapalı — herkes kendi yetkisince yazabilir";
+  etiket.textContent = data.kilit_modu === true ? "🔴 AKTİF — kilitli alanlara yalnızca Site Sahibi yazabilir" : "🟢 Kapalı — herkes kendi yetkisince yazabilir";
+  kilitAlanlariniCiz(data.kilit_acik_alanlar);
+}
+
+const KILIT_ALANLARI = [
+  ["yorum", "Yorum yazma ve silme"],
+  ["mesajlasma", "Mesajlaşma"],
+  ["notlar", "Not kasası ve ekleri"],
+  ["kutuphane", "Akademik kütüphane (not, koleksiyon, PDF)"],
+  ["hesap", "Kendi profili ve tercihleri"],
+  ["dosyalar", "Dosya yükleme ve silme (arşiv, profil belgeleri)"],
+];
+
+function kilitAlanlariniCiz(acik) {
+  const kutu = document.getElementById("ag-kilit-alanlar");
+  if (!kutu) return;
+  if (!Array.isArray(acik)) {
+    kutu.replaceChildren(el("p", { class: "muted", text: "Alan seçimi için 0203 numaralı veritabanı dosyasını çalıştırmalısın." }));
+    return;
+  }
+  kutu.replaceChildren(
+    ...KILIT_ALANLARI.map(([ad, metin]) =>
+      el("label", { class: "ag-alan" },
+        el("input", { type: "checkbox", value: ad, checked: acik.includes(ad), onchange: kilitAlanlariniKaydet }),
+        el("span", { text: metin })))
+  );
+}
+
+async function kilitAlanlariniKaydet() {
+  const kutu = document.getElementById("ag-kilit-alanlar");
+  const msg = document.getElementById("ag-kilit-message");
+  const secili = [...kutu.querySelectorAll("input:checked")].map((i) => i.value);
+  const { error } = await supabase.rpc("owner_kilit_alanlari_ayarla", { p_alanlar: secili });
+  if (error) showMessage(msg, "Kaydedilemedi: " + trHata(error), "error");
+  else showMessage(msg, "Kilit modunda açık kalacak alanlar kaydedildi.", "success");
+  await Promise.all([loadKilitDurumu(), loadDenetimKayitlari()]);
 }
 
 function wireKilitModuToggle() {
@@ -212,7 +248,7 @@ function wireKilitModuToggle() {
     showMessage(
       msg,
       p_aktif
-        ? "Kilit modu AÇILDI — Site Sahibi dışında kimse içerik ekleyemez/düzenleyemez/silemez."
+        ? "Kilit modu AÇILDI — aşağıda açık bırakmadığın her alan Site Sahibi dışındakilere kapalı."
         : "Kilit modu kapatıldı — herkes kendi rol yetkisince yazabilir.",
       "success"
     );
@@ -222,7 +258,7 @@ function wireKilitModuToggle() {
   acBtn.addEventListener("click", () => {
     if (
       !confirm(
-        "Kilit modunu açmak üzeresin: sen dışındaki TÜM admin/manager/editor'lerin içerik ekleme/düzenleme/silme yetkisi anında durur. Emin misin?"
+        "Kilit modunu açmak üzeresin: açık bırakmadığın tüm alanlarda senden başka hiç kimse (üyeler dahil) işlem yapamaz. Emin misin?"
       )
     ) {
       return;
@@ -273,7 +309,6 @@ async function loadDenetimKayitlari() {
   }
 
   TUM_DENETIM_KAYITLARI = data || [];
-  renderDenetimSonKutusu();
   renderDenetimListesi();
 }
 
@@ -286,8 +321,13 @@ function renderDenetimListesi() {
   if (!kutu) return;
 
   const filtre = denetimFiltreDegeri();
-  const filtreliListe =
-    filtre === "hepsi" ? TUM_DENETIM_KAYITLARI : TUM_DENETIM_KAYITLARI.filter((k) => k.sonuc === filtre);
+  const ara = AG_KUCUK(document.getElementById("ag-denetim-ara")?.value.trim());
+  const filtreliListe = TUM_DENETIM_KAYITLARI.filter((k) => {
+    if (filtre !== "hepsi" && k.sonuc !== filtre) return false;
+    if (!ara) return true;
+    const a = denetimAciklamasi(k);
+    return AG_KUCUK(`${aktorAdi(k)} ${a.baslik} ${a.tur} ${a.dosya} ${k.ret_nedeni || ""} ${tarihMetni(k.olusturuldu)}`).includes(ara);
+  });
 
   if (filtreliListe.length === 0) {
     kutu.replaceChildren(el("p", { class: "muted", text: "Bu filtreyle eşleşen kayıt yok." }));
@@ -300,31 +340,32 @@ function renderDenetimListesi() {
   const baslangic = (DENETIM_SAYFA - 1) * DENETIM_SAYFA_BOYUTU;
   const sayfaVerisi = filtreliListe.slice(baslangic, baslangic + DENETIM_SAYFA_BOYUTU);
 
-  kutu.replaceChildren(el("div", { class: "gk-log-liste" }, sayfaVerisi.map((k) => denetimKayitOgesi(k))));
+  kutu.replaceChildren(el("div", { class: "gk-log-liste" }, sayfaVerisi.map((k) => denetimKayitOgesi(k, { vurgulu: k === TUM_DENETIM_KAYITLARI[0] }))));
+  kutu.scrollTop = 0;
   renderDenetimSayfalama(toplamSayfa, filtreliListe.length);
 }
 
-// Üstteki "Son kayıt" kutusu: filtreden bağımsız, en yeni kayıt (kim ne yaptı) — tıklayınca ayrıntı açılır.
-function renderDenetimSonKutusu() {
-  const liste = document.getElementById("ag-denetim-listesi");
-  if (!liste) return;
-  let kutu = document.getElementById("ag-denetim-son");
-  if (!kutu) {
-    kutu = el("div", { id: "ag-denetim-son", class: "gk-log-kutu-alani", "aria-live": "polite" });
-    liste.before(kutu);
-  }
-  kutu.replaceChildren(
-    TUM_DENETIM_KAYITLARI.length
-      ? denetimKayitOgesi(TUM_DENETIM_KAYITLARI[0], { vurgulu: true })
-      : el("p", { class: "muted", text: "Henüz denetim kaydı yok." })
-  );
+// Gösterilen ad: hiçbir yerde e-posta kullanılmaz.
+function aktorAdi(k) {
+  const bilgi = k.aktor_bilgi && Object.keys(k.aktor_bilgi).length ? { ...k.aktor_bilgi, email: null } : null;
+  const ad = bilgi ? uyeAdi(bilgi) : "Bilinmeyen üye";
+  if (ad !== "Bilinmeyen üye") return ad;
+  return ADMIN_LISTESI.find((u) => u.id === k.aktor_id)?.full_name || (k.aktor_id ? "Adı kayıtlı olmayan üye" : "Sistem");
+}
+
+function cihazMetni(ua) {
+  if (!ua) return "";
+  const t = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Bilinmeyen tarayıcı";
+  const s = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "bilinmeyen cihaz";
+  return `${t} · ${s}`;
 }
 
 // Her kayıt: küçük özet satırı (tıklanabilir) -> genişleyince üye bilgileri, IP, tarayıcı, neden, silme.
 function denetimKayitOgesi(k, { vurgulu = false } = {}) {
   const basarili = k.sonuc === "izin_verildi";
   const bilgi = k.aktor_bilgi && Object.keys(k.aktor_bilgi).length ? k.aktor_bilgi : null;
-  const ad = bilgi ? uyeAdi(bilgi) : k.aktor_email || "Bilinmeyen üye";
+  const ad = aktorAdi(k);
+  const aciklama = denetimAciklamasi(k);
   const rol = ROL_ETIKETI[k.aktor_rol] || k.aktor_rol || "";
 
   const silBtn = el("button", {
@@ -346,11 +387,11 @@ function denetimKayitOgesi(k, { vurgulu = false } = {}) {
   });
 
   const uyeAlani = el("div", { class: "gk-log-uye-alani" });
-  const uyeCiz = (b, baslik) => uyeAlani.replaceChildren(uyeBilgileri(b, baslik));
+  const uyeCiz = (b, baslik) => uyeAlani.replaceChildren(uyeBilgileri(b, baslik, { epostaGizle: true }));
   if (bilgi) {
     uyeCiz(bilgi, "İşlemi yapan üye (işlem anındaki bilgiler)");
   } else {
-    uyeCiz({ email: k.aktor_email, role: k.aktor_rol, id: k.aktor_id }, "İşlemi yapan üye (kayıtta sadece bu kadarı var)");
+    uyeCiz({ full_name: ad, role: k.aktor_rol, id: k.aktor_id }, "İşlemi yapan üye (kayıtta sadece bu kadarı var)");
   }
 
   const islem = el(
@@ -361,8 +402,10 @@ function denetimKayitOgesi(k, { vurgulu = false } = {}) {
       "dl",
       { class: "gk-log-dl" },
       bilgiSatiri("Zaman", tarihMetni(k.olusturuldu)),
-      bilgiSatiri("Yöntem", k.yontem),
-      bilgiSatiri("Yol", k.hedef_yol),
+      bilgiSatiri("Ne oldu", aciklama.baslik),
+      bilgiSatiri("Bölüm", aciklama.tur),
+      bilgiSatiri("Dosya", aciklama.dosya),
+      bilgiSatiri("Teknik kayıt", `${k.yontem} ${k.hedef_yol}`),
       bilgiSatiri("Sonuç", basarili ? "İzin verildi" : "Reddedildi"),
       bilgiSatiri("Neden", k.ret_nedeni),
       bilgiSatiri("IP adresi", k.ip),
@@ -382,8 +425,9 @@ function denetimKayitOgesi(k, { vurgulu = false } = {}) {
       rol ? el("span", { class: "muted", text: ` · ${rol}` }) : null,
       el("span", { class: basarili ? "gk-log-durum-ok" : "gk-log-durum-red", text: basarili ? "🟢 İzin verildi" : "🔴 Reddedildi" })
     ),
-    el("span", { class: "gk-log-zaman muted", text: tarihMetni(k.olusturuldu) }),
-    el("span", { class: "gk-log-metin", text: `${k.yontem} · ${k.hedef_yol}` }),
+    el("span", { class: "gk-log-metin", text: aciklama.baslik }),
+    !basarili && k.ret_nedeni ? el("span", { class: "gk-log-neden", text: `Neden: ${k.ret_nedeni}` }) : null,
+    el("span", { class: "gk-log-zaman muted", text: [tarihMetni(k.olusturuldu), aciklama.tur, cihazMetni(k.user_agent)].filter(Boolean).join(" · ") }),
     el("span", { class: "gk-log-ipucu muted", text: "Ayrıntı için tıkla" })
   );
 
@@ -439,6 +483,11 @@ function wireDenetimKaydiKontrolleri() {
   const hepsiBtn = document.getElementById("ag-denetim-hepsi-temizle-btn");
   const msg = document.getElementById("ag-denetim-message");
   if (!filtre) return;
+
+  document.getElementById("ag-denetim-ara")?.addEventListener("input", () => {
+    DENETIM_SAYFA = 1;
+    renderDenetimListesi();
+  });
 
   filtre.addEventListener("change", () => {
     DENETIM_SAYFA = 1;
@@ -527,7 +576,7 @@ function adminListesiniCiz() {
     if (rol && rol !== "askida" && u.role !== rol) return false;
     if (!q) return true;
     const rolMetni = u.role === "owner" ? "site sahibi owner" : "yönetici admin";
-    return AG_KUCUK(`${u.full_name || ""} ${u.email || ""} ${rolMetni}`).includes(q);
+    return AG_KUCUK(`${u.full_name || ""} ${rolMetni}`).includes(q) || EPOSTA_ESLESEN.has(u.id);
   });
 
   if (sayac) sayac.textContent = `${liste.length} / ${ADMIN_LISTESI.length} kişi gösteriliyor`;
@@ -540,8 +589,7 @@ function adminListesiniCiz() {
     <div class="uya-kart" data-id="${escapeHtml(u.id)}">
       <div class="uya-kart-ust">
         <div class="uya-kart-kimlik">
-          <strong>${escapeHtml(u.full_name || u.email)}</strong>
-          <span class="uya-email muted">${escapeHtml(u.email)}</span>
+          <strong>${escapeHtml(u.full_name || "Adsız yönetici")}</strong>
         </div>
         <span class="uya-rol-etiket uya-rol-etiket--${u.role === "owner" ? "owner" : "admin"}">
           ${u.role === "owner" ? "Site Sahibi" : "Yönetici"}${u.is_suspended ? " · 🔴 Askıda" : ""}
@@ -554,16 +602,64 @@ function adminListesiniCiz() {
 function adminListesiFiltreBagla() {
   if (agFiltreBagli) return;
   agFiltreBagli = true;
-  document.getElementById("ag-admin-ara")?.addEventListener("input", adminListesiniCiz);
+  document.getElementById("ag-admin-ara")?.addEventListener("input", async (e) => {
+    await epostaIleBul(e.target.value);
+    adminListesiniCiz();
+  });
   document.getElementById("ag-admin-rol")?.addEventListener("change", adminListesiniCiz);
 }
 
 /* ---------------------------------------------------------------------- */
 /* ADMİN LİSTESİ + "Askıya Al" formunun hedef dropdown'ı                   */
 /* ---------------------------------------------------------------------- */
+let EPOSTA_ESLESEN = new Set();
+let epostaSira = 0;
+// Tam e-posta yazıldığında sunucu yalnızca eşleşen kimliği döndürür; adres ekranda hiç listelenmez.
+async function epostaIleBul(metin) {
+  const sira = ++epostaSira;
+  const q = String(metin || "").trim();
+  let bulunan = [];
+  if (/^\S+@\S+\.\S+$/.test(q)) {
+    const { data } = await supabase.rpc("guvenlik_admin_eposta_ara", { p_eposta: q });
+    bulunan = (data || []).map((x) => (typeof x === "string" ? x : Object.values(x)[0]));
+  }
+  if (sira === epostaSira) EPOSTA_ESLESEN = new Set(bulunan);
+}
+
+/* Askıya alınacak kişi: arama kutusu + sonuç listesi. */
+function hedefAdaylari() {
+  return ADMIN_LISTESI.filter((u) => u.role === "admin" && !u.is_suspended && u.id !== BEN.session.user.id);
+}
+
+function hedefSonuclariniCiz() {
+  const kutu = document.getElementById("ag-hedef-sonuc");
+  const gizli = document.getElementById("ag-hedef-admin");
+  if (!kutu || !gizli) return;
+  const q = AG_KUCUK(document.getElementById("ag-hedef-ara")?.value.trim());
+  const adaylar = hedefAdaylari();
+  const liste = adaylar.filter((u) => !q || AG_KUCUK(u.full_name).includes(q) || EPOSTA_ESLESEN.has(u.id));
+  if (!liste.some((u) => u.id === gizli.value)) gizli.value = "";
+  if (!liste.length) {
+    kutu.replaceChildren(el("p", { class: "muted ag-hedef-bos", text: adaylar.length ? "Eşleşen admin yok. E-posta ile ararken adresi eksiksiz yaz." : "Askıya alınabilecek başka admin yok." }));
+    return;
+  }
+  kutu.replaceChildren(
+    ...liste.map((u) =>
+      el("button", {
+        type: "button",
+        class: "ag-hedef-satir",
+        "aria-pressed": gizli.value === u.id ? "true" : "false",
+        text: u.full_name || "Adsız yönetici",
+        onclick: () => {
+          gizli.value = u.id;
+          hedefSonuclariniCiz();
+        },
+      }))
+  );
+}
+
 async function loadAdminListesi() {
   const kutu = document.getElementById("ag-admin-listesi");
-  const hedefSecim = document.getElementById("ag-hedef-admin");
   if (!kutu) return;
 
   const { data, error } = await supabase.rpc("guvenlik_admin_listesi_getir");
@@ -575,18 +671,7 @@ async function loadAdminListesi() {
 
   adminListesiniCiz();
   adminListesiFiltreBagla();
-
-  if (hedefSecim) {
-    const secilebilirler = ADMIN_LISTESI.filter(
-      (u) => u.role === "admin" && !u.is_suspended && u.id !== BEN.session.user.id
-    );
-    hedefSecim.innerHTML =
-      secilebilirler.length === 0
-        ? `<option value="">Askıya alınabilecek başka admin yok</option>`
-        : secilebilirler
-            .map((u) => `<option value="${u.id}">${escapeHtml(u.full_name || u.email)}</option>`)
-            .join("");
-  }
+  hedefSonuclariniCiz();
 }
 
 /* ---------------------------------------------------------------------- */
@@ -596,6 +681,15 @@ function wireAskiyaAlForm() {
   const form = document.getElementById("ag-askiya-al-form");
   const msg = document.getElementById("ag-askiya-al-message");
   if (!form) return;
+
+  const ara = document.getElementById("ag-hedef-ara");
+  ara?.addEventListener("input", async () => {
+    await epostaIleBul(ara.value);
+    hedefSonuclariniCiz();
+  });
+  ara?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") e.preventDefault(); // aramada Enter formu göndermesin
+  });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

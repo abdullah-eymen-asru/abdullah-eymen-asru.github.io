@@ -1188,20 +1188,20 @@ Site sahibi/yönetici bir üyeyi silme sürecine aldığında (bekliyor / onay b
 2. Supabase › SQL Editor: `0190_medya_dosya_siniri_ayari.sql` (Ses/Transkript için ayarlanabilir en büyük dosya boyutu; varsayılan **sınırsız**).
 3. Supabase › Edge Functions › `hesap-var-mi` → dosyanın TAMAMINI yapıştırıp Deploy (429 yanıtı artık `limit` nedenini taşır).
 4. İsteğe bağlı ama önerilir: Edge Functions › Secrets › `OZET_TUZ` = uzun rastgele metin (e-posta/IP özetleri HMAC-SHA256 olur; veritabanı sızsa bile geri çözülemez). **Değiştirirsen eski özetler eşleşmez** (günlük sayaçlar sıfırlanmış gibi olur; zararsız).
-5. Cloudflare › `transkript_worker` → `worker.js` dosyasını yapıştırıp Deploy (Whisper "istem/sözlük" alanı için).
+5. Cloudflare › `transkript-worker` → `worker.js` dosyasını yapıştırıp Deploy (Whisper "istem/sözlük" alanı için).
 6. Site Sahibi: Panel › Transkript kota ayarları › "En büyük dosya boyutu (MB)": boş = sınırsız. Ses Dönüştürücü için de aynı mantık (`ses_donustur`).
 
 **Yeni özellikler (Tur 17):** Notlarım'da yazıya bağlantı ekleme (🔗 / Ctrl+K); Ses Kesici & Birleştirici (Medya › Dönüştür); Transkript'te "Cihazda (kotasız)" motor (Transformers.js, jsDelivr; ilk indirme büyük, WebGPU gerekir; **canlı ortamda sen denemelisin**), sözlük alanı ve "✨ Yapay zekâyla düzelt" (kendi API anahtarınla); Arka plan iş merkezi ve "Belleği güvenle sıfırla" (Ana Ekran + Panelim).
 
 **Tur 18 — ek adımlar (yine yalnız Dashboard):**
 1. Supabase › SQL Editor: `0191_sorgu_makbuzu_tam_eposta_eslesmesi.sql` (Veri Sorgu Makbuzları'nda tam e-posta ile arama; adres saklanmaz, Silme Makbuzu'ndaki gibi tuzlu özetle eşleşir. Bu migration'dan önceki makbuzlar özetsizdir).
-2. Cloudflare › `belge_donusturucu_worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `islem=ses` yolu: Ses Kesici'nin Sunucu modu). İsteğe bağlı değişken: `SES_MAX_MB` (varsayılan 150).
+2. Cloudflare › `belge-donusturucu-worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `islem=ses` yolu: Ses Kesici'nin Sunucu modu). İsteğe bağlı değişken: `SES_MAX_MB` (varsayılan 150).
 3. Hugging Face/Render Space: `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat (ffmpeg ile ses dönüştürme/kesme; isteğe bağlı değişken `SES_MAX_MB`).
 4. Transkript Worker'ını (Tur 17) henüz deploy etmediysen onu da deploy et.
 Not: Sunucu modunu kullanmayan (yalnız tarayıcıda çalışan) kullanıcılar için 2–3. adımlar gerekmez.
 
 **Tur 21 — ek adımlar (yalnız Sunucu modunda Ses Kesici kullanacaksan):**
-1. Cloudflare › `belge_donusturucu_worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `edl` parametresi).
+1. Cloudflare › `belge-donusturucu-worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `edl` parametresi).
 2. Hugging Face/Render Space: `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat. Böylece sunucu, tek kaynak dosyada kesme + parça sırası + sessizlik + ses düzeyi + yumuşak geçişi (en çok 80 parça) ffmpeg ile yapar. Tarayıcı modu için bir şey gerekmez.
 
 **Tur 19 — ek adımlar (yine yalnız Dashboard):**

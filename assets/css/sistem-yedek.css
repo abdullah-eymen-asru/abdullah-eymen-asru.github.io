@@ -148,7 +148,16 @@
 .sy-rozet--kritik, .sy-rozet--d-basarisiz { color: var(--sy-tehlike-metin); border-color: var(--sy-tehlike-cizgi); }
 .sy-rozet--d-gunluk_temizlendi { color: var(--muted); }
 .sy-liste { list-style: none; margin: 10px 0; padding: 0; }
-.sy-liste li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--sy-cizgi); flex-wrap: wrap; }
+/* Ad · sayı · eylem: sütunlar bütün satırlarda aynı hizada (ad uzunluğundan etkilenmez). */
+.sy-liste li { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 9rem; align-items: center; column-gap: 12px; min-height: 48px; padding: 6px 0; border-bottom: 1px dashed var(--sy-cizgi); }
+.sy-liste li > :only-child { grid-column: 1 / -1; }
+.sy-liste li > code { overflow-wrap: anywhere; }
+.sy-liste li > :nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.sy-liste li > :nth-child(3) { justify-self: end; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .sy-liste li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 10px 0; }
+  .sy-liste li > :nth-child(3) { grid-column: 1 / -1; }
+}
 
 /* ---------- Tablo ayrıntıları (tüm tablolar + filtre) ---------- */
 .sy-detay { margin-top: 12px; border: 1px solid var(--sy-cizgi); border-radius: var(--radius-md, 12px); background: var(--bg); }

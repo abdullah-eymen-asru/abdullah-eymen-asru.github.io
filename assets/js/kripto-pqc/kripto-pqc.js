@@ -6,6 +6,8 @@
  * CSP: innerHTML YOK, satır içi stil/olay YOK. DÜRÜSTLÜK: TLS el sıkışmasını tarayıcı JS'i göremez → "dışarıdan doğrula" olarak işaretlidir.
  */
 import { supabase } from "../core/supabase-client.js";
+import { d1Istek } from "../core/d1-veri.js";
+import { isDemoMode } from "../demo/demo-durum.js";
 import { OZELLIKLER, KRIPTOSUZ } from "./kripto-kayit.js";
 import { REHBER } from "./kripto-rehber.js";
 import { sayiKisa, sayiTam } from "../core/sayi-bicim.js";
@@ -77,7 +79,7 @@ function sondaCanli(anahtar) {
 function sayacBlok(o, kompakt) {
   const t = o.sayac; const s = sayacOrani(o);
   const kutu = el("div", { class: "kp-sayac" });
-  if (!s) { kutu.append(el("p", { class: "kp-korur", text: "Sayaç okunamadı (migration yok ya da yetki yok)." })); return kutu; }
+  if (!s) { kutu.append(el("p", { class: "kp-korur", text: durum.sayac?.[`${t.anahtar}_hata`] ? "Sayaç okunamadı: kayıtlar D1'de ve veri-api-worker yanıt vermiyor. Worker'ın güncel sürümünü yayınla." : "Sayaç okunamadı (migration yok ya da yetki yok)." })); return kutu; }
   if (!s.toplam) { kutu.append(el("p", { class: "kp-korur", text: `${t.kapsam}: henüz kayıt yok.` })); return kutu; }
   const yuzde = Math.round((s.yeni / s.toplam) * 100);
   kutu.append(el("p", { class: "kp-sayac-baslik" }, el("strong", { text: t.kapsam }), ` — toplam `, el("b", { class: "kp-sayi", title: sayiTam(s.toplam), text: `${sayiKisa(s.toplam)} ${t.birim}` })));
@@ -226,7 +228,7 @@ function denetimPaneli() {
       if (!["ok", "uyari", "bilgi"].includes(i.kuantum)) sorunlar.push(`${o.id}: geçersiz kuantum durumu (${i.kuantum}).`);
       if (i.sonda && !SONDALAR[i.sonda]) sorunlar.push(`${o.id}: bilinmeyen sonda “${i.sonda}”.`);
     }
-    if (o.sayac && durum.sayac && !(o.sayac.anahtar in durum.sayac)) sorunlar.push(`${o.id}: sayaç anahtarı “${o.sayac.anahtar}” RPC çıktısında yok.`);
+    if (o.sayac && durum.sayac && !(o.sayac.anahtar in durum.sayac) && !durum.sayac[`${o.sayac.anahtar}_hata`]) sorunlar.push(`${o.id}: sayaç anahtarı “${o.sayac.anahtar}” RPC çıktısında yok.`);
   }
   const bolum = el("section", { class: "kp-bolum" }, el("h3", { text: "Kriptografi bildirimi denetimi" }),
     el("p", { text: `Sol menüde görünen ${menu.length} sekme tarandı. Yeni bir özellik eklediğinde kripto-kayit.js dosyasına kayıt (OZELLIKLER) ya da gerekçe (KRIPTOSUZ) eklenmezse burada listelenir.` }));
@@ -282,6 +284,11 @@ async function sayaclariOku() {
   try {
     const { data, error } = await supabase.rpc("kripto_gecis_durumu");
     if (error || !data) { durum.sayac = null; durum.sayacHata = "Migration 0171 uygulanmamış ya da yetki yok."; return; }
+    // Not kasası D1'de durur: Supabase sayacı orayı göremez, bu yüzden kasa dağılımı Worker'dan alınır.
+    if (!isDemoMode) {
+      try { data.not_kasasi = (await d1Istek("/kripto-sayac")).not_kasasi; }
+      catch { delete data.not_kasasi; data.not_kasasi_hata = true; }
+    }
     durum.sayac = data; durum.sayacHata = "";
   } catch { durum.sayac = null; durum.sayacHata = "Sayaçlar okunamadı (ağ hatası)."; }
 }
