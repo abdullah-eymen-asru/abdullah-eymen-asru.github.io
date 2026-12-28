@@ -1,0 +1,10 @@
+# GitHub'ın kendi güncelleyicisi: iş akışı adımları ve Ruby paketleri için "Pull request" açar.
+# Sen "Merge" demeden hiçbir şey değişmez.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+  - package-ecosystem: bundler
+    directory: /
+    schedule: { interval: monthly }
