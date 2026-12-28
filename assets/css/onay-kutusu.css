@@ -27,3 +27,10 @@
 .ok-not { border-left: 3px solid var(--accent); padding: .3rem .6rem; background: var(--tag-bg); border-radius: var(--radius-sm, 8px); display: grid; gap: .2rem; }
 .ok-not-ust { font-size: .8rem; color: var(--muted); } .ok-not-metin { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ok-mesaj { margin: 0; min-height: 1.2rem; font-size: .9rem; } .ok-hata { color: #e5584a; font-weight: 600; }
+
+.ok-yayin[hidden] { display: none; }
+.ok-cop { margin-top: 16px; }
+.ok-cop-liste { max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; margin-top: 8px; }
+.ok-cop-satir { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.ok-cop-ad { flex: 1 1 220px; min-width: 0; display: flex; gap: 8px; align-items: center; margin: 0; overflow-wrap: anywhere; }
+.ok-cop-ad input { width: auto; flex: 0 0 auto; margin: 0; }

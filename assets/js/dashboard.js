@@ -92,6 +92,7 @@ const MODULES = {
   turnstileYonetim: { src: "./turnstile-yonetim/turnstile-yonetim.js", role: "admin" },
   // Kriptografi & PQC (migration 0171): varsayılan YALNIZCA Site Sahibi; Yönetici yalnızca Yetki Ayarları › Özellikler anahtarı AÇIKSA. Gerçek yetki: kripto_pqc_yetkili() / kripto_gecis_durumu().
   kriptoPqc: { src: "./kripto-pqc/kripto-pqc.js", role: "admin" },
+  bakim: { src: "./bakim/bakim.js", role: "admin" },
   // "Panelim" (eski /panel/panel.html) — giriş yapmış HERKESE açık:
   // sıradan üye de, owner da aynı sekmeyi görür.
   panelim: { src: "./panel.js", role: null },
@@ -256,6 +257,7 @@ const NAV = [
       { id: "sys-hakkimda", icon: "🙋", label: "Hakkımda & Sosyal Linkler", module: "gy" },
       { id: "sys-hesabim", icon: "⚠️", label: "Hesabım (Tehlikeli Bölge)", module: "admin" , ozellik: "hesap_tehlikeli_bolge" },
       // Grubun EN ALTI: Kriptografi & PQC (owner; admin yalnızca owner anahtarını açtıysa). Fail-closed: RPC hata verirse görünmez.
+      { id: "sys-bakim", icon: "🔄", label: "Otomatik Bakım", module: "bakim", role: "admin", izin: "bakim", defaultAcilis: false },
       { id: "sys-kripto", icon: "🔐", label: "Kriptografi & PQC", module: "kriptoPqc", role: "admin", izin: "kriptopqc", defaultAcilis: false },
     ],
   },
@@ -308,6 +310,9 @@ function gorunurMu(item, profile) {
   }
   if (item.izin === "turnstile") {
     return profile.role === "owner" || (profile.role === "admin" && profile.izinler?.turnstileSekme !== false);
+  }
+  if (item.izin === "bakim") {
+    return profile.role === "owner" || (profile.role === "admin" && profile.izinler?.bakim === true);
   }
   if (item.izin === "kriptopqc") {
     return profile.role === "owner" || (profile.role === "admin" && profile.izinler?.kriptoPqcSekme === true);
@@ -409,10 +414,13 @@ async function izinleriYukle(rol) {
     supabase.rpc("profil_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false),
   ]);
   const [ekDegerler, kilitDurumu, sistemKotalari] = await ekDalga;
+  // Otomatik Bakım (migration 0206): varsayılan KAPALI → hata/migration yoksa false.
+  const bakim = await supabase.rpc("otomatik_bakim_yetkili").then((r) => (r.error ? false : !!r.data)).catch(() => false);
   const ekOzellik = Object.fromEntries(EK_OZELLIKLER.map((k, i) => [k, ekDegerler[i]]));
   return {
     kilit: { acil: kilitDurumu?.acil_kilit === true, adminSistem: kilitDurumu?.admin_sistem_erisimi !== false },
     sistemKotalari,
+    bakim,
     arsiv,
     kvkk,
     sistemYedek,

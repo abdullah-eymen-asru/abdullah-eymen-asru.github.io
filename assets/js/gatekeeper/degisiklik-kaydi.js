@@ -72,7 +72,7 @@ function degerMetni(alan, v) {
 }
 
 export function uyeAdi(b) {
-  return b?.full_name || [b?.first_name, b?.last_name].filter(Boolean).join(" ") || b?.email || "Bilinmeyen üye";
+  return b?.full_name || [b?.first_name, b?.last_name].filter(Boolean).join(" ") || "Bilinmeyen üye";
 }
 
 export function bilgiSatiri(etiket, deger) {

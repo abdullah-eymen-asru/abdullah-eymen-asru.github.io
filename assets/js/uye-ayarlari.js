@@ -17,6 +17,7 @@
  * RPC'ler (admin_set_user_role) ve aynı Edge Function'lar
  * (admin-change-email, delete-account) — sadece görünüm/gezinme farklı.
  */
+import { uyeKodu, uyeEtiketi, maskele } from "./core/uye-kimlik.js";
 import { supabase, showMessage, escapeHtml, kucukHarfeCevirTr, kullaniciAramayaUyuyorMu } from "./core/supabase-client.js";
 import { sayiKisa, sayiTam } from "./core/sayi-bicim.js";
 import { tekKanal } from "./core/realtime.js";
@@ -296,7 +297,7 @@ function renderSayfalama(toplamSayfa, toplamSonuc) {
 /** Bir üyenin ad soyad'ından (yoksa e-postasından) baş harfleri çıkarır —
  * kart üzerindeki küçük "avatar" rozeti için. */
 function baslarHarfler(u) {
-  const isim = (u.full_name || u.email || "?").trim();
+  const isim = (u.full_name || "?").trim();
   const parcalar = isim.split(/\s+/).filter(Boolean);
   if (parcalar.length === 0) return "?";
   if (parcalar.length === 1) return parcalar[0][0].toUpperCase();
@@ -325,7 +326,7 @@ function uyeKartHtml(u) {
             <input class="uya-isim-input" data-alan="first_name" data-id="${u.id}" type="text" value="${escapeHtml(u.first_name || "")}" placeholder="Ad" ${isimSalcOkunurMu ? `readonly title="Bu üyenin adını sadece kendisi ya da Site Sahibi değiştirebilir."` : ""}>
             <input class="uya-isim-input" data-alan="last_name" data-id="${u.id}" type="text" value="${escapeHtml(u.last_name || "")}" placeholder="Soyad" ${isimSalcOkunurMu ? `readonly title="Bu üyenin soyadını sadece kendisi ya da Site Sahibi değiştirebilir."` : ""}>
           </div>
-          <span class="uya-email muted" title="${escapeHtml(u.email)}">${escapeHtml(u.email)}</span>
+          <span class="uya-email muted">Üye kodu ${uyeKodu(u.id)}</span>
         </div>
         <span class="uya-rol-etiket uya-rol-etiket--${u.role}">${ROL_ETIKETLERI[u.role] || u.role}</span>
       </div>
@@ -398,7 +399,7 @@ function epostaDegistirButonuHtml(u) {
   const hedefUstDuzeyMi = u.role === "admin" || u.role === "owner";
   const kendiSatiriMi = !!GIRIS_YAPAN_PROFIL?.id && GIRIS_YAPAN_PROFIL.id === u.id;
   if (hedefUstDuzeyMi && !kendiSatiriMi && GIRIS_YAPAN_PROFIL?.role !== "owner") return "";
-  return `<button class="btn-secondary tablo-aksiyon-btn eposta-degistir-btn" data-id="${u.id}" data-email="${escapeHtml(u.email)}" data-isim="${escapeHtml(u.full_name || u.email)}">E-posta Değiştir</button>`;
+  return `<button class="btn-secondary tablo-aksiyon-btn eposta-degistir-btn" data-id="${u.id}" data-email="${escapeHtml(u.email)}" data-isim="${escapeHtml(uyeEtiketi(u.full_name, u.id))}">E-posta Değiştir</button>`;
 }
 
 /**
@@ -463,7 +464,7 @@ function rolSecimNotuHtml(u) {
  */
 function sahipYapButonuHtml(u) {
   if (GIRIS_YAPAN_PROFIL?.role !== "owner" || u.role === "owner") return "";
-  return `<button class="btn-secondary tablo-aksiyon-btn sahip-yap-btn" data-id="${u.id}" data-isim="${escapeHtml(u.full_name || u.email)}">👑 Site Sahibi Yap</button>`;
+  return `<button class="btn-secondary tablo-aksiyon-btn sahip-yap-btn" data-id="${u.id}" data-isim="${escapeHtml(uyeEtiketi(u.full_name, u.id))}">👑 Site Sahibi Yap</button>`;
 }
 
 /**
@@ -714,7 +715,7 @@ function davetListesiniCiz() {
     const li = document.createElement("li");
     const durum = d.kullanildi ? "kabul edildi" : new Date(d.son_kullanma) < new Date() ? "süresi doldu" : "bekliyor";
     const strong = document.createElement("strong");
-    strong.textContent = d.ad ? `${d.ad} · ${d.eposta}` : d.eposta;
+    strong.textContent = d.ad ? `${d.ad} · ${maskele(d.eposta)}` : maskele(d.eposta);
     const rozet = document.createElement("span");
     rozet.className = "davet-durum-rozet";
     rozet.textContent = `${durum} · ${ROL_ETIKETLERI[d.rol] || ROL_ETIKETLERI.user}`;

@@ -163,10 +163,16 @@ function hizaliAralik(kapsayici, aralik) {
 
 /* ------------------------------- ana giriş ------------------------------- */
 
+/** Son seçilen işaretleme rengi bu cihazda hatırlanır. */
+function sonRenk() {
+  try { const r = localStorage.getItem("ak-renk"); if (RENKLER.some((x) => x.hex === r)) return r; } catch { /* depolama kapalı */ }
+  return RENKLER[0].hex;
+}
+
 export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapaninca = null, paylasimToken = null }) {
   const d = {
     kaynak, salt, kullaniciAdi,
-    arac: "gez", renk: RENKLER[0].hex, kalinlik: 2,
+    arac: "gez", renk: sonRenk(), kalinlik: 2,
     model: new Map(), silinenler: [], undo: [],
     secili: null, kirli: false, pdfKirli: false, kaydediliyor: false, otoZaman: null, otoCalisiyor: false, sonOto: null,
     bytes: null, rev: Number(kaynak.pdf_rev || 0), sifreli: false,
@@ -200,7 +206,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
       </div>
     </header>
     ${salt ? "" : `<div class="ak-ok-dock" role="toolbar" aria-label="Açıklama araçları"><div class="ak-ok-araclar">${araclarHtml}</div>
-      <div class="ak-ok-stil"><span class="ak-ok-renkler" data-ak-renkler></span>
+      <div class="ak-ok-stil"><details class="ak-ok-palet"><summary class="ak-btn" title="İşaretleme rengi: vurgulamadan ya da çizmeden önce seç"><span class="ak-renk-ornek" data-ak-renk-ornek aria-hidden="true"></span> <span data-ak-renk-ad></span> ▾</summary><div class="ak-ok-renkler" data-ak-renkler></div></details>
         <select class="ak-ok-sec" data-ak="kalinlik" title="Çizgi kalınlığı" aria-label="Çizgi kalınlığı"><option value="1">İnce</option><option value="2" selected>Orta</option><option value="4">Kalın</option><option value="7">Çok kalın</option></select></div></div>`}
     <div class="ak-ok-durumsatiri"><div class="ak-ok-durum" data-ak-durum aria-live="polite"></div><div class="ak-ok-oto" data-ak-oto aria-live="polite"></div></div>
     <div class="ak-ok-govde">
@@ -695,6 +701,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
     listeCiz();
   }
   function popAc(a, odak) {
+    popKapat();   // renk değiştirince balon yeniden çizilir: eskisi kaldırılmazsa üst üste birikip okuyucuyu kilitliyordu
     const pv = sayfaGorunumu(a.sayfa);
     const kat = katman(pv);
     if (!pv || !kat) return;
@@ -1193,6 +1200,11 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
       n.style.background = r.hex;
       k.append(n);
     }
+    const secilen = RENKLER.find((r) => r.hex === d.renk);
+    const ad = q("[data-ak-renk-ad]"); if (ad) ad.textContent = secilen?.ad || "Renk";
+    // CSP satır içi style'a izin vermez; CSSOM ataması serbesttir
+    kok.style.setProperty("--ak-secili-renk", d.renk);
+    try { localStorage.setItem("ak-renk", d.renk); } catch { /* yok say */ }
   }
   renkleriCiz();
 
@@ -1342,7 +1354,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
       return;
     }
     const rn = e.target.closest("[data-ak-renkler] .ak-renk");
-    if (rn) { d.renk = rn.dataset.hex; renkleriCiz(); if (d.secili && !salt) guncelle(d.secili, { renk: d.renk }); return; }
+    if (rn) { d.renk = rn.dataset.hex; renkleriCiz(); rn.closest(".ak-ok-palet")?.removeAttribute("open"); q(".ak-ok-palet")?.removeAttribute("open"); if (d.secili && !salt) guncelle(d.secili, { renk: d.renk }); return; }
     const md = e.target.closest("[data-md]");
     if (md) { const a = d.model.get(md.dataset.md); if (a) { await panoyaKopyala(alintiMarkdown(a, kaynak)); toast("Markdown alıntısı kopyalandı.", "basari"); } return; }
     const oge = e.target.closest(".ak-liste-oge");

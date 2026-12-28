@@ -58,8 +58,37 @@ async function cokluSaglik(taban, yollar = ["/saglik", "/health", "/healthz", "/
 
 const UYANDIR_SON = new Map();
 
+async function kmAlan(istek) {
+  return istek.method === "OPTIONS" ? null : "araclar";
+}
+// KİLİT MODU (migration 0203): yazma isteklerinde Supabase'e "bu kullanıcı için kilitli mi?" diye sorulur.
+// Site Sahibi hiçbir zaman engellenmez. İşlev yoksa/ulaşılamazsa istek normal yetki denetimine bırakılır.
+async function kmEngelli(istek, env) {
+  const auth = istek.headers.get("Authorization") || "";
+  if (!auth.startsWith("Bearer ")) return false;
+  const alan = await kmAlan(istek);
+  if (!alan) return false;
+  try {
+    const anahtar = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_ANON_KEY;
+    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/kilit_engeli`, {
+      method: "POST",
+      headers: { apikey: anahtar, Authorization: auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_alan: alan }),
+    });
+    return r.ok && (await r.json()) === true;
+  } catch {
+    return false;
+  }
+}
 export default {
   async fetch(istek, env) {
+    if (await kmEngelli(istek, env)) {
+      const o = istek.headers.get("Origin") || "";
+      return new Response(JSON.stringify({ hata: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", error: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", message: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", code: "42501", kilit: true }), {
+        status: 503,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(/^(https:\/\/abdullah-eymen-asru\.(github\.io|pages\.dev)|http:\/\/localhost(:\d+)?)$/.test(o) ? { "Access-Control-Allow-Origin": o, Vary: "Origin" } : {}) },
+      });
+    }
     const origin = istek.headers.get("Origin") || "";
     const yol = new URL(istek.url).pathname.replace(/\/+$/, "") || "/";
     if (istek.method === "OPTIONS") return izinliOrigin(env, origin) ? new Response(null, { status: 204, headers: cors(origin) }) : new Response(null, { status: 403 });

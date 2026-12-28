@@ -5,6 +5,7 @@
  *   - admin  : yalnızca Yetki Ayarları'ndan açıldıysa; inceler ve silme ÖNERİSİ gönderir, kalıcı silemez.
  * Kalıcı silme: delete-account Edge Function (R2 + Storage + satırlar + auth hesabı). innerHTML YOK, inline stil YOK (CSP).
  */
+import { uyeKodu } from "../core/uye-kimlik.js";
 import { supabase, showMessage } from "../core/supabase-client.js";
 import { dosyaPaneliKur } from "./dosyalar.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -153,7 +154,7 @@ function kart(t) {
     hesapK,
     el("span", { class: "so-kimlik" },
       el("strong", { text: ad }),
-      el("span", { class: "muted", text: [owner && t.eposta ? t.eposta : null, t.rol].filter(Boolean).join(" · ") })),
+      el("span", { class: "muted", text: [uyeKodu(t.user_id || t.id), t.rol].filter(Boolean).join(" · ") })),
     el("span", { class: "so-tarih muted", text: tarih(t.created_at) }),
     el("span", { class: `so-rozet ${t.durum === "onerildi" ? "so-rozet-oneri" : ""}`, text: t.durum === "onerildi" ? "Admin önerisi" : "İnceleme bekliyor" }));
   if (hesapK) hesapK.addEventListener("click", (e) => e.stopPropagation());
@@ -163,7 +164,7 @@ function kart(t) {
     el("div", { class: "so-detay" },
       el("dl", { class: "so-bilgi" },
         el("div", {}, el("dt", { text: "Üye" }), el("dd", { text: ad })),
-        owner && t.eposta ? el("div", {}, el("dt", { text: "E-posta" }), el("dd", { text: t.eposta })) : null,
+        el("div", {}, el("dt", { text: "Üye kodu" }), el("dd", { text: uyeKodu(t.user_id || t.id) })),
         el("div", {}, el("dt", { text: "Rol" }), el("dd", { text: t.rol || "—" })),
         el("div", {}, el("dt", { text: "Silme talebi" }), el("dd", { text: `${tarih(t.created_at)} · ${t.talep_turu === "owner" ? "Site sahibi sildi" : "üye kendisi sildi"}` })),
         t.durum === "onerildi" ? el("div", {}, el("dt", { text: "Admin önerisi" }), el("dd", { text: tarih(t.oneri_at) })) : null),

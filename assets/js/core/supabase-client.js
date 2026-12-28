@@ -412,7 +412,8 @@ export function kucukHarfeCevirTr(metin) {
  */
 export function kullaniciAramayaUyuyorMu(kullanici, aramaKucuk) {
   if (!aramaKucuk) return true;
-  const alanlar = [kullanici.first_name, kullanici.last_name, kullanici.full_name, kullanici.email];
+  const alanlar = [kullanici.first_name, kullanici.last_name, kullanici.full_name, kullanici.email,
+    kullanici.id ? "#" + String(kullanici.id).replaceAll("-", "").slice(0, 8) : ""]; // üye kodu (core/uye-kimlik.js)
   return alanlar.some((alan) => kucukHarfeCevirTr(alan).includes(aramaKucuk));
 }
 

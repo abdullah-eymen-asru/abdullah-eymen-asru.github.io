@@ -14,6 +14,7 @@
  * Inline style YOK (CSP): görünüm dashboard.css'teki .gk-p-* ve github-yonetim.css'teki
  * .ya-tablo/.ya-mini-toggle sınıflarından gelir.
  */
+import { uyeKodu, uyeEtiketi } from "../core/uye-kimlik.js";
 import { supabase, showMessage } from "../core/supabase-client.js";
 import { logPaneliKur } from "./degisiklik-kaydi.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -80,7 +81,7 @@ function izinBolumuKur(mesaj) {
         "div",
         { class: "nt-ya-bilgi" },
         el("strong", { text: k.full_name || "(isimsiz)" }),
-        el("span", { class: "muted", text: `${k.email || "—"} · ${ROL_ETIKETI[k.rol] || k.rol}` })
+        el("span", { class: "muted", text: `${uyeKodu(k.id || k.user_id)} · ${ROL_ETIKETI[k.rol] || k.rol}` })
       ),
       el("span", {
         class: `nt-ya-durum ${izinli ? "nt-ya-durum-acik" : "nt-ya-durum-kapali nt-ya-durum-yok"}`,
@@ -102,7 +103,7 @@ function izinBolumuKur(mesaj) {
         p_izinli: yeniDeger,
       });
       if (error) throw error;
-      const ad = k.full_name || k.email || "Kullanıcı";
+      const ad = uyeEtiketi(k.full_name, k.id || k.user_id);
       showMessage(
         mesaj,
         yeniDeger

@@ -827,9 +827,15 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 2. Şu Worker'ları yeniden yayımla: `veri-api-worker`, `izleme-okuma-yonetim-worker`, `r2-not-ek-worker`, `r2-arsiv-worker`, `akademik-kutuphane-worker`, `sistem-yedek-worker`. Yeni secret gerekmez.
 3. Site dosyalarını GitHub'a yükle.
 
-**Kilit Modu ne yapar?** (Panel › Admin Güvenliği) Site Sahibi dışındaki herkesin ekleme, düzenleme ve silme işlemlerini durdurur. Yorum, mesajlaşma, not kasası, akademik kütüphane, kendi profili ve dosya işlemlerini istersen tek tek açık bırakabilirsin. Görüntüleme, oturum açma, rıza/sözleşme onayı ve hesap silme talebi her zaman açıktır. Belge dönüştürme, medya indirme ve transkript gibi veri değiştirmeyen araçlar kilitten etkilenmez.
+**Kilit Modu ne yapar?** (Panel › Admin Güvenliği; anahtarı aç, açık kalacakları seç, «Kilidi Etkinleştir») Site Sahibi dışındaki herkesin ekleme, düzenleme ve silme işlemlerini durdurur. Yorum, mesajlaşma, not kasası, akademik kütüphane, kendi profili ve dosya işlemlerini istersen tek tek açık bırakabilirsin. Görüntüleme, oturum açma, rıza/sözleşme onayı ve hesap silme talebi her zaman açıktır. Sunucu kullanan araçlar da kapanır (aşağıda).
 
 Yeni bir veritabanı tablosu eklenirse 0203 dosyasını bir kez daha çalıştır; tetikleyici yeni tabloya da bağlanır.
+
+**Sunucu araçları (migration 0204):** `0204_kilit_modu_sunucu_araclari.sql` çalıştır ve `medya-indirici-worker`, `belge-donusturucu-worker`, `transkript-worker`, `havastil-worker`, `gundem-360-worker` Worker'larını yeniden yayımla. Kilit açıkken sunucu uyandırma, dönüştürme, indirme, transkript, HavaStil yapay zekâ ve gündem yenileme Site Sahibi dışında kapalıdır. Cihazda çalışan araçlar etkilenmez.
+
+**Silinen içerikler (migration 0205):** `0205_silinen_icerikler.sql` çalıştır. Silinen taslaklar Onay Kutusu → "Silinenler" bölümüne düşer; Site Sahibi/yöneticiler geri yükleyebilir veya tek tek, seçerek, toplu kalıcı silebilir. Not: GitHub'a yayınlanmış yazıların silinmesi bu listeye düşmez ve GitHub sürüm geçmişi silinemez.
+
+**Otomatik bakım (migration 0206):** `0206_otomatik_bakim_yetkisi.sql` çalıştır. Dosyaları yükledikten sonra GitHub → Actions → "Otomatik bakım" → Run workflow ile ilk denetimi başlat. `.github` klasörünün yüklendiğinden emin ol (gizli klasör görünmeyebilir). Ayrıntı ve sınırlar: Panel → Otomatik Bakım.
 
 **Admin araması:** Ad ile ya da e-posta adresinin tamamı yazılarak aranır. E-posta adresleri bu ekranda hiç gösterilmez.
 

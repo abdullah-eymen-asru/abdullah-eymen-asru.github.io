@@ -9,6 +9,7 @@
  * genelindeki "Hakkımda" metninin sadece admin panelinden yönetilmesi
  * istendiği için). Ad Soyad hâlâ düzenlenebilir.
  */
+import { uyeKodu } from "./core/uye-kimlik.js";
 import { supabase, showMessage, showSpamNotice, escapeHtml, turkceOtpHatasi, sifreKuraliHatasi, turkceSifreHatasi, ZAYIF_SIFRE_BAYRAGI, SIFRE_KURALI_OZET, zayifSifreBayragiVarMi, zayifSifreBayragiTemizle, guncelOnaySurumleri } from "./core/supabase-client.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { zayifSifreSeridiKur } from "./core/zayif-sifre-serit.js";
@@ -69,6 +70,8 @@ async function init() {
 
 function renderProfile(profile) {
   document.getElementById("panel-email").textContent = profile.email;
+  const kod = document.getElementById("panel-uye-kodu");
+  if (kod) kod.textContent = uyeKodu(profile.id);
   document.getElementById("panel-rol").textContent = rolEtiketi(profile.role);
   document.getElementById("first_name").value = profile.first_name ?? "";
   document.getElementById("last_name").value = profile.last_name ?? "";
@@ -295,6 +298,8 @@ function wireEmailChange(profile) {
         const eskiEposta = profile.email;
         profile.email = guncelUser.email;
         document.getElementById("panel-email").textContent = profile.email;
+  const kod = document.getElementById("panel-uye-kodu");
+  if (kod) kod.textContent = uyeKodu(profile.id);
         onayAlani.hidden = true;
 
         // Güvenlik: e-posta değişikliği TAMAMLANINCA (her iki adres de

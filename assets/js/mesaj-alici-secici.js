@@ -4,6 +4,7 @@
  * Üye sayısı ne olursa olsun liste taşmaz: bir grup açılana dek kişi gösterilmez; sayfa 20'şer yüklenir.
  * GİZLİLİK: e-posta ne istenir ne gösterilir (RPC'ler: mesaj_alici_ozeti / mesaj_alici_listesi, migration 0092). innerHTML YOK.
  */
+import { uyeKodu } from "./core/uye-kimlik.js";
 import { supabase } from "./core/supabase-client.js";
 
 export const GRUPLAR = [
@@ -57,7 +58,7 @@ export function aliciSeciciKur({ kok, onSec, onKapat, coklu = null }) {
     const ogeler = satirlar.map((u) => {
       const secili = !!coklu?.secili.has(u.id);
       const b = e("button", { type: "button", class: `msg-uye-sonuc-item${secili ? " msg-uye-sonuc-item--secili" : ""}`, "aria-pressed": coklu ? String(secili) : null },
-        e("span", { class: "msg-uye-sonuc-isim" }, coklu ? (secili ? "✓ " : "＋ ") : "", `${u.ad} `, rolRozet(u.rol)));
+        e("span", { class: "msg-uye-sonuc-isim" }, coklu ? (secili ? "✓ " : "＋ ") : "", `${u.ad} `, rolRozet(u.rol)), e("span", { class: "muted" }, uyeKodu(u.id)));
       b.addEventListener("click", () => {
         if (!coklu) return onSec({ id: u.id, isim: u.ad, rol: u.rol });
         if (coklu.secili.has(u.id)) coklu.secili.delete(u.id); else coklu.secili.set(u.id, { isim: u.ad, rol: u.rol });

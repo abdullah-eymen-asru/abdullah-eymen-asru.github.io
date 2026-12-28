@@ -116,6 +116,19 @@ export function nesnelerdenTablo(dizi) {
 }
 
 /** Metin içeriği → [{ konu, alanTanimlari, kayitlar }] ; yedek paketiyse olduğu gibi döner. */
+/** Tabloda "Liste" sütunu varsa satırlar listesine göre ayrılır; yoksa tablo tek konudur. */
+export function konuyaGoreBol(satirlar, varsayilan) {
+  const i = (satirlar[0] || []).findIndex((h) => String(h).trim().toLocaleLowerCase("tr") === "liste");
+  if (i < 0) return [{ konu: varsayilan, ...tablodanBolum(satirlar) }];
+  const gruplar = new Map();
+  for (const r of satirlar.slice(1)) {
+    const k = konuBul(r[i], varsayilan);
+    if (!gruplar.has(k)) gruplar.set(k, [satirlar[0].filter((_, n) => n !== i)]);
+    gruplar.get(k).push(r.filter((_, n) => n !== i));
+  }
+  return [...gruplar].map(([konu, t]) => ({ konu, ...tablodanBolum(t) }));
+}
+
 export function metindenBolumler(ad, metin, varsayilanKonu) {
   const uzanti = ad.split(".").pop().toLowerCase();
   if (uzanti === "json") {
@@ -130,7 +143,7 @@ export function metindenBolumler(ad, metin, varsayilanKonu) {
     if (!tablolar.length) throw new Error("Markdown dosyasında tablo yok.");
     return tablolar.map((t) => ({ konu: konuBul(t.baslik, konuBul(ad, varsayilanKonu)), ...tablodanBolum(t.satirlar) }));
   }
-  return [{ konu: konuBul(ad, varsayilanKonu), ...tablodanBolum(csvAyristir(metin)) }];
+  return konuyaGoreBol(csvAyristir(metin), konuBul(ad, varsayilanKonu));
 }
 
 /** Bölümleri tek yedek paketinde birleştirir. */
@@ -153,7 +166,7 @@ export async function dosyadanPaket(dosya, varsayilanKonu, zipAc) {
   const ad = dosya.name;
   if (/\.xlsx$/i.test(ad)) {
     const z = await zipAc(dosya);
-    return paketle((await xlsxTablolari(z.oku)).map((t) => ({ konu: konuBul(t.baslik, konuBul(ad, varsayilanKonu)), ...tablodanBolum(t.satirlar) })));
+    return paketle((await xlsxTablolari(z.oku)).flatMap((t) => konuyaGoreBol(t.satirlar, konuBul(t.baslik, konuBul(ad, varsayilanKonu)))));
   }
   if (/\.zip$/i.test(ad)) {
     const z = await zipAc(dosya);

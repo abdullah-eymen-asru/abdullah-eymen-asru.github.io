@@ -561,3 +561,28 @@ html.ak-okuyucu-acik-html { overflow: hidden; overscroll-behavior: none; }
   .ak-balon .ak-renk-buyuk { min-width: 2rem; min-height: 2rem; width: 2rem; height: 2rem; }
   .ak-balon-yazi { font-size: .78rem; }
 }
+
+/* Seçim balonu: genişlik "left" değerine bağlı olmamalı (yoksa yerleştirme ↔ yeniden boyutlanma döngüsü takılmaya yol açar). */
+.ak-balon:not(.ak-balon-alt):not(.ak-balon-ceviri) { width: max-content; max-width: min(21rem, calc(100% - 16px)); box-sizing: border-box; }
+/* Renk seçici: her zaman görünür; kalınlık yalnızca çizim araçlarında */
+.ak-ok-dock .ak-ok-stil { display: flex; }
+.ak-okuyucu:not(.ak-arac-aktif) .ak-ok-stil .ak-ok-sec { display: none; }
+.ak-ok-palet { position: relative; }
+.ak-ok-palet > summary { list-style: none; display: inline-flex; align-items: center; gap: .4rem; cursor: pointer; white-space: nowrap; min-height: 2.4rem; }
+.ak-ok-palet > summary::-webkit-details-marker { display: none; }
+.ak-renk-ornek { width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--ak-secili-renk, #ffd400); box-shadow: 0 0 0 1px var(--border); flex: none; }
+.ak-ok-dock .ak-ok-palet .ak-ok-renkler { position: absolute; top: calc(100% + .5rem); right: 0; z-index: 50; display: grid; grid-template-columns: repeat(5, 2.2rem); gap: .45rem; padding: .6rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md, 12px); box-shadow: 0 8px 28px rgba(0,0,0,.35); max-height: 45vh; overflow: auto; }
+.ak-ok-dock .ak-ok-palet:not([open]) .ak-ok-renkler { display: none; }
+.ak-ok-dock .ak-ok-palet .ak-renk { width: 2.2rem; height: 2.2rem; }
+.ak-balon [data-b="altcizgi"] .ak-balon-ik, .ak-balon [data-b="ustcizgi"] .ak-balon-ik { text-decoration-color: var(--ak-secili-renk, #ffd400); text-decoration-thickness: 3px; }
+.ak-pop-renk { max-height: 7rem; overflow: auto; padding: 2px; }
+@media (max-width: 700px) { .ak-ok-dock .ak-ok-palet .ak-ok-renkler { top: auto; bottom: calc(100% + .5rem); left: 0; right: auto; } }
+
+/* Klasör ağacı: sayaçlar büyüse de taşmaz; ⚙ sayının SOLUNDA ve her zaman görünür */
+.ak-kl-say { flex: none; margin-left: auto; min-width: 2.6rem; padding: .05rem .4rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ak-kl .ak-kl-ad .ak-kl-metin { flex: 1 1 0; }
+.ak-kl-dis { opacity: 1; border: 1px solid var(--border); color: var(--text); }
+.ak-kl > .ak-kl-say { margin-left: 0; cursor: pointer; }
+/* "Tüm kaynaklar" / "Klasörsüz" sayaçları da aynı sütunda dursun */
+.ak-kl > .ak-kl-ad > .ak-kl-say { padding-right: .4rem; }
+.ak-kl > .ak-kl-ad { padding-right: 0; }

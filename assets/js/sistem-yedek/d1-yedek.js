@@ -39,6 +39,16 @@ export function mdUret(ad, bolum) {
     ...[...bolum.kayitlar].sort((a, b) => a.number - b.number).map((k, i) => `| ${k.no ?? i + 1} | ${h(k.title)} | ${s.map((a) => h(k.alanlar[a])).join(" | ")} | ${h(k.body)} |`), ""].join("\n");
 }
 
+/** İki liste tek CSV'de: "Liste" sütunu her satırın hangi listeye ait olduğunu söyler (içe aktarımda buna bakılır). */
+export function birlesikCsv(paket) {
+  const konular = Object.keys(ADLAR).filter((k) => paket[k]);
+  const s = [...new Set(konular.flatMap((k) => sutunlar(paket[k])))];
+  const satirlar = [["Liste", "Sıra", "Numara", "Başlık", ...s, "Not"],
+    ...konular.flatMap((k) => [...paket[k].kayitlar].sort((a, b) => a.number - b.number).map((r, i) => [ADLAR[k], r.no ?? i + 1, r.number, r.title, ...s.map((a) => r.alanlar[a]), r.body]))];
+  return "\uFEFF" + satirlar.map((r) => r.map(csvHucre).join(",")).join("\r\n") + "\r\n";
+}
+export const birlesikMd = (paket) => Object.keys(ADLAR).filter((k) => paket[k]).map((k) => mdUret(ADLAR[k], paket[k])).join("\n");
+
 /** Yedek paketi dosyaları: içe aktarılabilir JSON + okunabilir CSV/Markdown. */
 export async function d1YedekDosyalari(bolumSecimi = "hepsi") {
   const paket = await istek(`/disa-aktar?bolum=${bolumSecimi}`);
@@ -54,7 +64,7 @@ export async function d1YedekDosyalari(bolumSecimi = "hepsi") {
 /** Seçmeli indirme listesi: [anahtar, dosya adı, ekran etiketi]. */
 export const YEDEK_SECENEKLERI = [
   ...Object.keys(ADLAR).flatMap((k) => [["json", "JSON (geri yüklenebilir)"], ["csv", "CSV (Excel / Numbers)"], ["md", "Markdown (okunur tablo)"]].map(([u, e]) => ({ anahtar: `${k}.${u}`, grup: ADLAR[k], konu: k, uzanti: u, etiket: e }))),
-  { anahtar: "izleme-okuma.json", grup: "Bütünleşik", konu: null, uzanti: "json", etiket: "Tek JSON (iki liste birlikte)" },
+  ...[["json", "JSON (iki liste birlikte)"], ["csv", "CSV (“Liste” sütunlu)"], ["md", "Markdown (iki ayrı tablo)"]].map(([u, e]) => ({ anahtar: `izleme-okuma.${u}`, grup: "Bütünleşik", konu: null, uzanti: u, etiket: e })),
 ];
 
 /** Yalnızca seçilen dosyaları üretir (veri bir kez okunur). */
@@ -62,7 +72,7 @@ export async function d1SecmeliDosyalar(secim) {
   const paket = await istek("/disa-aktar?bolum=hepsi");
   return YEDEK_SECENEKLERI.filter((x) => secim.has(x.anahtar) && (!x.konu || paket[x.konu])).map((x) => ({
     ad: `d1/izleme-okuma/${x.anahtar}`,
-    icerik: !x.konu ? JSON.stringify(paket, null, 2) + "\n"
+    icerik: !x.konu ? (x.uzanti === "json" ? JSON.stringify(paket, null, 2) + "\n" : x.uzanti === "csv" ? birlesikCsv(paket) : birlesikMd(paket))
       : x.uzanti === "json" ? JSON.stringify({ bicim: paket.bicim, surum: paket.surum, tarih: paket.tarih, [x.konu]: paket[x.konu] }, null, 2) + "\n"
         : x.uzanti === "csv" ? csvUret(paket[x.konu]) : mdUret(ADLAR[x.konu], paket[x.konu]),
   }));

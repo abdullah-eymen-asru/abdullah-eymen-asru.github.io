@@ -5,6 +5,7 @@
  *   #ak-owner-kok  → "Tüm Kullanıcıların Kaynakları" sekmesi (yalnızca owner; salt okuma + denetim)
  * alanlarına kendini kurar. Güvenlik sınırı burası DEĞİL: RLS (0072) + akademik-kutuphane-worker.
  */
+import { uyeKodu, uyeEtiketi } from "../core/uye-kimlik.js";
 import { supabase, esc, el, toast, tarih, bayt, debounce, dosyaIndir, panoyaKopyala, workerFetch, workerJson, pdfYukle } from "./ortak.js";
 import { TURLER, BICIMLER, atifUret, atifKutusuHtml, markdownKaynakca, alintiMarkdown, bibtexUret, bibtexAyristir, risUret, risAyristir, icerikBicimiTahmin, yazarMetniAyristir, yazarlariMetneCevir } from "./atif.js";
 import { kunyeGetir } from "./kunye.js";
@@ -31,7 +32,7 @@ async function profilAl() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   const { data } = await supabase.from("profiles").select("role, full_name").eq("id", user.id).maybeSingle();
-  return { id: user.id, role: data?.role || "user", ad: data?.full_name || user.email || "" };
+  return { id: user.id, role: data?.role || "user", ad: data?.full_name || "" };
 }
 
 /* ============================ bir kütüphane örneği ============================ */
@@ -309,8 +310,9 @@ function kutuphaneKur(kok, profil, owner) {
       const alt = cocuklar(k.id).length, acik = d.acik.has(k.id);
       return `<li role="treeitem" aria-expanded="${alt ? acik : "false"}"><div class="ak-kl${d.klasor === k.id ? " aktif" : ""}" data-kl="${esc(k.id)}" style="--sev:${seviye}">
         ${alt ? `<button type="button" class="ak-kl-ok${acik ? " acik" : ""}" data-kl-ac="${esc(k.id)}" aria-label="${esc(k.ad)} klasörünü ${acik ? "kapat" : "aç"}">▸</button>` : `<span class="ak-kl-ok bos"></span>`}
-        <button type="button" class="ak-kl-ad" data-klasor="${esc(k.id)}" title="${esc(klasorYolu(k.id))}"><span aria-hidden="true">${acik && alt ? "📂" : "📁"}</span> <span class="ak-kl-metin">${esc(k.ad)}</span> <span class="ak-kl-say">${sayi(k.id)}</span></button>
+        <button type="button" class="ak-kl-ad" data-klasor="${esc(k.id)}" title="${esc(klasorYolu(k.id))}"><span aria-hidden="true">${acik && alt ? "📂" : "📁"}</span> <span class="ak-kl-metin">${esc(k.ad)}</span></button>
         ${edit ? `<button type="button" class="ak-kl-dis" data-kl-menu="${esc(k.id)}" title="Klasör ayarları" aria-label="${esc(k.ad)} klasör ayarları" aria-haspopup="true">⚙</button>` : ""}
+        <span class="ak-kl-say" data-klasor="${esc(k.id)}">${sayi(k.id)}</span>
       </div>${alt && acik ? `<ul role="group">${dal(k.id, seviye + 1)}</ul>` : ""}</li>`;
     }).join("");
     const aramaT = tokenlar(d.agacAra);
@@ -415,12 +417,12 @@ function kutuphaneKur(kok, profil, owner) {
     q("[data-uye-ara]").hidden = !!d.uye; q("[data-ak-uye-liste]").hidden = !!d.uye; q('[data-act="uye-geri"]').hidden = !d.uye;
     const pzYer = q("[data-ak-uye-pz]");
     if (pzYer) { pzYer.hidden = !d.uye || owner; if (d.uye && !owner && d.uyeIcin !== d.uye) uyePaylasimlariniYukle(d.uye); }
-    q("[data-ak-secili-uye]").textContent = secili ? `${secili.ad || secili.eposta} · ${secili.kaynak_sayisi} kaynak${secili.toplam_bayt != null ? ` · ${bayt(secili.toplam_bayt)}` : ""}` : "";
+    q("[data-ak-secili-uye]").textContent = secili ? `${uyeEtiketi(secili.ad, secili.user_id)} · ${secili.kaynak_sayisi} kaynak${secili.toplam_bayt != null ? ` · ${bayt(secili.toplam_bayt)}` : ""}` : "";
     if (d.uye) return;
     const a = tokenlar(q("[data-uye-ara]").value);
-    const uyeler = d.uyeler.filter((u) => { const h = trKucuk(`${u.ad} ${owner ? u.eposta : ""}`); return a.every((t) => h.includes(t)); });
+    const uyeler = d.uyeler.filter((u) => { const h = trKucuk(`${u.ad} ${uyeKodu(u.user_id)} ${owner ? u.eposta : ""}`); return a.every((t) => h.includes(t)); });
     q("[data-ak-uye-liste]").innerHTML = uyeler.length
-      ? uyeler.map((u) => `<li><button type="button" class="ak-uye-kart" data-uye-sec="${esc(u.user_id)}"><strong>${esc(u.ad || u.eposta || "Üye")}</strong>${owner ? `<small>${esc(u.ad ? u.eposta : "")}${u.ad && u.eposta ? " · " : ""}${esc(u.rol)}</small>` : ""}<span>${u.paylasim_sayisi ? `${u.paylasim_sayisi} paylaşım · ` : ""}${u.kaynak_sayisi} kaynak${u.toplam_bayt != null ? ` · ${bayt(u.toplam_bayt)}` : ""}</span></button></li>`).join("")
+      ? uyeler.map((u) => `<li><button type="button" class="ak-uye-kart" data-uye-sec="${esc(u.user_id)}"><strong>${esc(uyeEtiketi(u.ad, u.user_id))}</strong>${owner ? `<small>${esc(u.rol)}</small>` : ""}<span>${u.paylasim_sayisi ? `${u.paylasim_sayisi} paylaşım · ` : ""}${u.kaynak_sayisi} kaynak${u.toplam_bayt != null ? ` · ${bayt(u.toplam_bayt)}` : ""}</span></button></li>`).join("")
       : `<li class="ak-bos">${d.uyeler.length ? "Aramaya uyan üye yok." : owner ? "Henüz hiçbir üye kaynak eklememiş." : "Seninle paylaşılmış kaynak yok."}</li>`;
   }
   /** Seçili üyenin paylaştığı kütüphaneler (herkese açık / üyelere): her biri ayrı sayfada açılır. */

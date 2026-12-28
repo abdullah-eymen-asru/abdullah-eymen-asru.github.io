@@ -20,7 +20,7 @@ export async function kisiBilgileri(idler) {
     if (k && t - k.t < 300000) out[id] = k; else eksik.push(id);
   }
   if (!eksik.length) return out;
-  const yaz = (p) => { const v = { ad: p.full_name || p.email || "—", rol: p.role, t }; KISI.set(p.id, v); out[p.id] = v; };
+  const yaz = (p) => { const v = { ad: p.full_name || "Adsız üye", rol: p.role, t }; KISI.set(p.id, v); out[p.id] = v; };
   const { data, error } = await supabase.rpc("mesaj_kisi_bilgileri", { p_ids: eksik });
   if (!error && Array.isArray(data)) data.forEach(yaz);
   else {

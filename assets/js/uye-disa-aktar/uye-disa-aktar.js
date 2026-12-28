@@ -9,6 +9,7 @@
  * innerHTML YOK, inline stil YOK (CSP).
  * -----------------------------------------------------------------------
  */
+import { uyeKodu } from "../core/uye-kimlik.js";
 import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -96,7 +97,7 @@ export function uyeDisaAktarAc({ bildir = () => {}, yazar = "" } = {}) {
       const secili = secilenler.has(u.id);
       const b = el("button", { type: "button", class: secili ? "btn-secondary csp-w-auto" : "btn-primary csp-w-auto", text: secili ? "Seçildi ✓" : "Seç" });
       b.addEventListener("click", () => { if (secilenler.has(u.id)) secilenler.delete(u.id); else secilenler.set(u.id, u); secimCiz(); sonucCiz(); });
-      return el("li", { class: "uya-dlg-sonuc-satir" }, el("div", { class: "uya-dlg-sonuc-bilgi" }, el("strong", { text: u.ad }), el("small", { class: "muted", text: `${u.email || "e-posta yok"} · ${rolAd.get(u.role) || u.role}` })), b);
+      return el("li", { class: "uya-dlg-sonuc-satir" }, el("div", { class: "uya-dlg-sonuc-bilgi" }, el("strong", { text: u.ad }), el("small", { class: "muted", text: `${uyeKodu(u.id)} · ${rolAd.get(u.role) || u.role}` })), b);
     }));
   };
   const ara = async (sifirla) => {

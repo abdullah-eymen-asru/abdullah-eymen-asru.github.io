@@ -42,6 +42,7 @@ import { tekKanal } from "./core/realtime.js";
 import { requireAuthOrShowError } from "./auth/auth-guard.js";
 import { el, tarihMetni, uyeAdi, uyeBilgileri, bilgiSatiri, ROL_ETIKETI } from "./gatekeeper/degisiklik-kaydi.js";
 import { hata as trHata } from "./core/hata-metni.js";
+import { uyeKodu, uyeEtiketi } from "./core/uye-kimlik.js";
 import { denetimAciklamasi } from "./yonetim/denetim-aciklama.js";
 
 const DURUM_ETIKETLERI = {
@@ -171,101 +172,105 @@ function wireKayitlarToggle() {
 /* KİLİT MODU (Panic Button) — SADECE owner (bkz. panel/admin-guvenlik.md   */
 /* ".sadece-owner" bölümü ve migration 0052_denetim_kaydi_ve_kilit_modu.sql) */
 /* ---------------------------------------------------------------------- */
+const KILIT_ALANLARI = [
+  ["yorum", "Yorumlar", "Yorum yazma ve silme"],
+  ["mesajlasma", "Mesajlaşma", "Mesaj gönderme ve silme"],
+  ["notlar", "Not kasası", "Notlar ve ekleri"],
+  ["kutuphane", "Akademik kütüphane", "Not, koleksiyon ve PDF işlemleri"],
+  ["hesap", "Profil ve tercihler", "Üyenin kendi adı, fotoğrafı ve ayarları"],
+  ["dosyalar", "Dosyalar", "Arşiv ve profil belgesi yükleme/silme"],
+];
+let KILIT = { aktif: false, acik: [], hazir: false };
+
 async function loadKilitDurumu() {
+  const anahtar = document.getElementById("ag-kilit-anahtar");
   const etiket = document.getElementById("ag-kilit-durum");
-  if (!etiket) return;
+  if (!anahtar || !etiket) return;
 
-  // site_settings herkese açık okunabilir (bkz. migration 0001
-  // "settings_select_anyone") — loadKayitDurumu ile AYNI mantık.
-  const { data, error } = await supabase
-    .from("site_settings")
-    .select("*")
-    .eq("id", 1)
-    .single();
-
+  // site_settings herkese açık okunabilir (bkz. migration 0001 "settings_select_anyone").
+  const { data, error } = await supabase.from("site_settings").select("*").eq("id", 1).single();
   if (error || !data) {
     etiket.textContent = "Okunamadı";
+    anahtar.disabled = true;
     return;
   }
-
-  etiket.textContent = data.kilit_modu === true ? "🔴 AKTİF — kilitli alanlara yalnızca Site Sahibi yazabilir" : "🟢 Kapalı — herkes kendi yetkisince yazabilir";
-  kilitAlanlariniCiz(data.kilit_acik_alanlar);
+  KILIT = { aktif: data.kilit_modu === true, acik: data.kilit_acik_alanlar || [], hazir: Array.isArray(data.kilit_acik_alanlar) };
+  anahtar.disabled = false;
+  kilitCiz(KILIT.aktif);
 }
 
-const KILIT_ALANLARI = [
-  ["yorum", "Yorum yazma ve silme"],
-  ["mesajlasma", "Mesajlaşma"],
-  ["notlar", "Not kasası ve ekleri"],
-  ["kutuphane", "Akademik kütüphane (not, koleksiyon, PDF)"],
-  ["hesap", "Kendi profili ve tercihleri"],
-  ["dosyalar", "Dosya yükleme ve silme (arşiv, profil belgeleri)"],
-];
-
-function kilitAlanlariniCiz(acik) {
+// acik: ayar paneli görünsün mü (kilit etkinse ya da 2. aşamadaysa).
+function kilitCiz(acik) {
+  const anahtar = document.getElementById("ag-kilit-anahtar");
+  const ayar = document.getElementById("ag-kilit-ayar");
+  anahtar.checked = acik;
+  ayar.hidden = !acik;
+  document.getElementById("ag-kilit-onay").hidden = KILIT.aktif;
+  document.getElementById("ag-kilit-durum").textContent = KILIT.aktif
+    ? "AÇIK: kilitli alanlara yalnızca Site Sahibi yazabilir."
+    : acik ? "Henüz etkin değil: açık kalacakları seçip onayla." : "Kapalı: herkes kendi yetkisince kullanabilir.";
+  if (!acik) return;
   const kutu = document.getElementById("ag-kilit-alanlar");
-  if (!kutu) return;
-  if (!Array.isArray(acik)) {
+  if (!KILIT.hazir) {
     kutu.replaceChildren(el("p", { class: "muted", text: "Alan seçimi için 0203 numaralı veritabanı dosyasını çalıştırmalısın." }));
     return;
   }
   kutu.replaceChildren(
-    ...KILIT_ALANLARI.map(([ad, metin]) =>
-      el("label", { class: "ag-alan" },
-        el("input", { type: "checkbox", value: ad, checked: acik.includes(ad), onchange: kilitAlanlariniKaydet }),
-        el("span", { text: metin })))
+    ...KILIT_ALANLARI.map(([ad, baslik, aciklama]) =>
+      el("label", { class: "gy-toggle-satir" },
+        el("span", { class: "gy-toggle" },
+          el("input", { type: "checkbox", role: "switch", "data-ui-sessiz": true, value: ad, checked: KILIT.acik.includes(ad), onchange: kilitAlaniDegisti }),
+          el("span", { class: "gy-toggle-track" }, el("span", { class: "gy-toggle-thumb" }))),
+        el("span", { class: "gy-toggle-metin" }, el("strong", { text: baslik }), el("span", { class: "muted", text: aciklama }))))
   );
 }
 
-async function kilitAlanlariniKaydet() {
-  const kutu = document.getElementById("ag-kilit-alanlar");
-  const msg = document.getElementById("ag-kilit-message");
-  const secili = [...kutu.querySelectorAll("input:checked")].map((i) => i.value);
-  const { error } = await supabase.rpc("owner_kilit_alanlari_ayarla", { p_alanlar: secili });
-  if (error) showMessage(msg, "Kaydedilemedi: " + trHata(error), "error");
-  else showMessage(msg, "Kilit modunda açık kalacak alanlar kaydedildi.", "success");
+const seciliAlanlar = () => [...document.querySelectorAll("#ag-kilit-alanlar input:checked")].map((i) => i.value);
+const kilitMesaji = (metin, tur) => showMessage(document.getElementById("ag-kilit-message"), metin, tur);
+
+async function alanlariKaydet(alanlar) {
+  if (!KILIT.hazir) return true;
+  const { error } = await supabase.rpc("owner_kilit_alanlari_ayarla", { p_alanlar: alanlar });
+  if (error) kilitMesaji("Kaydedilemedi: " + trHata(error), "error");
+  return !error;
+}
+
+// Kilit etkinken her anahtar anında kaydedilir; 2. aşamada yalnızca onayda.
+async function kilitAlaniDegisti() {
+  KILIT.acik = seciliAlanlar();
+  if (!KILIT.aktif) return;
+  if (await alanlariKaydet(KILIT.acik)) kilitMesaji("Kaydedildi.", "success");
+  await Promise.all([loadKilitDurumu(), loadDenetimKayitlari()]);
+}
+
+async function kilitDurumuAyarla(aktif) {
+  const { error } = await supabase.rpc("owner_kilit_modu_ayarla", { p_aktif: aktif });
+  if (error) kilitMesaji("Değiştirilemedi: " + trHata(error), "error");
+  else kilitMesaji(aktif ? "Kilit modu AÇILDI." : "Kilit modu kapatıldı.", "success");
   await Promise.all([loadKilitDurumu(), loadDenetimKayitlari()]);
 }
 
 function wireKilitModuToggle() {
-  const acBtn = document.getElementById("ag-kilit-ac-btn");
-  const kapatBtn = document.getElementById("ag-kilit-kapat-btn");
-  const msg = document.getElementById("ag-kilit-message");
-  if (!acBtn || !kapatBtn) return;
-
-  async function ayarla(p_aktif, btn) {
-    btn.disabled = true;
-    // owner_kilit_modu_ayarla: SADECE owner çağırabilir (bkz. migration
-    // 0052) — admin bu RPC'yi çağırsa bile veritabanı reddeder, burada
-    // sadece bu düğmeleri ".sadece-owner" ile admin'den zaten gizliyoruz.
-    const { error } = await supabase.rpc("owner_kilit_modu_ayarla", { p_aktif });
-    btn.disabled = false;
-
-    if (error) {
-      showMessage(msg, "Değiştirilemedi: " + trHata(error), "error");
-      return;
-    }
-
-    showMessage(
-      msg,
-      p_aktif
-        ? "Kilit modu AÇILDI — aşağıda açık bırakmadığın her alan Site Sahibi dışındakilere kapalı."
-        : "Kilit modu kapatıldı — herkes kendi rol yetkisince yazabilir.",
-      "success"
-    );
-    await loadKilitDurumu();
-  }
-
-  acBtn.addEventListener("click", () => {
-    if (
-      !confirm(
-        "Kilit modunu açmak üzeresin: açık bırakmadığın tüm alanlarda senden başka hiç kimse (üyeler dahil) işlem yapamaz. Emin misin?"
-      )
-    ) {
-      return;
-    }
-    ayarla(true, acBtn);
+  const anahtar = document.getElementById("ag-kilit-anahtar");
+  if (!anahtar) return;
+  anahtar.addEventListener("change", () => {
+    if (anahtar.checked) return kilitCiz(true); // 1. aşama: yalnızca seçenekler açılır
+    if (!KILIT.aktif) return kilitCiz(false);
+    if (!confirm("Kilit modu kapatılsın mı? Herkes kendi yetkisince yeniden işlem yapabilecek.")) return kilitCiz(true);
+    kilitDurumuAyarla(false);
   });
-  kapatBtn.addEventListener("click", () => ayarla(false, kapatBtn));
+  document.getElementById("ag-kilit-vazgec-btn")?.addEventListener("click", () => loadKilitDurumu());
+  document.getElementById("ag-kilit-hepsi-btn")?.addEventListener("click", () => {
+    document.querySelectorAll("#ag-kilit-alanlar input").forEach((i) => (i.checked = false));
+    kilitAlaniDegisti();
+  });
+  document.getElementById("ag-kilit-etkinlestir-btn")?.addEventListener("click", async (e) => {
+    const dugme = e.currentTarget;
+    if (!confirm("Kilit modu etkinleşecek: kırmızı alanlarda senden başka hiç kimse işlem yapamayacak. Emin misin?")) return;
+    dugme.disabled = true;
+    if (await alanlariKaydet(seciliAlanlar())) await kilitDurumuAyarla(true);
+    dugme.disabled = false;
+  });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -576,7 +581,7 @@ function adminListesiniCiz() {
     if (rol && rol !== "askida" && u.role !== rol) return false;
     if (!q) return true;
     const rolMetni = u.role === "owner" ? "site sahibi owner" : "yönetici admin";
-    return AG_KUCUK(`${u.full_name || ""} ${rolMetni}`).includes(q) || EPOSTA_ESLESEN.has(u.id);
+    return AG_KUCUK(`${u.full_name || ""} ${uyeKodu(u.id)} ${rolMetni}`).includes(q) || EPOSTA_ESLESEN.has(u.id);
   });
 
   if (sayac) sayac.textContent = `${liste.length} / ${ADMIN_LISTESI.length} kişi gösteriliyor`;
@@ -589,7 +594,7 @@ function adminListesiniCiz() {
     <div class="uya-kart" data-id="${escapeHtml(u.id)}">
       <div class="uya-kart-ust">
         <div class="uya-kart-kimlik">
-          <strong>${escapeHtml(u.full_name || "Adsız yönetici")}</strong>
+          <strong>${escapeHtml(u.full_name || "Adsız yönetici")}</strong> <span class="muted">${uyeKodu(u.id)}</span>
         </div>
         <span class="uya-rol-etiket uya-rol-etiket--${u.role === "owner" ? "owner" : "admin"}">
           ${u.role === "owner" ? "Site Sahibi" : "Yönetici"}${u.is_suspended ? " · 🔴 Askıda" : ""}
@@ -637,7 +642,7 @@ function hedefSonuclariniCiz() {
   if (!kutu || !gizli) return;
   const q = AG_KUCUK(document.getElementById("ag-hedef-ara")?.value.trim());
   const adaylar = hedefAdaylari();
-  const liste = adaylar.filter((u) => !q || AG_KUCUK(u.full_name).includes(q) || EPOSTA_ESLESEN.has(u.id));
+  const liste = adaylar.filter((u) => !q || AG_KUCUK(`${u.full_name} ${uyeKodu(u.id)}`).includes(q) || EPOSTA_ESLESEN.has(u.id));
   if (!liste.some((u) => u.id === gizli.value)) gizli.value = "";
   if (!liste.length) {
     kutu.replaceChildren(el("p", { class: "muted ag-hedef-bos", text: adaylar.length ? "Eşleşen admin yok. E-posta ile ararken adresi eksiksiz yaz." : "Askıya alınabilecek başka admin yok." }));
@@ -649,7 +654,7 @@ function hedefSonuclariniCiz() {
         type: "button",
         class: "ag-hedef-satir",
         "aria-pressed": gizli.value === u.id ? "true" : "false",
-        text: u.full_name || "Adsız yönetici",
+        text: uyeEtiketi(u.full_name, u.id),
         onclick: () => {
           gizli.value = u.id;
           hedefSonuclariniCiz();

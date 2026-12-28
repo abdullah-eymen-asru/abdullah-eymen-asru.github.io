@@ -22,6 +22,7 @@
  *   Bu eşleme `izinliDegeri` ile yapılandırmada AÇIKÇA yazılır ve testle doğrulanır.
  * -----------------------------------------------------------------------
  */
+import { uyeKodu, uyeEtiketi } from "../core/uye-kimlik.js";
 import { supabase, showMessage } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
 
@@ -127,7 +128,7 @@ function bolumKur(anahtar, cfg, mesaj) {
         "div",
         { class: "nt-ya-bilgi" },
         el("strong", { text: k.full_name || "(isimsiz)" }),
-        el("span", { class: "muted", text: `${k.email || "—"} · ${ROL_ETIKETI[k.rol] || k.rol}` })
+        el("span", { class: "muted", text: `${uyeKodu(k.id || k.user_id)} · ${ROL_ETIKETI[k.rol] || k.rol}` })
       ),
       el("span", { class: durumSiniflari, text: e.durum }),
       el("button", {
@@ -149,7 +150,7 @@ function bolumKur(anahtar, cfg, mesaj) {
         p_izinli: izinli,
       });
       if (error) throw error;
-      showMessage(mesaj, cfg.basariMesaji(k.full_name || k.email || "Kullanıcı", izinli), "success");
+      showMessage(mesaj, cfg.basariMesaji(uyeEtiketi(k.full_name, k.id || k.user_id), izinli), "success");
       await Promise.all([etkinleriYukle(), aramayiYenile()]);
     } catch (hata) {
       console.error(hata);

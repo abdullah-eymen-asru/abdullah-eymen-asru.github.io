@@ -10,6 +10,7 @@
  * Ayrıca her üyenin hangi sürümü ne zaman onayladığı (onay_gecmisi) arama + filtreyle izlenir.
  * Gerçek sınır veritabanındadır; bu dosya yalnızca arayüzdür. innerHTML YOK, inline stil YOK (CSP).
  */
+import { uyeKodu } from "../core/uye-kimlik.js";
 import { supabase, showMessage, guncelKvkkSurumu, guncelOnaySurumleri } from "../core/supabase-client.js";
 import { el, dugme, ikon, onayIste, tarihMetni } from "../sistem-yedek/ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -171,7 +172,7 @@ function uyeKayitlari() {
     });
     return el("article", { class: "hk-satir" },
       el("div", { class: "hk-satir-ust" }, el("strong", { text: `${u.ad} · ${ROLLER[u.rol] || u.rol}` }), btn),
-      u.eposta ? el("small", { class: "muted", text: u.eposta }) : null,
+      el("small", { class: "muted", text: uyeKodu(u.id || u.user_id) }),
       el("div", { class: "hk-satir-durum" }, rozet(u.kvkk_verildi, u.kvkk_guncel, u.kvkk_surum, u.kvkk_tarih, "Aydınlatma"), rozet(u.riza_verildi, u.riza_guncel, u.riza_surum, u.riza_tarih, "Açık rıza")),
       gecmis);
   };

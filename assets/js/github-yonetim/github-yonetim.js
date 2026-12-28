@@ -97,9 +97,11 @@
  *   deploy ettikten sonra bu değeri kendi Worker adresinle değiştirmen
  *   gerekir (bkz. Worker dosyasının başındaki ortam değişkeni listesi).
  */
+import { uyeKodu, uyeEtiketi } from "../core/uye-kimlik.js";
 import { editorKur } from "../listeler/metin-editoru.js";
 import { yetkiBilgiKur } from "./yetki-bilgi.js";
 import { requireAuthOrShowError } from "../auth/auth-guard.js";
+import { taslagiCopeAt } from "../core/cope.js";
 import { escapeHtml, showMessage, supabase, kucukHarfeCevirTr, kullaniciAramayaUyuyorMu } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
 import { workerUrl } from "../core/worker-envanteri.js";
@@ -264,6 +266,11 @@ const KENDI_OZELLIK_ERISIMI = {};
  * bu üç rolü göstermez, sadece admin'i — owner zaten hep izinli).
  */
 const OZELLIK_KATALOGU = [
+  {
+    // bkz. migration 0206 — Otomatik Bakım sayfası. VARSAYILAN KAPALI: yalnızca Site Sahibi.
+    anahtar: "otomatik_bakim", baslik: "Otomatik Bakım sayfası", aciklama: "Kütüphane sürümlerinin otomatik güncellenme durumunu gösteren sayfa. Varsayılan KAPALI; Site Sahibi her zaman görür. Çalıştırma/geri alma yine GitHub deposu yetkisi ister.",
+    rolSutunlari: ["admin"], kaynak: "kapali",
+  },
   {
     anahtar: "profil_fotografi",
     baslik: "Profil Fotoğrafı Yönetimi",
@@ -1226,11 +1233,11 @@ function yazarSonuclariniCiz(sonucEl, adaylar, q) {
   }
   sonucEl.innerHTML = eslesenler
     .map((u) => {
-      const ad = u.full_name || u.email;
+      const ad = u.full_name || "Adsız üye";
       return `
       <button type="button" class="msg-uye-sonuc-item" data-id="${u.id}" data-ad="${escapeHtml(ad)}">
         <span class="msg-uye-sonuc-isim">${escapeHtml(u.full_name || "—")} (${YAZAR_ROL_ETIKETI[u.role] || u.role})</span>
-        <span class="muted">${escapeHtml(u.email)}</span>
+        <span class="muted">${escapeHtml(uyeKodu(u.id))}</span>
       </button>`;
     })
     .join("");
@@ -1399,7 +1406,7 @@ async function wireAdminAdinaTalep() {
     const secenekler = hedefler
       .map(
         (p) =>
-          `<option value="${escapeHtml(p.id)}" data-ad="${escapeHtml(p.full_name || p.email)}" data-rol="${escapeHtml(p.role)}">${escapeHtml(p.full_name || p.email)} (${ROL_ETIKETI_KISA[p.role] || p.role})</option>`
+          `<option value="${escapeHtml(p.id)}" data-ad="${escapeHtml(p.full_name || "Adsız üye")}" data-rol="${escapeHtml(p.role)}">${escapeHtml(uyeEtiketi(p.full_name, p.id))} (${ROL_ETIKETI_KISA[p.role] || p.role})</option>`
       )
       .join("");
     // 2+ hedef varken bir PLACEHOLDER ekliyoruz — böylece kutuyu
@@ -1416,7 +1423,7 @@ async function wireAdminAdinaTalep() {
     if (etiket) {
       etiket.textContent =
         hedefler.length === 1
-          ? `${hedefler[0].full_name || hedefler[0].email} adına yayınla (onay gerekir)`
+          ? `${hedefler[0].full_name || "Adsız üye"} adına yayınla (onay gerekir)`
           : "Yönetici/Site Sahibi adına yayınla (onay gerekir)";
     }
     // Hiç hedef bulunamadıysa (RPC hatasız ama boş döndüyse) kutuyu
@@ -4276,10 +4283,10 @@ async function gitDenTaslagaTasi(item, tur, btn) {
 }
 
 async function icerikSil(item) {
-  if (!confirm(`"${item.data.title || item.path || item.data.dosya_yolu}" silinsin mi? Bu işlem geri alınamaz.`)) return;
+  if (!confirm(`"${item.data.title || item.path || item.data.dosya_yolu}" silinsin mi?${item.kaynak === "supabase" ? " Kayıt Onay Kutusu › Silinenler'e taşınır." : " Bu işlem geri alınamaz."}`)) return;
   try {
     if (item.kaynak === "supabase") {
-      const { error } = await supabase.from("taslak_icerikler").delete().eq("id", item.taslakId);
+      const { error } = await taslagiCopeAt(item.taslakId);
       if (error) throw new Error(trHata(error));
     } else {
       await ghDeleteFile(item.path, item.sha, `İçerik silindi: ${item.path}`);
@@ -4295,7 +4302,7 @@ async function icerikSil(item) {
       // Supabase satırı öksüz kalır ve bir sonraki yüklemede yanlışlıkla
       // bağımsız bir taslak olarak tekrar listelenir.
       if (item.supabaseYedek && item.taslakId) {
-        const { error } = await supabase.from("taslak_icerikler").delete().eq("id", item.taslakId);
+        const { error } = await taslagiCopeAt(item.taslakId);
         if (error) console.error("Supabase yedek satırı silinemedi (GitHub dosyası başarıyla silindi):", error);
       }
     }
@@ -6384,15 +6391,29 @@ async function yetkiAyariniKaydet(input) {
     let bek = null;
     try { bek = JSON.parse(sessionStorage.getItem("gy_bekleyen_eylem") || "null"); } catch { bek = null; }
     if (!bek) return false;
-    const hazir = bek.eylem === "yayinla" ? document.getElementById("ic-liste") : document.getElementById("ic-title");
-    if (!hazir) return false;
+    if (!document.getElementById("ic-title")) return false;
     sessionStorage.removeItem("gy_bekleyen_eylem");
-    try { if (!TUM_ICERIKLER.length) await panelVerisiniYukleVeyaOnbellektenAl(); } catch { /* aşağıda bulunamazsa bildirilir */ }
-    const item = TUM_ICERIKLER.find((i) => i.taslakId === bek.taslakId);
-    if (!item) { window.alert("Taslak listede bulunamadı (başka bir yetkiyle oluşturulmuş ya da silinmiş olabilir). “Tüm Yazılar & Projeler”den dene."); return true; }
+    // Liste yüklenmiş olmayabilir: taslak doğrudan kendi satırından açılır.
+    let item = TUM_ICERIKLER.find((i) => i.taslakId === bek.taslakId);
+    if (!item) {
+      const { data: satir } = await supabase.from("taslak_icerikler").select("*").eq("id", bek.taslakId).maybeSingle();
+      if (satir) item = taslakToItem(satir);
+    }
+    if (!item) { window.alert("Taslak açılamadı: silinmiş olabilir ya da bu kaydı görme yetkin yok."); return true; }
     const tur = item.tur || (String(item.path || "").includes("projects") ? "proje" : "blog");
-    if (bek.eylem === "yayinla") await taslagiYayinla(item, tur, document.createElement("button")); else await icerikDuzenlemeyeYukle(item, tur);
+    await icerikDuzenlemeyeYukle(item, tur);
+    if (bek.eylem !== "duzenle") await onayKutusuYayinla(bek.eylem);
     return true;
+  }
+  // Yayın seçenekleri, "Yeni İçerik Ekle" formunun kendi anahtar ve düğmeleriyle uygulanır (aynı denetimler).
+  async function onayKutusuYayinla(eylem) {
+    const yayinda = document.getElementById("ic-yayinda"), sadece = document.getElementById("ic-sadece-supabase");
+    const ayarla = (kutu, deger) => { if (kutu && kutu.checked !== deger) { kutu.checked = deger; kutu.dispatchEvent(new Event("change", { bubbles: true })); } };
+    ayarla(yayinda, eylem !== "gizle");
+    ayarla(sadece, eylem === "supabase");
+    if (eylem === "gizle") { const r = document.querySelector('input[name="gizli-hedef"][value="supabase"]'); if (r) { r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); } }
+    await new Promise((c) => setTimeout(c, 0));
+    document.getElementById(eylem === "github-b" ? "ic-submit-b-btn" : "ic-submit-btn")?.click();
   }
   document.addEventListener("gy:bekleyen-eylem", () => { dene(); });
   let n = 0; const t = setInterval(async () => { try { if (await dene() || ++n > 60) clearInterval(t); } catch { clearInterval(t); } }, 700);

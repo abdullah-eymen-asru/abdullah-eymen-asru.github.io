@@ -7,6 +7,7 @@
  *  • Süreye az kalınca bildirim görünür; "Kapat" bildirimi yalnızca o kişi için gizler.
  * CSP-uyumlu: innerHTML yok; metinler textContent ile yazılır.
  */
+import { maskele } from "./core/uye-kimlik.js";
 import { supabase } from "./core/supabase-client.js";
 import { el } from "./donusturucu/ortak.js";
 import { hata as trHata } from "./core/hata-metni.js";
@@ -80,18 +81,18 @@ export async function silmeBeklemeKur(kok, { owner = false, yenile } = {}) {
       const kapat = el("button", { type: "button", class: "btn-secondary sb-kapat", text: "Kapat" });
       kapat.addEventListener("click", async () => { b.bildirim_kapali = true; ciz(); try { await supabase.rpc("bekleyen_silme_bildirim_kapat", { p_id: b.id }); } catch { /* yok say */ } });
       const sure = el("strong", { class: "sb-sure", "data-id": b.id, text: sureYaz(kalanSn(b)) });
-      return el("div", { class: "sb-bildirim", role: "alert" }, el("span", {}, "⏳ ", el("strong", { text: b.eposta || b.ad || "Üye" }), b.durum === "onay_bekliyor" ? " için silme talebi onay bekliyor; süre dolunca otomatik silinecek. Kalan: " : " hesabı kalıcı silinmek üzere. Geri almak için kalan: ", sure), kapat);
+      return el("div", { class: "sb-bildirim", role: "alert" }, el("span", {}, "⏳ ", el("strong", { text: b.ad || maskele(b.eposta) || "Üye" }), b.durum === "onay_bekliyor" ? " için silme talebi onay bekliyor; süre dolunca otomatik silinecek. Kalan: " : " hesabı kalıcı silinmek üzere. Geri almak için kalan: ", sure), kapat);
     }));
     listeKutu.replaceChildren(...(liste.length ? liste.map((b) => {
       const onayBekler = b.durum === "onay_bekliyor";
       const butonlar = [];
-      if (owner || b.benim_talebim) { const g = el("button", { type: "button", class: "btn-secondary", text: onayBekler && !owner ? "Talebi geri çek" : "Geri al" }); g.addEventListener("click", () => karar(b, "geri_al", `${b.eposta || "Üye"} için silme iptal edilsin mi? Üye aynen devam eder.`)); butonlar.push(g); }
+      if (owner || b.benim_talebim) { const g = el("button", { type: "button", class: "btn-secondary", text: onayBekler && !owner ? "Talebi geri çek" : "Geri al" }); g.addEventListener("click", () => karar(b, "geri_al", `${b.ad || maskele(b.eposta) || "Üye"} için silme iptal edilsin mi? Üye aynen devam eder.`)); butonlar.push(g); }
       if (owner && onayBekler) {
-        const o = el("button", { type: "button", class: "btn-danger", text: "Onayla ve sil" }); o.addEventListener("click", () => karar(b, "onayla", `${b.eposta || "Üye"} hesabı HEMEN kalıcı silinsin mi? Bu işlem geri alınamaz.`));
-        const r = el("button", { type: "button", class: "btn-secondary", text: "Reddet" }); r.addEventListener("click", () => karar(b, "reddet", `${b.eposta || "Üye"} için yönetici talebi reddedilsin mi?`)); butonlar.push(o, r);
+        const o = el("button", { type: "button", class: "btn-danger", text: "Onayla ve sil" }); o.addEventListener("click", () => karar(b, "onayla", `${b.ad || maskele(b.eposta) || "Üye"} hesabı HEMEN kalıcı silinsin mi? Bu işlem geri alınamaz.`));
+        const r = el("button", { type: "button", class: "btn-secondary", text: "Reddet" }); r.addEventListener("click", () => karar(b, "reddet", `${b.ad || maskele(b.eposta) || "Üye"} için yönetici talebi reddedilsin mi?`)); butonlar.push(o, r);
       }
       return el("div", { class: "sb-satir" },
-        el("div", { class: "sb-bilgi" }, el("strong", { text: b.eposta || b.ad || "Üye" }), b.ad && b.eposta ? el("span", { class: "muted", text: ` · ${b.ad}` }) : null,
+        el("div", { class: "sb-bilgi" }, el("strong", { text: b.ad || maskele(b.eposta) || "Üye" }), b.ad && b.eposta ? el("span", { class: "muted", text: ` · ${maskele(b.eposta)}` }) : null,
           el("small", { class: "muted", text: onayBekler ? `Yönetici talebi — site sahibi onayı bekliyor; onaylanmazsa süre dolunca otomatik silinir.` : b.talep_eden_rol === "owner" ? "Site sahibi sildi — geri alma süresi işliyor; dolunca kalıcı silinir." : "Onaylandı — siliniyor." })),
         el("progress", { class: "sb-ilerleme", "data-id": b.id, max: String(Math.max(1, b.toplam_sn)), value: String(Math.max(0, b.toplam_sn - kalanSn(b))), "aria-label": "Geçen süre" }),
         el("div", { class: "sb-sag" }, el("span", { class: "sb-sure", "data-id": b.id, text: `Kalan: ${sureYaz(kalanSn(b))}` }), ...butonlar));

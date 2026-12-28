@@ -31,6 +31,7 @@
  * _includes/hakkimda-icerik.md dosyasından, doğrudan koda dokunarak
  * güncellenir.
  */
+import { uyeKodu, uyeEtiketi } from "./core/uye-kimlik.js";
 import { editorKur } from "./listeler/metin-editoru.js";
 import { supabase, escapeHtml, kucukHarfeCevirTr, kullaniciAramayaUyuyorMu, rolEtiketi, showMessage } from "./core/supabase-client.js";
 import { tekKanal } from "./core/realtime.js";
@@ -336,7 +337,7 @@ function atamaListesiCiz(hedefKullanicilar) {
       <div class="atama-satiri">
         <label class="atama-satiri-secim">
           <input type="checkbox" class="atama-checkbox" value="${u.id}" ${durum.checked ? "checked" : ""}>
-          <span>${escapeHtml(u.full_name || "—")} <span class="muted">(${escapeHtml(rolEtiketi(u.role))})</span></span>
+          <span>${escapeHtml(u.full_name || "—")} <span class="muted">(${escapeHtml(rolEtiketi(u.role))}) ${uyeKodu(u.id)}</span></span>
         </label>
         <span class="atama-tarih-alani">
           <input
@@ -673,7 +674,7 @@ async function icerikDetaylariniYukle(contentId, alan, btn) {
           .map(
             (row) => `
           <tr data-user-id="${row.user_id}">
-            <td>${escapeHtml(row.profiles?.full_name || row.profiles?.email || "—")}</td>
+            <td>${escapeHtml(uyeEtiketi(row.profiles?.full_name, row.user_id))}</td>
             <td>${row.okundu_mu ? "✓ Okudu" : '<span class="muted">Henüz açmadı</span>'}</td>
             <td>${row.okundu_tarihi ? new Date(row.okundu_tarihi).toLocaleString("tr-TR") : '<span class="muted">—</span>'}</td>
             <td>${row.son_gecerlilik_tarihi ? new Date(row.son_gecerlilik_tarihi).toLocaleString("tr-TR") : "Süresiz"}</td>

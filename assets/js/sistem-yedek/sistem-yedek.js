@@ -13,6 +13,7 @@
  * innerHTML YOK, inline stil YOK (CSP).
  * -----------------------------------------------------------------------
  */
+import { uyeKodu } from "../core/uye-kimlik.js";
 import { supabase, showMessage } from "../core/supabase-client.js";
 import { el, bayt, hataMetni, BILESENLER, dugme, ikon, onayIste } from "./ortak.js";
 import { mesajKodunuDogrula, mesajYedegiOlustur, MESAJ_YEDEK_YOLU } from "./mesaj-yedek.js";
@@ -88,7 +89,7 @@ function uyeSecici(secilenler, degisti) {
         degisti();
       });
       return el("li", {}, el("label", { class: "sy-uye" }, k,
-        el("span", { class: "sy-uye-ad" }, el("strong", { text: u.ad }), u.eposta ? el("small", { text: u.eposta }) : null),
+        el("span", { class: "sy-uye-ad" }, el("strong", { text: u.ad }), el("small", { text: uyeKodu(u.id || u.user_id) })),
         el("span", { class: "sy-rozet", text: ROLLER[u.rol] || u.rol })));
     }));
   };

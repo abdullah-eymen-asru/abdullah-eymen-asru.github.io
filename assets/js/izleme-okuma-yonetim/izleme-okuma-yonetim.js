@@ -916,6 +916,8 @@ function yedekModunuBagla() {
   const kok = document.getElementById("iy-yedek-secim");
   const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
   const kutular = [];
+  // Yetki Ayarları'ndaki sürgülü anahtarın aynısı.
+  const surgu = (g, etiket) => el("label", { className: "iy-surgu" }, el("span", { className: "ya-mini-toggle" }, g, el("span", { className: "ya-mini-track" }, el("span", { className: "ya-mini-thumb" }))), el("span", { textContent: etiket }));
   const tumu = el("input", { type: "checkbox" });
   const guncelle = () => {
     const n = kutular.filter((k) => k.checked).length;
@@ -927,13 +929,13 @@ function yedekModunuBagla() {
     if (!gruplar.has(x.grup)) gruplar.set(x.grup, el("fieldset", { className: "iy-yedek-grup" }, el("legend", { textContent: x.grup })));
     const k = el("input", { type: "checkbox", value: x.anahtar, checked: true });
     k.addEventListener("change", guncelle); kutular.push(k);
-    gruplar.get(x.grup).append(el("label", { className: "io-onay" }, k, x.etiket));
+    gruplar.get(x.grup).append(surgu(k, x.etiket));
   }
   tumu.addEventListener("change", () => { for (const k of kutular) k.checked = tumu.checked; guncelle(); });
   const zipKutu = el("input", { type: "checkbox", checked: true });
   const indir = el("button", { type: "button", className: "btn-primary csp-w-auto" });
-  kok.replaceChildren(el("label", { className: "io-onay" }, tumu, "Tümünü seç"), el("div", { className: "iy-yedek-izgara" }, ...gruplar.values()),
-    el("label", { className: "io-onay" }, zipKutu, "Tek ZIP dosyası olarak indir"), indir);
+  kok.replaceChildren(surgu(tumu, "Tümünü seç"), el("div", { className: "iy-yedek-izgara" }, ...gruplar.values()),
+    surgu(zipKutu, "Tek ZIP dosyası olarak indir"), indir);
   guncelle();
 
   indir.addEventListener("click", async () => {

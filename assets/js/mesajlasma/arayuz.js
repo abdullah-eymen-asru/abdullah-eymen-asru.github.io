@@ -11,6 +11,7 @@
  *  • Realtime: TEK kanal (canli.js); sekme değişince dinleyici çıkarılır (dash:gorunum olayı) → çift abonelik/sızıntı yok.
  * Güvenlik: tüm içerik textContent ile basılır (innerHTML yok), inline stil/olay yok (CSP).
  */
+import { uyeEtiketi } from "../core/uye-kimlik.js";
 import { supabase } from "../core/supabase-client.js";
 import { aliciSeciciKur } from "../mesaj-alici-secici.js";
 import { h, doldur, saatMetni, modalSor } from "./dom.js";
@@ -608,7 +609,7 @@ export async function mesajlasmaKur(kok, { profile, adminMi, konuOnDolgu = "" })
     const ciz = async () => {
       try {
         const u = await V.grupUyeleri(c.id);
-        doldur(listeKap, u.map((k) => h("div", { class: "msj-uye-satir" }, h("span", { text: `${k.full_name || "—"} (${V.rolEtiketi(k.role)})` }),
+        doldur(listeKap, u.map((k) => h("div", { class: "msj-uye-satir" }, h("span", { text: `${uyeEtiketi(k.full_name, k.id)} (${V.rolEtiketi(k.role)})` }),
           adminMi && k.id !== benim ? h("button", { type: "button", class: "msj-btn msj-btn--tehlike msj-kucuk", onclick: async () => { try { await V.grupUyeCikar(c.id, k.id); await ciz(); } catch (e) { duyur(trHata(e), true); } } }, "Çıkar") : null)));
       } catch (e) { doldur(listeKap, h("p", { class: "msj-bos", text: "Üyeler alınamadı: " + (trHata(e)) })); }
     };

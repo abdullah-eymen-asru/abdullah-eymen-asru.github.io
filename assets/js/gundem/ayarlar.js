@@ -5,6 +5,7 @@
  *   Verilerim     : okundu işaretleri, okuma listesi, özel kaynaklar — TEK TEK ya da TOPLU silinebilir (veritabanında yer kaplamasın)
  * Hiçbir şey tarayıcıda saklanmaz; tüm kayıtlar depo.js üzerinden Supabase'dedir. innerHTML yok.
  */
+import { maskele } from "../core/uye-kimlik.js";
 import { KATALOG, KATEGORILER, BOLGELER, kaynakBul, varsayilanKaynaklar } from "./katalog.js";
 import { normalizeEt, kisaHash } from "./ayristir.js";
 import { kesifEt } from "./getir.js";
@@ -221,7 +222,7 @@ export function ayarPaneliKur({ depo, secili, kaynaklar, secimDegisti: secimDegi
       silinenKutu.replaceChildren(el("h4", { text: `Geri alınabilir silmeler (${liste.length})` }),
         el("p", { class: "g360-not", text: `Silme sonrası ${depo.kota.geri_al_dk || 5} dakika içinde geri alınabilir.` }),
         el("ul", { class: "g360-kayit-liste" }, liste.map((x) => el("li", { class: "g360-kayit" },
-          el("span", { class: "g360-kayit-metin" }, el("span", { text: `${ad[x.kapsam] || dolu(x.kapsam, "Silinen veri")}${x.kendi ? "" : ` — ${dolu(x.eposta || x.ad, "kullanıcı")}`}` }),
+          el("span", { class: "g360-kayit-metin" }, el("span", { text: `${ad[x.kapsam] || dolu(x.kapsam, "Silinen veri")}${x.kendi ? "" : ` — ${dolu(x.ad || maskele(x.eposta), "kullanıcı")}`}` }),
             el("small", { class: "muted", text: `${x.okunan | 0} okundu · ${x.yerimi | 0} liste · ${x.ozel | 0} özel kaynak · kalan ${sureMetni(Math.max(0, x.kalan_sn | 0))}` })),
           silDugmesi("↩ Geri al", async () => {
             try { await depo.geriAl(x.id); if (x.kendi) { if (Array.isArray(depo.tercih.secili)) { secili.clear(); for (const i of depo.tercih.secili) secili.add(i); } for (const o of depo.ozel) secili.add(o.id); secimDegisti(); } bildir("Silme geri alındı ✓"); ciz(); }

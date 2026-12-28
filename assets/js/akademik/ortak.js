@@ -130,6 +130,18 @@ export const RENKLER = [
   { ad: "Eflatun", hex: "#e56eee" },
   { ad: "Turuncu", hex: "#f19837" },
   { ad: "Gri", hex: "#aaaaaa" },
+  { ad: "Pembe", hex: "#ff8fc7" },
+  { ad: "Turkuaz", hex: "#1fd1c2" },
+  { ad: "Fıstık yeşili", hex: "#b6e62e" },
+  { ad: "Lacivert", hex: "#3b5bdb" },
+  { ad: "Gök mavisi", hex: "#74c0fc" },
+  { ad: "Limon", hex: "#fff176" },
+  { ad: "Mercan", hex: "#ff8a65" },
+  { ad: "Koyu kırmızı", hex: "#c92a2a" },
+  { ad: "Bordo", hex: "#a61e6e" },
+  { ad: "Koyu yeşil", hex: "#2b8a3e" },
+  { ad: "Zeytin", hex: "#94a11f" },
+  { ad: "Kahverengi", hex: "#a9744f" },
 ];
 
 /* ----------------------------- PDF yükleme (R2) ----------------------------- */

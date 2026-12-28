@@ -103,6 +103,7 @@ permalink: "/panel/dashboard.html"
         <strong id="panel-ad-soyad"></strong> ·
         <span id="panel-email-wrap"><strong id="panel-email"></strong> · </span>
         <span class="muted">Rol: <span id="panel-rol"></span></span> ·
+        <span class="muted">Üye kodun: <strong id="panel-uye-kodu"></strong></span> ·
         <a href="#" id="cikis-btn">Çıkış Yap</a>
       </p>
 
@@ -766,7 +767,7 @@ permalink: "/panel/dashboard.html"
             <!-- Canlı arama + rol filtresi: yönetici sayısı arttığında liste sayfayı taşırmaz
                  (sabit yükseklik + iç kaydırma; bkz. assets/css/dashboard.css .ag-admin-kaydirma). -->
             <div class="ag-admin-filtre" role="search">
-              <input type="search" id="ag-admin-ara" class="search-box" placeholder="Ad veya tam e-posta ile ara"
+              <input type="search" id="ag-admin-ara" class="search-box" placeholder="Ad, üye kodu veya tam e-posta"
                      aria-label="Admin ara (isim veya e-posta)" autocomplete="off">
               <select id="ag-admin-rol" class="tur-select" aria-label="Yetki rolüne göre filtrele">
                 <option value="">Tüm roller</option>
@@ -804,20 +805,29 @@ permalink: "/panel/dashboard.html"
           <details class="ui-cekmece panel-section sadece-owner">
             <summary><h2>🚨 Kilit Modu (Acil Durdurma)</h2></summary>
             <div class="ui-cekmece-icerik">
-            <p class="muted">Açıkken Site Sahibi dışında kimse ekleme, düzenleme veya silme yapamaz; görüntüleme, oturum açma ve hesap silme talebi açık kalır. Hesap ele geçirilirse yazmayı anında durdurur.</p>
-            <p>
-              Şu an durum:
-              <strong id="ag-kilit-durum">Yükleniyor...</strong>
-            </p>
-            <div class="csp-flex-gap10">
-              <button id="ag-kilit-ac-btn" type="button" class="btn-danger csp-w-auto">🔒 Kilit Modunu Aç — Yazmayı Durdur</button>
-              <button id="ag-kilit-kapat-btn" type="button" class="btn-primary csp-w-auto">🔓 Kilit Modunu Kapat — Yazmaya İzin Ver</button>
+            <p class="muted">Açıkken Site Sahibi dışında kimse ekleme, düzenleme, silme yapamaz ve sunucu araçlarını kullanamaz. Görüntüleme, oturum açma ve hesap silme talebi açık kalır.</p>
+            <label class="gy-toggle-satir ag-kilit-ana">
+              <span class="gy-toggle">
+                <input type="checkbox" id="ag-kilit-anahtar" role="switch" data-ui-sessiz disabled>
+                <span class="gy-toggle-track"><span class="gy-toggle-thumb"></span></span>
+              </span>
+              <span class="gy-toggle-metin">
+                <strong>Kilit Modu</strong>
+                <span class="muted" id="ag-kilit-durum" aria-live="polite">Yükleniyor...</span>
+              </span>
+            </label>
+            <div id="ag-kilit-ayar" hidden>
+              <div class="ag-kilit-bas">
+                <p><strong>Kilit sırasında açık kalacaklar</strong><br><span class="muted">Yeşil: üyeler kullanabilir. Kırmızı: kilitli.</span></p>
+                <button id="ag-kilit-hepsi-btn" type="button" class="btn-secondary csp-w-auto">🔒 Hepsini Kilitle</button>
+              </div>
+              <div id="ag-kilit-alanlar"></div>
+              <p class="muted">Yönetim işlemleri ve sunucu araçları (uyandırma, dönüştürme, indirme, transkript) her zaman kilitlenir.</p>
+              <div class="ag-kilit-onay" id="ag-kilit-onay" hidden>
+                <button id="ag-kilit-etkinlestir-btn" type="button" class="btn-danger csp-w-auto">Kilidi Etkinleştir</button>
+                <button id="ag-kilit-vazgec-btn" type="button" class="btn-secondary csp-w-auto">Vazgeç</button>
+              </div>
             </div>
-            <fieldset class="ag-alanlar">
-              <legend>Kilit sırasında açık kalsın (işaretlemediklerin kilitlenir)</legend>
-              <div id="ag-kilit-alanlar"><p class="muted">Yükleniyor...</p></div>
-              <p class="muted">Yönetim işlemleri (içerik, ayar, yetki, yedek) her zaman kilitlenir.</p>
-            </fieldset>
             <div id="ag-kilit-message" class="auth-message" hidden></div>
           </div>
           </details>
@@ -833,7 +843,7 @@ permalink: "/panel/dashboard.html"
             <form id="ag-askiya-al-form" novalidate>
               <div class="form-field">
                 <label for="ag-hedef-ara">Askıya alınacak admin</label>
-                <input id="ag-hedef-ara" type="search" placeholder="Ad veya tam e-posta ile ara" autocomplete="off" spellcheck="false">
+                <input id="ag-hedef-ara" type="search" placeholder="Ad, üye kodu veya tam e-posta" autocomplete="off" spellcheck="false">
                 <div id="ag-hedef-sonuc" class="ag-hedef-sonuc" role="group" aria-label="Arama sonuçları"></div>
                 <input id="ag-hedef-admin" type="hidden">
               </div>
@@ -1057,6 +1067,12 @@ permalink: "/panel/dashboard.html"
       <h1>Kriptografi &amp; PQC</h1>
       <p class="muted">Özellik bazlı canlı kriptografi envanteri, kuantum sonrası (PQC) hazırlık, veri geçiş sayaçları ve rehber.</p>
       <div id="kripto-pqc-kok" class="sd-kok"><p class="muted">Yükleniyor...</p></div>
+    </section>
+
+    <!-- Otomatik Bakım (assets/js/bakim/bakim.js; migration 0206). Site Sahibi her zaman; Yönetici yalnızca Yetki Ayarları anahtarı açıksa. -->
+    <section class="dash-view" id="view-sys-bakim" hidden data-view="sys-bakim">
+      <h1>Otomatik Bakım</h1>
+      <div id="bakim-kok" class="sd-kok"><p class="muted">Yükleniyor...</p></div>
     </section>
 
     <!-- Silinen hesapların artık verisi (assets/js/silme-onayi/silme-onayi.js; migration 0078). Owner her zaman; admin yalnızca

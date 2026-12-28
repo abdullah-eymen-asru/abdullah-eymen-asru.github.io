@@ -9,6 +9,7 @@
  *     "Geri alınabilir silmeler" listesinden eski haline getirilebilir (hatalı silmeye karşı).
  * Kurallar veritabanında (tetikleyici) uygulanır — migration 0177. Liste kendi içinde kayar; arama vardır. innerHTML YOK, inline stil YOK.
  */
+import { uyeKodu, uyeEtiketi } from "../core/uye-kimlik.js";
 import { supabase } from "../core/supabase-client.js";
 import { el, dugme, hataMetni } from "./ortak.js";
 
@@ -112,9 +113,9 @@ export function gundemYonetimKarti() {
 
   function hesapSatiri(h) {
     const kul = kullanimMetni(h), kural = h.kural, kapali = kural?.kayit_acik === false;
-    const ad = h.ad || h.eposta || h.id;
+    const ad = h.ad || "Adsız üye";
     const ust = el("div", { class: "sy-gy-ust" },
-      el("div", { class: "sy-gy-kimlik" }, el("strong", { text: ad }), el("small", { class: "muted", text: `${h.eposta || ""} · ${h.rol}` })),
+      el("div", { class: "sy-gy-kimlik" }, el("strong", { text: ad }), el("small", { class: "muted", text: `${uyeKodu(h.id)} · ${h.rol}` })),
       el("div", { class: "sy-gy-rozetler" },
         h.sahip ? el("span", { class: "sy-rozet sy-rozet--iyi", text: "Site Sahibi" }) : null,
         h.erisim === "ac" ? el("span", { class: "sy-rozet sy-rozet--iyi", text: "özel izinle AÇIK" }) : null,
@@ -182,7 +183,7 @@ export function gundemYonetimKarti() {
 
   function hesapBolumu() {
     const tum = hesaplar(), q = ara.trim().toLocaleLowerCase("tr");
-    const liste = tum.filter((h) => !q || `${h.ad || ""} ${h.eposta || ""} ${h.rol}`.toLocaleLowerCase("tr").includes(q));
+    const liste = tum.filter((h) => !q || `${h.ad || ""} ${uyeKodu(h.id)} ${h.eposta || ""} ${h.rol}`.toLocaleLowerCase("tr").includes(q));
     const arama = el("input", { type: "search", class: "sy-girdi", placeholder: "Hesap ara (ad, e-posta, rol)…", "aria-label": "Hesap ara" }); arama.value = ara;
     arama.addEventListener("input", () => { ara = arama.value; const imlec = arama.selectionStart; ciz(); const y = govde.querySelector('input[aria-label="Hesap ara"]'); y?.focus(); y?.setSelectionRange(imlec, imlec); });
     return el("section", { class: "sy-gy-bolum" },
@@ -204,7 +205,7 @@ export function gundemYonetimKarti() {
         const geri = dugme({ metin: "↩ Geri al", tur: "birincil", kucuk: true });
         geri.addEventListener("click", () => { geri.disabled = true; dene(async () => { const { error } = await supabase.rpc("gundem_silmeyi_geri_al", { p_id: s.id }); if (error) throw error; }, "Silme geri alındı ✓"); });
         return el("li", { class: "sy-gy-satir" }, el("div", { class: "sy-gy-ust" },
-          el("div", { class: "sy-gy-kimlik" }, el("strong", { text: `${s.ad || s.eposta || "kullanıcı"} — ${KAPSAMLAR.find(([k]) => k === s.kapsam)?.[1] || s.kapsam}` }), el("small", { class: "muted", text: `${s.okunan} okundu · ${s.yerimi} liste · ${s.ozel} özel kaynak` })),
+          el("div", { class: "sy-gy-kimlik" }, el("strong", { text: `${uyeEtiketi(s.ad, s.user_id)} — ${KAPSAMLAR.find(([k]) => k === s.kapsam)?.[1] || s.kapsam}` }), el("small", { class: "muted", text: `${s.okunan} okundu · ${s.yerimi} liste · ${s.ozel} özel kaynak` })),
           el("span", { class: "muted" }, "kalan ", zaman), geri));
       })));
   }

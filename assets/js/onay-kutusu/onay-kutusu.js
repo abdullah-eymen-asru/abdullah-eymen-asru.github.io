@@ -7,10 +7,17 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { taslagiCopeAt } from "../core/cope.js";
 
 const kok = document.getElementById("ok-kok");
 const DURUM = { bekliyor: ["⏳ Onay bekliyor", "bekle"], duzeltme_istendi: ["🛠 Düzeltme istendi", "duzelt"], onaylandi: ["✅ Onaylandı — yayına hazır", "tamam"], iptal: ["⛔ İptal edildi", "iptal"], adina_onay: ["🔏 Adına-yayın onayı bekliyor", "bekle"] };
 const TUR = { blog: "Blog", proje: "Akademik proje" };
+const YAYIN = [
+  ["github", "🅰️ GitHub'a yayınla", "Yazı HEMEN GitHub üzerinden yayınlanacak. Devam edilsin mi?"],
+  ["github-b", "🅱️ Supabase + GitHub", "Yazı Supabase'e kaydedilip GitHub'da yayınlanacak. Devam edilsin mi?"],
+  ["supabase", "🗄️ Yalnızca Supabase'te yayınla", "Yazı GitHub'a gönderilmeden yayınlanacak. Devam edilsin mi?"],
+  ["gizle", "🙈 Gizle (gizli taslak)", "Yazı yayından gizlenecek; yalnızca ön izleme bağlantısıyla görülebilecek. Devam edilsin mi?"],
+];
 const FILTRELER = [["bekleyen", "Bekleyenler", (d) => d === "bekliyor" || d === "adina_onay"], ["duzeltme", "Düzeltme istenenler", (d) => d === "duzeltme_istendi"], ["onayli", "Onaylananlar", (d) => d === "onaylandi"], ["iptal", "İptaller", (d) => d === "iptal"], ["hepsi", "Hepsi", () => true]];
 
 function el(t, c, m) { const e = document.createElement(t); if (c) e.className = c; if (m != null) e.textContent = m; return e; }
@@ -23,7 +30,9 @@ async function kur() {
   if (!uid) { kok.replaceChildren(el("p", "auth-message error", "Oturum bulunamadı.")); return; }
   let liste = [], filtre = "bekleyen", sahip = false;
   try { sahip = (await supabase.rpc("is_owner")).data === true; } catch { sahip = false; }
-  const gyGit = (taslakId, eylem, hash) => { sessionStorage.setItem("gy_bekleyen_eylem", JSON.stringify({ taslakId, eylem })); if (location.hash === hash) document.dispatchEvent(new CustomEvent("gy:bekleyen-eylem")); else location.hash = hash; };
+  const gyGit = (taslakId, eylem, hash) => { sessionStorage.setItem("gy_bekleyen_eylem", JSON.stringify({ taslakId, eylem })); if (location.hash !== hash) location.hash = hash;
+    // Modül daha önce yüklendiyse sekme değişimi onu uyandırmaz: olayı her durumda gönder.
+    setTimeout(() => document.dispatchEvent(new CustomEvent("gy:bekleyen-eylem")), 50); };
   const mesaj = el("p", "ok-mesaj"); mesaj.setAttribute("role", "status"); mesaj.setAttribute("aria-live", "polite");
   const bildir = (m, h = false) => { mesaj.textContent = m || ""; mesaj.classList.toggle("ok-hata", !!h); };
   const alan = el("div", "ok-liste"), cubuk = el("div", "ok-filtre"), gonderKutu = el("div", "ok-gonder");
@@ -57,6 +66,7 @@ async function kur() {
     const ust = el("div", "ok-kart-ust"); ust.append(el("strong", "ok-baslik", x.baslik || "(başlıksız)"), el("span", `ok-rozet ok-${dSinif}`, dEt));
     k.append(ust, el("p", "ok-meta", `${TUR[x.tur] || x.tur} · ${x.benim ? "Senin yazın" : `Yazar: ${x.yazar_adi}`} · ${tarih(x.guncelleme)}${x.not_sayisi ? ` · 🗒 ${x.not_sayisi} not` : ""}`));
     const eylem = el("div", "ok-eylem"), duzenAlan = el("div", "ok-duzen"); duzenAlan.hidden = true;
+    const yayinAlan = el("div", "ok-eylem ok-yayin"); yayinAlan.hidden = true;
     if (x.onizleme_kod) { const a = el("a", "ok-btn", "👁 Önizle"); a.href = `/onizleme/?tur=${encodeURIComponent(x.tur)}&kod=${encodeURIComponent(x.onizleme_kod)}`; a.target = "_blank"; a.rel = "noopener"; eylem.append(a); }
     if (x.durum === "adina_onay") {
       eylem.append(dg("📋 Yazılar listesinde aç", "", () => { location.hash = "#content-all"; }));
@@ -65,21 +75,22 @@ async function kur() {
       eylem.append(dg("✏️ Tam düzenleyici", "", () => gyGit(x.taslak_id, "duzenle", "#content-new"), { title: "Yeni İçerik Ekle formu: zengin metin, medya, R2, tür/kategori, bağlantılar… hepsiyle açılır" }),
         dg("⚡ Hızlı düzenle", "", () => { duzenAlan.hidden = !duzenAlan.hidden; if (!duzenAlan.hidden && !duzenAlan.firstChild) duzenleKur(x, duzenAlan); }));
       if (x.durum === "onaylandi" && (x.karar_verebilir || sahip)) eylem.append(dg("↩ Onayı geri çek", "", () => geriCek(x)));
-      if (sahip) eylem.append(dg("🚀 Doğrudan yayına al", "ok-birincil", async () => {
-        if (!window.confirm("Onay/inceleme aşamaları atlanarak yazı HEMEN GitHub'a yayınlanacak. Devam edilsin mi?")) return;
-        if (x.durum !== "onaylandi") { const { error } = await supabase.rpc("yazi_inceleme_karar", { p_taslak_id: x.taslak_id, p_karar: "onayla", p_not: null }); if (error) { bildir(trHata(error), true); return; } }
-        gyGit(x.taslak_id, "yayinla", "#content-all");
-      }, { title: "Yalnızca Site Sahibi: onay ve inceleme aşamalarını atlar" }));
+      if (sahip) eylem.append(dg("🚀 Yayın seçenekleri", "ok-birincil", () => { yayinAlan.hidden = !yayinAlan.hidden; }, { title: "Yalnızca Site Sahibi" }));
+      if (sahip) YAYIN.forEach(([kod, ad, soru]) => yayinAlan.append(dg(ad, "", async () => {
+        if (!window.confirm(soru)) return;
+        if (kod !== "gizle" && x.durum !== "onaylandi") { const { error } = await supabase.rpc("yazi_inceleme_karar", { p_taslak_id: x.taslak_id, p_karar: "onayla", p_not: null }); if (error) { bildir(trHata(error), true); return; } }
+        gyGit(x.taslak_id, kod, "#content-new");
+      })));
       if (x.karar_verebilir && x.durum !== "onaylandi") eylem.append(dg("✅ Onayla", "ok-birincil", () => karar(x, "onayla", null)));
       if (x.karar_verebilir && x.durum !== "duzeltme_istendi") eylem.append(dg("🛠 Düzeltme iste", "", () => notAlani(x, k, "duzeltme_iste")));
       if (x.karar_verebilir && x.durum !== "iptal") eylem.append(dg("⛔ İptal", "", () => notAlani(x, k, "iptal")));
       if (x.benim && (x.durum === "duzeltme_istendi" || x.durum === "iptal")) eylem.append(dg("📤 Düzelttim, yeniden gönder", "ok-birincil", async () => { const { error } = await supabase.rpc("yazi_onaya_gonder", { p_taslak_id: x.taslak_id }); if (error) bildir(trHata(error), true); else { bildir("✔ Yeniden onaya gönderildi."); await yukle(); } }));
     }
     if (x.benim || x.karar_verebilir) eylem.append(dg("🗑 Sil", "ok-tehlike", async () => {
-      if (!window.confirm(`“${x.baslik || "taslak"}” silinsin mi? Düzeltme notları da silinir. Geri alınamaz.`)) return;
-      const { error } = await supabase.from("taslak_icerikler").delete().eq("id", x.taslak_id); if (error) bildir(trHata(error), true); else { bildir("Silindi."); await yukle(); }
+      if (!window.confirm(`“${x.baslik || "taslak"}” silinsin mi? Silinenler'e taşınır.`)) return;
+      const { error } = await taslagiCopeAt(x.taslak_id); if (error) bildir(trHata(error), true); else { bildir("Silinenler'e taşındı."); await yukle(); }
     }));
-    k.append(eylem, duzenAlan, notlar(x));
+    k.append(eylem, yayinAlan, duzenAlan, notlar(x));
     return k;
   }
 
@@ -128,8 +139,42 @@ async function kur() {
     return d;
   }
 
+  /* Silinenler (migration 0205): yalnızca yönetici ve Site Sahibi görür (RLS). */
+  const cop = el("details", "ok-notlar ok-cop"), copIc = el("div", "ok-not-ic"), copOzet = el("summary", null, "🗑 Silinenler");
+  cop.append(copOzet, copIc);
+  cop.addEventListener("toggle", () => { if (cop.open) copYukle(); });
+  async function copYukle() {
+    const { data, error } = await supabase.from("silinen_icerikler").select("id,baslik,tur,silindi_at").order("silindi_at", { ascending: false }).limit(500);
+    if (error) { copIc.replaceChildren(el("p", "ok-soluk", /silinen_icerikler/.test(error.message) ? "Silinenler için 0205 numaralı veritabanı dosyasını çalıştır." : trHata(error))); return; }
+    copOzet.textContent = `🗑 Silinenler (${data.length})`;
+    if (!data.length) { copIc.replaceChildren(el("p", "ok-soluk", "Silinenler boş.")); return; }
+    const liste = el("div", "ok-cop-liste");
+    const secililer = () => [...liste.querySelectorAll("input:checked")].map((i) => i.value);
+    const kalici = async (idler) => {
+      if (!idler.length) { bildir("Önce kayıt seç.", true); return; }
+      if (!window.confirm(`${idler.length} kayıt veritabanından KALICI olarak silinecek. Geri getirilemez. Emin misin?`)) return;
+      const { error: e, data: silinen } = await supabase.from("silinen_icerikler").delete().in("id", idler).select("id");
+      if (e || !silinen?.length) bildir(e ? trHata(e) : "Silinemedi: yetkin yok.", true); else bildir(`${silinen.length} kayıt kalıcı olarak silindi.`);
+      await copYukle();
+    };
+    for (const k of data) {
+      const kutu = el("input"); kutu.type = "checkbox"; kutu.value = k.id;
+      const etiket = el("label", "ok-cop-ad"); etiket.append(kutu, el("span", null, `${k.baslik || "(başlıksız)"} · ${TUR[k.tur] || k.tur || ""} · ${tarih(k.silindi_at)}`));
+      const satir = el("div", "ok-cop-satir");
+      satir.append(etiket,
+        dg("↩ Geri yükle", "ok-kucuk", async () => { const r = await supabase.rpc("silinen_geri_yukle", { p_id: k.id }); if (r.error) bildir(trHata(r.error), true); else { bildir("✔ Geri yüklendi."); await yukle(); await copYukle(); } }),
+        dg("Kalıcı sil", "ok-kucuk ok-tehlike", () => kalici([k.id])));
+      liste.append(satir);
+    }
+    const toplu = el("div", "ok-eylem");
+    toplu.append(dg("Tümünü seç / bırak", "", () => { const k = [...liste.querySelectorAll("input")], hepsi = k.every((i) => i.checked); k.forEach((i) => (i.checked = !hepsi)); }),
+      dg("Seçilenleri kalıcı sil", "ok-tehlike", () => kalici(secililer())),
+      dg("Tümünü kalıcı sil", "ok-tehlike", () => kalici(data.map((k) => k.id))));
+    copIc.replaceChildren(toplu, liste);
+  }
+
   kok.classList.add("ok-kok");
-  kok.replaceChildren(el("p", "ok-soluk", "Onaya gönderilen taslaklar burada incelenir. Yetkili: onaylar, düzeltme ister (not yazar) ya da iptal eder. Yazar: düzeltme notlarını görür, yazıyı düzenleyip yeniden gönderir. Onaylanan yazı “Tüm Yazılar & Projeler”den yayına alınır."), gonderKutu, cubuk, alan, mesaj);
+  kok.replaceChildren(el("p", "ok-soluk", "Onaya gönderilen taslaklar burada incelenir. Yetkili: onaylar, düzeltme ister (not yazar) ya da iptal eder. Yazar: düzeltme notlarını görür, yazıyı düzenleyip yeniden gönderir. Onaylanan yazı “Tüm Yazılar & Projeler”den yayına alınır."), gonderKutu, cubuk, alan, mesaj, cop);
   await yukle();
 }
 kur().catch((h) => { console.error("onay-kutusu.js:", h); if (kok) kok.replaceChildren(el("p", "auth-message error", `Onay Kutusu yüklenemedi: ${trHata(h)}`)); });
