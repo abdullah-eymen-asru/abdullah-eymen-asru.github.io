@@ -1,8 +1,81 @@
 {
-  "denetim": null,
-  "saglik": "henüz denetlenmedi",
-  "kutuphaneler": [],
-  "son_guncelleme": [],
+  "denetim": "2026-12-28T13:42:21.321Z",
+  "saglik": "iyi",
+  "kutuphaneler": [
+    {
+      "ad": "PDF.js (PDF okuyucu motoru, yedek sürüm)",
+      "npm": "pdfjs-dist",
+      "surum": "5.7.284",
+      "en_yeni": "6.5.438",
+      "ana_surum_bekliyor": true,
+      "sonuc": "güncellendi: 5.6.205 → 5.7.284"
+    },
+    {
+      "ad": "pdf-lib (PDF yazma)",
+      "npm": "pdf-lib",
+      "surum": "1.17.1",
+      "en_yeni": "1.17.1",
+      "ana_surum_bekliyor": false,
+      "sonuc": "güncel (güvenli aralıkta yeni sürüm yok)"
+    },
+    {
+      "ad": "QR kod üretici (iki aşamalı giriş)",
+      "npm": "qrcode-generator",
+      "surum": "1.5.2",
+      "en_yeni": "2.0.4",
+      "ana_surum_bekliyor": true,
+      "sonuc": "güncellendi: 1.4.4 → 1.5.2"
+    },
+    {
+      "ad": "Leaflet (HavaStil haritası)",
+      "npm": "leaflet",
+      "surum": "1.9.4",
+      "en_yeni": "1.9.4",
+      "ana_surum_bekliyor": false,
+      "sonuc": "güncel (güvenli aralıkta yeni sürüm yok)"
+    },
+    {
+      "ad": "Mediabunny (transkript ses okuma)",
+      "npm": "mediabunny",
+      "surum": "1.65.2",
+      "en_yeni": "1.66.8",
+      "ana_surum_bekliyor": true,
+      "sonuc": "güncel (güvenli aralıkta yeni sürüm yok)"
+    },
+    {
+      "ad": "Transformers.js (cihazda yazıya dökme)",
+      "npm": "@huggingface/transformers",
+      "surum": "3.7.6",
+      "en_yeni": "4.3.2",
+      "ana_surum_bekliyor": true,
+      "sonuc": "güncellendi: 3.7.0 → 3.7.6"
+    },
+    {
+      "ad": "lamejs (MP3 kodlama)",
+      "npm": "lamejs",
+      "surum": "1.2.1",
+      "en_yeni": "1.2.1",
+      "ana_surum_bekliyor": false,
+      "sonuc": "güncel (güvenli aralıkta yeni sürüm yok)"
+    }
+  ],
+  "son_guncelleme": [
+    {
+      "npm": "pdfjs-dist",
+      "eski": "5.6.205",
+      "yeni": "5.7.284"
+    },
+    {
+      "npm": "qrcode-generator",
+      "eski": "1.4.4",
+      "yeni": "1.5.2"
+    },
+    {
+      "npm": "@huggingface/transformers",
+      "eski": "3.7.0",
+      "yeni": "3.7.6"
+    }
+  ],
   "engelli": {},
-  "zotero_son_surum": null
+  "zotero_son_surum": "11.0.0"
 }

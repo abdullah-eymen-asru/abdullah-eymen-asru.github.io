@@ -98,7 +98,7 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
     try {
       const yayinci = `${YAYINCI} (${location.hostname})`;
       const uri = `otpauth://totp/${encodeURIComponent(yayinci)}:${encodeURIComponent(eposta || "hesap")}?secret=${encodeURIComponent(totp.secret)}&issuer=${encodeURIComponent(yayinci)}&algorithm=SHA1&digits=6&period=30`;
-      const m = await Promise.race([import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm"), new Promise((_, r) => setTimeout(() => r(new Error("qr zaman asimi")), 6000))]);
+      const m = await Promise.race([import("https://cdn.jsdelivr.net/npm/qrcode-generator@1.5.2/+esm"), new Promise((_, r) => setTimeout(() => r(new Error("qr zaman asimi")), 6000))]);
       const qrcode = m.default || m; const q = qrcode(0, "M"); q.addData(uri); q.make();
       img.src = q.createDataURL(6, 3);
     } catch { img.src = totp.qr_code; }

@@ -9,7 +9,7 @@
  * DÜRÜST SINIRLAR: ilk indirme büyüktür (large ≈ 0,8–1,5 GB); işlem hızı cihazın GPU/CPU'suna bağlıdır (WebGPU'suz CPU'da large çok yavaştır);
  * Whisper yalnızca İNGİLİZCEYE çeviri yapar (Türkçe'ye çeviri için sunucu motoru kullanılır). Kütüphane CDN'den (jsDelivr, sürüm sabit) yüklenir.
  */
-const TF_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.0/+esm";
+const TF_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/+esm";
 export const YEREL_MODELLER = {
   buyuk: { id: "onnx-community/whisper-large-v3-turbo", ad: "En iyi doğruluk — Whisper large-v3-turbo", boyut: "≈ 0,8–1,5 GB ilk indirme", gpuGerekli: true, dtype: { encoder_model: "fp16", decoder_model_merged: "q4" } },
   dengeli: { id: "onnx-community/whisper-small", ad: "Dengeli — Whisper small", boyut: "≈ 250–450 MB ilk indirme", gpuGerekli: false, dtype: { encoder_model: "fp32", decoder_model_merged: "q4" }, wasmId: "Xenova/whisper-small", wasmDtype: "q8" },

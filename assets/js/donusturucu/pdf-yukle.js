@@ -4,7 +4,7 @@
  * modern/legacy derleme seçimi, iki CDN) yeniden kullanılır; o modül yoksa/çalışmazsa aynı sürümlerle yerel yedek yükleyici devreye girer.
  * Test/özel dağıtım: globalThis.__DN_PDF__ = { pdfjsLib, PDFLib } verilirse doğrudan kullanılır.
  */
-const VARSAYILAN = { pdfjs: "5.6.205", pdflib: "1.17.1" };
+const VARSAYILAN = { pdfjs: "5.7.284", pdflib: "1.17.1" };
 const CDNLER = [
   (p, s, d) => `https://cdn.jsdelivr.net/npm/${p}@${s}/${d}`,
   (p, s, d) => `https://unpkg.com/${p}@${s}/${d}`,

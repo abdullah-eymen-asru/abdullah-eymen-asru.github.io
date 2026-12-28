@@ -12,7 +12,7 @@ export const esc = escapeHtml;
 export const AKADEMIK_WORKER_URL = "https://akademik-kutuphane-worker.aeymena.workers.dev";
 
 /** Veritabanındaki sabitlenmiş sürüm okunamazsa kullanılan, SINANMIŞ sürümler. */
-export const MOTOR_VARSAYILAN = { pdfjs: "5.6.205", pdflib: "1.17.1" };
+export const MOTOR_VARSAYILAN = { pdfjs: "5.7.284", pdflib: "1.17.1" };
 
 /** Cloudflare "istek gövdesi" üst sınırının altında kalmak için bu boyuttan büyük PDF'ler imzalı yolla yazılır. */
 export const DOGRUDAN_PUT_ESIGI = 90 * 1024 * 1024;
