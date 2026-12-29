@@ -615,8 +615,12 @@ function listeyiCiz(items, { yakinMod = false } = {}) {
 }
 
 // Herkese açık listeyle aynı sıra: Türkçe + İngilizce uyumlu alfabetik (büyük/küçük harf ve aksan duyarsız, sayılar sayı değeriyle).
-const sirala = new Intl.Collator("tr", { numeric: true, sensitivity: "base" });
-const alfabetik = (liste) => [...liste].sort((a, b) => sirala.compare(a.title, b.title));
+// Anahtar ve karşılaştırma assets/js/koleksiyon-tablo.js ile AYNIDIR (eşliği scripts/test/liste-siralama-testi.js denetler).
+const alfaAnahtar = (m) => String(m ?? "").replace(/[İI]/g, "i").toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^[^a-z0-9]+/, "");
+const alfaKatla = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const alfaYedek = new Intl.Collator("tr", { numeric: true, sensitivity: "variant" });
+const alfaKarsilastir = (a, b) => alfaKatla.compare(alfaAnahtar(a), alfaAnahtar(b)) || alfaYedek.compare(String(a ?? ""), String(b ?? ""));
+const alfabetik = (liste) => [...liste].sort((a, b) => alfaKarsilastir(a.title, b.title));
 
 function listeyiFiltreleVeCiz() {
   const ham = document.getElementById("iy-liste-arama").value.trim();

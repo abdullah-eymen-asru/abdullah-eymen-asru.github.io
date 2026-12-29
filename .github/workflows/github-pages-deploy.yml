@@ -68,7 +68,7 @@ jobs:
       - name: Ruby ortamını kur (Gemfile'a göre)
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4"
           bundler-cache: true
           # bundler-cache: true -> gem'leri otomatik kurar VE önbelleğe
           # alır, her build'de yeniden indirmez.

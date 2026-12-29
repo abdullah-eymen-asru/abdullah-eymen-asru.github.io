@@ -427,8 +427,8 @@ async function koleksiyonTablosuOlustur(config) {
 
     // Tablo satırları
     let rows = "";
-    // İlk eklenenden son eklenene (sıra numarası); numara yoksa gelen düzen korunur.
-    [...items].sort((a, b) => (a.no || 0) - (b.no || 0)).forEach((item, index) => {
+    // Satırlar yukarıda ALFABETİK sıralandı; burada yeniden sıralanmaz. "#" o listedeki sıradır (1..N, boşluksuz).
+    items.forEach((item, index) => {
       const aramaMetniParcalari = [item.title];
       (config.aramaAlanlari || []).forEach(alan => {
         if (item[alan] != null) aramaMetniParcalari.push(item[alan]);
@@ -457,7 +457,7 @@ async function koleksiyonTablosuOlustur(config) {
 
       rows += `
         <tr class="searchable" data-search="${escapeHtml(searchTextKucuk)}"${filtreDataAttrs}>
-          <td class="col-index" data-no="${item.no || index + 1}">${item.no || index + 1}</td>
+          <td class="col-index" data-no="${index + 1}">${index + 1}</td>
           <td><a class="koleksiyon-baslik-link" href="${escapeHtml(item._adres || `/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/`)}">${escapeHtml(item.title)}</a>
             <a class="koleksiyon-detay-btn" href="${escapeHtml(item._adres || `/kayit/${encodeURIComponent(config.bolum)}/${encodeURIComponent(item.id)}/`)}">${item._not ? "📖 Açıklamayı oku" : "💬 Ayrıntı ve yorumlar"}</a></td>
           ${hucreler}
@@ -540,7 +540,7 @@ async function koleksiyonTablosuOlustur(config) {
       const filtreAktif = aramaMetni !== "" || secimler.length > 0;
       tumSatirlar.forEach(tr => { const h = tr.querySelector(".col-index"); if (h) h.textContent = h.dataset.no; });
       if (filtreAktif) eslesenler.forEach((tr, i) => { const h = tr.querySelector(".col-index"); if (h) h.textContent = String(i + 1); });
-      if (indexBaslik) { indexBaslik.textContent = filtreAktif ? "Sıra" : "#"; indexBaslik.title = filtreAktif ? "Filtreye uyan kayıtların sırası" : "Kaydın numarası"; }
+      if (indexBaslik) { indexBaslik.textContent = filtreAktif ? "Sıra" : "#"; indexBaslik.title = filtreAktif ? "Filtreye uyan kayıtların sırası" : "Alfabetik sıra"; }
       if (filtreOzetEl) {
         filtreOzetEl.hidden = !filtreAktif;
         if (filtreAktif) {

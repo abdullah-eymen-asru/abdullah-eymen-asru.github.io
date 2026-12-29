@@ -1,7 +1,7 @@
-# Haftalık otomatik bakım. Kurallar ve sınamalar: scripts/bakim/guncelle.mjs
-# Elle çalıştırma: Actions → "Otomatik bakım" → Run workflow ("geri_al" işaretlenirse son güncelleme geri alınır).
-# Durdurma: aynı sayfada ··· → Disable workflow.
-# Bir kütüphane yüklenemez hâle gelirse ya da site derlenemezse bu iş KIRMIZI olur; GitHub sahibine e-posta yollar.
+# Haftalık otomatik bakım. Kurallar ve denetimler: scripts/bakim/guncelle.mjs
+# Elle çalıştırma: Actions → "Otomatik bakım" → Run workflow. Durdurma: aynı sayfada ··· → Disable workflow.
+# Bir sorun bulunursa bu iş KIRMIZI olur; GitHub depo sahibine e-posta yollar.
+# İsteğe bağlı secret BAKIM_TOKEN (Contents + Workflows yazma): iş akışı adımlarının büyük sürümleri de kendiliğinden güncellenir.
 name: Otomatik bakım
 
 on:
@@ -24,40 +24,63 @@ concurrency:
 jobs:
   bakim:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      BAKIM_TOKEN: ${{ secrets.BAKIM_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+<<<<<<< HEAD
       - uses: actions/setup-node@v4
+=======
+>>>>>>> 785fc3d (feat: add support for restoring deleted records and update maintenance procedures)
         with:
-          node-version: 22
+          token: ${{ secrets.BAKIM_TOKEN || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4"
           bundler-cache: true
       - name: Deneme tarayıcısını kur
         run: |
           npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
       - name: Denetle ve güncelle
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/bakim/guncelle.mjs ${{ inputs.geri_al && '--geri-al' || '' }}
       - name: Site hâlâ derleniyor mu?
         run: bundle exec jekyll build -q -d "$RUNNER_TEMP/site"
-      - name: Değişiklikleri kaydet ve yayınla
+      - name: Değişiklikleri kaydet, yayınla, yayın başarısızsa geri al
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.BAKIM_TOKEN || github.token }}
           DEPLOY_HOOK: ${{ secrets.CLOUDFLARE_DEPLOY_HOOK_URL }}
         run: |
           rm -rf node_modules
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Eski GitHub güncelleyicisi (Dependabot) kaldırıldı: ayar dosyası ve açtığı dallar temizlenir.
+          git rm -q --ignore-unmatch .github/dependabot.yml
+          git ls-remote --heads origin 'dependabot/*' | awk '{print $2}' | while read -r dal; do git push -q origin --delete "$dal" || true; done
           git add assets/js assets/data/bakim-durumu.json
+          if [ -n "$BAKIM_TOKEN" ]; then git add .github/workflows; fi
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m "bakım: kütüphane denetimi $(date -u +%F)"
-          git pull --rebase
-          git push
-          # Bot gönderimi diğer iş akışlarını kendiliğinden başlatmaz:
+          git commit -q -m "bakım: haftalık denetim $(date -u +%F)"
+          git pull -q --rebase
+          git push -q
+          surum=$(git rev-parse HEAD)
           gh workflow run github-pages-deploy.yml || true
           if [ -n "$DEPLOY_HOOK" ]; then curl -fsS -X POST "$DEPLOY_HOOK" >/dev/null || true; fi
-      - name: Sağlık sonucu
+          sleep 45
+          yayin=$(gh run list --workflow github-pages-deploy.yml --commit "$surum" --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -n "$yayin" ] && ! gh run watch "$yayin" --exit-status >/dev/null; then
+            # Aynı anda başlayan ikinci yayın bunu iptal etmiş olabilir: yalnızca gerçek hata geri alınır.
+            if [ "$(gh run view "$yayin" --json conclusion --jq .conclusion)" = "failure" ]; then
+              git revert --no-edit "$surum" && git push -q && gh workflow run github-pages-deploy.yml || true
+              echo "::error::Güncelleme yayınlanamadı ve geri alındı."; exit 1
+            fi
+          fi
+      - name: Sonuç
         run: |
-          node -e 'const d=require("./assets/data/bakim-durumu.json"); if(d.saglik!=="iyi"){console.error("::error::Bir kütüphane yüklenemiyor. Panel → Otomatik Bakım sayfasına bak.");process.exit(1)}'
+          node -e 'const d=require("./assets/data/bakim-durumu.json"); if(d.saglik!=="iyi"){console.error("::error::Denetim sorun buldu. Panel → Otomatik Bakım sayfasına bak.");process.exit(1)}'

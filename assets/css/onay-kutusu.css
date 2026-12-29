@@ -29,8 +29,13 @@
 .ok-mesaj { margin: 0; min-height: 1.2rem; font-size: .9rem; } .ok-hata { color: #e5584a; font-weight: 600; }
 
 .ok-yayin[hidden] { display: none; }
-.ok-cop { margin-top: 16px; }
-.ok-cop-liste { max-height: min(50vh, 440px); overflow-y: auto; overscroll-behavior: contain; margin-top: 8px; }
-.ok-cop-satir { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
-.ok-cop-ad { flex: 1 1 220px; min-width: 0; display: flex; gap: 8px; align-items: center; margin: 0; overflow-wrap: anywhere; }
-.ok-cop-ad input { width: auto; flex: 0 0 auto; margin: 0; }
+.ok-gonder[hidden] { display: none; }
+.ok-cop { gap: 0; }
+.ok-cop-toplu { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding-bottom: .6rem; }
+.ok-cop-toplu .ok-cop-ad { flex: 1 1 10rem; }
+.ok-cop-liste { max-height: min(55vh, 460px); overflow-y: auto; overscroll-behavior: contain; }
+.ok-cop-satir { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .55rem 0; border-top: 1px solid var(--border); }
+.ok-cop-ad { flex: 1 1 14rem; min-width: 0; display: flex; gap: .6rem; align-items: center; margin: 0; cursor: pointer; }
+.ok-cop-ad input { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; margin: 0; }
+.ok-cop-yazi { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ok-btn:disabled { opacity: .45; cursor: default; }

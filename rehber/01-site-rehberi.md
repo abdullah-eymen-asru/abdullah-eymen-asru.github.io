@@ -837,6 +837,14 @@ Yeni bir veritabanı tablosu eklenirse 0203 dosyasını bir kez daha çalıştı
 
 **Otomatik bakım (migration 0206):** `0206_otomatik_bakim_yetkisi.sql` çalıştır. Dosyaları yükledikten sonra GitHub → Actions → "Otomatik bakım" → Run workflow ile ilk denetimi başlat. `.github` klasörünün yüklendiğinden emin ol (gizli klasör görünmeyebilir). Ayrıntı ve sınırlar: Panel → Otomatik Bakım.
 
+**Silinenleri geri yükleme (migration 0207):** `0207_silinen_geri_yukle_duzeltme.sql` çalıştır. 0205'teki geri yükleme, `arama_metni` sütunu yüzünden hata veriyordu.
+
+**Destek bitiş tarihleri:** Panel → Otomatik Bakım → "Destek bitiş tarihleri". Tarihler her hafta yeniden okunur; kaynağa ulaşılamazsa "kayıtlı değer" yazar. Tarayıcı kütüphanelerinin çoğu bitiş tarihi yayımlamaz; onlarda son sürüm tarihi ve ortalama sürüm aralığı gösterilir.
+
+**BAKIM_TOKEN (isteğe bağlı):** Yalnız GitHub Actions adımlarının (ör. `actions/checkout`) büyük sürümleri de kendiliğinden güncellensin istersen gerekir. GitHub → Settings → Developer settings → Fine-grained tokens: yalnız bu depo, izinler Contents ve Workflows "Read and write". Depoda Settings → Secrets and variables → Actions → New repository secret, adı `BAKIM_TOKEN`. Token'ı başka yere yazma; süresi dolunca yenile.
+
+**Dallar (branches) ve Pull request:** Pull request, "bu değişikliği ana dala (main) almak ister misin?" önerisidir. Otomatik bakım artık öneri açmaz, denediği güncellemeyi doğrudan kaydeder. Eski `dependabot/…` dallarını ilk çalışmada siler. Settings → General → "Automatically delete head branches" kutusunu işaretle. `main` koruması istersen yalnız "Restrict deletions" ve "Block force pushes" seç; "Require a pull request" seçersen dosya yüklemen ve otomatik bakım engellenir.
+
 **Admin araması:** Ad ile ya da e-posta adresinin tamamı yazılarak aranır. E-posta adresleri bu ekranda hiç gösterilmez.
 
 ## Supabase kotaları ve temizlik (migration 0202)
