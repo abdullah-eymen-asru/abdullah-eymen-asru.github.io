@@ -29,10 +29,6 @@ jobs:
       BAKIM_TOKEN: ${{ secrets.BAKIM_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-<<<<<<< HEAD
-      - uses: actions/setup-node@v4
-=======
->>>>>>> 785fc3d (feat: add support for restoring deleted records and update maintenance procedures)
         with:
           token: ${{ secrets.BAKIM_TOKEN || github.token }}
       - uses: actions/setup-node@v7
