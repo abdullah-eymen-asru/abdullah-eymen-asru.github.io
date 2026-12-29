@@ -14,7 +14,7 @@ import { lameYukle } from "../medya-donustur/ses-ortak.js";
 export const HEDEF_HZ = 16000;                 // Whisper zaten 16 kHz'e indirir; daha yüksek örnekleme boşuna bayt harcar
 export const PARCA_SN = 20 * 60;               // tek Whisper isteğinde en çok 20 dk
 export const MP3_KBPS = 32;                    // 16 kHz mono konuşma için yeterli; 20 dk ≈ 4,8 MB (Groq sınırı 25 MB)
-const MB_URL = "https://cdn.jsdelivr.net/npm/mediabunny@1.65.2/dist/bundles/mediabunny.min.mjs";   // sürüm sabit (yayımlanalı >2 hafta)
+const MB_URL = "https://cdn.jsdelivr.net/npm/mediabunny@1.66.7/dist/bundles/mediabunny.min.mjs";   // sürüm sabit (yayımlanalı >2 hafta)
 
 let mbSoz = null;
 export function mediabunnyYukle() {

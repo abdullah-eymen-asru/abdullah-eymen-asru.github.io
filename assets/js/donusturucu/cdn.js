@@ -21,26 +21,26 @@ export const KUTUPHANELER = {
     amac: "ZIP okuma/yazma (EPUB, DOCX, çoklu çıktı paketi)",
   },
   docx: {
-    paket: "docx", surum: "9.15.1", dosya: "dist/index.iife.js", global: "docx", lisans: "MIT",
-    sri: "sha384-ud8085E8t6iW4uUom5nN5cpzTZ4OdsNKB/AKWfOsI62tzsoV2X7r7/o4KWESO8rq",
+    paket: "docx", surum: "9.16.2", dosya: "dist/index.iife.js", global: "docx", lisans: "MIT",
+    sri: "sha384-N5FalU11rkMn4iXbuLNeqDkaEDkS8A5qj2AO0BPRYee6aqexA451/IAX89Uis0N5",
     amac: "Word (.docx) üretimi",
   },
   marked: {
-    paket: "marked", surum: "18.1.2", dosya: "lib/marked.umd.js", global: "marked", lisans: "MIT",
-    sri: "sha384-nCN5FOaVTXXYilftBH/VQuC9ypBYOxrctAZn2x7ggYClXaporWSzM0y+ODhb8MTi",
+    paket: "marked", surum: "18.4.2", dosya: "lib/marked.umd.js", global: "marked", lisans: "MIT",
+    sri: "sha384-QvXNYvhpa+lukFijvdYPjJP+Qm5GmSdn1bMcP3nmWpGuIacZRn49EQA41RxKqYFT",
     amac: "Markdown → HTML",
   },
   mammoth: {
-    paket: "mammoth", surum: "1.13.0", dosya: "mammoth.browser.min.js", global: "mammoth", lisans: "BSD-2-Clause",
-    sri: "sha384-8NWE3bZDrmRI4IePMoQaEoLhAQ1MmRMJkdNgnGiHRFanTqsFKr0TmK6aSZvFJ/PO", amac: "Word (.docx) → HTML",
+    paket: "mammoth", surum: "1.13.1", dosya: "mammoth.browser.min.js", global: "mammoth", lisans: "BSD-2-Clause",
+    sri: "sha384-bQoq4ieEm8Csj50AInBmWbAeEP4t5EXnDZS9LUXf3XyBh09kWLkOpaMb7BxarpIL", amac: "Word (.docx) → HTML",
   },
   dompurify: {
-    paket: "dompurify", surum: "3.4.17", dosya: "dist/purify.min.js", global: "DOMPurify", lisans: "Apache-2.0 veya MPL-2.0",
-    sri: "sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx", amac: "HTML temizleme (XSS koruması); yüklenemezse yerleşik katı temizleyici kullanılır",
+    paket: "dompurify", surum: "3.5.1", dosya: "dist/purify.min.js", global: "DOMPurify", lisans: "Apache-2.0 veya MPL-2.0",
+    sri: "sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV", amac: "HTML temizleme (XSS koruması); yüklenemezse yerleşik katı temizleyici kullanılır",
   },
   pdfmake: {
-    paket: "pdfmake", surum: "0.2.20", dosya: "build/pdfmake.min.js", global: "pdfMake", lisans: "MIT",
-    sri: "sha384-G23ofMOEI98f9UnroUBjDi6Ll55Y5E6bOX4VAMJo0nIbuQRIxzn0g4athUOb58zs", amac: "PDF üretimi (Roboto gömülü: Türkçe/Latin-Ext/Kiril/Yunanca)",
+    paket: "pdfmake", surum: "0.2.23", dosya: "build/pdfmake.min.js", global: "pdfMake", lisans: "MIT",
+    sri: "sha384-8Fgcdr1c4x0qG8ByTWhXwvf1iBa6tQReFeLNBSkvCN9F+/RZuP1ha8RUydfLSGeG", amac: "PDF üretimi (Roboto gömülü: Türkçe/Latin-Ext/Kiril/Yunanca)",
     ek: ["build/vfs_fonts.js"],
   },
   utif: {
@@ -48,8 +48,8 @@ export const KUTUPHANELER = {
     sri: "sha384-RyBmXHdfZ/Uon+ud+/AqSyWpUWnKYt2tkRG/P4gWoRUGDU+qIAV3tGBPNlYTBZEF", amac: "TIFF çözme (Chrome/Firefox çözemez; Safari yerel çözer) — Belge Tarayıcı",
   },
   pako: {
-    paket: "pako", surum: "2.1.0", dosya: "dist/pako.min.js", global: "pako", lisans: "MIT AND Zlib",
-    sri: "sha384-rNlaE5fs9dGIjmxWDALQh/RBAaGRYT5ChrzHo6tRfgrZ36iRFAiquP5g41Jsv+0j", amac: "Deflate sıkıştırmalı TIFF'ler için (UTIF'in isteğe bağlı bağımlılığı)",
+    paket: "pako", surum: "2.2.0", dosya: "dist/pako.min.js", global: "pako", lisans: "MIT AND Zlib",
+    sri: "sha384-vH04Z+zI3w7R5bYp/CyMXrqL2G1nakpI6Sa1+0jVZGPBz42IYZJbJRRm9phihVLH", amac: "Deflate sıkıştırmalı TIFF'ler için (UTIF'in isteğe bağlı bağımlılığı)",
   },
   pptxgenjs: {
     paket: "pptxgenjs", surum: "4.0.1", dosya: "dist/pptxgen.bundle.js", global: "PptxGenJS", lisans: "MIT",
