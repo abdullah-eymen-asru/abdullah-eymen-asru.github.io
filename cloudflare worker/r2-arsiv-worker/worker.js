@@ -26,6 +26,8 @@
  * R2 binding adı: MY_R2_BUCKET (mevcut r2_storage_worker ile aynı kova)
  */
 
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const IZINLI_ORIGINLER = new Set([
   "https://abdullah-eymen-asru.github.io",
   "https://abdullah-eymen-asru.pages.dev",   // yedek site (Cloudflare Pages)
@@ -146,6 +148,13 @@ async function presign(env, { method, key, saniye, imzaliBasliklar = {}, ekSorgu
 }
 
 /* ------------------------------- Supabase -------------------------------- */
+/* 2FA sunucuda da zorunlu: doğrulanmış uygulaması olan hesap, kodu girmeden (AAL2 olmadan) işlem yapamaz.
+   Jeton bu çağrıdan önce Supabase Auth'a doğrulatılmıştır; burada yalnızca içindeki "aal" alanı okunur. */
+function aal2Eksik(kullanici, jeton) {
+  if (!(kullanici?.factors || []).some((f) => f.status === "verified")) return false;
+  try { return JSON.parse(atob(String(jeton).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal !== "aal2"; } catch { return true; }
+}
+
 async function jwtDogrula(env, istek) {
   const auth = istek.headers.get("Authorization") || "";
   if (!auth.startsWith("Bearer ")) throw new HttpHata(401, "Oturum gerekli.");
@@ -155,6 +164,7 @@ async function jwtDogrula(env, istek) {
   if (!r.ok) throw new HttpHata(401, "Oturum geçersiz veya süresi dolmuş.");
   const u = await r.json();
   if (!u?.id || !UUID_RE.test(u.id)) throw new HttpHata(401, "Oturum geçersiz.");
+  if (aal2Eksik(u, auth.slice(7))) throw new HttpHata(403, "İki aşamalı doğrulama kodunu girerek oturumu tamamla.");
   return u.id;
 }
 
@@ -163,7 +173,7 @@ async function rpc(env, ad, args) {
     method: "POST",
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY),
       "Content-Type": "application/json",
     },
     body: JSON.stringify(args),
@@ -325,6 +335,233 @@ async function sil(env, uid, g) {
 }
 
 
+/* ------------------------------ paylaşım bağlantıları (D1) ------------------------------
+ * Bağlantılar, bağlantı klasörleri ve ayarı D1 `icerik` veritabanında; dosyanın kendisi (r2_arsiv) ve yetkiler Supabase'te.
+ * Kurallar Supabase'teki r2_baglanti_* işlevlerinin aynısıdır. İlk kullanımda eski kayıtlar bir kez kopyalanır. */
+const BG_SEMA = [
+  "CREATE TABLE IF NOT EXISTS r2_baglantilari (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, dosya_id TEXT, dosya_ad TEXT NOT NULL, slug TEXT NOT NULL UNIQUE, ad TEXT NOT NULL, aciklama TEXT, bitis TEXT, iptal INTEGER NOT NULL DEFAULT 0, indirme_sayisi INTEGER NOT NULL DEFAULT 0, son_indirme TEXT, klasor TEXT, created_at TEXT NOT NULL, updated_at TEXT)",
+  "CREATE INDEX IF NOT EXISTS r2_baglantilari_uye ON r2_baglantilari (user_id, created_at)",
+  "CREATE TABLE IF NOT EXISTS r2_baglanti_klasorleri (user_id TEXT NOT NULL, yol TEXT NOT NULL, PRIMARY KEY (user_id, yol))",
+  "CREATE TABLE IF NOT EXISTS r2_baglanti_ayar (id INTEGER PRIMARY KEY CHECK (id = 1), alan_adlari TEXT NOT NULL, varsayilan_gecerlilik TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS baglanti_durum (ad TEXT PRIMARY KEY, zaman TEXT)",
+];
+const BG_AYAR = { alan_adlari: [{ ad: "github.io (ana site)", url: "https://abdullah-eymen-asru.github.io", aktif: true }, { ad: "pages.dev (yedek)", url: "https://abdullah-eymen-asru.pages.dev", aktif: true }], varsayilan_gecerlilik: "7g" };
+const BG_SUTUN = ["id", "user_id", "dosya_id", "dosya_ad", "slug", "ad", "aciklama", "bitis", "iptal", "indirme_sayisi", "son_indirme", "klasor", "created_at", "updated_at"];
+const BG_OKUMA = new Set(["ayar_oku", "listele", "klasor_listele", "yedek"]);
+
+async function bgSb(env, yol) {
+  const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${yol}`, { headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY) } });
+  if (!r.ok) throw new HttpHata(502, "Veritabanı okunamadı; biraz sonra tekrar dene.");
+  return r.json();
+}
+const bgEkleSql = (cakisma) => `INSERT OR ${cakisma} INTO r2_baglantilari (${BG_SUTUN.join(", ")}) SELECT ${BG_SUTUN.map((s) => `json_extract(value,'$.${s}')`).join(", ")} FROM json_each(?)`;
+const bgSatir = (s) => Object.fromEntries(BG_SUTUN.map((k) => [k, k === "iptal" ? (s.iptal ? 1 : 0) : k === "indirme_sayisi" ? Number(s.indirme_sayisi) || 0 : s[k] ?? null]));
+
+const bgHazirDb = new WeakSet();
+async function bgDb(env) {
+  const db = env.ICERIK_DB;
+  if (!db) throw new HttpHata(503, "Bağlantılar şu an kullanılamıyor (ICERIK_DB bağlantısı eksik).");
+  if (bgHazirDb.has(db)) return db;
+  await db.batch(BG_SEMA.map((q) => db.prepare(q)));
+  if (!(await db.prepare("SELECT 1 AS v FROM baglanti_durum WHERE ad = 'tasindi'").first())) {
+    const hepsi = async (tablo, secim, sira) => { const l = []; for (let i = 0; ; i += 1000) { const p = await bgSb(env, `${tablo}?select=${secim}&order=${sira}&limit=1000&offset=${i}`); l.push(...p); if (p.length < 1000) return l; } };
+    const baglantilar = await hepsi("r2_baglantilari", BG_SUTUN.join(","), "id");
+    const klasorler = await hepsi("r2_baglanti_klasorleri", "user_id,yol", "id");
+    const ayar = (await bgSb(env, "r2_baglanti_ayar?select=alan_adlari,varsayilan_gecerlilik"))[0];
+    const adimlar = [];
+    for (let i = 0; i < baglantilar.length; i += 200) adimlar.push(db.prepare(bgEkleSql("IGNORE")).bind(JSON.stringify(baglantilar.slice(i, i + 200).map(bgSatir))));
+    for (let i = 0; i < klasorler.length; i += 200) adimlar.push(db.prepare("INSERT OR IGNORE INTO r2_baglanti_klasorleri (user_id, yol) SELECT json_extract(value,'$.user_id'), json_extract(value,'$.yol') FROM json_each(?)").bind(JSON.stringify(klasorler.slice(i, i + 200))));
+    if (ayar) adimlar.push(db.prepare("INSERT OR IGNORE INTO r2_baglanti_ayar (id, alan_adlari, varsayilan_gecerlilik) VALUES (1, ?, ?)").bind(JSON.stringify(ayar.alan_adlari), ayar.varsayilan_gecerlilik));
+    adimlar.push(db.prepare("INSERT OR IGNORE INTO baglanti_durum (ad, zaman) VALUES ('tasindi', ?)").bind(new Date().toISOString()));
+    await db.batch(adimlar);
+  }
+  bgHazirDb.add(db);
+  return db;
+}
+async function bgAyarOku(db) {
+  const s = await db.prepare("SELECT alan_adlari, varsayilan_gecerlilik FROM r2_baglanti_ayar WHERE id = 1").first();
+  return s ? { alan_adlari: JSON.parse(s.alan_adlari), varsayilan_gecerlilik: s.varsayilan_gecerlilik } : BG_AYAR;
+}
+const bgIn = "IN (SELECT value FROM json_each(?))";
+const bgJson = (l) => JSON.stringify([...new Set(l.filter(Boolean))]);
+/** Kimliklere göre Supabase satırları (100'erli). */
+async function bgSbIn(env, tablo, secim, idler) {
+  const l = [], temiz = [...new Set(idler.filter((x) => UUID_RE.test(String(x))))];
+  for (let i = 0; i < temiz.length; i += 100) l.push(...(await bgSb(env, `${tablo}?id=in.(${temiz.slice(i, i + 100).join(",")})&select=${secim}`)));
+  return l;
+}
+/** Herkese açık bağlantının durumu. "yok": bağlantı yok, sahibi silinmiş ya da gizli. */
+async function bgDurum(env, slug) {
+  const db = await bgDb(env);
+  const b = await db.prepare("SELECT * FROM r2_baglantilari WHERE slug = ?").bind(String(slug || "").toLowerCase()).first();
+  if (!b) return { durum: "yok" };
+  const uye = (await bgSbIn(env, "profiles", "id,full_name", [b.user_id]))[0];
+  if (!uye) { await db.prepare("DELETE FROM r2_baglantilari WHERE user_id = ?").bind(b.user_id).run(); return { durum: "yok" }; }   // hesap silinmiş: kayıtları da gider
+  if ((await rpc(env, "gizli_dosya_sahibi_mi", { p_sahip: b.user_id })) === true) return { durum: "yok" };
+  let d = null;
+  if (UUID_RE.test(b.dosya_id || "")) d = (await bgSb(env, `r2_arsiv?id=eq.${b.dosya_id}&select=ad,r2_key,mime,boyut,tur,durum,sifreli,sahip_id`))[0] || null;
+  if (d && (d.tur !== "dosya" || d.durum !== "hazir" || d.sifreli)) d = null;
+  if (d && (await rpc(env, "gizli_dosya_sahibi_mi", { p_sahip: d.sahip_id })) === true) return { durum: "yok" };
+  const durum = b.iptal ? "iptal" : b.bitis && Date.parse(b.bitis) <= Date.now() ? "doldu" : !d ? "dosya_yok" : "gecerli";
+  return { durum, b, d, sahip_ad: (uye.full_name || "").trim() || null };
+}
+async function bgBilgi(env, slug) {
+  const { durum, b, d, sahip_ad } = await bgDurum(env, slug);
+  if (durum === "yok") return { durum };
+  const ortak = { durum, ad: b.ad, bitis: b.bitis, olusturma: b.created_at };
+  return durum === "gecerli" ? { ...ortak, aciklama: b.aciklama, dosya_ad: b.dosya_ad, boyut: d.boyut, mime: d.mime, indirme_sayisi: b.indirme_sayisi, sahip_ad } : ortak;
+}
+async function bgCoz(env, slug) {
+  const { durum, b, d } = await bgDurum(env, slug);
+  if (durum !== "gecerli") return { durum };
+  await env.ICERIK_DB.prepare("UPDATE r2_baglantilari SET indirme_sayisi = indirme_sayisi + 1, son_indirme = ? WHERE id = ?").bind(new Date().toISOString(), b.id).run();
+  return { durum, r2_key: d.r2_key, ad: d.ad, mime: d.mime };
+}
+
+const bgKlasorTemizle = (p) => String(p ?? "").split("/").map((x) => x.trim()).filter(Boolean).join("/") || null;
+function bgKlasorDogrula(v) {
+  if (/[\\\u0000-\u001f\u007f]/.test(v)) throw new HttpHata(400, "Klasör adında geçersiz karakter var.");
+  if (v.split("/").length > 8) throw new HttpHata(400, "Klasör derinliği en fazla 8 olabilir.");
+}
+const bgNorm = (s) => String(s ?? "").replace(/[İIıÇçĞğÖöŞşÜüÂâÎîÛû]/g, (c) => "iiiccggoossuuaaiiuu"["İIıÇçĞğÖöŞşÜüÂâÎîÛû".indexOf(c)]).toLowerCase();
+async function bgSlugUret(db, ad) {
+  const taban = String(ad || "").toLowerCase().replace(/[çğıöşüâîûéè]/g, (c) => "cgiosuaiuee"["çğıöşüâîûéè".indexOf(c)]).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "dosya";
+  const alfa = "abcdefghjkmnpqrstuvwxyz23456789";
+  for (let i = 0; ; i++) {
+    const son = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => alfa[b % alfa.length]).join("");
+    const slug = `${taban}-${son}`;
+    if (i > 8 || !(await db.prepare("SELECT 1 AS v FROM r2_baglantilari WHERE slug = ?").bind(slug).first())) return slug;
+  }
+}
+const bgMetin = (v, en) => { const s = String(v ?? "").trim(); if (s.length > en) throw new HttpHata(400, "Metin çok uzun."); return s || null; };
+function bgBitis(v, enAzSn = 0) {
+  if (v === null || v === undefined || v === "") return null;
+  const t = Date.parse(v);
+  if (Number.isNaN(t) || t <= Date.now() + enAzSn * 1000) throw new HttpHata(400, "Bitiş zamanı gelecekte olmalı (ya da sınırsız seç).");
+  return new Date(t).toISOString();
+}
+async function bgIslem(env, istek, uid, op, g) {
+  const db = await bgDb(env);
+  const auth = istek.headers.get("Authorization");
+  const rol = (await bgSbIn(env, "profiles", "id,role", [uid]))[0]?.role;
+  const sahipMi = rol === "owner";
+  const benimki = async (id) => {
+    const b = await db.prepare("SELECT * FROM r2_baglantilari WHERE id = ?").bind(String(id || "")).first();
+    if (!b || (b.user_id !== uid && !sahipMi)) throw new HttpHata(404, "Bağlantı bulunamadı.");
+    return b;
+  };
+  const yetkiliYonetici = async () => {
+    if (sahipMi) return true;
+    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/is_admin`, { method: "POST", headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: auth, "Content-Type": "application/json" }, body: "{}" });
+    return r.ok && (await r.json()) === true;
+  };
+  switch (op) {
+    case "ayar_oku": return bgAyarOku(db);
+    case "ayar_kaydet": {
+      if (!(await yetkiliYonetici())) throw new HttpHata(403, "Yetkisiz işlem.");
+      const l = g.p_alan_adlari, v = g.p_varsayilan || "7g";
+      if (!Array.isArray(l) || l.length < 1 || l.length > 8) throw new HttpHata(400, "En az 1, en çok 8 alan adı olmalı.");
+      for (const o of l) {
+        if (!/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{2,5})?$/.test(o?.url || "")) throw new HttpHata(400, `Alan adı https:// ile başlamalı ve yol içermemeli: ${o?.url || "(boş)"}`);
+        if (!o.ad || String(o.ad).length > 60) throw new HttpHata(400, "Her alan adının kısa bir adı olmalı (1-60 karakter).");
+      }
+      if (!["1s", "1g", "7g", "30g", "1y", "sinirsiz"].includes(v)) throw new HttpHata(400, "Geçersiz geçerlilik süresi.");
+      await db.prepare("INSERT OR REPLACE INTO r2_baglanti_ayar (id, alan_adlari, varsayilan_gecerlilik) VALUES (1, ?, ?)").bind(JSON.stringify(l.map((o) => ({ ad: String(o.ad), url: o.url, aktif: o.aktif !== false }))), v).run();
+      return null;
+    }
+    case "listele": {
+      const { results } = sahipMi ? await db.prepare("SELECT * FROM r2_baglantilari ORDER BY created_at DESC LIMIT 5000").all() : await db.prepare("SELECT * FROM r2_baglantilari WHERE user_id = ? ORDER BY created_at DESC LIMIT 5000").bind(uid).all();
+      const uyeler = new Map((await bgSbIn(env, "profiles", "id,full_name", results.map((b) => b.user_id))).map((p) => [p.id, p.full_name]));
+      const silinmis = results.filter((b) => !uyeler.has(b.user_id)).map((b) => b.user_id);
+      if (silinmis.length) await db.prepare(`DELETE FROM r2_baglantilari WHERE user_id ${bgIn}`).bind(bgJson(silinmis)).run();
+      const dosyalar = new Set((await bgSbIn(env, "r2_arsiv", "id", results.map((b) => b.dosya_id))).map((d) => d.id));
+      const ara = bgNorm(String(g.p_ara || "").trim());
+      return results.filter((b) => uyeler.has(b.user_id)).filter((b) => !ara || [b.ad, b.aciklama, b.dosya_ad, b.klasor, b.slug, sahipMi ? uyeler.get(b.user_id) : ""].some((x) => bgNorm(x).includes(ara))).slice(0, 1000).map((b) => {
+        const dosyaId = dosyalar.has(b.dosya_id) ? b.dosya_id : null;
+        return { id: b.id, slug: b.slug, ad: b.ad, aciklama: b.aciklama, dosya_id: dosyaId, dosya_ad: b.dosya_ad, bitis: b.bitis, iptal: !!b.iptal, durum: b.iptal ? "iptal" : !dosyaId ? "dosya_yok" : b.bitis && Date.parse(b.bitis) <= Date.now() ? "doldu" : "aktif", indirme_sayisi: b.indirme_sayisi, son_indirme: b.son_indirme, created_at: b.created_at, sahip_ad: b.user_id === uid ? null : (uyeler.get(b.user_id) || "").trim() || "(adsız üye)", benim: b.user_id === uid, klasor: b.klasor };
+      });
+    }
+    case "olustur": {
+      if (!UUID_RE.test(g.p_dosya_id || "")) throw new HttpHata(404, "Dosya bulunamadı ya da henüz hazır değil.");
+      const d = (await bgSb(env, `r2_arsiv?id=eq.${g.p_dosya_id}&select=id,ad,tur,durum,sifreli`))[0];
+      if (!d || d.tur !== "dosya" || d.durum !== "hazir") throw new HttpHata(404, "Dosya bulunamadı ya da henüz hazır değil.");
+      if (d.sifreli) throw new HttpHata(409, "Uçtan uca şifreli dosyalar herkese açık bağlantıyla paylaşılamaz (anahtar yalnızca seçtiğin kişilerdedir).");
+      if (!sahipMi && (await rpc(env, "r2_arsiv_yetkisi", { p_uid: uid, p_islem: "oku" })) !== true && (await rpc(env, "r2_arsiv_yetkisi", { p_uid: uid, p_islem: "yukle" })) !== true) throw new HttpHata(403, "Arşiv erişimin yok.");
+      const ad = bgMetin(g.p_ad, 300) || d.ad, id = crypto.randomUUID(), slug = await bgSlugUret(db, ad), simdi = new Date().toISOString();
+      await db.prepare(bgEkleSql("ABORT")).bind(JSON.stringify([bgSatir({ id, user_id: uid, dosya_id: d.id, dosya_ad: d.ad, slug, ad, aciklama: bgMetin(g.p_aciklama, 2000), bitis: bgBitis(g.p_bitis, 30), created_at: simdi, updated_at: simdi })])).run();
+      return [{ id, slug }];
+    }
+    case "guncelle": {
+      const b = await benimki(g.p_id), ad = bgMetin(g.p_ad, 300);
+      if (!ad) throw new HttpHata(400, "Ad boş olamaz.");
+      await db.prepare("UPDATE r2_baglantilari SET ad = ?, aciklama = ?, bitis = ?, iptal = ?, updated_at = ? WHERE id = ?").bind(ad, bgMetin(g.p_aciklama, 2000), g.p_bitis_degistir ? bgBitis(g.p_bitis) : b.bitis, (g.p_iptal ?? !!b.iptal) ? 1 : 0, new Date().toISOString(), b.id).run();
+      return null;
+    }
+    case "sifirla": {
+      const b = await benimki(g.p_id), slug = await bgSlugUret(db, b.ad);
+      await db.prepare("UPDATE r2_baglantilari SET slug = ?, updated_at = ? WHERE id = ?").bind(slug, new Date().toISOString(), b.id).run();
+      return slug;
+    }
+    case "sil": { const b = await benimki(g.p_id); await db.prepare("DELETE FROM r2_baglantilari WHERE id = ?").bind(b.id).run(); return null; }
+    case "tasi": {
+      const b = await benimki(g.p_id), v = bgKlasorTemizle(g.p_klasor);
+      const adimlar = [db.prepare("UPDATE r2_baglantilari SET klasor = ?, updated_at = ? WHERE id = ?").bind(v, new Date().toISOString(), b.id)];
+      if (v) { bgKlasorDogrula(v); if (b.user_id === uid) adimlar.push(db.prepare("INSERT OR IGNORE INTO r2_baglanti_klasorleri (user_id, yol) VALUES (?, ?)").bind(uid, v)); }
+      await db.batch(adimlar);
+      return null;
+    }
+    case "klasor_ekle": {
+      const v = bgKlasorTemizle(g.p_yol);
+      if (!v) throw new HttpHata(400, "Klasör adı boş olamaz.");
+      bgKlasorDogrula(v);
+      await db.prepare("INSERT OR IGNORE INTO r2_baglanti_klasorleri (user_id, yol) VALUES (?, ?)").bind(uid, v).run();
+      return v;
+    }
+    case "klasor_listele": {
+      const { results } = await db.prepare("SELECT yol FROM r2_baglanti_klasorleri WHERE user_id = ?1 UNION SELECT klasor FROM r2_baglantilari WHERE user_id = ?1 AND klasor IS NOT NULL ORDER BY 1").bind(uid).all();
+      return results;
+    }
+    case "klasor_sil": {
+      const v = bgKlasorTemizle(g.p_yol);
+      if (!v) throw new HttpHata(404, "Klasör bulunamadı.");
+      const ust = v.split("/").slice(0, -1).join("/") || null;
+      const alt = (s) => s === v || String(s).startsWith(`${v}/`);
+      const { results: bag } = await db.prepare("SELECT id, klasor FROM r2_baglantilari WHERE user_id = ? AND klasor IS NOT NULL").bind(uid).all();
+      const { results: kl } = await db.prepare("SELECT yol FROM r2_baglanti_klasorleri WHERE user_id = ?").bind(uid).all();
+      const etkilenen = bag.filter((b) => alt(b.klasor)), silinecek = kl.map((k) => k.yol).filter(alt);
+      const adimlar = [db.prepare(`DELETE FROM r2_baglanti_klasorleri WHERE user_id = ? AND yol ${bgIn}`).bind(uid, JSON.stringify(silinecek))];
+      if (g.p_baglantilari_sil) adimlar.push(db.prepare(`DELETE FROM r2_baglantilari WHERE id ${bgIn}`).bind(JSON.stringify(etkilenen.map((b) => b.id))));
+      else {
+        const yeni = (yol) => (yol === v ? ust : [ust, yol.slice(v.length + 1)].filter(Boolean).join("/"));
+        adimlar.push(db.prepare("UPDATE r2_baglantilari SET klasor = json_extract(j.value,'$[1]') FROM json_each(?) AS j WHERE r2_baglantilari.id = json_extract(j.value,'$[0]')").bind(JSON.stringify(etkilenen.map((b) => [b.id, yeni(b.klasor)]))));
+        adimlar.push(db.prepare("INSERT OR IGNORE INTO r2_baglanti_klasorleri (user_id, yol) SELECT ?, value FROM json_each(?) WHERE true").bind(uid, JSON.stringify(silinecek.filter((s) => s !== v).map(yeni))));
+      }
+      await db.batch(adimlar);
+      return etkilenen.length;
+    }
+    /* Sistem yedeği: yalnız Site Sahibi. */
+    case "yedek": {
+      if (!sahipMi) throw new HttpHata(403, "Yalnız Site Sahibi.");
+      const { results: baglantilar } = await db.prepare("SELECT * FROM r2_baglantilari ORDER BY id").all();
+      const { results: klasorler } = await db.prepare("SELECT user_id, yol FROM r2_baglanti_klasorleri ORDER BY user_id, yol").all();
+      return { r2_baglantilari: baglantilar.map((b) => ({ ...b, iptal: !!b.iptal })), r2_baglanti_klasorleri: klasorler, r2_baglanti_ayar: [{ id: true, ...(await bgAyarOku(db)) }] };
+    }
+    case "geri_yukle": {
+      if (!sahipMi) throw new HttpHata(403, "Yalnız Site Sahibi.");
+      const l = (Array.isArray(g.satirlar) ? g.satirlar : []).slice(0, 5000);
+      let eklenen = 0;
+      if (g.tablo === "r2_baglantilari") {
+        const temiz = l.filter((s) => UUID_RE.test(s?.id || "") && UUID_RE.test(s.user_id || "") && /^[a-z0-9-]{6,80}$/.test(s.slug || "") && s.ad && s.dosya_ad && s.created_at).map(bgSatir);
+        for (let i = 0; i < temiz.length; i += 200) eklenen += (await db.prepare(bgEkleSql("IGNORE")).bind(JSON.stringify(temiz.slice(i, i + 200))).run()).meta?.changes || 0;
+      } else if (g.tablo === "r2_baglanti_klasorleri") {
+        for (const s of l) if (UUID_RE.test(s?.user_id || "") && bgKlasorTemizle(s.yol)) eklenen += (await db.prepare("INSERT OR IGNORE INTO r2_baglanti_klasorleri (user_id, yol) VALUES (?, ?)").bind(s.user_id, bgKlasorTemizle(s.yol)).run()).meta?.changes || 0;
+      } else throw new HttpHata(400, "Bilinmeyen tablo.");
+      return { eklenen, atlanan: l.length - eklenen };
+    }
+    default: throw new HttpHata(404, "Bulunamadı.");
+  }
+}
+
 /* ------------------- HERKESE AÇIK BAĞLANTI: GET /d/<slug> (0123) -------------------
  * Oturum/Origin GEREKMEZ (bağlantıyı alan herkes açar). Geçerlilik (süre/iptal/dosya) her tıklamada DB'den doğrulanır; geçerliyse kısa ömürlü imzalı
  * R2 adresine 302 verilir (dosya baytı Worker'dan geçmez). Her açılış R2 Class B kotasına sayılır; kota dolarsa dosya verilmez. */
@@ -351,7 +588,7 @@ async function herkeseAcikBaglanti(env, istek) {
   /* 1) VARSAYILAN: bilgi sayfası (sayaç artmaz, R2 kotası harcanmaz). Dosya ayrıntıları + İndir düğmesi. */
   if (!dogrudan) {
     let b;
-    try { b = (await rpc(env, "r2_baglanti_bilgi", { p_slug: slug }))?.[0]; } catch { return sayfa(502, "Geçici sorun", "Bağlantı şu an doğrulanamadı. Biraz sonra tekrar dene."); }
+    try { b = await bgBilgi(env, slug); } catch { return sayfa(502, "Geçici sorun", "Bağlantı şu an doğrulanamadı. Biraz sonra tekrar dene."); }
     if (!b || b.durum === "yok") return sayfa(404, "Bağlantı bulunamadı", "Bu paylaşım bağlantısı yok ya da silinmiş.");
     if (b.durum === "doldu") return sayfa(410, "Bağlantının süresi doldu", `“${htmlKac(b.ad)}” paylaşımının geçerlilik süresi bitti. Dosyayı sana gönderen kişiden yeni bir bağlantı iste.`);
     if (b.durum === "iptal") return sayfa(410, "Bağlantı iptal edildi", `“${htmlKac(b.ad)}” paylaşımı sahibi tarafından kapatıldı.`);
@@ -369,7 +606,7 @@ async function herkeseAcikBaglanti(env, istek) {
 
   /* 2) İNDİRME / ÖNİZLEME: geçerliliği DB doğrular, sayaç artar, kısa ömürlü imzalı R2 adresine 302. */
   let satir;
-  try { satir = (await rpc(env, "r2_baglanti_coz", { p_slug: slug }))?.[0]; } catch { return sayfa(502, "Geçici sorun", "Bağlantı şu an doğrulanamadı. Biraz sonra tekrar dene."); }
+  try { satir = await bgCoz(env, slug); } catch { return sayfa(502, "Geçici sorun", "Bağlantı şu an doğrulanamadı. Biraz sonra tekrar dene."); }
   if (!satir || satir.durum === "yok") return sayfa(404, "Bağlantı bulunamadı", "Bu paylaşım bağlantısı yok ya da silinmiş.");
   if (satir.durum === "doldu") return sayfa(410, "Bağlantının süresi doldu", "Bu paylaşım bağlantısının geçerlilik süresi bitti. Dosyayı sana gönderen kişiden yeni bir bağlantı iste.");
   if (satir.durum === "iptal") return sayfa(410, "Bağlantı iptal edildi", "Bu paylaşım bağlantısı sahibi tarafından kapatıldı.");
@@ -467,17 +704,40 @@ async function pfYetki(env, uid, alan) {
   const ok = await rpc(env, alan === "cv" ? "cv_yetkili_uid" : "profil_yetkili_uid", { p_uid: uid });
   if (ok !== true) throw new HttpHata(403, "Bu işlem için yetkin yok.");
 }
+/* Herkese açık dosya kararı D1'deki kayıtlardan (veri-api-worker ile AYNI `icerik` veritabanı). ICERIK_DB yoksa ya da kayıtlar henüz
+ * D1'e kopyalanmadıysa Supabase işlevine sorulur; 0217 o işlevleri kapattığı için eski (bayat) kayıtlarla dosya sunulmaz. */
+async function pfD1Hazir(env) {
+  if (!env.ICERIK_DB) return false;
+  try { return !!(await env.ICERIK_DB.prepare("SELECT 1 AS v FROM profil_durum WHERE ad = 'tasindi'").first()); }
+  catch (h) { if (/no such table/i.test(String(h?.message))) return false; throw h; }
+}
+const pfJson = (m) => { try { return JSON.parse(m) || {}; } catch { return {}; } };
+const pfAyarD1 = async (env, ad) => pfJson((await env.ICERIK_DB.prepare("SELECT veri FROM profil_ayar_d1 WHERE ad = ?").bind(ad).first())?.veri);
+async function pfCvCoz(env) {
+  if (!(await pfD1Hazir(env))) return (await rpc(env, "cv_dosya_coz", {}))?.[0];
+  const c = await pfAyarD1(env, "cv");
+  return c.kaynak === "r2" && c.r2_durum === "public" && c.r2_ad ? { anahtar: `public/cv/${c.r2_ad}`, ad: c.r2_ad } : null;
+}
+async function pfDosyaCoz(env, kayit, ad) {
+  if (!(await pfD1Hazir(env))) return (await rpc(env, "profil_dosya_coz", { p_kayit: kayit, p_ad: ad })) || "";
+  const k = await env.ICERIK_DB.prepare("SELECT veri FROM profil_kayitlari WHERE id = ? AND tur = 'oge' AND bolum = 'belgeler' AND is_public = 1").bind(kayit).first();
+  if (!k) return "";
+  const a = await pfAyarD1(env, "profil"), veri = pfJson(k.veri);
+  if (a.sayfa_acik !== true || a.belgeler_acik !== true || !(veri.dosyalar || []).some((d) => d?.ad === ad)) return "";
+  if (veri.klasor && !(await env.ICERIK_DB.prepare("SELECT 1 AS v FROM profil_kayitlari WHERE id = ? AND tur = 'klasor' AND is_public = 1").bind(veri.klasor).first())) return "";
+  return `public/profil/belgeler/${kayit}/${ad}`;
+}
 async function pfHerkeseAcik(env, istek, yol) {
   const u = new URL(istek.url), origin = istek.headers.get("Origin") || "";
   const cors = IZINLI_ORIGINLER.has(origin) ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {};
   const yok = (d, m) => new Response(m, { status: d, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store, must-revalidate", "X-Robots-Tag": "noindex, nofollow", ...cors } });
   let anahtar = "", ad = "";
   try {
-    if (yol === "/cv") { const r = (await rpc(env, "cv_dosya_coz", {}))?.[0]; anahtar = r?.anahtar || ""; ad = r?.ad || ""; }
+    if (yol === "/cv") { const r = await pfCvCoz(env); anahtar = r?.anahtar || ""; ad = r?.ad || ""; }
     else {
       const [kayit, dosya] = yol.slice(3).split("/").map((x) => { try { return decodeURIComponent(x); } catch { return ""; } });
       if (!PF_ID_RE.test(kayit || "") || !PF_AD_RE.test(dosya || "")) return yok(404, "Bulunamadı.");
-      anahtar = (await rpc(env, "profil_dosya_coz", { p_kayit: kayit, p_ad: dosya })) || ""; ad = dosya;
+      anahtar = await pfDosyaCoz(env, kayit, dosya); ad = dosya;
     }
   } catch { return yok(502, "Geçici sorun."); }
   if (!anahtar) return yok(404, "Bulunamadı.");
@@ -615,6 +875,8 @@ const ASIL_ISLEYICI = {
       if (!ct.includes("application/json")) throw new HttpHata(415, "JSON bekleniyor.");
       const govde = await istek.json().catch(() => { throw new HttpHata(400, "Geçersiz JSON."); });
 
+      if (yol.startsWith("/baglanti/")) return json({ veri: await bgIslem(env, istek, uid, yol.slice(10), govde || {}) }, 200, origin);
+
       switch (yol) {
         case "/yukle-baslat": return json(await yukleBaslat(env, uid, govde), 200, origin);
         case "/yukle-bitir":  return json(await yukleBitir(env, uid, govde), 200, origin);
@@ -651,13 +913,13 @@ const WK_SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
 const WK_SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
 const WK_TTL_MS = 30000;
 let wkDurum = { t: 0, kapali: false };
-async function wkKapaliMi() {
+async function wkKapaliMi(env) {
   if (Date.now() - wkDurum.t < WK_TTL_MS) return wkDurum.kapali;
   try {
     const kontrol = new AbortController();
     const zamanAsimi = setTimeout(() => kontrol.abort(), 1500);
     const r = await fetch(`${WK_SB_URL}/rest/v1/worker_anahtarlari?ad=eq.${WK_AD}&select=acik`, {
-      headers: { apikey: WK_SB_ANON, Authorization: `Bearer ${WK_SB_ANON}` },
+      headers: { apikey: env?.SUPABASE_ANON_KEY || WK_SB_ANON, ...sbYetki(env?.SUPABASE_ANON_KEY || WK_SB_ANON) },
       signal: kontrol.signal,
     });
     clearTimeout(zamanAsimi);
@@ -696,7 +958,9 @@ function wkHizAsildiMi(istek) {
 const kmYol = (istek) => new URL(istek.url).pathname.replace(/\/+$/, "");
 async function kmAlan(istek) {
   if (istek.method !== "POST") return null;
-  return ["/indir", "/ozel-indir", "/profil/indir", "/profil/klasorler"].includes(kmYol(istek)) ? null : "dosyalar";
+  const yol = kmYol(istek);
+  if (yol.startsWith("/baglanti/")) return BG_OKUMA.has(yol.slice(10)) ? null : "yonetim";   // Supabase'teki bağlantı tablolarının kilit alanı
+  return ["/indir", "/ozel-indir", "/profil/indir", "/profil/klasorler"].includes(yol) ? null : "dosyalar";
 }
 // KİLİT MODU (migration 0203): yazma isteklerinde Supabase'e "bu kullanıcı için kilitli mi?" diye sorulur.
 // Site Sahibi hiçbir zaman engellenmez. İşlev yoksa/ulaşılamazsa istek normal yetki denetimine bırakılır.
@@ -735,13 +999,13 @@ export default {
     if (istek.method === "GET" && new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik") {
       const origin = istek.headers.get("Origin") || "";
       const secretlar = {};
-      for (const ad of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'ACCOUNT_ID', 'BUCKET_NAME', 'E2EE_KASA_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) secretlar[ad] = !!env[ad];
-      return new Response(JSON.stringify({ ok: true, ad: "r2-arsiv-worker", kapali: await wkKapaliMi(), secretlar }), {
+      for (const ad of ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'ACCOUNT_ID', 'BUCKET_NAME', 'E2EE_KASA_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'ICERIK_DB']) secretlar[ad] = !!env[ad];
+      return new Response(JSON.stringify({ ok: true, ad: "r2-arsiv-worker", kapali: await wkKapaliMi(env), secretlar }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },
       });
     }
-    if (istek.method !== "OPTIONS" && (await wkKapaliMi())) {
+    if (istek.method !== "OPTIONS" && (await wkKapaliMi(env))) {
       const origin = istek.headers.get("Origin") || "";
       return new Response(JSON.stringify({ error: "Bu servis geçici olarak kapatıldı.", kapali: true }), {
         status: 503,

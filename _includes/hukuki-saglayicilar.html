@@ -1,0 +1,25 @@
+{%- comment -%} Sağlayıcı ve aktarım tablosu: veri _data/hukuki.yml'den gelir. KVKK, Açık Rıza ve Gizlilik metinlerinde aynen kullanılır. {%- endcomment -%}
+{%- assign h = site.data.hukuki -%}
+<div class="tablo-kaydir">
+<table>
+  <thead><tr><th>Sağlayıcı</th><th>Hizmet</th><th>Aktarılan veri</th><th>Konum</th><th>Ne zaman</th><th>KVKK standart sözleşmesi</th></tr></thead>
+  <tbody>
+  {%- for s in h.saglayicilar %}
+    <tr>
+      <td><a href="{{ s.gizlilik }}" target="_blank" rel="noopener noreferrer">{{ s.ad }}</a></td>
+      <td>{{ s.hizmet }}</td>
+      <td>{{ s.veri }}</td>
+      <td>{% if s.konum == "veritabani" %}{{ h.veritabani_konumu }}{% else %}{{ s.konum }}{% endif %}</td>
+      <td>{{ s.ne_zaman }}</td>
+      <td>{% if s.standart_sozlesme %}İmzalandı, {{ s.bildirim_tarihi }} tarihinde Kurum'a bildirildi{% else %}Henüz yok{% endif %}</td>
+    </tr>
+  {%- endfor %}
+  </tbody>
+</table>
+</div>
+<p><strong>Tarayıcınızın doğrudan bağlandığı servisler</strong> (sitemiz bu isteklere hesap bilginizi eklemez; servis IP adresinizi ve istediğiniz içeriği görür):</p>
+<ul>
+{%- for d in h.dogrudan %}
+  <li>{{ d }}</li>
+{%- endfor %}
+</ul>

@@ -1,0 +1,42 @@
+/* sistem-yedek-worker: akademik PDF'ler D1'e göre korunuyor/temizleniyor mu?  node scripts/test/akademik-temizlik-testi.mjs */
+import { DatabaseSync } from "node:sqlite";
+import assert from "node:assert/strict";
+const W = (await import("../../cloudflare%20worker/sistem-yedek-worker/worker.js")).default;
+const A = await import("../../cloudflare%20worker/akademik-kutuphane-worker/d1.js");
+const U = "00000000-0000-4000-8000-000000000002", S = "00000000-0000-4000-8000-000000000001";
+const ham = new DatabaseSync(":memory:");
+const d1 = { prepare: (sql) => { const h = (a) => ({ bind: (...x) => h(x), all: async () => ({ results: ham.prepare(sql).all(...a) }), first: async () => ham.prepare(sql).get(...a) ?? null, run: async () => ham.prepare(sql).run(...a), calistir: () => ham.prepare(sql).run(...a) }); return h([]); }, batch: async (l) => { for (const i of l) i.calistir(); } };
+for (const q of [...A.SEMA_AKADEMIK, "CREATE TABLE akademik_durum (ad TEXT PRIMARY KEY, deger TEXT)"]) ham.exec(q);
+const yeniPdf = `akademik-kutuphane/users/${U}/yeni.pdf`, yetim = `akademik-kutuphane/users/${U}/yetim.pdf`;
+ham.prepare("INSERT INTO akademik_kaynaklar (id, user_id, baslik, pdf_r2_yolu, olusturma_tarihi, guncelleme_tarihi) VALUES ('k1', ?, 'B', ?, 'z', 'z')").run(U, yeniPdf);
+ham.prepare("INSERT INTO akademik_notlar (id, kaynak_id, user_id, created_at, updated_at) VALUES ('n1','k1',?, 'z','z')").run(U);
+const r2 = new Set([yeniPdf, yetim]);
+const kova = { list: async ({ prefix = "" } = {}) => ({ objects: [...r2].filter((k) => k.startsWith(prefix)).map((key) => ({ key, size: 1, uploaded: new Date(0) })), delimitedPrefixes: [], truncated: false }), delete: async (l) => [l].flat().forEach((k) => r2.delete(k)), head: async (k) => (r2.has(k) ? {} : null), put: async (k) => r2.add(k) };
+const yanit = (g, s = 200) => new Response(JSON.stringify(g), { status: s });
+globalThis.fetch = async (url) => {
+  const yol = new URL(url).pathname;
+  if (yol.endsWith("/worker_anahtarlari")) return yanit([]);
+  if (yol.endsWith("/rpc/is_owner")) return yanit(true);
+  if (yol.endsWith("/rpc/kilit_engeli")) return yanit(false);
+  if (yol === "/auth/v1/user") return yanit({ id: U });
+  if (yol.endsWith("/rpc/sistem_r2_bilinmeyenleri")) return yanit([yeniPdf, yetim]);      // Supabase yeni PDF'i BİLMEZ
+  if (yol.endsWith("/rpc/uye_r2_yukleme_izinli_mi")) return yanit(false);
+  if (yol.includes("/rpc/")) return yanit({});
+  return yanit([]);
+};
+let ip = 0;
+const cagir = async (env, yol, govde) => { const r = await W.fetch(new Request("https://w.test" + yol, { method: govde ? "POST" : "GET", headers: { Origin: "http://localhost:4000", Authorization: "Bearer x", "CF-Connecting-IP": String(ip++), ...(govde ? { "Content-Length": String(JSON.stringify(govde).length) } : {}) }, body: govde ? JSON.stringify(govde) : undefined }), env, { waitUntil() {} }); return { d: r.status, j: await r.json() }; };
+const env = { SUPABASE_URL: "https://s.test", SUPABASE_ANON_KEY: "eyJa", AKADEMIK_BUCKET: kova };
+let y = (await W.fetch(new Request("https://w.test/saglik"), env)).status; assert.ok(y < 500);
+const TARA = "/r2/hayalet-tara", SIL = "/r2/sil", TEMIZLE = "/uye-temizle", GEZ = "/r2/gezgin";
+let r = await cagir(env, `${TARA}?b=akademik`); assert.equal(r.d, 500, JSON.stringify(r.j)); console.log("✓ ICERIK_DB yoksa akademik tarama yapılmaz");
+r = await cagir(env, SIL, { kaynak: "akademik", anahtarlar: [yetim] }); assert.equal(r.d, 500); assert.equal(r2.size, 2); console.log("✓ ICERIK_DB yoksa akademik dosya silinmez");
+env.ICERIK_DB = d1;
+r = await cagir(env, `${TARA}?b=akademik`); assert.deepEqual(r.j.hayalet.map((x) => x.anahtar), [yeniPdf, yetim]); console.log("✓ D1 taşınmadan önce Supabase geçerli");
+ham.exec("INSERT INTO akademik_durum VALUES ('tasindi','{}')");
+r = await cagir(env, `${TARA}?b=akademik`); assert.deepEqual(r.j.hayalet.map((x) => x.anahtar), [yetim], JSON.stringify(r.j)); console.log("✓ yeni PDF yetim sayılmaz, gerçek yetim bulunur");
+r = await cagir(env, `${GEZ}?b=akademik&o=`); assert.deepEqual(r.j.nesneler.map((x) => [x.anahtar === yeniPdf, x.kayitli]), [[true, true], [false, false]], JSON.stringify(r.j)); console.log("✓ gezgin D1 kaydını gösterir");
+r = await cagir(env, TEMIZLE, { hedef: U, kapsam: { arsiv: false, notek: false, akademik: true }, akademik_d1: { pdf: true, listeler: false, notlar: false, icerik: false } });
+assert.equal(r.d, 200, JSON.stringify(r.j)); assert.equal(r2.size, 0); assert.equal(ham.prepare("SELECT pdf_r2_yolu AS p FROM akademik_kaynaklar").get().p, null); assert.equal(ham.prepare("SELECT COUNT(*) AS n FROM akademik_notlar").get().n, 1); console.log("✓ kısmi silme: PDF gider, not kalır");
+await cagir(env, TEMIZLE, { hedef: U, kapsam: { arsiv: false, notek: false, akademik: true }, akademik_d1: { pdf: true, listeler: true, notlar: true, icerik: true } });
+for (const t of ["akademik_kaynaklar", "akademik_notlar"]) assert.equal(ham.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n, 0); console.log("✓ tam silme: tüm kayıtlar gider");

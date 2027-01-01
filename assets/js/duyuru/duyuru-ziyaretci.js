@@ -9,7 +9,7 @@
   "use strict";
   var SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
   // Public anon anahtar (gatekeeper.js / supabase-client.js ile AYNI; gizli değildir, RLS korur). RPC yalnızca YAYINDAKİ duyuruları döndürür.
-  var SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
+  var SB_ANON = ((typeof document !== "undefined" && document.querySelector('meta[name="aea-sb-key"]')) || {}).content || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
   var yol = location.pathname || "/";
   if (/^\/panel(\/|$)/.test(yol)) return;
 
@@ -23,7 +23,7 @@
     var c = oku(); if (c) return Promise.resolve(c);
     var k = new AbortController(), z = setTimeout(function () { k.abort(); }, 4000);
     return fetch(SB_URL + "/rest/v1/rpc/aktif_duyurular", { method: "POST", signal: k.signal, credentials: "omit",
-      headers: { apikey: SB_ANON, Authorization: "Bearer " + SB_ANON, "Content-Type": "application/json" }, body: JSON.stringify({ p_hedef: "ziyaretci" }) })
+      headers: { apikey: SB_ANON, ...(SB_ANON.indexOf("eyJ") === 0 ? { Authorization: "Bearer " + SB_ANON } : {}), "Content-Type": "application/json" }, body: JSON.stringify({ p_hedef: "ziyaretci" }) })
       .then(function (r) { clearTimeout(z); return r.ok ? r.json() : []; }).then(function (v) { if (!Array.isArray(v)) v = []; yaz(v); return v; })
       .catch(function () { clearTimeout(z); return []; });
   }

@@ -1,16 +1,13 @@
 /*
  * assets/js/profil/depo.js — Profil sekmesinin DEPOLAMA katmanı (yalnızca yönetim paneli kullanır).   [0194: GitHub'a SIFIR yazım]
- *   • Metinler (başlık/açıklama/tarih…), görünürlük (sayfa/bölüm/klasör/kayıt) ve ayarlar → Supabase (profil_kayitlari.is_public, profil_ayar).
+ *   • Metinler (başlık/açıklama/tarih…), görünürlük (sayfa/bölüm/klasör/kayıt) ve ayarlar → Cloudflare D1 (core/profil-api.js).
  *   • Dosyalar → Cloudflare R2 (mevcut kova, r2-arsiv-worker): herkese açık = public/profil/<kayit>/<ad>, gizli = private/profil/<kayit>/<ad>.
  *   • Herkese açık → gizli: dosya private/ önekine TAŞINIR, eski public/ anahtarı ANINDA silinir (eski link 404). Silinen kayıtta R2'dan da silinir.
  * Bellek modeli yönetim.js ile aynı kalır: kayıt.gizli = !is_public.   CSP: innerHTML yok.
  */
-import { supabase } from "../core/supabase-client.js";
+import { profilOku, profilYaz } from "../core/profil-api.js";
 import { worker } from "../r2-arsiv/ortak.js";
 import { R2_WORKER, BOLUMLER, VARSAYILAN_AYAR } from "./ortak.js";
-
-const TABLO = "profil_kayitlari", AYAR = "profil_ayar";
-const sbHata = (e) => { if (e) throw new Error(e.message || "Veritabanı hatası."); };
 
 /* ------------------------------ kayıt biçimleri ------------------------------ */
 function temizVeri(k) {
@@ -18,9 +15,9 @@ function temizVeri(k) {
   for (const a of Object.keys(v)) if (v[a] === undefined || v[a] === null || v[a] === "" || (Array.isArray(v[a]) && !v[a].length)) delete v[a];
   return v;
 }
-const satirOlustur = (bolum, tur, k) => ({ id: k.id, bolum, tur, veri: temizVeri(k), is_public: !k.gizli, onceki_gorunurluk: null });
-async function sbYaz(satirlar) { if (satirlar.length) { const { error } = await supabase.from(TABLO).upsert(satirlar, { onConflict: "id" }); sbHata(error); } }
-async function sbSil(idler) { if (idler.length) { const { error } = await supabase.from(TABLO).delete().in("id", idler); sbHata(error); } }
+const satirOlustur = (bolum, tur, k) => ({ id: k.id, bolum, tur, veri: temizVeri(k), is_public: !k.gizli });
+async function sbYaz(satirlar) { if (satirlar.length) await profilYaz({ yaz: satirlar }); }
+async function sbSil(idler) { if (idler.length) await profilYaz({ sil: idler }); }
 
 /** Kayıt zorunlu olarak gizli mi? (yalnızca klasörü gizliyse; sayfa/bölüm kapalıyken zaten kimse göremez ve kayıt durumu korunur.) */
 export function zorunluGizli(durum, bolum, klasorId) {
@@ -49,14 +46,10 @@ async function dosyalariTasi(oge, hedefGizli) {
 
 /* ------------------------------ yükleme ------------------------------ */
 export async function yukle() {
-  const [a, k] = await Promise.all([
-    supabase.from(AYAR).select("*").eq("id", 1).maybeSingle(),
-    supabase.from(TABLO).select("id,bolum,tur,veri,is_public").limit(5000),
-  ]);
-  sbHata(a.error); sbHata(k.error);
-  const durum = { ayar: { ...VARSAYILAN_AYAR, sayfa_acik: false, ...(a.data || {}) }, bolumler: {} };
+  const v = await profilOku();
+  const durum = { ayar: { ...VARSAYILAN_AYAR, sayfa_acik: false, ...(v.ayar || {}) }, bolumler: {} };
   for (const ad of Object.keys(BOLUMLER)) durum.bolumler[ad] = { klasorler: [], ogeler: [] };
-  for (const s of k.data || []) {
+  for (const s of v.kayitlar || []) {
     const b = durum.bolumler[s.bolum]; if (!b) continue;
     const kayit = { ...s.veri, id: s.id, gizli: !s.is_public, onceki: null };
     (s.tur === "klasor" ? b.klasorler : b.ogeler).push(kayit);
@@ -125,10 +118,10 @@ export async function siraKaydet(durum, bolum, idler) {
 /* ------------------------------ ayarlar ------------------------------ */
 export async function ayarKaydet(durum, yama) {
   const yeni = { ...durum.ayar, ...yama }; const { updated_at, ...govde } = yeni; // eslint-disable-line no-unused-vars
-  const { error } = await supabase.from(AYAR).upsert({ ...govde, id: 1 }, { onConflict: "id" }); sbHata(error);
+  await profilYaz({ ayar: govde });
   durum.ayar = yeni;
 }
-/* Sayfa/bölüm kapatma artık kayıt taşımaz: Worker + RLS her istekte "sayfa açık mı" diye doğrular, kapalıyken hiçbir veri/dosya verilmez.
+/* Sayfa/bölüm kapatma artık kayıt taşımaz: Worker her istekte "sayfa açık mı" diye doğrular, kapalıyken hiçbir veri/dosya verilmez.
  * Aşağıdaki üç işlev yönetim.js ile uyumluluk için duruyor (hiçbir şey yapmaz). */
 export async function bolumleriGizle() { return 0; }
 export function geriYayinlanabilirler() { return { klasorler: [], ogeler: [] }; }

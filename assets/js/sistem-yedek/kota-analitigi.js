@@ -234,7 +234,7 @@ export function kotaAnaliziKarti() {
     try {
       const g = await workerJson("/kota/analitik");
       if (g.yapilandirilmadi) {
-        govde.replaceChildren(el("p", { class: "muted sy-not", text: "Analitik için sistem-yedek-worker'a CF_ACCOUNT_ID ve CF_API_TOKEN (izin: Account Analytics › Read) ekle. Adımlar: rehber/04-cloudflare-secretlar.md § 4.10b." }));
+        govde.replaceChildren(el("p", { class: "muted sy-not", text: "Analitik için sistem-yedek-worker'a CF_ACCOUNT_ID ve CF_API_TOKEN (izin: Account Analytics › Read) ekle. Adımlar: rehber/04-cloudflare-secretlar.md › “Canlı Worker istek sayacı”." }));
         return;
       }
       durum.saatlik = Array.isArray(g.saatlik) ? g.saatlik : [];

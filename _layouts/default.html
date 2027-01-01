@@ -6,6 +6,7 @@
   <!-- Site adresleri: tek kaynak _config.yml (url, mirror_site_url). JS bunları assets/js/core/site-adresleri.js ile okur. -->
   <meta name="aea-site-url" content="{{ site.url }}">
   <meta name="aea-liste-api" content="{{ site.cloudflare_worker_url }}">
+  <meta name="aea-aktarim-konum" content="{{ site.data.hukuki.veritabani_konumu | escape }}">
   <meta name="aea-cv-legacy" content="{{ site.cv_url }}">
   <meta name="aea-mirror-url" content="{{ site.mirror_site_url }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -814,6 +815,7 @@
         · <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik Politikası</a>
         · <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}">KVKK Aydınlatma</a>
         · <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza</a>
+        · <a href="{{ '/kurumsal/kullanim-kosullari.html' | relative_url }}">Kullanım Koşulları</a>
         · <button type="button" id="cerez-ayarlar-ac-btn" class="link-button">🍪 Çerez Ayarları</button>
         · <button type="button" id="onbellek-sifirla-ac-btn" class="link-button">🧹 Önbellek ve Cihaz Verileri</button>
       </p>
@@ -845,7 +847,7 @@
       <strong>Çerez Kullanımı</strong>
       <p>
         Zorunlu teknik depolamaya ek olarak, açık rızanla istatistik/reklam/
-        yorum çerezleri kullanabiliriz — kategorileri "Ayarları Yönet"den
+        yorum çerezleri kullanabiliriz (yurt dışı sağlayıcılara aktarım dahil) — kategorileri "Ayarları Yönet"den
         tek tek aç/kapat, ayrıntı için
         <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik Politikası</a>.
       </p>

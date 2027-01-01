@@ -34,24 +34,22 @@ GitHub'a **hiçbir** profil/CV commit'i yazılmaz. (Tek istisna: CV panelindeki 
 Yeni tabloda satır yoksa panel ve `/cv/`, `_config.yml › cv_url` (eski GitHub dosyası) bilgisini okur. Panelde "Yeni sisteme al" ile R2'ye taşıyabilirsin; önce bu yapılmadan başka işlem yapılamaz (veri kaybını önlemek için).
 
 ---
-## Tur 9 eklemeleri (migration 0195)
+## (veritabanı dosyası 0195)
 - **Herkese açma ön onayı:** "Profil sayfası herkese açık" anahtarı açılırken önce özet + onay, sonra "Arama motorlarında da görünsün mü?" sorulur. Kapatınca arama motoru görünürlüğü otomatik kapanır; menü önbelleği (45 sn, `aea_profil_menu`) silinir.
 - **İndeks mantığı:** Sayfada statik noindex YOK (`profil_indeks_kontrol`). `assets/js/profil/sayfa.js` çalışma zamanında `<meta robots>` ayarlar: kapalı ya da `arama_motoru_acik=false` → noindex; ikisi de açık → index. `_headers`'tan `/icerik/profil.html` kuralı kaldırıldı. Sitemap dışı kalır (`sitemap:false`).
 - **Belge türleri:** Ayarlar sekmesinde ad/simge düzenlenir, yeni tür eklenir (`profil_ayar.belge_turleri`).
 - **R2 yerleşimi:** `public|private/profil/belgeler/<kayit>/<ad>`; eski `profil/<kayit>/<ad>` okunmaya devam eder. Worker uçları: `/profil/klasorler`, `/profil/alt-klasor`, `/profil/anahtar-sil`.
 
-## Tur 9 (son)
-- Sistem yedeğinin TÜM SİSTEM kapsamına Profil eklendi (migration 0198): `profil_ayar`, `profil_kayitlari` ve R2'deki `public|private/profil/belgeler/...` dosyaları. Geri yüklemede bu tabloları içe aktarma ekranı otomatik yazmaz (paketten elle).
+## Sistem yedeğinin TÜM SİSTEM kapsamına Profil eklendi (veritabanı dosyası 0198): `profil_ayar`, `profil_kayitlari` ve R2'deki `public|private/profil/belgeler/...` dosyaları. Geri yüklemede bu tabloları içe aktarma ekranı otomatik yazmaz (paketten elle).
 - R2 CORS kuralına `ExposeHeaders` eklendi (rehber/04, Bölüm 4.5): toplu ZIP / birleşik PDF / profil yedeği indirmeleri için.
 
-## Tur 11
-- **Belge başına dışa aktarma:** belge ayrıntı penceresinde (herkes için herkese açık kayıtta, sende gizli kayıtta da) «Bu belgeyi dışa aktar» şeridi: PDF · .md · .txt · .json · ZIP (bilgi + tüm dosyalar). Panelde kartta «⬇ İndir» menüsü ve düzenleme penceresinde dosya başına «⬇» düğmesi.
+## **Belge başına dışa aktarma:** belge ayrıntı penceresinde (herkes için herkese açık kayıtta, sende gizli kayıtta da) «Bu belgeyi dışa aktar» şeridi: PDF · .md · .txt · .json · ZIP (bilgi + tüm dosyalar). Panelde kartta «⬇ İndir» menüsü ve düzenleme penceresinde dosya başına «⬇» düğmesi.
 - **İndirme paneli yenilendi (Ayarlar):** kompakt kutucuklar (ZIP, Tam yedek, Tek PDF, PDF birleştir) + açılınca otomatik yüklenen R2 klasör yöneticisi (dosya başına indir/sil).
 - **Onaylar:** belge/bağlantı silme, yayınlama, gizleme ve klasör silme artık «Emin misin?» penceresiyle sorar.
 - **Gizli** artık her yerde (kayıt + klasör) yeşil/kırmızı sürgü.
 
 
-## Tur 12: İndir, Dışa aktar / İçe aktar
+## İndir, Dışa aktar / İçe aktar
 - **Tek «⬇ İndir» düğmesi** (kartta ve ayrıntıda): açılan pencere ne ineceğini listeler — Bilgi formu (**gerçek PDF**, .md, .txt, .json) ve ekli dosyalar (tek tek işaretlenir). Tek öğe seçilirse doğrudan iner, birden çoksa `<belge adı>.zip` olur (`Dosyalar/<orijinal ad>`; uzantı ve ad aynen korunur).
 - **Ayarlar › Dışa aktar / İçe aktar:**
   - *Dışa aktar* önce onay penceresi açar (belge/bağlantı/klasör/dosya sayısı, toplam boyut, seçenekler: PDF bilgi formları, dosyalar, belge listesi PDF'i, ekli PDF'leri birleştir). Paket düzeni: `OKU-BENI.txt`, `Belge-Listesi.pdf`, `Belgeler/<Klasör>/<Belge>/Bilgi.pdf` + `Dosyalar/`, `Baglantilar/Baglantilar.md`, `_yedek/profil.json` (geri yükleme verisi — silme).

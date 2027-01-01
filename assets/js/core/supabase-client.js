@@ -11,7 +11,12 @@
 
 // ---- BURAYI DOLDUR (Supabase Dashboard > Project Settings > API) ----
 export const SUPABASE_URL = "https://eahvcirspmvntffzphye.supabase.co";
-export const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E"; // "anon public" anahtarı
+// Anahtar TEK yerden değiştirilir: _config.yml › supabase_anon_key (sayfaya <meta name="aea-sb-key"> ile gelir).
+// Yeni "publishable" (sb_publishable_…) ve eski "anon" (eyJ…) anahtarın ikisi de çalışır.
+const metaAnahtar = typeof document !== "undefined" ? document.querySelector('meta[name="aea-sb-key"]')?.content : "";
+export const SUPABASE_ANON_KEY = metaAnahtar || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
+/** Oturumsuz isteklerde: yalnız eski (JWT) anahtar Authorization başlığına da yazılır. */
+export const sbYetki = (k = SUPABASE_ANON_KEY) => (String(k).startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 // -----------------------------------------------------------------------
 
 // DEMO / VİTRİN MODU: isDemoMode iken aşağıdaki `supabase` export'u GERÇEK istemci DEĞİL, sahte (mock) istemcidir
@@ -544,4 +549,10 @@ export async function kayitlarAcikMi() {
     return true;
   }
   return data.kayitlar_acik !== false;
+}
+
+/** Günlük üye kontenjanında yer var mı? (migration 0213). Okunamazsa true: bağlayıcı kural veritabanındadır. */
+export async function uyeAlimAcikMi() {
+  const { data, error } = await supabase.rpc("uye_alim_acik");
+  return error ? true : data !== false;
 }

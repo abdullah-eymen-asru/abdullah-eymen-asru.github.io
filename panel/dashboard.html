@@ -566,6 +566,35 @@ permalink: "/panel/dashboard.html"
                görüyor). -->
         </div>
 
+        <!-- Günlük yeni üye sınırı (migration 0213). Wiring: uye-ayarlari.js -> wireUyeSiniri(). Gerçek denetim veritabanındadır. -->
+        <div class="panel-section uya-sinir" id="uye-sinir-kutu" hidden>
+          <h2>Günlük üye alımı</h2>
+          <p class="uya-sinir-ozet" aria-live="polite">
+            <span>Bugün üye olan</span>
+            <strong id="uye-sinir-bugun" class="uya-sinir-sayi">–</strong>
+            <span id="uye-sinir-durum" class="muted"></span>
+          </p>
+          <p id="uye-sinir-kapali" class="uya-sinir-uyari" hidden>Üyelik kayıtları şu anda tamamen kapalı (Yetki Ayarları). Aşağıdaki sınır, kayıtlar açıldığında geçerli olur.</p>
+          <label class="gy-toggle-satir" for="uye-sinir-sinirsiz">
+            <span class="gy-toggle">
+              <input id="uye-sinir-sinirsiz" type="checkbox" role="switch">
+              <span class="gy-toggle-track"><span class="gy-toggle-thumb"></span></span>
+            </span>
+            <span class="gy-toggle-metin">
+              <strong>Günlük sınırsız üyelik</strong>
+              <span class="muted">Kapalıyken aşağıdaki sayı geçerlidir.</span>
+            </span>
+          </label>
+          <div class="form-field uya-sinir-alan">
+            <label for="uye-sinir-sayi">Bir günde en fazla kaç kişi üye olabilsin?</label>
+            <input id="uye-sinir-sayi" type="number" min="0" max="100000" step="1" inputmode="numeric" aria-describedby="uye-sinir-not">
+            <span class="muted"><strong>0 = kimse üye olamaz.</strong></span>
+          </div>
+          <button type="button" id="uye-sinir-kaydet" class="btn-primary csp-w-auto">Kaydet</button>
+          <div id="uye-sinir-mesaj" class="auth-message" hidden></div>
+          <p id="uye-sinir-not" class="muted uya-sinir-not">Gün UTC'ye göre sayılır: sayaç her gece 00:00 UTC'de (Türkiye saatiyle 03:00) sıfırlanır. Yönetici davetiyle açılan hesaplar sınıra takılmaz, ama sayıya dâhildir. Sonradan silinen hesaplar sayıdan düşmez.</p>
+        </div>
+
         <div id="uya-stats" class="uya-stats"><p class="muted">Yükleniyor...</p></div>
 
         <div class="uya-toolbar">

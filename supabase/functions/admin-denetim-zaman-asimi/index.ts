@@ -37,7 +37,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Yeni anahtar sistemi (SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS) varsa onu, yoksa eski otomatik değişkeni kullanır.
+function sbAnahtar(yeni: string, eski: string): string {
+  try { const k = JSON.parse(Deno.env.get(yeni) ?? "{}"); const v = k.default ?? Object.values(k)[0]; if (v) return String(v); } catch { /* eski değişkene düş */ }
+  return Deno.env.get(eski)!;
+}
+const SERVICE_ROLE_KEY = sbAnahtar("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
 const CRON_SHARED_SECRET = Deno.env.get("CRON_SHARED_SECRET");
 
 // GÜVENLİK AÇIĞI DÜZELTMESİ: aşağıdaki karşılaştırma ÖNCEDEN düz
@@ -82,7 +87,8 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Yetkisiz." }), { status: 401 });
     }
   } else {
-    console.warn("CRON_SHARED_SECRET ayarlanmamış — bu fonksiyon şu an sırsız, herkes tetikleyebilir.");
+    // GÜVENLİK: sır tanımlı değilse hiçbir iş yapılmaz (önceden herkes tetikleyebiliyordu).
+    return new Response(JSON.stringify({ error: "CRON_SHARED_SECRET tanımlı değil." }), { status: 503 });
   }
 
   const adminClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY, {

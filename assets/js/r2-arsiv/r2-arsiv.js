@@ -259,6 +259,22 @@ function klasoreGit(yol) {
   hedefYaz(); listele();
 }
 
+/** 0212: üyenin kendi klasörü (yoksa açılır). Site Sahibi kökte kalır; diğer yükleyiciler kendi klasöründe başlar. */
+async function uyeKlasorunuHazirla() {
+  try {
+    const [{ data: yol, error }, { data: sahip }] = await Promise.all([supabase.rpc("r2_arsiv_klasorum"), supabase.rpc("is_owner")]);
+    if (error || !yol) return;
+    const yeni = document.getElementById("ra-klasor-yeni");
+    if (yeni && !document.getElementById("ra-klasorum")) {
+      const d = document.createElement("button");
+      d.type = "button"; d.className = "ra-btn"; d.id = "ra-klasorum"; d.textContent = "📁 Klasörüm";
+      d.addEventListener("click", () => klasoreGit(yol));
+      yeni.after(d);
+    }
+    if (sahip !== true && durum.sekme === "arsiv" && !durum.yol && !durum.arama) klasoreGit(yol);
+  } catch (h) { console.warn("Üye klasörü hazırlanamadı:", h?.message || h); }
+}
+
 function aramayiTemizle() {
   k.ara.value = ""; durum.arama = ""; k.araTemizle.hidden = true; k.sirala.disabled = false; listele();
 }
@@ -315,7 +331,7 @@ async function yeniKlasor() {
   const { error } = await supabase.rpc("r2_arsiv_klasor_olustur", { p_klasor_yolu: durum.yol, p_ad: ad });
   if (error) return bildir(trHata(error, "Klasör oluşturulamadı."));
   // Klasör yapısı Arşiv ↔ Bağlantılar'da aynıdır: aynı yol bağlantı klasörleri listesine de eklenir (yetki/RPC hatası sessiz geçilir).
-  try { await supabase.rpc("r2_baglanti_klasor_ekle", { p_yol: `${durum.yol || ""}${ad}`.replace(/\/+$/, "") }); } catch { /* migration 0125 yoksa */ }
+  try { await (await import("./baglanti-api.js")).bg("klasor_ekle", { p_yol: `${durum.yol || ""}${ad}`.replace(/\/+$/, "") }); } catch { /* migration 0125 yoksa */ }
   bildir("Klasör oluşturuldu.", "ok"); listele();
 }
 
@@ -679,6 +695,7 @@ async function basla() {
   kontrolleriGuncelle(); hedefYaz();
   ozetYukle();
   sekmeDegistir(arsivGorunur ? "arsiv" : "paylasilan");
+  if (arsivGorunur && yukleyebilir()) uyeKlasorunuHazirla();
   if (durum.sekme !== "paylasilan" && !k.sekmePaylasilan.hidden) gPaylasilan.yeniSayisi().then(rozetGuncelle);   // sekme rozeti: görülmemiş gönderimler
 }
 

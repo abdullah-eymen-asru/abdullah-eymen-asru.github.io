@@ -193,6 +193,12 @@ body.pnl-cv-modal-acik { overflow: hidden; }
 .mfa-uyari { padding: .8rem 1rem; border-radius: 12px; border: 1px solid #b7791f; background: rgba(183,121,31,.12); display: grid; gap: .6rem; }
 .mfa-yedek { display: grid; gap: .6rem; }
 .mfa-yedek h3 { margin: 0; font-size: 1.1rem; }
+.mfa-baslik { margin: 0; font-size: 1.1rem; }
+.mfa-faktor-yazi { display: grid; gap: .15rem; min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
+.mfa-duzen { flex: 1 1 100%; } .mfa-duzen form { display: grid; gap: .6rem; } .mfa-duzen[hidden] { display: none; }
+.mfa-alanlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .6rem; }
+.mfa-alan { display: grid; gap: .25rem; font-size: .9rem; font-weight: 600; min-width: 0; }
+.mfa-alan input, .mfa-sec { width: 100%; box-sizing: border-box; min-height: 2.8rem; padding: .4rem .7rem; font: inherit; font-weight: 400; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 @media (max-width: 640px) { .mfa-yan { grid-template-columns: 1fr; } .mfa-qr { margin: 0 auto; } .mfa-btn { flex: 1 1 100%; } }
 
 /* --- Sistem Durumu › Supabase Kotaları (kota-supabase.js) --- */
@@ -277,3 +283,4 @@ form.kt-manuel > strong, form.kt-manuel > p, form.kt-manuel > button { grid-colu
 .tz-cubuk { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 12px; background: var(--card-bg, var(--bg, #fff)); z-index: 2; }
 .tz-sil:not(:disabled) { border-color: #dc2626; color: #dc2626; }
 @media (max-width: 560px) { .tz-alan { grid-template-columns: 1fr; gap: 0; } .tz-ay { margin-left: .4rem; padding-left: 8px; } }
+@media (max-width: 640px) { .mfa-faktorler .mfa-eylem { flex: 1 1 100%; } .mfa-faktorler .mfa-eylem .mfa-btn { flex: 1 1 7rem; } }

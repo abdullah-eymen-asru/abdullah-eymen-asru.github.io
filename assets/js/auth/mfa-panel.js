@@ -4,6 +4,7 @@
  *  • Authenticator'da yayıncı/hesap adı: enroll({ issuer: "Abdullah Eymen Asru" }) → otpauth://totp/Abdullah%20Eymen%20Asru:e-posta?issuer=…
  *    (sunucunun döndürdüğü URI'de issuer yoksa istemci URI'yi düzeltip elle ekleme için gösterir).
  *  • Faktör: ekle / sil; yarım kalan (doğrulanmamış) kayıtlar otomatik temizlenir; çift doğrulanmış faktör listelenir.
+ *  • Birden fazla uygulama/cihaz: her birine ad, uygulama ve not verilir; sunucuda saklanır (mfa_isimler, migration 0209), sonradan düzenlenir.
  *  • AAL2: faktörü silmek ve kod yenilemek için oturum AAL2 değilse önce 6 haneli kod istenir.
  *  • Yedek kodlar: 8 adet, tek kullanımlık; "Yeni kodlar üret" eski TÜM kodları anında geçersiz kılar (sunucu RPC'si siler);
  *    kodlar yalnızca bir kez gösterilir → .txt indir / kopyala / yazdır.
@@ -24,10 +25,39 @@ export function mfaHataMetni(h) {
   return m || "Bilinmeyen hata";
 }
 
+const UYGULAMALAR = ["Google Authenticator", "Microsoft Authenticator", "Authy", "1Password", "Bitwarden", "Apple Parolalar", "2FAS", "Aegis", "Proton Authenticator", "Ente Auth"];
+const EN_FAZLA_FAKTOR = 10; // Supabase Auth varsayılan üst sınırı
+
 export function mfaPaneliKur(kok, { supabase, showMessage }) {
   if (!kok) return;
   let msg;
   const rapor = (m, tur = "error") => { if (msg) showMessage(msg, m, tur); };
+
+  /* Etiketler (0209). Tablo yoksa null döner; 2FA'nın kendisi etkilenmez. */
+  async function isimleriOku() {
+    try {
+      const { data, error } = await supabase.from("mfa_isimler").select("factor_id,ad,uygulama,aciklama");
+      return error ? null : new Map((data || []).map((r) => [r.factor_id, r]));
+    } catch { return null; }
+  }
+  async function ismiKaydet(factorId, bilgi) {
+    const ad = String(bilgi.ad || "").trim().slice(0, 40) || String(bilgi.uygulama || "").trim().slice(0, 40) || "Doğrulama uygulaması";
+    const { error } = await supabase.from("mfa_isimler").upsert({ factor_id: factorId, ad, uygulama: String(bilgi.uygulama || "").trim().slice(0, 40), aciklama: String(bilgi.aciklama || "").trim().slice(0, 120), guncellendi: new Date().toISOString() }, { onConflict: "user_id,factor_id" });
+    return error;
+  }
+  const ismiSil = async (factorId) => { try { await supabase.from("mfa_isimler").delete().eq("factor_id", factorId); } catch { /* etiket kalsa da zararı yok */ } };
+
+  /** Ad / uygulama / not alanları (ilk kurulum, yeni uygulama ve sonradan düzenleme aynı alanları kullanır). */
+  function etiketAlanlari(deger = {}) {
+    const kap = e("div", "mfa-alanlar"); const liste = e("datalist"); liste.id = `mfa-uyg-${Math.random().toString(36).slice(2, 7)}`;
+    for (const u of UYGULAMALAR) { const o = e("option"); o.value = u; liste.append(o); }
+    const alan = (etiket, deger_, max, ipucu) => { const l = e("label", "mfa-alan"); const g = document.createElement("input"); g.type = "text"; g.maxLength = max; g.value = deger_ || ""; g.placeholder = ipucu; l.append(e("span", null, etiket), g); kap.append(l); return g; };
+    const ad = alan("Ad", deger.ad, 40, "Ör. Telefonum, İş tabletim");
+    const uygulama = alan("Uygulama", deger.uygulama, 40, "Listeden seç ya da yaz"); uygulama.setAttribute("list", liste.id);
+    const aciklama = alan("Not (isteğe bağlı)", deger.aciklama, 120, "Ör. evdeki eski telefon");
+    kap.append(liste);
+    return { kap, oku: () => ({ ad: ad.value, uygulama: uygulama.value, aciklama: aciklama.value }), odak: () => ad.focus() };
+  }
 
   async function faktorler() {
     const { data, error } = await supabase.auth.mfa.listFactors();
@@ -40,19 +70,24 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
   }
 
   /** İşlemden önce oturum AAL2 değilse 6 haneli kod ister (faktör silme / kod yenileme). */
-  async function aal2Sagla(dogrulanmis) {
+  async function aal2Sagla(dogrulanmis, isimler) {
     const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (!dogrulanmis.length || data?.currentLevel === "aal2") return true;
     return new Promise((coz) => {
       const f = e("form", "mfa-aal mfa-kodform"); const l = e("label", null, "Devam etmek için authenticator uygulamandaki 6 haneli kodu gir");
       const g = document.createElement("input"); g.type = "text"; g.inputMode = "numeric"; g.autocomplete = "one-time-code"; g.maxLength = 6; g.placeholder = "123456"; g.className = "mfa-kod-girdi";
       const t = e("button", "mfa-btn mfa-btn-birincil", "Doğrula"); t.type = "submit"; const v = e("button", "mfa-btn", "Vazgeç"); v.type = "button";
-      f.append(l, g, t, v); kok.prepend(f); g.focus();
+      let secim = null;
+      if (dogrulanmis.length > 1) {
+        secim = e("select", "mfa-sec"); secim.setAttribute("aria-label", "Kodunu gireceğin uygulama");
+        dogrulanmis.forEach((x, i) => { const o = e("option", null, isimler?.get(x.id)?.ad || `Uygulama ${i + 1}`); o.value = x.id; secim.append(o); });
+      }
+      f.append(l, ...(secim ? [secim] : []), g, t, v); kok.querySelector(".mfa-aal")?.remove(); kok.prepend(f); g.focus(); f.scrollIntoView({ block: "nearest" });
       v.addEventListener("click", () => { f.remove(); coz(false); });
       f.addEventListener("submit", async (ev) => {
         ev.preventDefault(); if (!/^\d{6}$/.test(g.value.trim())) return rapor("6 haneli kodu eksiksiz gir.");
         t.disabled = true;
-        const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: dogrulanmis[0].id, code: g.value.trim() });
+        const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: secim?.value || dogrulanmis[0].id, code: g.value.trim() });
         t.disabled = false;
         if (error) return rapor(mfaHataMetni(error));
         f.remove(); coz(true);
@@ -107,7 +142,7 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
   const SITELER = [location.origin, "https://abdullah-eymen-asru.pages.dev"].filter((v, i, a) => a.indexOf(v) === i);
 
   /** Kurulum arayüzü (ilk kurulum + e-posta değişince etiket yenileme). eskiId verilirse doğrulama sonrası eski faktör silinir. */
-  async function kurulumGoster(kur, eposta, { eskiId = null, vazgec, tamam }) {
+  async function kurulumGoster(kur, eposta, { eskiId = null, etiket = {}, vazgec, tamam }) {
     kur.hidden = false; kur.replaceChildren(e("p", "muted", "QR hazırlanıyor…"));
     await yarimlariTemizle();
     const adi = `${YAYINCI} · ${eposta || "hesap"} · ${new Date().toISOString().slice(0, 16).replace("T", " ")} · ${Math.random().toString(36).slice(2, 6)}`;
@@ -121,7 +156,8 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
     kod.addEventListener("input", () => { kod.value = kod.value.replace(/\D/g, "").slice(0, 6); });
     const ok = e("button", "mfa-btn mfa-btn-birincil", "Doğrula ve etkinleştir"); ok.type = "submit";
     const vaz = e("button", "mfa-btn", "Vazgeç"); vaz.type = "button";
-    form.append(e("label", "mfa-etiket", "Uygulamadaki 6 haneli kod"), kod, e("div", "mfa-eylem", null)); form.lastElementChild.append(ok, vaz);
+    const alanlar = etiketAlanlari(etiket);
+    form.append(e("p", "mfa-adim", "Bu uygulamayı sonradan tanıyabilmek için adlandır:"), alanlar.kap, e("label", "mfa-etiket", "Uygulamadaki 6 haneli kod"), kod, e("div", "mfa-eylem", null)); form.lastElementChild.append(ok, vaz);
     const yan = e("div", "mfa-yan"), sol = e("div", "mfa-yan-sol"), sag = e("div", "mfa-yan-sag");
     sol.append(img);
     sag.append(
@@ -138,8 +174,9 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
       try {
         const { error: v } = await supabase.auth.mfa.challengeAndVerify({ factorId: data.id, code: kod.value.trim() });
         if (v) throw v;
-        if (eskiId) { try { await supabase.auth.mfa.unenroll({ factorId: eskiId }); } catch { /* yok say */ } }
-        await tamam(eposta);
+        const isimHatasi = await ismiKaydet(data.id, alanlar.oku());
+        if (eskiId) { try { await supabase.auth.mfa.unenroll({ factorId: eskiId }); await ismiSil(eskiId); } catch { /* yok say */ } }
+        await tamam(eposta, isimHatasi);
       } catch (h) { rapor(mfaHataMetni(h)); ok.disabled = false; }
     });
   }
@@ -171,33 +208,76 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
     kart.append(e("p", "auth-message auth-message--success", "✓ İki faktörlü doğrulama aktif."));
     // E-POSTA DEĞİŞİNCE: authenticator uygulamasındaki hesap adı telefonda saklıdır (protokol gereği sunucu onu uzaktan değiştiremez). Faktör adı kurulumdaki
     // e-postayı içerir; güncel e-postayla uyuşmuyorsa tek tıkla yeni etiketli QR ile yenileme önerilir (eski faktör doğrulama sonrası otomatik silinir).
+    const isimler = await isimleriOku();
+    const ad = (f, i) => isimler?.get(f.id)?.ad || `Uygulama ${i + 1}`;
     const eskiFaktor = dogrulanmis.find((f) => eposta && !String(f.friendly_name || "").includes(` · ${eposta} · `) && String(f.friendly_name || "").startsWith(`${YAYINCI} · `));
     if (eskiFaktor) {
-      const uyari = e("div", "mfa-uyari"); uyari.append(e("p", null, "E-posta adresin değişmiş görünüyor. Authenticator uygulamandaki hesap adı eski kalmış olabilir (uygulamalar etiketi telefonda saklar)."));
+      const uyari = e("div", "mfa-uyari"); uyari.append(e("p", null, `E-posta adresin değişmiş görünüyor. “${ad(eskiFaktor, dogrulanmis.indexOf(eskiFaktor))}” uygulamasındaki hesap adı eski kalmış olabilir (uygulamalar etiketi telefonda saklar).`));
       const yen = e("button", "mfa-btn mfa-btn-birincil", "Etiketi güncelle (yeni QR)"); yen.type = "button"; const alanK = e("div", "mfa-kurulum"); alanK.hidden = true;
       yen.addEventListener("click", async () => {
-        if (!(await aal2Sagla(dogrulanmis))) return;
+        if (!(await aal2Sagla(dogrulanmis, isimler))) return;
         yen.hidden = true;
-        try { await kurulumGoster(alanK, eposta, { eskiId: eskiFaktor.id, vazgec: () => ciz(), tamam: async () => { rapor("✔ Authenticator etiketi güncellendi (eski kayıt kaldırıldı). Eski girişi uygulamadan silebilirsin.", "success"); await ciz(); } }); }
+        try { await kurulumGoster(alanK, eposta, { eskiId: eskiFaktor.id, etiket: isimler?.get(eskiFaktor.id) || {}, vazgec: () => ciz(), tamam: async () => { await ciz(); rapor("✔ Authenticator etiketi güncellendi (eski kayıt kaldırıldı). Eski girişi uygulamadan silebilirsin.", "success"); } }); }
         catch (h) { rapor(mfaHataMetni(h)); yen.hidden = false; }
       });
       uyari.append(yen, alanK); kart.append(uyari);
     }
+    kart.append(e("h3", "mfa-baslik", `Doğrulama uygulamaların (${dogrulanmis.length})`));
+    if (!isimler) kart.append(e("p", "mfa-not", "Adlandırma için 0209 numaralı veritabanı dosyasını Supabase’te çalıştır. 2FA bundan etkilenmez."));
     const liste = e("ul", "mfa-faktorler");
-    for (const f of dogrulanmis) {
-      const li = e("li"); li.append(e("span", null, `${f.friendly_name || "Authenticator"} — ${new Date(f.created_at).toLocaleDateString("tr-TR")}`));
+    dogrulanmis.forEach((f, i) => {
+      const bilgi = isimler?.get(f.id);
+      const li = e("li"), yazi = e("div", "mfa-faktor-yazi"), dugmeler = e("div", "mfa-eylem"), duzen = e("div", "mfa-duzen"); duzen.hidden = true;
+      yazi.append(e("strong", null, ad(f, i)), e("span", "mfa-not", [bilgi?.uygulama, `eklendi: ${new Date(f.created_at).toLocaleDateString("tr-TR")}`, bilgi?.aciklama].filter(Boolean).join(" · ")));
+      if (isimler) {
+        const dzn = e("button", "mfa-btn", "Düzenle"); dzn.type = "button";
+        dzn.addEventListener("click", () => {
+          if (!duzen.hidden) { duzen.hidden = true; duzen.replaceChildren(); return; }
+          const alanlar = etiketAlanlari(bilgi || { ad: ad(f, i) });
+          const kaydet = e("button", "mfa-btn mfa-btn-birincil", "Kaydet"); kaydet.type = "submit"; const vaz = e("button", "mfa-btn", "Vazgeç"); vaz.type = "button";
+          const form = e("form"); const ey = e("div", "mfa-eylem"); ey.append(kaydet, vaz); form.append(alanlar.kap, ey);
+          vaz.addEventListener("click", () => { duzen.hidden = true; duzen.replaceChildren(); });
+          form.addEventListener("submit", async (ev) => {
+            ev.preventDefault();
+            if (!(await aal2Sagla(dogrulanmis, isimler))) return;
+            kaydet.disabled = true;
+            const hata = await ismiKaydet(f.id, alanlar.oku());
+            kaydet.disabled = false;
+            if (hata) return rapor(`Kaydedilemedi: ${mfaHataMetni(hata)}`);
+            await ciz(); rapor("✔ Kaydedildi.", "success");
+          });
+          duzen.append(form); duzen.hidden = false; alanlar.odak();
+        });
+        dugmeler.append(dzn);
+      }
       const sil = e("button", "mfa-btn mfa-btn-tehlike", "Kaldır"); sil.type = "button";
       sil.addEventListener("click", async () => {
-        if (!(await onayIste({ baslik: "2FA kaldırılsın mı?", tehlikeli: true, ozet: ["− Bu authenticator faktörü silinir", dogrulanmis.length === 1 ? "− Tüm yedek kodların silinir; hesap yalnızca şifreyle korunur" : "~ Diğer faktörlerin çalışmaya devam eder"], onayMetin: "Evet, kaldır" }))) return;
-        if (!(await aal2Sagla(dogrulanmis))) return;
+        if (!(await onayIste({ baslik: `“${ad(f, i)}” kaldırılsın mı?`, tehlikeli: true, ozet: ["− Bu uygulamanın kodları artık kabul edilmez", dogrulanmis.length === 1 ? "− Tüm yedek kodların silinir; hesap yalnızca şifreyle korunur" : "~ Diğer uygulamaların ve yedek kodların çalışmaya devam eder"], onayMetin: "Evet, kaldır" }))) return;
+        if (!(await aal2Sagla(dogrulanmis, isimler))) return;
         const { error } = await supabase.auth.mfa.unenroll({ factorId: f.id });
         if (error) return rapor(mfaHataMetni(error));
+        await ismiSil(f.id);
         if (dogrulanmis.length === 1) { try { await supabase.rpc("yedek_kodlar_temizle"); } catch { /* yok say */ } }
         ciz();
       });
-      li.append(sil); liste.append(li);
-    }
+      dugmeler.append(sil);
+      li.append(yazi, dugmeler, duzen); liste.append(li);
+    });
     kart.append(liste);
+
+    // Başka uygulama / cihaz ekle (yedek yöntem)
+    if (dogrulanmis.length === 1) kart.append(e("p", "mfa-not", "Öneri: telefonunu kaybedersen dışarıda kalmamak için ikinci bir cihaza ya da uygulamaya da ekle."));
+    if (dogrulanmis.length < EN_FAZLA_FAKTOR) {
+      const ekle = e("button", "mfa-btn", "+ Başka bir uygulama ya da cihaz ekle"); ekle.type = "button";
+      const ekAlan = e("div", "mfa-kurulum"); ekAlan.hidden = true;
+      ekle.addEventListener("click", async () => {
+        if (!(await aal2Sagla(dogrulanmis, isimler))) return;
+        ekle.hidden = true;
+        try { await kurulumGoster(ekAlan, eposta, { vazgec: () => ciz(), tamam: async (_ep, hata) => { await ciz(); rapor(hata && isimler ? "Uygulama eklendi ama adı kaydedilemedi; “Düzenle” ile tekrar dene." : "✔ Yeni uygulama eklendi.", hata && isimler ? "error" : "success"); } }); }
+        catch (h) { rapor(mfaHataMetni(h)); ekle.hidden = false; ekAlan.hidden = true; }
+      });
+      kart.append(ekle, ekAlan);
+    }
     const yk = e("div", "mfa-yedek"); yk.append(e("h3", null, "Yedek kodlar"));
     const durum = e("p", "muted", "Yükleniyor…"); yk.append(durum);
     const { data } = await supabase.rpc("yedek_kod_durumu"); const dr = Array.isArray(data) ? data[0] : data;
@@ -207,7 +287,7 @@ export function mfaPaneliKur(kok, { supabase, showMessage }) {
     const yeni = e("button", "mfa-btn mfa-btn-birincil", toplam ? "Yeni kodlar üret (eskiler geçersiz)" : "Yedek kodları üret"); yeni.type = "button";
     yeni.addEventListener("click", async () => {
       if (!(await onayIste({ baslik: "Yeni yedek kodlar üretilsin mi?", tehlikeli: !!toplam, ozet: toplam ? ["− Mevcut tüm yedek kodların ANINDA geçersiz olur", "+ 8 yeni tek kullanımlık kod üretilir (yalnızca bir kez gösterilir)", "+ Hatalı deneme sayacı sıfırlanır"] : ["+ 8 tek kullanımlık kod üretilir"], onayMetin: "Evet, üret" }))) return;
-      if (!(await aal2Sagla(dogrulanmis))) return;
+      if (!(await aal2Sagla(dogrulanmis, isimler))) return;
       yeni.disabled = true;
       const { data: kodlar, error } = await supabase.rpc("yedek_kodlar_olustur");
       yeni.disabled = false;

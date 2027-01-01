@@ -19,6 +19,7 @@ import { taslakYaz, taslakOku, taslakSil } from "./taslak.js";
 import { eklentilerAcikMi, ayarYukle, ayarKaydet, acikEklentiler, eklentiCalistir as eklentiYurut, ceviriUzun, otoCeviriAcikMi, DIL_SECENEKLERI } from "./eklentiler.js";
 import { kancaCalistir, konumuYukselt, konumEkstra, SEMA_SURUMU } from "./modul-kayit.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { akDb } from "./ak-db.js";
 
 /** Veritabanı `konum` verisini model alanlarına açar: şema yükseltilir, bilinmeyen alanlar `ekstra` altında saklanır (kaydederken geri yazılır). */
 const konumAc = (k) => {
@@ -282,11 +283,11 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
     const pdflib = await pdfLibAl();
     const { aciklamalar, sifreli } = await acikla(pdflib, d.bytes);
     d.sifreli = sifreli;
-    const { data: satirlar } = paylasimToken ? { data: [] } : await supabase.from("akademik_notlar").select("ek_id,tur,sayfa,metin,yorum,renk,konum").eq("kaynak_id", kaynak.id).not("ek_id", "is", null);
+    const { data: satirlar } = paylasimToken ? { data: [] } : await akDb.from("akademik_notlar").select("ek_id,tur,sayfa,metin,yorum,renk,konum").eq("kaynak_id", kaynak.id).not("ek_id", "is", null);
     const dbHarita = new Map((satirlar || []).map((s) => [s.ek_id, s]));
     let dbOtorite = kaynak.aciklama_db_otorite;
     if (paylasimToken) dbOtorite = false;
-    else if (dbOtorite === undefined) { const { data: kr } = await supabase.from("akademik_kaynaklar").select("aciklama_db_otorite").eq("id", kaynak.id).maybeSingle(); dbOtorite = !!kr?.aciklama_db_otorite; }
+    else if (dbOtorite === undefined) { const { data: kr } = await akDb.from("akademik_kaynaklar").select("aciklama_db_otorite").eq("id", kaynak.id).maybeSingle(); dbOtorite = !!kr?.aciklama_db_otorite; }
     const konumAyni = (a, k) => ["kutular", "cizgiler", "rect"].every((x) => JSON.stringify(a[x] ?? null) === JSON.stringify(k?.[x] ?? null));
     for (const a of aciklamalar) {
       const s = a.nm ? dbHarita.get(a.nm) : null;
@@ -428,7 +429,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
     d.otoCalisiyor = true; clearTimeout(d.otoZaman);
     const anlik = ozetOlustur();
     try {
-      const { error } = await supabase.rpc("akademik_aciklamalari_esitle", { p_kaynak_id: kaynak.id, p_aciklamalar: anlik });
+      const { error } = await akDb.rpc("akademik_aciklamalari_esitle", { p_kaynak_id: kaynak.id, p_aciklamalar: anlik });
       if (error) throw new Error(trHata(error));
       for (const a of d.model.values()) a.nm = a.nm || `ae-${a.id}`;
       kaynak.aciklama_db_otorite = true;
@@ -1532,7 +1533,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
         for (const k of ["kutular", "cizgiler", "rect", "kalinlik", "yaziPt"]) if (a[k] !== undefined) konum[k] = a[k];
         return { ek_id: a.nm || `ae-${a.id}`, tur: a.tur, sayfa: a.sayfa, metin: a.metin || null, yorum: a.yorum || null, renk: a.renk, konum };
       });
-      const { error } = await supabase.rpc("akademik_aciklamalari_esitle", { p_kaynak_id: kaynak.id, p_aciklamalar: ozet });
+      const { error } = await akDb.rpc("akademik_aciklamalari_esitle", { p_kaynak_id: kaynak.id, p_aciklamalar: ozet });
       if (error) throw new Error(`Özet kaydedilemedi: ${trHata(error)}`);
       for (const a of aktif) { a.durum = "ayni"; a.nm = a.nm || `ae-${a.id}`; }
       d.silinenler = [];
@@ -1547,7 +1548,7 @@ export async function okuyucuAc({ kaynak, salt = false, kullaniciAdi = "", kapan
           const { aciklamalar: dosyadaki } = await acikla(pdflib, okunan);
           const dosyada = new Set(dosyadaki.map((x) => x.nm).filter(Boolean));
           if (ozet.every((o) => dosyada.has(o.ek_id))) {
-            const { data: sil, error: e2 } = await supabase.rpc("akademik_aciklamalari_r2ye_islendi", { p_kaynak_id: kaynak.id, p_adet: ozet.length });
+            const { data: sil, error: e2 } = await akDb.rpc("akademik_aciklamalari_r2ye_islendi", { p_kaynak_id: kaynak.id, p_adet: ozet.length });
             temizlendi = !e2 && Number(sil) >= 0;
             if (temizlendi) kaynak.aciklama_db_otorite = false;
           }

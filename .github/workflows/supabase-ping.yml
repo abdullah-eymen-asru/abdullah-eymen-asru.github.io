@@ -57,8 +57,11 @@ jobs:
           fi
 
       - name: Supabase REST API'ye hafif GET ping'i gönder
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          curl "${{ secrets.SUPABASE_URL }}/rest/v1/" \
-            -H "apikey: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
-            --fail --silent --show-error --output /dev/null
+          # Eski (eyJ…) anahtar Authorization başlığı da ister; yeni (sb_secret_…) anahtar yalnız apikey ile gider.
+          ek=()
+          if [[ "$SUPABASE_KEY" == eyJ* ]]; then ek=(-H "Authorization: Bearer $SUPABASE_KEY"); fi
+          curl "$SUPABASE_URL/rest/v1/" -H "apikey: $SUPABASE_KEY" "${ek[@]}" --fail --silent --show-error --output /dev/null

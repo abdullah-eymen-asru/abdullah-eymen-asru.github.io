@@ -40,7 +40,7 @@
   // supabase-client.js bir ES modülü ve window.supabase'e bağımlı olduğundan, senkron
   // başlayan bu script onu import edemez — bu yüzden iki sabit burada da duruyor.
   var SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
-  var SB_ANON =
+  var SB_ANON = ((typeof document !== "undefined" && document.querySelector('meta[name="aea-sb-key"]')) || {}).content || 
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
   var PROJE_REF = "eahvcirspmvntffzphye";
 
@@ -226,7 +226,7 @@
       signal: kontrol ? kontrol.signal : undefined,
       headers: {
         apikey: SB_ANON,
-        Authorization: "Bearer " + SB_ANON,
+        ...(SB_ANON.indexOf("eyJ") === 0 ? { Authorization: "Bearer " + SB_ANON } : {}),
         Accept: "application/vnd.pgrst.object+json",
       },
     })

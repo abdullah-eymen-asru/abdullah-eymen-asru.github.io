@@ -171,7 +171,7 @@ uzun süre gizli kalması gereken içerik taşıması. Sekmedeki canlı sınama 
 
 ---
 
-## 9. Ek güvenlik önerileri (Tur 17) {#ek-guvenlik}
+## 9. Ek güvenlik önerileri {#ek-guvenlik}
 
 - **Sırlar:** `service_role` ve gerçek sırlar yalnızca Supabase/Cloudflare Secrets'ta durur; depoda yalnızca herkese açık `anon` anahtar bulunur (tasarım gereği). Depoya sır girdiyse hemen yenile (rotate).
 - **CSP:** `_headers` içindeki sıkı CSP'yi koru; yeni kod `innerHTML`/inline script kullanmaz (`el()`/`textContent`).

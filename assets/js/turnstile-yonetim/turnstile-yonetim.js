@@ -29,7 +29,7 @@ const SURE_SECENEKLERI = [["60", "1 saat"], ["360", "6 saat"], ["720", "12 saat"
 /** Worker (Management API eşitleme) hata kodları → Türkçe. */
 const WORKER_HATA = {
   oturum_yok: "Oturum bulunamadı. Yeniden giriş yap.", oturum_gecersiz: "Oturumun geçersiz. Yeniden giriş yap.", yetkisiz: "Bu işlem için Site Sahibi veya Admin olmalısın.",
-  yonetim_yapilandirma: "Worker'da SUPABASE_MANAGEMENT_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_URL veya SUPABASE_ANON_KEY secret'ı eksik (rehber 4.15).",
+  yonetim_yapilandirma: "Worker'da SUPABASE_MANAGEMENT_TOKEN, SUPABASE_PROJECT_REF, SUPABASE_URL veya SUPABASE_ANON_KEY secret'ı eksik (rehber/04 › turnstile-dogrulama-worker).",
   yonetim_yetki: "Supabase Management token'ı geçersiz ya da yetkisiz.", proje_yok: "SUPABASE_PROJECT_REF ile proje bulunamadı.",
   captcha_ayari_eksik: "Supabase captcha ayarını kabul etmedi (sağlayıcı/secret eksik olabilir).", alan_yok: "Supabase yanıtında captcha alanı bulunamadı.",
   cok_istek: "Çok fazla istek. Biraz bekle.", zaman_asimi: "Supabase geç yanıt verdi.", origin: "Bu alan adından yönetim isteği yapılamaz.", ulasilamadi: "Worker'a ulaşılamadı.",

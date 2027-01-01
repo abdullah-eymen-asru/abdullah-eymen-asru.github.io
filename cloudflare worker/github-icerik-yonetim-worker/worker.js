@@ -85,6 +85,8 @@
  * BAĞIMSIZDIR (bir rol yazı ekleyebilir ama yeni klasör açamaz olabilir).
  */
 
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const GITHUB_API = "https://api.github.com";
 
 /**
@@ -94,7 +96,7 @@ async function profilRolAcikMi(env, rol) {
   try {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/profil_rol_acik`, {
       method: "POST",
-      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY), "Content-Type": "application/json" },
       body: JSON.stringify({ p_rol: rol }),
     });
     if (!res.ok) return false;
@@ -113,7 +115,7 @@ async function rolKilitliMi(env, rol) {
   try {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/rol_kilitli`, {
       method: "POST",
-      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+      headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY), "Content-Type": "application/json" },
       body: JSON.stringify({ p_rol: rol }),
     });
     if (!res.ok) return false;
@@ -142,7 +144,7 @@ async function denetimKaydiYaz(env, { userId, kullaniciEmail, rol, yontem, hedef
       method: "POST",
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY),
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
@@ -177,7 +179,7 @@ async function kilitModuAktifMi(env) {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/site_settings?id=eq.1&select=kilit_modu`, {
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY),
       },
     });
     if (!res.ok) return false;
@@ -356,7 +358,7 @@ async function yazarHedefiOwnerVeyaAdminMi(env, yazarId) {
     const res = await fetch(`${env.SUPABASE_URL}/rest/v1/profiles?id=eq.${yazarId}&select=role`, {
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY),
       },
     });
     if (!res.ok) return null;
@@ -386,7 +388,7 @@ async function ozellikErisimVarMi(env, rol, ozellikAnahtari) {
       method: "POST",
       headers: {
         apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY),
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ p_ozellik: ozellikAnahtari, p_rol: rol }),
@@ -746,6 +748,13 @@ async function panelBaslangicVerisiGetir(env, branch, rol) {
 const PROFIL_IMAGE_SATIR_REGEX_WORKER = /^profile_image:[ \t]*("[^"]*"|'[^']*'|[^#\r\n]*?)?[ \t]*(#.*)?$/m;
 const CONFIG_YOLU_SABIT = "_config.yml";
 
+/* 2FA sunucuda da zorunlu: doğrulanmış uygulaması olan hesap, kodu girmeden (AAL2 olmadan) işlem yapamaz.
+   Jeton bu çağrıdan önce Supabase Auth'a doğrulatılmıştır; burada yalnızca içindeki "aal" alanı okunur. */
+function aal2Eksik(kullanici, jeton) {
+  if (!(kullanici?.factors || []).some((f) => f.status === "verified")) return false;
+  try { return JSON.parse(atob(String(jeton).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal !== "aal2"; } catch { return true; }
+}
+
 const ASIL_ISLEYICI = {
   async fetch(request, env) {
     const origin = request.headers.get("Origin") || request.headers.get("Referer") || "";
@@ -820,6 +829,7 @@ const ASIL_ISLEYICI = {
       });
       if (!userRes.ok) throw new Error("Geçersiz veya süresi dolmuş oturum.");
       const userData = await userRes.json();
+      if (aal2Eksik(userData, token)) return jsonHata("İki aşamalı doğrulama kodunu girerek oturumu tamamla.", 403);
       userId = userData.id;
     } catch (err) {
       console.error("Oturum doğrulama hatası:", err);
@@ -841,7 +851,7 @@ const ASIL_ISLEYICI = {
         {
           headers: {
             apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-            Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+            ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY),
           },
         }
       );
@@ -1418,13 +1428,13 @@ const WK_SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
 const WK_SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
 const WK_TTL_MS = 30000;
 let wkDurum = { t: 0, kapali: false };
-async function wkKapaliMi() {
+async function wkKapaliMi(env) {
   if (Date.now() - wkDurum.t < WK_TTL_MS) return wkDurum.kapali;
   try {
     const kontrol = new AbortController();
     const zamanAsimi = setTimeout(() => kontrol.abort(), 1500);
     const r = await fetch(`${WK_SB_URL}/rest/v1/worker_anahtarlari?ad=eq.${WK_AD}&select=acik`, {
-      headers: { apikey: WK_SB_ANON, Authorization: `Bearer ${WK_SB_ANON}` },
+      headers: { apikey: env?.SUPABASE_ANON_KEY || WK_SB_ANON, ...sbYetki(env?.SUPABASE_ANON_KEY || WK_SB_ANON) },
       signal: kontrol.signal,
     });
     clearTimeout(zamanAsimi);
@@ -1489,12 +1499,12 @@ export default {
       const origin = istek.headers.get("Origin") || "";
       const secretlar = {};
       for (const ad of ['GITHUB_PAT', 'GITHUB_OWNER', 'GITHUB_REPO', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) secretlar[ad] = !!env[ad];
-      return new Response(JSON.stringify({ ok: true, ad: "github-icerik-yonetim", kapali: await wkKapaliMi(), secretlar }), {
+      return new Response(JSON.stringify({ ok: true, ad: "github-icerik-yonetim", kapali: await wkKapaliMi(env), secretlar }), {
         status: 200,
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },
       });
     }
-    if (istek.method !== "OPTIONS" && (await wkKapaliMi())) {
+    if (istek.method !== "OPTIONS" && (await wkKapaliMi(env))) {
       const origin = istek.headers.get("Origin") || "";
       return new Response(JSON.stringify({ error: "Bu servis geçici olarak kapatıldı.", kapali: true }), {
         status: 503,

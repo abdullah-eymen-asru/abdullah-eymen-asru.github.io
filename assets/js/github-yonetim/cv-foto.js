@@ -4,7 +4,7 @@
  * PROFİL FOTOĞRAFI (GitHub: favicon/og:image statik olmak zorunda): kırpma editörü + canlı önizleme; iki bağımsız yeşil sürgü:
  *   "EXIF ve konum bilgilerini temizle" (vars. açık) · "WebP biçimine dönüştür (%92)" (vars. açık). Orijinal tam çözünürlükte saklanır, sonra yeniden kırpılabilir.
  *   Kaydet/Sil önce ne olacağını anlatan onay penceresi açar.
- * CV [0194]: dosya Cloudflare R2 (public/cv · private/cv; r2-arsiv-worker), ayarlar Supabase cv_ayar, + dış bağlantı. GitHub'a ve Supabase Storage'a YAZILMAZ.
+ * CV [0194]: dosya Cloudflare R2 (public/cv · private/cv; r2-arsiv-worker), ayarlar Cloudflare D1 (core/profil-api.js), + dış bağlantı. GitHub'a ve Supabase Storage'a YAZILMAZ.
  *   Yeşil sürgüyle tek birincil seçilir; pasif R2 dosyası private/ önekinde kalır ya da silinir. Satır yoksa eski _config.yml › cv_url okunur (kesintisiz geçiş).
  * CSP: innerHTML yok, satır içi stil/olay yok.
  */
@@ -293,19 +293,17 @@ export function cvPaneliKur(ctx) {
   };
 
   async function durumOku() {
-    const { data, error } = await supabase.from("cv_ayar").select("*").eq("id", 1).maybeSingle();
-    if (error) throw new Error(/relation|does not exist|42P01/i.test(error.message || "") ? "cv_ayar tablosu yok: 0194 migration'ını Supabase SQL Editor'da çalıştır." : error.message);
+    const { profilOku } = await import("../core/profil-api.js");
+    const data = (await profilOku({ hafif: true })).cv;
     let eski = "";
     try { const c = await ghGetContents(CONFIG_YOLU); const m = c ? b64Decode(c.content.replace(/\n/g, "")).match(/^cv_url:[ \t]*("[^"]*"|'[^']*'|[^#\r\n]*?)?[ \t]*(#.*)?$/m) : null; eski = m ? (m[1] || "").trim().replace(/^["']|["']$/g, "").trim() : ""; } catch { eski = ""; }
     return { satir: data, eski, yeniSistem: !!data, ayar: data || { kaynak: "yok", dis_url: "", r2_ad: "", r2_boyut: 0, r2_durum: "yok", buton_gorunur: true, acilis: "sekme", sayfa_baslik: "", sayfa_aciklama: "" } };
   }
   async function ayarYaz(yama) {
-    const { data: mevcut } = await supabase.from("cv_ayar").select("*").eq("id", 1).maybeSingle();
-    const yeni = { kaynak: "yok", dis_url: "", r2_ad: "", r2_boyut: 0, r2_durum: "yok", buton_gorunur: true, acilis: "sekme", sayfa_baslik: "", sayfa_aciklama: "", ...(mevcut || {}), ...yama, id: 1 };
-    delete yeni.updated_at;
-    const { error } = await supabase.from("cv_ayar").upsert(yeni, { onConflict: "id" });
-    if (error) throw new Error(error.message);
-    const { data: k } = await supabase.from("cv_ayar").select("*").eq("id", 1).maybeSingle();
+    const { profilOku, cvYaz } = await import("../core/profil-api.js");
+    const yeni = { ...yama };
+    await cvYaz(yama);
+    const k = (await profilOku({ hafif: true })).cv;
     for (const a of Object.keys(yama)) if (k?.[a] !== yeni[a]) throw new Error("Yazıldı ama doğrulanamadı; sayfayı yenileyip kontrol et.");
     try { sessionStorage.removeItem("aea_profil_menu"); } catch { /* yok say */ }
   }

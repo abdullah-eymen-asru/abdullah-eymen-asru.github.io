@@ -64,29 +64,29 @@ Her Worker'ın **kendi tablosu** var; yalnızca o tabloyu uygulaman yeter. Bir W
 
 ✅ = gerekli · ➖ = isteğe bağlı (eklemezsen o özellik kapalı kalır ya da varsayılan kullanılır). Variable sütunundaki bir değeri Secret olarak girmek de sorun çıkarmaz.
 
-### 4.1 · `izleme-okuma-api`
+### `izleme-okuma-api`
 
-Klasör: `cloudflare worker/izleme-okuma-api` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.1**
+Klasör: `cloudflare worker/izleme-okuma-api` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “izleme-okuma-api” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
 | ✅ | `IZLEME_DB` | D1 bağlantısı | İzleme/okuma veritabanı |
 | ➖ | `CACHE_SURUM` | Variable | Numarayı değiştirince önbellek sıfırlanır |
 
-### 4.2 · `izleme-okuma-yonetim-worker`
+### `izleme-okuma-yonetim-worker`
 
-Klasör: `cloudflare worker/izleme-okuma-yonetim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.2**
+Klasör: `cloudflare worker/izleme-okuma-yonetim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “izleme-okuma-yonetim-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
 | ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
 | ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
-| ✅ | `IZLEME_DB` | D1 bağlantısı | 4.1 ile aynı veritabanı |
+| ✅ | `IZLEME_DB` | D1 bağlantısı | izleme-okuma-api ile aynı veritabanı |
 | ➖ | `D1_KIMLIK` | Variable | Günlük D1 okuma/yazma sayısı |
 
-### 4.2b · `veri-api-worker`
+### `veri-api-worker`
 
-Klasör: `cloudflare worker/veri-api-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.2b**
+Klasör: `cloudflare worker/veri-api-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “veri-api-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -98,9 +98,9 @@ Klasör: `cloudflare worker/veri-api-worker` · Ayrıntılı kurulum: aşağıda
 | ➖ | `D1_KIMLIK` | Variable | `icerik` veritabanının kimliği (istatistik) |
 | ➖ | `D1_KIMLIK_NOTLAR` | Variable | `notlar` veritabanının kimliği (istatistik) |
 
-### 4.3 · `github-icerik-yonetim`
+### `github-icerik-yonetim`
 
-Klasör: `cloudflare worker/github-icerik-yonetim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.3**
+Klasör: `cloudflare worker/github-icerik-yonetim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “github-icerik-yonetim” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -110,23 +110,9 @@ Klasör: `cloudflare worker/github-icerik-yonetim-worker` · Ayrıntılı kurulu
 | ✅ | `GITHUB_REPO` | Variable | §2.3 |
 | ✅ | `GITHUB_PAT` | Secret | İçerik yazma yetkili token (§2.3) |
 
-### 4.4 · `r2-imza-worker`
+### `r2-imza-worker`
 
-Klasör: `cloudflare worker/r2-imza-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.4**
-
-| | Ad | Tür | Ne için? |
-|---|---|---|---|
-| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
-| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
-| ✅ | `ACCOUNT_ID` | Variable | R2 adresi (§2.1) |
-| ✅ | `BUCKET_NAME` | Variable | Kova adı (§2.1) |
-| ✅ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
-| ✅ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
-| ✅ | `MY_R2_BUCKET` | R2 bağlantısı | Dosya kovası |
-
-### 4.5 · `r2-arsiv-worker`
-
-Klasör: `cloudflare worker/r2-arsiv-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.5**
+Klasör: `cloudflare worker/r2-imza-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “r2-imza-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -137,14 +123,29 @@ Klasör: `cloudflare worker/r2-arsiv-worker` · Ayrıntılı kurulum: aşağıda
 | ✅ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
 | ✅ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
 | ✅ | `MY_R2_BUCKET` | R2 bağlantısı | Dosya kovası |
+
+### `r2-arsiv-worker`
+
+Klasör: `cloudflare worker/r2-arsiv-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “r2-arsiv-worker” başlığı**
+
+| | Ad | Tür | Ne için? |
+|---|---|---|---|
+| ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Yetki doğrulama (§2.2) — çok güçlü anahtar |
+| ✅ | `ACCOUNT_ID` | Variable | R2 adresi (§2.1) |
+| ✅ | `BUCKET_NAME` | Variable | Kova adı (§2.1) |
+| ✅ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
+| ✅ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
+| ✅ | `MY_R2_BUCKET` | R2 bağlantısı | Dosya kovası |
+| ✅ | `ICERIK_DB` | D1 bağlantısı | Profil belgeleri/CV'nin görünürlüğü ve paylaşım bağlantıları (`icerik` veritabanı) |
 | ➖ | `E2EE_KASA_SECRET` | Secret | Şifreli kasa (§2.4) — kaybetme |
 | ➖ | `MAX_DOSYA_BAYT` | Variable | Tek dosya sınırı |
 | ➖ | `R2_SINIF_A_LIMIT` | Variable | A sınıfı sınırı |
 | ➖ | `R2_SINIF_B_LIMIT` | Variable | B sınıfı sınırı |
 
-### 4.6 · `r2-not-ek-worker`
+### `r2-not-ek-worker`
 
-Klasör: `cloudflare worker/r2-not-ek-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.6**
+Klasör: `cloudflare worker/r2-not-ek-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “r2-not-ek-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -154,9 +155,9 @@ Klasör: `cloudflare worker/r2-not-ek-worker` · Ayrıntılı kurulum: aşağıd
 | ✅ | `NOTLAR_DB` | D1 bağlantısı | `notlar` veritabanı |
 | ➖ | `KOTA_BAYT` | Variable | Üye başına ek kotası |
 
-### 4.7 · `admin-guvenlik-bildirim-worker`
+### `admin-guvenlik-bildirim-worker`
 
-Klasör: `cloudflare worker/admin-guvenlik-bildirim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.7**
+Klasör: `cloudflare worker/admin-guvenlik-bildirim-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “admin-guvenlik-bildirim-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -169,29 +170,31 @@ Klasör: `cloudflare worker/admin-guvenlik-bildirim-worker` · Ayrıntılı kuru
 | ➖ | `TWILIO_FROM_NUMBER` | Variable | SMS gönderen |
 | ➖ | `TWILIO_TO_NUMBER` | Variable | SMS alıcı |
 
-### 4.8 · `substack-feed-proxy-worker`
+### `substack-feed-proxy-worker`
 
-Klasör: `cloudflare worker/substack-feed-proxy-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.8**
+Klasör: `cloudflare worker/substack-feed-proxy-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “substack-feed-proxy-worker” başlığı**
 
 Hiçbir şey girilmez: yalnızca kodu yayımla.
 
-### 4.9 · `akademik-kutuphane-worker`
+### `akademik-kutuphane-worker`
 
-Klasör: `cloudflare worker/akademik-kutuphane-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.9**
+Klasör: `cloudflare worker/akademik-kutuphane-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “akademik-kutuphane-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
 | ✅ | `SUPABASE_URL` | Variable | Oturum doğrulama (§2.2) |
 | ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
 | ✅ | `AKADEMIK_BUCKET` | R2 bağlantısı | PDF kovası |
+| ✅ | `ICERIK_DB` | D1 bağlantısı | Kütüphane kayıtları (`veri-api-worker`'daki `icerik` veritabanının AYNISI) |
+| ✅ | `SUPABASE_SERVICE_ROLE_KEY` | Secret | Üye adları, gizli üye listesi ve eski kayıtların ilk kopyalanması |
 | ➖ | `ACCOUNT_ID` | Variable | R2 adresi (§2.1) |
 | ➖ | `BUCKET_NAME` | Variable | Kova adı (§2.1) |
 | ➖ | `R2_ACCESS_KEY_ID` | Secret | İmzalı bağlantı (§2.1) |
 | ➖ | `R2_SECRET_ACCESS_KEY` | Secret | İmzalı bağlantı (§2.1) |
 
-### 4.10 · `sistem-yedek-worker`
+### `sistem-yedek-worker`
 
-Klasör: `cloudflare worker/sistem-yedek-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.10**
+Klasör: `cloudflare worker/sistem-yedek-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “sistem-yedek-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -199,8 +202,9 @@ Klasör: `cloudflare worker/sistem-yedek-worker` · Ayrıntılı kurulum: aşağ
 | ✅ | `SUPABASE_ANON_KEY` | Variable | Oturum doğrulama (§2.2) |
 | ✅ | `*/5 * * * *` | Cron | Silmeler, günlük sınırlar, Supabase sayımı |
 | ✅ | `HESAP_SILME_ANAHTARI` | Secret | Süresi dolan hesap silmeleri; Supabase Edge Function'a da AYNI değer |
+| ✅ | `ICERIK_DB` | D1 bağlantısı | Akademik kayıtlar: dosya temizliği, hesap silme |
 | ✅ | `NOTLAR_DB` | D1 bağlantısı | Not ekleri ve Edge çağrı sayıları |
-| ➖ | `SUPABASE_YONETIM_TOKEN` | Secret | Edge Function sayısını otomatik okur (§4.10f) — yalnız okuma yetkili |
+| ➖ | `SUPABASE_YONETIM_TOKEN` | Secret | Edge Function sayısını otomatik okur (“Supabase kullanım sayımı” bölümü) — yalnız okuma yetkili |
 | ➖ | `CF_ACCOUNT_ID` | Variable | Kota kartları |
 | ➖ | `CF_API_TOKEN` | Secret | Kota kartları (Analytics okuma) |
 | ➖ | `CF_WORKERS_TOKEN` | Secret | Worker aç/kapat (Scripts düzenleme) |
@@ -215,9 +219,9 @@ Klasör: `cloudflare worker/sistem-yedek-worker` · Ayrıntılı kurulum: aşağ
 | ➖ | `MAX_YUKLEME_MB` | Variable | Geri yükleme dosya sınırı |
 | ➖ | `GUNLUK_ISTEK_LIMITI` | Variable | Kota sayacı üst sınırı |
 
-### 4.11 · `havastil-worker`
+### `havastil-worker`
 
-Klasör: `cloudflare worker/havastil-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.11**
+Klasör: `cloudflare worker/havastil-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “havastil-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -232,9 +236,9 @@ Klasör: `cloudflare worker/havastil-worker` · Ayrıntılı kurulum: aşağıda
 | ➖ | `GROQ_MODEL` | Variable | Model adı |
 | ➖ | `HABER_KAYNAKLARI` | Variable | RSS listesi |
 
-### 4.12 · `transkript-worker`
+### `transkript-worker`
 
-Klasör: `cloudflare worker/transkript-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.12**
+Klasör: `cloudflare worker/transkript-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “transkript-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -247,9 +251,9 @@ Klasör: `cloudflare worker/transkript-worker` · Ayrıntılı kurulum: aşağı
 | ➖ | `GEMINI_MODELI` | Variable | Model |
 | ➖ | `TRANSKRIPT_ORIGINLERI` | Variable | İzinli siteler |
 
-### 4.13 · `medya-indirici-worker`
+### `medya-indirici-worker`
 
-Klasör: `cloudflare worker/medya-indirici-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.13**
+Klasör: `cloudflare worker/medya-indirici-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “medya-indirici-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -264,9 +268,9 @@ Klasör: `cloudflare worker/medya-indirici-worker` · Ayrıntılı kurulum: aşa
 | ➖ | `META_MAX_MB` | Variable | Üstveri dosya sınırı |
 | ➖ | `SES_MAX_MB` | Variable | Ses dosya sınırı |
 
-### 4.14 · `belge-donusturucu-worker`
+### `belge-donusturucu-worker`
 
-Klasör: `cloudflare worker/belge-donusturucu-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.14**
+Klasör: `cloudflare worker/belge-donusturucu-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “belge-donusturucu-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -278,9 +282,9 @@ Klasör: `cloudflare worker/belge-donusturucu-worker` · Ayrıntılı kurulum: a
 | ➖ | `META_MAX_MB` | Variable | Üstveri dosya sınırı |
 | ➖ | `SES_MAX_MB` | Variable | Ses dosya sınırı |
 
-### 4.15 · `turnstile-dogrulama-worker`
+### `turnstile-dogrulama-worker`
 
-Klasör: `cloudflare worker/turnstile-dogrulama-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.15**
+Klasör: `cloudflare worker/turnstile-dogrulama-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “turnstile-dogrulama-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -291,9 +295,9 @@ Klasör: `cloudflare worker/turnstile-dogrulama-worker` · Ayrıntılı kurulum:
 | ✅ | `SUPABASE_ANON_KEY` | Secret | Yönetim uçları |
 | ➖ | `*/5 * * * *` | Cron | Kendi kendine sınama |
 
-### 4.16 · `gundem-360-worker`
+### `gundem-360-worker`
 
-Klasör: `cloudflare worker/gundem-360-worker` · Ayrıntılı kurulum: aşağıda **4. bölümde 4.16**
+Klasör: `cloudflare worker/gundem-360-worker` · Ayrıntılı kurulum: aşağıda **4. bölümdeki “gundem-360-worker” başlığı**
 
 | | Ad | Tür | Ne için? |
 |---|---|---|---|
@@ -352,7 +356,7 @@ bir terminal (Mac/Linux: Terminal, Windows: PowerShell veya WSL):
 |---|---|---|---|
 | `SUPABASE_YONETIM_TOKEN` | Supabase kullanım sayılarını okuyan erişim anahtarı | Supabase › **Account › Access Tokens** › kapsamı daraltılmış token (yalnız bu proje, yalnız log/analytics okuma). `sistem-yedek-worker` | **Secret** |
 | `HESAP_SILME_ANAHTARI` | Zamanlanmış hesap silme için ortak sır | `openssl rand -hex 32`; hem `sistem-yedek-worker` hem Supabase › Edge Functions › Secrets | **Secret** |
-| `WEBHOOK_SHARED_SECRET` | Supabase'in Worker'a gönderdiği isteği doğrular | `openssl rand -hex 32` → 64 karakterlik bir yazı çıkar | **Aynı değer** Supabase'e de yazılacak (Bölüm 4.7, adım 4). Secret. |
+| `WEBHOOK_SHARED_SECRET` | Supabase'in Worker'a gönderdiği isteği doğrular | `openssl rand -hex 32` → 64 karakterlik bir yazı çıkar | **Aynı değer** Supabase'e de yazılacak (“admin-guvenlik-bildirim-worker” bölümü, adım 4). Secret. |
 | `GIZLI_YOL` | Worker adresinin sonuna eklenen tahmin edilemez parça | `openssl rand -hex 12` → ör. `a1b2c3...` (sadece harf/rakam/tire; `/` koyma) | Secret. Adresin sonuna `/` ile eklenir. |
 | `GK_COOKIE_SECRET` | Kasa / Erişim Kalkanı uç katmanının yetkili-geçiş cookie'sini **imzalar** (Cloudflare **Pages** projesinde durur, Worker'da değil) | `openssl rand -base64 48` (en az 32 karakter) | Değiştirirsen tüm cookie'ler anında iptal olur (acil durdurma); veri kaybı yok. Secret. Bkz. Bölüm 5.2-B |
 | `E2EE_KASA_SECRET` | Dosya şifreleme anahtarlarının **ana tohumu** | `openssl rand -base64 32` → 44 karakterlik base64 yazı | 🛑 **Kaybedersen/değiştirirsen, daha önce şifrelenmiş dosyalar açılamaz hale gelir.** Bir parola yöneticisine yedekle. Secret. |
@@ -389,7 +393,7 @@ beklendiğinden onu mutlaka `openssl rand -base64 32` ile üret.
 | `MAX_TARAMA_SAYFA` | `sistem-yedek-worker` | `40` | Depolama taramasında TÜM kovalar için toplam en çok kaç sayfa (1000 nesne/sayfa) listelensin (Free planda 50 alt-istek sınırı var, 40'ın üstüne çıkma) |
 | `MAX_YUKLEME_MB` | `sistem-yedek-worker` | `95` | Geri yüklemede tek dosya üst sınırı, MB (Workers istek gövdesi sınırı 100 MB) |
 | `GUNLUK_ISTEK_LIMITI` | `sistem-yedek-worker` | `100000` | Canlı kota sayacındaki günlük üst sınır |
-| `CACHE_SURUM` | `izleme-okuma-api` | `1` | Önbelleği anında sıfırlamak için numarayı değiştir (bkz. 4.1) |
+| `CACHE_SURUM` | `izleme-okuma-api` | `1` | Önbelleği anında sıfırlamak için numarayı değiştir (bkz. “izleme-okuma-api” bölümü) |
 
 Hepsi **Variable (Text)**, değer sadece rakam (nokta/virgül/birim yok). `GK_*` değişkenleri Worker'a değil **Cloudflare Pages projesine** girilir (Bölüm 5.2-B).
 
@@ -445,7 +449,7 @@ listeleri) değiştirmeyi unutursan, tarayıcı Worker'a erişirken **CORS /
 
 ---
 
-### 4.1 `izleme-okuma-api` — İzlediklerim / Okuduklarım (OKUMA)
+### `izleme-okuma-api` — İzlediklerim / Okuduklarım (OKUMA)
 
 > 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "izleme-okuma-api"`.
 
@@ -460,7 +464,7 @@ Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.2 `izleme-okuma-yonetim-worker` — İzleme/Okuma YAZMA
+### `izleme-okuma-yonetim-worker` — İzleme/Okuma YAZMA
 
 > 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "izleme-okuma-yonetim-worker"`.
 
@@ -476,7 +480,7 @@ Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.2b `veri-api-worker` — Notlarım, HavaStil verisi ve anahtar kasası (D1)
+### `veri-api-worker` — Notlarım, HavaStil verisi ve anahtar kasası (D1)
 
 > 📍 Adres/ad: `assets/js/core/worker-envanteri.js` › `WORKERLAR` › `ad: "veri-api-worker"`.
 
@@ -494,7 +498,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.3 `github-icerik-yonetim` — GitHub İçerik Yönetimi (mini CMS)
+### `github-icerik-yonetim` — GitHub İçerik Yönetimi (mini CMS)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "github-icerik-yonetim"` satırı (adres `https://github-icerik-yonetim.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -515,7 +519,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.4 `r2-imza-worker` — Özel dosya paylaşımı (imzalı indirme linki)
+### `r2-imza-worker` — Özel dosya paylaşımı (imzalı indirme linki)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "r2-imza-worker"` satırı (adres `https://r2-imza-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -536,18 +540,18 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.5 `r2-arsiv-worker` — Dosya Arşivi / Kasa (uçtan uca şifreli)
+### `r2-arsiv-worker` — Dosya Arşivi / Kasa (uçtan uca şifreli)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "r2-arsiv-worker"` satırı (adres `https://r2-arsiv-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/r2-arsiv/e2ee.js (ARSIV_WORKER_URL)`; `assets/js/paylasim-yonlendir.js (WORKER)`.
 
 **Ne yapar?** R2 dosya yöneticisinin "kontrol düzlemi": yükleme/indirme izni, kota, silme. Dosya baytları bu Worker'dan geçmez; tarayıcı doğrudan R2'ye imzalı adresle yükler.
 
-> 🆕 **[0194] Profil belgeleri + CV de bu Worker'dadır (yeni kova/binding/secret YOK).** Yeni uçlar: `GET /p/<kayıt>/<ad>` (herkese açık profil dosyası), `GET /cv` (herkese açık CV), `POST /profil/yukle-baslat`, `/profil/tasi`, `/profil/sil`, `/profil/indir` (yönetici). Aynı `MY_R2_BUCKET` / `BUCKET_NAME` kullanılır; anahtar önekleri `public/profil/…`, `private/profil/…`, `public/cv/…`, `private/cv/…`. Supabase tarafı: migration `0194_profil_cv_supabase_r2.sql`. Kodu güncelledikten sonra Worker'ı **yeniden deploy et**.
+> 🆕 **[0194] Profil belgeleri + CV de bu Worker'dadır (yeni kova/secret yok; D1 bağlantısı `ICERIK_DB` gerekir, bkz. rehber/05 §7).** Yeni uçlar: `GET /p/<kayıt>/<ad>` (herkese açık profil dosyası), `GET /cv` (herkese açık CV), `POST /profil/yukle-baslat`, `/profil/tasi`, `/profil/sil`, `/profil/indir` (yönetici). Aynı `MY_R2_BUCKET` / `BUCKET_NAME` kullanılır; anahtar önekleri `public/profil/…`, `private/profil/…`, `public/cv/…`, `private/cv/…`. Supabase tarafı: migration `0194_profil_cv_supabase_r2.sql`. Kodu güncelledikten sonra Worker'ı **yeniden deploy et**.
 
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `ACCOUNT_ID` | Cloudflare hesap ID | Bölüm 2.1 |
-| Variable | `BUCKET_NAME` | Arşiv kovasının adı (4.4 ile **aynı kova** olabilir) | Bölüm 2.1 |
+| Variable | `BUCKET_NAME` | Arşiv kovasının adı (r2-imza-worker ile **aynı kova** olabilir) | Bölüm 2.1 |
 | **Secret** | `R2_ACCESS_KEY_ID` | R2 Access Key ID | Bölüm 2.1 |
 | **Secret** | `R2_SECRET_ACCESS_KEY` | R2 Secret Access Key | Bölüm 2.1 |
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
@@ -588,16 +592,16 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
   **Neden bu ayarlar?**
   - `PUT` → yükleme, `GET` → indirme/önizleme. `HEAD` gerekmez: yükleme sonrası boyut doğrulamasını Worker, R2 binding'i üzerinden kendisi yapar (tarayıcı yapmaz).
   - `AllowedHeaders: Content-Type` → tarayıcının imzalı `PUT` isteğinde gönderdiği tek header bu. `*` yazmaya gerek yok; daha dar olan daha güvenlidir.
-  - `ExposeHeaders` (Tur 9) → Profil › Belgeler'deki **toplu ZIP / birleşik PDF / profil yedeği (ZIP)** indirmeleri dosyaları tarayıcıdan `GET` ile okur; `Content-Length` ilerleme çubuğu içindir. Zaten kural varsa yalnızca bu bloğu ekleyip kaydet; mevcut `AllowedMethods` (`GET`,`PUT`) ve `AllowedOrigins` aynen kalır. `HEAD`/`DELETE` yine gerekmez (silme Worker üzerinden).
+  - `ExposeHeaders` → Profil › Belgeler'deki **toplu ZIP / birleşik PDF / profil yedeği (ZIP)** indirmeleri dosyaları tarayıcıdan `GET` ile okur; `Content-Length` ilerleme çubuğu içindir. Zaten kural varsa yalnızca bu bloğu ekleyip kaydet; mevcut `AllowedMethods` (`GET`,`PUT`) ve `AllowedOrigins` aynen kalır. `HEAD`/`DELETE` yine gerekmez (silme Worker üzerinden).
   - `MaxAgeSeconds: 3600` → tarayıcı CORS ön kontrolünü 1 saat önbelleğe alır, her yüklemede tekrar sormaz.
   - `AllowedOrigins` → sadece kendi site adreslerin; sonunda `/` olmadan, `https://` ile. **Fork edenler:** bu iki adresi kendi `github.io` ve `pages.dev` adresinle değiştir.
-  - Bu kural **kova bazlıdır**: 4.4'teki `r2-imza-worker` ile 4.5'teki `r2-arsiv-worker` aynı kovayı kullanıyorsa tek kural ikisine de yeter. Not ekleri için ayrı bir kova (`NOT_EK_BUCKET`) kullanıyorsan ona CORS **gerekmez**; o kovaya tarayıcı doğrudan değil, Worker üzerinden erişir.
+  - Bu kural **kova bazlıdır**: `r2-imza-worker` ile `r2-arsiv-worker` aynı kovayı kullanıyorsa tek kural ikisine de yeter. Not ekleri için ayrı bir kova (`NOT_EK_BUCKET`) kullanıyorsan ona CORS **gerekmez**; o kovaya tarayıcı doğrudan değil, Worker üzerinden erişir.
   - Kuralı kaydettikten sonra yürürlüğe girmesi birkaç saniye sürebilir; hata devam ediyorsa tarayıcı önbelleğini temizleyip sayfayı sert yenile (Cmd/Ctrl+Shift+R).
 - **Kod içinde değiştirilecekler:** `IZINLI_ORIGINLER` listesi.
 
 ---
 
-### 4.6 `r2-not-ek-worker` — Not Defteri ekleri ("Fikir & Araştırma Tezgâhı")
+### `r2-not-ek-worker` — Not Defteri ekleri ("Fikir & Araştırma Tezgâhı")
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "r2-not-ek-worker"` satırı (adres `https://r2-not-ek-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/notlar/notlar.js (EK_WORKER_URL)`.
 
@@ -617,7 +621,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.7 `admin-guvenlik-bildirim-worker` — Admin denetim bildirimleri (Telegram/SMS)
+### `admin-guvenlik-bildirim-worker` — Admin denetim bildirimleri (Telegram/SMS)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "admin-guvenlik-bildirim-worker"` satırı (adres `https://admin-guvenlik-bildirim-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -648,7 +652,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.8 `substack-feed-proxy-worker` — Substack yazıları
+### `substack-feed-proxy-worker` — Substack yazıları
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "substack-feed-proxy-worker"` satırı (adres `https://substack-feed-proxy-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -660,7 +664,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.9 `akademik-kutuphane-worker` — Akademik Kütüphane (PDF okuma / açıklamalı PDF'i R2'ye geri yazma)
+### `akademik-kutuphane-worker` — Akademik Kütüphane (PDF okuma / açıklamalı PDF'i R2'ye geri yazma)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "akademik-kutuphane-worker"` satırı (adres `https://akademik-kutuphane-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/akademik/ortak.js (AKADEMIK_WORKER_URL)`.
 
@@ -687,13 +691,18 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 1. **Supabase:** `supabase/migrations/0072_akademik_kutuphane.sql` dosyasını SQL Editor'de **tek seferde** çalıştır. (Önceki 0001–0071 uygulanmış olmalı.)
 2. **R2 kovası:** Cloudflare → **R2 object storage** → **Create bucket** → ad: `akademik-kutuphane` (öneri; **ayrı bir kova** kullan ki arşiv/not dosyalarıyla karışmasın). Kovaya kota ya da boyut sınırı **koyma**.
 3. **Worker:** Bölüm 4'teki ortak başlangıçla `akademik-kutuphane-worker` oluştur, `cloudflare worker/akademik-kutuphane-worker/worker.js` içeriğini yapıştır, **Deploy**.
-4. **Variables:** yukarıdaki tablodan `SUPABASE_URL` ve `SUPABASE_ANON_KEY`'i gir. **Deploy.**
-5. **Binding:** Worker → **Settings → Bindings → + Add → R2 bucket** → *Variable name:* `AKADEMIK_BUCKET` (harfi harfine) → kova: `akademik-kutuphane` → **Deploy**.
+4. **Variables:** yukarıdaki tablodan `SUPABASE_URL`, `SUPABASE_ANON_KEY` ve `SUPABASE_SERVICE_ROLE_KEY`'i (tip: **Secret**) gir. **Deploy.**
+5. **Binding:** Worker → **Settings → Bindings → + Add → R2 bucket** → *Variable name:* `AKADEMIK_BUCKET` (harfi harfine) → kova: `akademik-kutuphane` → **Deploy**. Aynı yerden **D1 database** → *Variable name:* `ICERIK_DB` → `icerik`.
 6. **Adresi istemciye yaz:** Worker adresini (`https://akademik-kutuphane-worker.<hesap>.workers.dev`) `assets/js/akademik/ortak.js` → `AKADEMIK_WORKER_URL` sabitine yaz (varsayılan değer `aeymena` hesabına göredir), commit'le.
 7. **Panelde aç/kapat:** Panel → **Yetki Ayarları** → matristeki **Akademik Kütüphane** satırı. Hangi rollerin (Üye, Özel Üye, Yazar, İçerik Sorumlusu, Yönetici) kütüphaneyi görebileceğini buradan belirlersin; **owner her zaman erişir**. (Yeni bir kalkan/izin sistemi yoktur; mevcut `ozellik_erisimleri` matrisi kullanılır.)
 8. **Doğrula:** tarayıcıda `https://akademik-kutuphane-worker.<hesap>.workers.dev/saglik` → `{"ok":true,"buyuk_dosya_imzasi":false}` görmelisin (imza secret'larını girdiysen `true`).
 
-**Neden `service_role` YOK?** `r2-not-ek-worker` ile aynı tasarım: Worker kullanıcının **kendi JWT'si** ve `anon` anahtarla Supabase'e sorar; böylece satır görünürlüğünü (sahibi / `ekip` / `herkese_acik` / owner incelemesi) **RLS** belirler. Worker ele geçirilse bile veritabanının tamamı açılmaz. Buraya `SUPABASE_SERVICE_ROLE_KEY` **ekleme**.
+**Kayıtlar D1'de.** Kaynaklar, notlar, klasörler, paylaşımlar ve eklenti ayarları `icerik` D1 veritabanında durur. Ek olarak iki şey gerekir (ikisi de zorunlu):
+
+- **D1 bağlantısı:** Settings → Bindings → + Add → **D1 database** → *Variable name:* `ICERIK_DB` → `veri-api-worker`'da kullandığın `icerik` veritabanı. Aynı bağlantıyı **`sistem-yedek-worker`'a da ekle** (eklenmezse akademik dosya temizliği bilerek çalışmaz).
+- **Secret:** `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API Keys → secret key). Yalnızca üye adları, gizli üye listesi ve eski kayıtların kopyalanması için kullanılır; yetki kararı yine kullanıcının kendi oturumuyla sorulur.
+
+Kütüphane ilk açıldığında Supabase'teki eski kayıtlar kendiliğinden D1'e kopyalanır; Supabase'tekiler silinmez.
 
 **Boyut sınırı hakkında (önemli, dürüst not):** Kodda hiçbir boyut/kota sınırı yoktur. Tek fiziksel sınır Cloudflare'in Worker'a **istek gövdesi** üst sınırıdır (Free/Pro ≈ 100 MB, Business ≈ 200 MB, Enterprise ≈ 500 MB). İstemci, **90 MB'ın üstündeki** PDF'leri otomatik olarak `…/yukleme-imzasi` yoluna yönlendirir: Worker JWT'yi doğrular ve **süreli (1 saat) imzalı R2 adresi** verir, tarayıcı dosyayı **doğrudan R2'ye** yazar (sınır yok). Bu yol için tablodaki **isteğe bağlı** dört değişken/secret'ı gir **ve** R2 kovasına CORS ekle (aşağıda). Girmezsen 90 MB'a kadar her şey çalışır; daha büyük dosyada okuyucu "imza yapılandırılmamış" hatası verir. Bu yolda önceki-sürüm yedeği alınmaz.
 
@@ -725,7 +734,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-### 4.10 `sistem-yedek-worker` — Sistem Yedekleme & Depolama Yönetimi (R2 dosyaları + GitHub zip akışı)
+### `sistem-yedek-worker` — Sistem Yedekleme & Depolama Yönetimi (R2 dosyaları + GitHub zip akışı)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "sistem-yedek-worker"` satırı (adres `https://sistem-yedek-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -762,9 +771,9 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
   | Binding adı | Hangi kova? |
   |---|---|
-  | `AKADEMIK_BUCKET` | `akademik-kutuphane-worker`'daki (4.9) kova |
-  | `ARSIV_BUCKET` | `r2-arsiv-worker`'da `MY_R2_BUCKET`'a bağlı (4.5) kova |
-  | `NOT_EK_BUCKET` | `r2-not-ek-worker`'daki (4.6) kova |
+  | `AKADEMIK_BUCKET` | `akademik-kutuphane-worker`'daki kova |
+  | `ARSIV_BUCKET` | `r2-arsiv-worker`'da `MY_R2_BUCKET`'a bağlı kova |
+  | `NOT_EK_BUCKET` | `r2-not-ek-worker`'daki kova |
 
 - **`service_role` YOK** (bilinçli): Worker kullanıcının **kendi JWT'siyle** Supabase RPC çağırır; yetki kararı veritabanındadır. Buraya `SUPABASE_SERVICE_ROLE_KEY` **ekleme**.
 - **GitHub repon herkese açıksa `GITHUB_PAT` hiç gerekmez.** Özel repoda token olmadan GitHub `404` döner ve pakette hata notu görürsün.
@@ -788,7 +797,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 
 ---
 
-#### 4.10 devamı — yeni özellikler için ek ayarlar (hepsi isteğe bağlı)
+#### Canlı Worker istek sayacı ve diğer isteğe bağlı ayarlar
 
 Yedekleme gezgini, içe aktarma ve üye yedekleme için **yeni secret/binding gerekmez**; yalnızca Worker kodunu yeniden deploy et.
 
@@ -810,7 +819,7 @@ Ekledikten sonra **Deploy**'a bas. Panelde: Yedekleme & Verilerim → Depolama D
 
 **`delete-account` Edge Function** değişmedi. `/uye-temizle` artık çok büyük hesaplarda işlem bütçesi dolarsa HTTP 409 döner; Edge Function bu durumda veritabanına dokunmadan hata verir, aynı işlemi tekrar çalıştırmak güvenlidir.
 
-#### 4.10d Worker başına GÜNLÜK (UTC) sert sınır — migration 0143 + Cron
+#### Worker başına günlük sınır (veritabanı dosyası 0143 + Cron)
 
 Yedekleme & Verilerim › Worker anahtarları'nda her Worker satırında **günlük istek sınırı** girilebilir (boş = sınırsız). Sınır **mutlaktır**: o UTC gününde Worker'a zaten 20 istek geldiyse ve sınırı 23 yaparsan **3 hakkı kalır** (20 + 23 = 43 değil). Sınır dolunca Worker'ın `workers.dev` adresi **Cloudflare'de kesilir** (sert kapatma → istek Worker'a ulaşmaz, kotaya SAYILMAZ). UTC 00:00'da (Türkiye saatiyle 03:00) ya da sınırı yükseltince/kaldırınca **bir sonraki cron çalışmasında (önerilen ayarla en geç 5 dk içinde) kendiliğinden yeniden açılır**. Elle kapattığın (Kapalı) servise bu mekanizma dokunmaz.
 
@@ -818,16 +827,16 @@ Kurulum (bir kez):
 1. Supabase SQL Editor'da `0143_worker_gunluk_limit.sql` çalıştır.
 2. `sistem-yedek-worker` kodunu yeniden dağıt (cron işleyicisi eklendi).
 3. Cloudflare › Workers › `sistem-yedek-worker` › **Settings › Triggers › Cron Triggers › Add** → `*/5 * * * *` (5 dakikada bir; günde 288 istek). `* * * * *` de çalışır ama günde 1.440 Worker isteği harcar.
-4. Gerekli secret'lar zaten 4.10c'de: `CF_ACCOUNT_ID`, `CF_API_TOKEN` (Account Analytics › Read), `CF_WORKERS_TOKEN` (Workers Scripts › Edit), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
+4. Gerekli secret'lar zaten “Worker açma/kapatma (kota koruması)” bölümü: `CF_ACCOUNT_ID`, `CF_API_TOKEN` (Account Analytics › Read), `CF_WORKERS_TOKEN` (Workers Scripts › Edit), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
 
-#### 4.10b-2 Cron (zamanlanmış çalışma) ne işe yarar, nasıl eklenir? — sade anlatım
+#### Zamanlanmış çalışma (Cron): ne işe yarar, nasıl eklenir?
 
 **Cron nedir?** Worker'ın kimse istek atmasa bile belirli aralıklarla kendi kendine çalışmasıdır. Sen eklemezsen Worker yalnızca biri çağırınca çalışır; yani **bekleyen üye silmeleri süresi dolsa bile silinmez** ve günlük istek sınırı kontrolü yapılmaz.
 
 **Bu Worker'daki cron üç iş yapar:**
 1. Günlük istek sınırlarını kontrol eder (sınır dolan Worker'ı kapatır).
 2. 10 dakikada bir `delete-account` Edge Function'ını çağırıp (`{"mod":"otomatik"}`) süresi dolan hesap silmelerini uygular: 30 günü dolan kendi-silme talepleri ve süresi dolan "bekleyen üye silmeleri". Silinecek bir şey yoksa fonksiyon hemen "yapılacak iş yok" döner; her çağrı Supabase'in Edge Function, log ve çıkış trafiği kotalarından düşer (bu yüzden her dakika değil, 10 dakikada bir).
-3. `SUPABASE_YONETIM_TOKEN` tanımlıysa, saatte bir Edge Function çağrı sayısını Supabase'ten okuyup D1 `notlar` veritabanına yazar (aşağıdaki **4.10f**).
+3. `SUPABASE_YONETIM_TOKEN` tanımlıysa, saatte bir Edge Function çağrı sayısını Supabase'ten okuyup D1 `notlar` veritabanına yazar (aşağıdaki “Supabase kullanım sayımı” bölümü).
 
 **Nereye yazılır?** Kod içine DEĞİL, Cloudflare paneline: Cloudflare › Workers & Pages › `sistem-yedek-worker` › **Settings › Triggers › Cron Triggers › Add** → değer olarak `*/5 * * * *` yaz ("5 dakikada bir" demektir) › Save. Eskiden `* * * * *` eklediysen aynı yerden bununla değiştir.
 
@@ -843,7 +852,7 @@ Kurulum (bir kez):
 
 Dürüst sınırlar: kullanım Cloudflare Analytics'ten okunur ve **1–3 dk gecikmelidir**; çok yoğun bir Worker'da sınır birkaç istek aşılabilir. Yalnızca Worker'lar için geçerlidir (Pages Function `workers.dev` ile kesilemez; korumalı servislere sınır konamaz).
 
-#### 4.10f Supabase kullanım sayımı (Edge Function çağrıları otomatik) — migration 0202
+#### Supabase kullanım sayımı (veritabanı dosyası 0202)
 
 **Sistem Durumu › Supabase Kotaları** ekranında veritabanı, depolama, aylık aktif kullanıcı ve bağlantılar kurulum gerektirmeden otomatik gelir. Edge Function çağrı sayısı yalnızca Supabase'in log API'sinden okunabilir; bunun için:
 
@@ -856,7 +865,7 @@ Sınırlar: ücretsiz planda Supabase logları 1 gün saklar, bu yüzden toplam 
 
 **API'nin vermediği değerler:** çıkış trafiği (Egress, Cached Egress), Log Ingestion, Log Query ve Realtime. Bunlar yalnızca Supabase Dashboard › Usage sayfasında görünür; panele istersen elle not edilir.
 
-#### 4.10c Worker anahtarları (kota koruması) — migration 0088
+#### Worker açma/kapatma — kota koruması (veritabanı dosyası 0088)
 
 Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları**. Site Sahibi ve sistem yedekleme yetkisi olan roller, Gatekeeper Function'ı ve her Worker'ı tek tek açıp kapatabilir (sistem-yedek-worker ve admin-guvenlik-bildirim-worker **korumalıdır**, kapatılamaz).
 
@@ -872,7 +881,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 
 **Gatekeeper kapalıyken:** pages.dev'de sunucu tarafı kilit yoktur (kilitli rotalar herkese açık olur); tarayıcıdaki perde güvenlik sınırı değildir. Bu yüzden kapatmayı yalnızca geçici kota acillerinde kullan.
 
-### 4.11 `havastil-worker` — HavaStil haber havuzu + isteğe bağlı yapay zekâ yorumu
+### `havastil-worker` — HavaStil haber havuzu + isteğe bağlı yapay zekâ yorumu
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "havastil-worker"` satırı (adres `https://havastil-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/havastil/haber.js (HAVASTIL_WORKER_URL)`.
 
@@ -919,7 +928,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 **Worker aç/kapa (kota koruması):** `havastil-worker`, **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları** listesinde (migration 0099 ekler). Kapatınca tarayıcılar istek göndermez, Worker 503 döner; HavaStil çalışmaya devam eder (haber ve yapay zekâ yorumu yerel özete düşer).
 ---
 
-### 4.12 `transkript-worker` — Transkript Stüdyosu (Araçlar › Medya Araçları › Transkript)
+### `transkript-worker` — Transkript Stüdyosu (Araçlar › Medya Araçları › Transkript)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "transkript-worker"` satırı (adres `https://transkript-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -944,7 +953,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 **Kurulum:** Workers & Pages → Create Worker → ad **`transkript-worker`** → Deploy → Edit code → `cloudflare worker/transkript-worker/worker.js` → Deploy → Settings → Variables and Secrets (Bölüm 3.1). **Önce Supabase'de `0140_…sql` çalışmış olmalı** (yetki + kota RPC'leri). **Kapatma anahtarı:** Yedekleme & Verilerim › Worker anahtarları listesinde `transkript-worker` satırından açılıp kapatılır (kapalıyken tarayıcılar Worker'a hiç istek göndermez).
 **Test hataları:** `403` = alan adın `TRANSKRIPT_ORIGINLERI`'nde yok · `403 "erişim yetkin yok"` = `arac_transkript` kapalı · `403 "Sistem anahtarı kapalı"` = Site Sahibi sistem anahtarını kapatmış · `429` = günlük kota ya da Groq sınırı · `503` = `GROQ_API_KEY` (döküm) ya da `GEMINI_API_KEY` (konuşmacı ayrımı) yok — kendi anahtarınla dene ya da secret'ı ekle.
 
-### 4.13 `medya-indirici-worker` — Evrensel Medya İndirici (Araçlar › Medya Araçları › Medya İndirici)
+### `medya-indirici-worker` — Evrensel Medya İndirici (Araçlar › Medya Araçları › Medya İndirici)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "medya-indirici-worker"` satırı (adres `https://medya-indirici-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -1012,7 +1021,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 **Worker kurulumu:** Create Worker → ad **`medya-indirici-worker`** → kod: `cloudflare worker/medya-indirici-worker/worker.js` → Deploy → Variables and Secrets. Adres `assets/js/medya-indir/medya-indir.js` içindeki `WORKER` sabitiyle aynı olmalı. **Kapatma anahtarı:** Worker anahtarları listesinde `medya-indirici-worker`.
 
 
-### 4.14 `belge-donusturucu-worker` — Sunucuda (LibreOffice) birebir dönüştürme: Word · Excel · PowerPoint · PDF · ODF · RTF · HTML · TXT · CSV (Araçlar › PDF & Belge › Dönüştürücü › “Sunucuda (LibreOffice)” yöntemi)
+### `belge-donusturucu-worker` — Sunucuda (LibreOffice) birebir dönüştürme: Word · Excel · PowerPoint · PDF · ODF · RTF · HTML · TXT · CSV (Araçlar › PDF & Belge › Dönüştürücü › “Sunucuda (LibreOffice)” yöntemi)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "belge-donusturucu-worker"` satırı (adres `https://belge-donusturucu-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Ayrıca şu dosya(lar)da adres sabit yazılıdır, birlikte güncelle: `assets/js/donusturucu/sunucu-donustur.js (BELGE_WORKER)`.
 
@@ -1024,8 +1033,8 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
 | Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
-| Variable | `BELGE_API_URL` | `https://<servis>.onrender.com` **veya** `https://<kullanici>-<space>.hf.space` | **4.13'teki aynı servis** (Render ya da Hugging Face; LibreOffice onun içinde) |
-| **Secret** | `BELGE_API_KEY` | Space'teki `API_KEY` ile **aynı** değer | 4.13 ile aynı anahtar |
+| Variable | `BELGE_API_URL` | `https://<servis>.onrender.com` **veya** `https://<kullanici>-<space>.hf.space` | **medya-indirici-worker ile aynı servis** (Render ya da Hugging Face; LibreOffice onun içinde) |
+| **Secret** | `BELGE_API_KEY` | Space'teki `API_KEY` ile **aynı** değer | medya-indirici-worker ile aynı anahtar |
 | Variable *(ops.)* | `BELGE_ORIGINLERI` | `https://siteadresin.com` | Kendi alan adını kullanıyorsan |
 | Variable *(ops.)* | `META_MAX_MB` | `100` *(varsayılan; boş bırakabilirsin)* | Yalnızca **Metadata Temizleyici › Sunucuda derin temizlik** dosya sınırı (MB). Aşağıdaki not |
 
@@ -1037,7 +1046,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 **Kurulum:** (1) Servisin `Dockerfile` ve `app.py` dosyalarını bu sürümle **güncelle** (LibreOffice eklendi; ilk derleme ~10 dk). (2) Cloudflare → Workers → Create → adı **`belge-donusturucu-worker`** → `cloudflare worker/belge-donusturucu-worker/worker.js` içeriğini yapıştır → yukarıdaki değişkenleri ekle → Deploy. (3) Worker adresi farklıysa `assets/js/donusturucu/sunucu-donustur.js` içindeki `BELGE_WORKER` sabitini düzelt.
 
-### 4.15 `turnstile-dogrulama-worker` — Bot Kalkanı ön doğrulaması (Sistem ve Güvenlik › Turnstile Güvenliği)
+### `turnstile-dogrulama-worker` — Bot Kalkanı ön doğrulaması (Sistem ve Güvenlik › Turnstile Güvenliği)
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "turnstile-dogrulama-worker"` satırı (adres `https://turnstile-dogrulama-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et.
 
@@ -1098,13 +1107,13 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 ---
 
-#### 4.10e Gatekeeper (Pages Function) günlük sınırı
+#### Gatekeeper (Pages Function) günlük sınırı
 1. Supabase SQL Editor'da `0144_gatekeeper_gunluk_limit.sql` dosyasını çalıştır.
 2. Cloudflare Pages › Settings › Variables: `GK_LIMIT_URL` = sistem-yedek-worker adresin (örn. `https://sistem-yedek-worker.<hesap>.workers.dev`) → Pages'i yeniden dağıt.
 3. Yedeklerim ve verilerim › Worker anahtarları › Gatekeeper satırına günlük sınır yaz.
 - Sınır aşılınca Function **kendini atlar** (istekleri işlemeden geçirir). Pages Function workers.dev ile kesilemediği için istek yine kotaya sayılır ve kilitli sayfalar o süre **herkese açık** kalır. Kullanım analitiği 1–5 dk geriden gelir.
 
-### 4.16 `gundem-360-worker` — Gündem 360 RSS toplu geçidi (Araçlar › Gündem 360) + Cloudflare Secret tanımlama kılavuzu
+### `gundem-360-worker` — Gündem 360 RSS toplu geçidi (Araçlar › Gündem 360) + Cloudflare Secret tanımlama kılavuzu
 
 > 📍 **Bu Worker'ın adı/adresi nerede tutulur?** `assets/js/core/worker-envanteri.js` › `WORKERLAR` içindeki `ad: "gundem-360-worker"` satırı (adres `https://gundem-360-worker.aeymena.workers.dev` olarak buradan türetilir; hesap alt alanı `HESAP_ALT_ALAN`). Adres/ad ileride değişirse **önce bu dosyayı** kontrol et. Gündem 360 istemcisi adresi yalnızca `workerUrl()` ile bu envanterden alır; **başka hiçbir dosyada sabit adres yoktur**.
 
@@ -1261,24 +1270,13 @@ GitHub reposu → **Settings → Pages → Build and deployment → Source: GitH
 
 ## 6. GitHub Actions secret'ları
 
-Konum: GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**.
-Bunlar Cloudflare'de değil GitHub'da durur; ama "hangi secret nerede?" sorusu karışmasın diye burada özetlendi.
-
-| Secret adı | Hangi workflow? | Değer ne? |
-|---|---|---|
-| `CLOUDFLARE_DEPLOY_HOOK_URL` | `zamanlanmis-yayin.yml` | Bölüm 5.3'teki Deploy Hook adresi |
-| `SUPABASE_URL` | `supabase-ping.yml` | `https://<proje-ref>.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | `supabase-ping.yml` | Bölüm 2.2'deki `service_role` anahtarı |
-| `ADMIN_DENETIM_FUNCTION_URL` | `admin-denetim-zaman-asimi.yml` | İlgili Supabase Edge Function'ın adresi (`https://<proje-ref>.supabase.co/functions/v1/<fonksiyon-adı>`) |
-| `ADMIN_DENETIM_CRON_SECRET` | `admin-denetim-zaman-asimi.yml` | Kendi ürettiğin rastgele sır; Edge Function'ın secret'ıyla **aynı** olmalı |
-| `MESAJ_KALICI_SILME_FUNCTION_URL` | `mesajlasma-kalici-silme.yml` | İlgili Edge Function adresi |
-| `MESAJ_KALICI_SILME_CRON_SECRET` | `mesajlasma-kalici-silme.yml` | Kendi ürettiğin rastgele sır; Edge Function'daki ile **aynı** |
-
-Her workflow dosyasının en üstündeki yorum satırlarında kendi kurulum adımları da yazıyor; ayrıntı için oraya bak.
+GitHub secret'larının **tek güncel tablosu** (adı, nereden alınacağı, ne işe yaradığı) Site Rehberi'ndedir:
+[GitHub secret'ları](./01-site-rehberi.md#github-secretlari). Cloudflare'de değil GitHub'da dururlar:
+GitHub → depo → **Settings → Secrets and variables → Actions → New repository secret**.
 
 ### 6.1 Hangisi kalmalı, hangisi silinebilir? (güncel site yapısına göre)
 
-Repodaki tüm workflow'lar tarandı (`secrets.*` kullanımları): **yukarıdaki 7 secret'ın hepsi bir workflow tarafından okunuyor. Silinecek / gereksiz secret yok.** Birini silersen ilgili otomasyon sessizce çalışmaz olur:
+Repodaki tüm workflow'lar tarandı (`secrets.*` kullanımları): **tablodaki secret'ların hepsi bir workflow tarafından okunuyor. Silinecek / gereksiz secret yok** (`BAKIM_TOKEN` isteğe bağlıdır). Birini silersen ilgili otomasyon sessizce çalışmaz olur:
 
 | Secret | Silersen ne olur? |
 |---|---|
@@ -1305,7 +1303,7 @@ Kurulumdan sonra tek tek işaretle:
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` hiçbir `.js`/`.md`/`.yml` dosyasında ve hiçbir commit'te yok.
 - [ ] `r2-not-ek-worker`'da `service_role` yok.
 - [ ] `sistem-yedek-worker`'da `service_role` yok; varsa `GITHUB_PAT` **salt okunur** (Contents: Read-only) ve içerik yönetimi token'ından ayrı; `can_export_system` yalnızca gerçekten ihtiyacı olan rollerde açık.
-- [ ] `akademik-kutuphane-worker`'da `service_role` yok; `AKADEMIK_BUCKET` ayrı bir kovaya bağlı; (büyük dosya imzası kullanıyorsan) R2 token'ı yalnızca ilgili kovalara izinli ve kovada `PUT`'a izinli CORS kuralı var.
+- [ ] `akademik-kutuphane-worker`'da `service_role` **Secret** olarak girili; `AKADEMIK_BUCKET` ayrı bir kovaya bağlı; (büyük dosya imzası kullanıyorsan) R2 token'ı yalnızca ilgili kovalara izinli ve kovada `PUT`'a izinli CORS kuralı var.
 - [ ] `havastil-worker`'da `service_role` yok; `GROQ_API_KEY` **Secret** (Variable değil) ve hiçbir `.js`/`.md` dosyasında ya da commit'te yok; Worker'a koordinat/adres gönderilmiyor (yalnızca sayılar + kodlar).
 - [ ] Kasa uç katmanını kurduysan: Pages'te `SUPABASE_ANON_KEY` olarak **anon public** var (`service_role` değil) ve `GK_COOKIE_SECRET` en az 32 karakterli bir **Secret**; değişkenler hem Production hem Preview'a girildi.
 - [ ] İzleme/okuma Worker'larından eski `GITHUB_TOKEN` secret'ı silindi ve GitHub'daki token iptal edildi.
@@ -1326,12 +1324,12 @@ Kurulumdan sonra tek tek işaretle:
 | Worker `401` / `403` döner | Supabase oturumu geçersiz, rol yetersiz, ya da secret yanlış | Çıkış-giriş yap; rolünü kontrol et; `SUPABASE_URL` ve anahtarın **aynı projeye** ait olduğunu doğrula |
 | `... is not configured` / `... ayarlanmamış` benzeri mesaj | Bir değişken eksik ya da adı yanlış yazılmış | Bölüm 1 tablosuyla karşılaştır; büyük/küçük harf ve alt çizgi birebir olmalı; Deploy etmeyi unutma |
 | Değişkeni ekledim ama etkisi yok | Deploy edilmedi veya yanlış ortama (Production/Preview) eklendi | Settings'te **Production** sekmesinde olduğundan emin ol, Deploy et |
-| Dosya yüklerken "R2'ye ulaşılamadı (ağ ya da bucket CORS ayarı)" | R2 kovasında CORS kuralı yok ya da `AllowedOrigins`'te site adresin eksik | Bölüm 4.5'teki CORS policy JSON'unu kovaya ekle; adreslerin birebir doğru olduğunu kontrol et |
+| Dosya yüklerken "R2'ye ulaşılamadı (ağ ya da bucket CORS ayarı)" | R2 kovasında CORS kuralı yok ya da `AllowedOrigins`'te site adresin eksik | “r2-arsiv-worker” bölümü'teki CORS policy JSON'unu kovaya ekle; adreslerin birebir doğru olduğunu kontrol et |
 | Dosya imzalı link alınamıyor | `R2_ACCESS_KEY_ID`/`SECRET` yanlış ya da token'ın izni kovana yetmiyor | Yeni R2 API token oluştur, **Object Read & Write** + doğru kova |
 | Daha önce yüklenen şifreli dosyalar açılmıyor | `E2EE_KASA_SECRET` değişmiş | Eski değeri geri gir (yedekten). Eski değer kayıpsa o dosyalar kurtarılamaz |
-| Telegram mesajı gelmiyor | `webhook_url` sonunda `/GIZLI_YOL` yok, `webhook_secret` farklı, bota `/start` yazılmamış, ya da `aktif = false` | Bölüm 4.7 SQL'ini tekrar çalıştır; Worker → Logs'a bak |
+| Telegram mesajı gelmiyor | `webhook_url` sonunda `/GIZLI_YOL` yok, `webhook_secret` farklı, bota `/start` yazılmamış, ya da `aktif = false` | “admin-guvenlik-bildirim-worker” bölümü SQL'ini tekrar çalıştır; Worker → Logs'a bak |
 | Giriş/kayıt "captcha verification process failed" / "Güvenlik doğrulaması tamamlanamadı" diyor | Supabase'te Captcha AÇIK ama `_config.yml` `turnstile_sitekey` boş ya da Site Key/Secret farklı widget'lara ait; ya da Turnstile widget'ının Hostname listesinde site adresin yok | Aynı widget'ın Site Key + Secret çiftini kullan, Hostname listesine tüm site adreslerini ekle, deploy et. Acil durumda Supabase'te Captcha'yı kapat |
-| Sistem Durumu › Turnstile sınamasında Worker satırı kırmızı ("turnstile_worker_url boş" / "/saglik yok" / "TURNSTILE_SECRET tanımlı değil") | `_config.yml` alanı boş, Worker eski kodla deploy edilmiş ya da Secret eklenmemiş | Bölüm 4.15: adresi `_config.yml`'e yaz, güncel `worker.js`'i deploy et, `TURNSTILE_SECRET`'i Secret olarak ekle |
+| Sistem Durumu › Turnstile sınamasında Worker satırı kırmızı ("turnstile_worker_url boş" / "/saglik yok" / "TURNSTILE_SECRET tanımlı değil") | `_config.yml` alanı boş, Worker eski kodla deploy edilmiş ya da Secret eklenmemiş | “turnstile-dogrulama-worker” bölümü: adresi `_config.yml`'e yaz, güncel `worker.js`'i deploy et, `TURNSTILE_SECRET`'i Secret olarak ekle |
 | Turnstile sınamasında İstemci satırı kırmızı ("alan adına izinli değil" / "CSP engelledi") | Widget Hostname listesinde adres eksik ya da CSP'de `challenges.cloudflare.com` yok | Hostname'e `github.io` ve `pages.dev` ekle; CSP için `_headers` + `_layouts/default.html` `script-src` |
 | Pages build'i "invalid byte sequence in US-ASCII" veya benzeri kodlama hatasıyla düşüyor | `LANG`/`LANGUAGE`/`LC_ALL` yok | Bölüm 5.2'deki üç Text değişkenini ekle, yeniden deploy et |
 | Pages build'i `bundle: command not found` / gem hatası | Build command'da `bundle install` yok | Bölüm 5.1'deki komutu **aynen** kullan |
@@ -1339,16 +1337,16 @@ Kurulumdan sonra tek tek işaretle:
 | Kasa kuruldu ama yetkili kullanıcılar (owner/admin) da kilit ekranında kalıyor | `GK_COOKIE_SECRET` eksik ya da 32 karakterden kısa; `SUPABASE_URL` / `SUPABASE_ANON_KEY` o ortama (Production/Preview) girilmemiş | Bölüm 5.2-B tablosunu kontrol et, hem Production hem Preview'a gir, yeniden deploy et |
 | Alan adı kilitliyken `/feed.xml`, `/rss.xml`, CV ve görseller `403` dönüyor | Beklenen davranış: rotaya bağlı varlıklar kilitli rotayla birlikte kapanır | Açmak istediğin dosya için `_middleware.js` içindeki `VARLIK_ROTALARI` / `ACIK_VARLIK_*` sabitlerini düzenle (Bölüm 5.2-B) |
 | Akademik Kütüphane sekmesi hiç görünmüyor | Migration 0072 uygulanmadı ya da owner Yetki Ayarları'nda rolün için **Akademik Kütüphane**'yi kapattı | 0072'yi çalıştır; Yetki Ayarları matrisinde ilgili rolü aç |
-| PDF açılmıyor: "Worker yapılandırması eksik (… AKADEMIK_BUCKET)" | R2 binding adı farklı yazılmış ya da eklenmemiş | Bölüm 4.9 adım 5: binding adı **`AKADEMIK_BUCKET`** olmalı, Deploy |
+| PDF açılmıyor: "Worker yapılandırması eksik (… AKADEMIK_BUCKET)" | R2 binding adı farklı yazılmış ya da eklenmemiş | “akademik-kutuphane-worker” bölümü adım 5: binding adı **`AKADEMIK_BUCKET`** olmalı, Deploy |
 | PDF açılmıyor, konsolda CORS hatası | `IZINLI_ORIGINLER`'de site adresin yok ya da `AKADEMIK_WORKER_URL` yanlış | `worker.js` listesini ve `ortak.js` adresini düzelt |
 | PDF açılıyor ama sayfalar çok yavaş yükleniyor | CSP'de `worker-src 'self' blob:` yok → PDF.js ana iş parçacığında çalışıyor | `_layouts/default.html` ve `_headers` CSP'sine `worker-src 'self' blob:;` ekle |
 | "Okuyucu motoru yüklenemedi" | jsDelivr/unpkg engelli ya da seçilen PDF.js sürümü bozuk | Owner: ⚙️ Okuyucu motoru kartından bilinen iyi bir sürümü (varsayılan 5.6.205) sabitle |
-| Kaydederken "imza yapılandırılmamış" (501) | PDF 90 MB'ın üstünde ve büyük dosya imzası secret'ları girilmemiş | Bölüm 4.9: `ACCOUNT_ID`, `BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` + kova CORS'u |
+| Kaydederken "imza yapılandırılmamış" (501) | PDF 90 MB'ın üstünde ve büyük dosya imzası secret'ları girilmemiş | “akademik-kutuphane-worker” bölümü: `ACCOUNT_ID`, `BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` + kova CORS'u |
 | Kaydederken 409 "PDF başka bir sekmede güncellenmiş" | Aynı PDF iki yerde düzenlenip biri kaydedildi | Okuyucuyu kapatıp yeniden aç, değişikliklerini tekrar uygula |
 | Zamanlanmış yazı yayına çıkmıyor | `CLOUDFLARE_DEPLOY_HOOK_URL` GitHub'da yok ya da hook silinmiş | Bölüm 5.3 |
 | Sistem Yedekleme sekmesi görünmüyor | Migration 0074 uygulanmadı ya da owner bu rol için `can_export_system`'i açmadı (varsayılan kapalı) | 0074'ü çalıştır; Yetki Ayarları → 📦 Sistem Yedekleme'den rolü aç |
-| Yedekte R2 dosyaları yok / MANIFEST'te "binding yok" | `sistem-yedek-worker`'da `AKADEMIK_BUCKET` / `ARSIV_BUCKET` / `NOT_EK_BUCKET` bağlı değil | Bölüm 4.10 adım 4; `/saglik` çıktısında ilgili kaynak `true` olmalı |
-| GitHub zip alınamadı (404 / 502) | Repo özel ve `GITHUB_PAT` yok ya da `GITHUB_OWNER` / `GITHUB_REPO` yanlış | Bölüm 4.10: salt okunur `GITHUB_PAT` ekle, ad değerlerini kontrol et |
+| Yedekte R2 dosyaları yok / MANIFEST'te "binding yok" | `sistem-yedek-worker`'da `AKADEMIK_BUCKET` / `ARSIV_BUCKET` / `NOT_EK_BUCKET` bağlı değil | “sistem-yedek-worker” bölümü adım 4; `/saglik` çıktısında ilgili kaynak `true` olmalı |
+| GitHub zip alınamadı (404 / 502) | Repo özel ve `GITHUB_PAT` yok ya da `GITHUB_OWNER` / `GITHUB_REPO` yanlış | “sistem-yedek-worker” bölümü: salt okunur `GITHUB_PAT` ekle, ad değerlerini kontrol et |
 | Dışa aktarma "Geçerli bir dışa aktarma oturumu yok" diyor | Oturum 6 saatten eski ya da yetki işlem sırasında kapatıldı | İşlemi yeniden başlat |
 
 ---
@@ -1424,5 +1422,5 @@ Sistem ve Güvenlik › Turnstile Güvenliği › Bot Kalkanı › **"Kalkan han
 Notlar: (1) GitHub yetkisiz token'a "403" yerine **"404 Not Found"** döner; Projects izni olsa bile repo izni yoksa 404 görürsün. (2) Classic token'da issue için ayrı bir okuma/yazma kapsamı yoktur, `repo` tek seçenektir. (3) Fine-grained token'da "Issues" izni vardır (Read/Write); Projects v2 resmî belgelerde yalnızca Classic token ve GitHub App ile anlatılır. (4) Token'ı güncelledikten sonra ilgili Worker'ın Secret'ını da değiştirip **Deploy** et; iki Worker'ın secret'ı ayrıdır. Sistem Durumu › Anahtarlar ve Bağlantılar › GitHub denetimi bu eksikleri gösterir.
 
 ---
-## Tur 9: r2-arsiv-worker yeniden dağıtılmalı
+## r2-arsiv-worker yeniden dağıtılmalı (klasör paylaşımı güncellemesi)
 Profil dosya yerleşimi `profil/belgeler/<kayit>/…` oldu (eski yol okunur). Yeni uçlar: `/profil/klasorler`, `/profil/alt-klasor`, `/profil/anahtar-sil`. Yeni secret gerekmez.

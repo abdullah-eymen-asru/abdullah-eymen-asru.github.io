@@ -8,6 +8,7 @@ import { supabase } from "../core/supabase-client.js";
 import { esc } from "./ortak.js";
 import { BICIMLER, atifUret, bibtexUret, risUret } from "./atif.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { akDb } from "./ak-db.js";
 
 const kok = document.getElementById("pz-kok");
 const token = new URLSearchParams(location.search).get("t") || "";
@@ -17,7 +18,7 @@ const yazarKisa = (y = []) => y.length ? (y.length > 2 ? `${y[0].kurum || y[0].s
 
 async function baslat() {
   if (!/^[0-9a-f]{40}$/.test(token)) { kok.innerHTML = '<p class="ak-bos">Geçerli bir paylaşım bağlantısı gerekli.</p>'; return; }
-  const { data, error } = await supabase.rpc("akademik_paylasim_getir", { p_token: token });
+  const { data, error } = await akDb.rpc("akademik_paylasim_getir", { p_token: token });
   if (error || !data) {
     const { data: oturum } = await supabase.auth.getSession();
     kok.innerHTML = `<div class="ak-bos"><h2>Bu kütüphaneye erişilemiyor</h2><p>Bağlantı geçersiz, paylaşım durdurulmuş ya da süresi dolmuş olabilir.${oturum?.session ? "" : ` Paylaşım yalnızca site üyelerine açıksa <a href="/hesap/giris.html">giriş yapman</a> gerekir.`}</p></div>`;
@@ -91,7 +92,7 @@ async function baslat() {
     const et = e.target.closest("[data-etiket]")?.dataset.etiket; if (et) { q("[data-ara]").value = et; d.ara = et; ciz(); return; }
     if (e.target.closest("[data-ekle]")) {
       const b = e.target.closest("[data-ekle]"); b.disabled = true;
-      const { data: s, error: h } = await supabase.rpc("akademik_paylasimi_kutuphaneme_ekle", { p_token: token });
+      const { data: s, error: h } = await akDb.rpc("akademik_paylasimi_kutuphaneme_ekle", { p_token: token });
       b.disabled = false;
       if (h) { alert(`Eklenemedi: ${trHata(h)}`); return; }
       b.textContent = `✓ ${s.eklenen} kaynak eklendi`; if (confirm(`${s.eklenen} kaynak eklendi${s.atlanan ? ` (${s.atlanan} yinelenen DOI atlandı)` : ""}. Kütüphaneni açmak ister misin?`)) location.href = "/panel/dashboard.html#lib-kutuphane";

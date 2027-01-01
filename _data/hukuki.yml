@@ -1,0 +1,95 @@
+# Hukuki metinlerin TEK kaynağı. Sunucu/sağlayıcı değişirse YALNIZCA burayı güncelle, sonra Panel › Hukuki Metinler'den sürümü yükselt.
+guncelleme: "Aralık 2026"
+
+veritabani_konumu: "Almanya (Frankfurt, Avrupa Birliği)"
+
+# KVKK m.9 standart sözleşme durumu. Sağlayıcıyla Kurul'un standart sözleşmesi imzalanıp 5 iş günü içinde Kuruma bildirilince
+# ilgili sağlayıcıda standart_sozlesme: true ve bildirim_tarihi: "GG.AA.YYYY" yap. İmzalanmadan ASLA true yapma.
+saglayicilar:
+  - ad: "Supabase, Inc. (altyapı: Amazon Web Services)"
+    hizmet: "Üyelik, kimlik doğrulama, veritabanı, doğrulama e-postaları"
+    veri: "Ad soyad, e-posta, şifre özeti, rol ve yetkiler, üyelik içerikleri, giriş kayıtları, IP adresi"
+    konum: "veritabani"
+    ne_zaman: "Üyelik oluşturulduğunda ve kullanıldığında"
+    gizlilik: "https://supabase.com/privacy"
+    standart_sozlesme: false
+    zorunlu: true
+  - ad: "Cloudflare, Inc."
+    hizmet: "Site barındırma, sunucu işlevleri (Workers), D1 veritabanı, R2 dosya depolama, Turnstile bot koruması"
+    veri: "IP adresi ve bağlantı bilgileri; listeler, not bağlantıları, görünen ad; yüklenen dosyalar"
+    konum: "Küresel ağ (ABD merkezli; isteğiniz size yakın bir veri merkezinde işlenir)"
+    ne_zaman: "Siteye her erişimde; dosya ve liste özelliklerini kullandığınızda"
+    gizlilik: "https://www.cloudflare.com/privacypolicy/"
+    standart_sozlesme: false
+    zorunlu: true
+  - ad: "GitHub, Inc. (Microsoft)"
+    hizmet: "Yedek barındırma (GitHub Pages), kaynak deposu, yayımlanan yazıların deposu"
+    veri: "IP adresi; yayımlanan yazılarda yazar adı"
+    konum: "ABD ve küresel"
+    ne_zaman: "Yedek adresten erişimde; yazı yayımlandığında"
+    gizlilik: "https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement"
+    standart_sozlesme: false
+    zorunlu: true
+  - ad: "Google LLC / Google Ireland Ltd."
+    hizmet: "Google ile giriş, Analytics ve AdSense (yalnızca çerez onayıyla), iletişim formu (Forms), e-posta (Gmail), Gemini (yalnızca konuşmacı ayrımı ya da yapay zekâ özelliği seçilirse)"
+    veri: "Kullanılan özelliğe göre: ad/e-posta, form içeriği, kullanım istatistiği, çerez kimliği, gönderdiğiniz metin"
+    konum: "ABD, AB ve küresel"
+    ne_zaman: "Yalnızca ilgili özelliği kullandığınızda ya da onay verdiğinizde"
+    gizlilik: "https://policies.google.com/privacy"
+    standart_sozlesme: false
+    zorunlu: false
+  - ad: "Umami Cloud"
+    hizmet: "Çerezsiz ziyaret istatistiği"
+    veri: "Sayfa, yönlendiren, tarayıcı/cihaz türü, yaklaşık ülke (toplu istatistik)"
+    konum: "AB / ABD"
+    ne_zaman: "Sayfa görüntülemelerinde"
+    gizlilik: "https://umami.is/privacy"
+    standart_sozlesme: false
+    zorunlu: false
+  - ad: "Render Services, Inc."
+    hizmet: "Belge dönüştürme (LibreOffice) ve medya çözümleme (yt-dlp, Cobalt) sunucuları"
+    veri: "Gönderdiğiniz dosya ya da medya bağlantısı; bağlantı bilgileri"
+    konum: "ABD / AB (seçilen sunucu bölgesi)"
+    ne_zaman: "Yalnızca belge dönüştürme ya da medya indirme aracını kullandığınızda"
+    gizlilik: "https://render.com/privacy"
+    standart_sozlesme: false
+    zorunlu: false
+  - ad: "Hugging Face, Inc."
+    hizmet: "Yedek medya çözümleyici (Space) ve cihaz içi yazıya dökme modellerinin indirilmesi"
+    veri: "Medya bağlantısı (çözümleyici kullanılırsa); model indirmede IP adresi"
+    konum: "ABD / AB"
+    ne_zaman: "Yalnızca ilgili aracı kullandığınızda"
+    gizlilik: "https://huggingface.co/privacy"
+    standart_sozlesme: false
+    zorunlu: false
+  - ad: "Groq, Inc."
+    hizmet: "Sesi yazıya dökme, çeviri ve HavaStil yorumu"
+    veri: "Gönderdiğiniz ses/metin; HavaStil'de yalnızca hava ve kıyafet bilgisi"
+    konum: "ABD"
+    ne_zaman: "Yalnızca bu yapay zekâ özelliklerini çalıştırdığınızda"
+    gizlilik: "https://groq.com/privacy-policy"
+    standart_sozlesme: false
+    zorunlu: false
+  - ad: "OpenAI, Anthropic, OpenRouter"
+    hizmet: "Kendi API anahtarınızla kullandığınız yapay zekâ özellikleri"
+    veri: "Gönderdiğiniz istek metni"
+    konum: "ABD ve küresel"
+    ne_zaman: "Yalnızca kendi anahtarınızı ekleyip o sağlayıcıyı seçtiğinizde"
+    gizlilik: "https://openrouter.ai/privacy"
+    standart_sozlesme: false
+    zorunlu: false
+  - ad: "Telegram"
+    hizmet: "Site sahibine güvenlik uyarısı bildirimi (etkinse)"
+    veri: "Güvenlik olayının özeti"
+    konum: "Birleşik Arap Emirlikleri ve küresel"
+    ne_zaman: "Güvenlik olayı olduğunda"
+    gizlilik: "https://telegram.org/privacy"
+    standart_sozlesme: false
+    zorunlu: false
+
+# Tarayıcınızın doğrudan bağlandığı servisler (sitemiz bu isteklere hesap bilginizi eklemez; servis IP adresinizi görür).
+dogrudan:
+  - "Kütüphane dağıtım ağları: jsDelivr, cdnjs, unpkg, esm.sh, Simple Icons"
+  - "Hava ve harita (HavaStil): Open-Meteo, OpenStreetMap (Nominatim), Photon (komoot), CARTO, RainViewer, EUMETSAT, NASA GIBS, Esri ArcGIS, OpenAQ, MGM, aviationweather.gov"
+  - "Akademik künye arama: Crossref, DOI, Semantic Scholar"
+  - "Yalnızca tıkladığınızda açılan dış siteler: Google Çeviri, DeepL, Google Akademik, Vikipedi/Vikisözlük, Substack, YouTube"

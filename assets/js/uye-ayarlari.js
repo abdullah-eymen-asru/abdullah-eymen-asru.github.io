@@ -70,6 +70,7 @@ async function init() {
   wireAdminEmailChange();
   wireDisaAktar();
   wireDavet();
+  wireUyeSiniri().catch((h) => console.warn("üye sınırı:", h));
   // Bekleyen üye silmeleri paneli (migration 0183): site sahibi + yönetici görür; 0183 uygulanmamışsa kendini gizler.
   try {
     const stats = document.getElementById("uya-stats");
@@ -856,6 +857,67 @@ function wireDavet() {
   });
 }
 
+
+// Günlük yeni üye sınırı (migration 0213). Sayaç, bölüm görünürken 15 sn'de bir tazelenir.
+async function wireUyeSiniri() {
+  const kutu = document.getElementById("uye-sinir-kutu");
+  if (!kutu || kutu.dataset.hazir) return;
+  kutu.dataset.hazir = "1";
+  const sinirsiz = document.getElementById("uye-sinir-sinirsiz");
+  const sayi = document.getElementById("uye-sinir-sayi");
+  const btn = document.getElementById("uye-sinir-kaydet");
+  const msg = document.getElementById("uye-sinir-mesaj");
+  let degisti = false; // kaydedilmemiş düzenleme varken tazeleme formu ezmesin
+
+  const ciz = (d) => {
+    document.getElementById("uye-sinir-bugun").textContent = String(d.bugun);
+    document.getElementById("uye-sinir-durum").textContent = d.sinirsiz
+      ? "kişi · sınır yok"
+      : d.sinir === 0
+        ? "kişi · üye alımı durduruldu (sınır 0)"
+        : `/ ${d.sinir} kişi · ${d.bugun >= d.sinir ? "bugünkü kontenjan doldu" : `kalan ${d.sinir - d.bugun}`}`;
+    document.getElementById("uye-sinir-kapali").hidden = d.kayitlar_acik !== false;
+    if (!degisti) {
+      sinirsiz.checked = d.sinirsiz;
+      sayi.value = String(d.sinir);
+      sayi.disabled = d.sinirsiz;
+    }
+  };
+
+  const yukle = async () => {
+    const { data, error } = await supabase.rpc("uye_alim_yonetim");
+    if (error) return error;
+    if (data) ciz(data);
+    return null;
+  };
+
+  const ilkHata = await yukle();
+  // 0213 henüz çalıştırılmadıysa kart gizli kalır.
+  if (ilkHata && (ilkHata.code === "PGRST202" || ilkHata.code === "42883")) return;
+  kutu.hidden = false;
+  if (ilkHata) showMessage(msg, trHata(ilkHata));
+
+  sinirsiz.addEventListener("change", () => { degisti = true; sayi.disabled = sinirsiz.checked; });
+  sayi.addEventListener("input", () => { degisti = true; });
+
+  btn.addEventListener("click", async () => {
+    const metin = sayi.value.trim();
+    const n = Number(metin);
+    const gecerli = metin !== "" && Number.isInteger(n) && n >= 0 && n <= 100000;
+    if (!sinirsiz.checked && !gecerli) return showMessage(msg, "0 ile 100000 arasında bir tam sayı yaz (0 = kimse üye olamaz).");
+    btn.disabled = true;
+    const { data, error } = await supabase.rpc("uye_alim_kaydet", { p_sinirsiz: sinirsiz.checked, p_sinir: gecerli ? n : 0 });
+    btn.disabled = false;
+    if (error) return showMessage(msg, trHata(error));
+    degisti = false;
+    if (data) ciz(data);
+    showMessage(msg, "Kaydedildi.", "success");
+  });
+
+  const gorunur = () => !document.hidden && kutu.offsetParent !== null;
+  setInterval(() => { if (gorunur()) yukle(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (gorunur()) yukle(); });
+}
 
 function wireAdminEmailChange() {
   const form = document.getElementById("admin-eposta-degistir-form");

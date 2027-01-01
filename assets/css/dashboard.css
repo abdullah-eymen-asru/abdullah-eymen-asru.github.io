@@ -1117,8 +1117,13 @@ html { scroll-behavior: auto; overflow-anchor: auto; }
 .bk-tablo { max-height: 26rem; overflow: auto; margin-bottom: .8rem; }
 .bk-tablo table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 .bk-tablo th, .bk-tablo td { text-align: left; vertical-align: top; padding: .4rem .5rem; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.bk-tablo th { position: sticky; top: 0; background: var(--bg, #fff); }
-.bk-tablo small { display: block; opacity: .75; font-size: .78rem; } .bk-tablo .bk-not, .bk-kirmizi { color: #c0392b; opacity: 1; }
+/* z-index şart: saydamlığı olan alt yazılar (opacity) yapışkan başlığın ÜSTÜNE çiziliyor, yazılar birbirine biniyordu. */
+.bk-tablo th { position: sticky; top: 0; z-index: 2; background: var(--bg, #fff); box-shadow: 0 1px 0 var(--border); }
+.bk-tablo tr[hidden], .bk-bolum li[hidden] { display: none; }
+.bk-arama { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.bk-ara { flex: 1; min-width: 0; font: inherit; font-size: .9rem; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--card-bg); color: var(--text); }
+.bk-sayac { opacity: .7; white-space: nowrap; }
+.bk-tablo small { display: block; color: var(--muted); font-size: .78rem; } .bk-tablo .bk-not, .bk-kirmizi { color: #c0392b; opacity: 1; }
 @media (max-width: 640px) {
   .bk-tablo thead { display: none; }
   .bk-tablo table, .bk-tablo tbody, .bk-tablo tr, .bk-tablo td { display: block; width: 100%; box-sizing: border-box; }

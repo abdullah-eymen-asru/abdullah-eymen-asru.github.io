@@ -1183,7 +1183,7 @@ Giriş sayfasındaki bağlantı `/hesap/hesabim-var-mi.html` sayfasını açar. 
 
 Site sahibi/yönetici bir üyeyi silme sürecine aldığında (bekliyor / onay bekliyor) o hesap **giriş yapamaz**; silme geri alınır ya da reddedilirse giriş yeniden açılır. Süre dolunca hesap kalıcı silinir ve **silme makbuzu yalnızca o anda** oluşur. Silinen kişi aynı e-postayla sıfırdan yeniden kayıt olabilir (eski "e-posta engeli" 0184 ile kaldırıldı). Üyenin kendi hesabını silmesi (30 gün, giriş yapınca iptal) değişmedi.
 
-**Tur 17 — çalıştırma sırası (hepsi Dashboard'dan; terminal gerekmez):**
+**Kurulum adımları (hepsi Dashboard'dan; terminal gerekmez):**
 1. Supabase › SQL Editor: `0189_hesap_var_mi_limit_nedeni_ve_canli_durum.sql` (günlük e-posta/IP limiti dolunca "Hesabım var mı?" artık "limit doldu, e-posta GÖNDERİLMEDİ" der; Veri Sorgu panelinde canlı durum kartı).
 2. Supabase › SQL Editor: `0190_medya_dosya_siniri_ayari.sql` (Ses/Transkript için ayarlanabilir en büyük dosya boyutu; varsayılan **sınırsız**).
 3. Supabase › Edge Functions › `hesap-var-mi` → dosyanın TAMAMINI yapıştırıp Deploy (429 yanıtı artık `limit` nedenini taşır).
@@ -1191,19 +1191,19 @@ Site sahibi/yönetici bir üyeyi silme sürecine aldığında (bekliyor / onay b
 5. Cloudflare › `transkript-worker` → `worker.js` dosyasını yapıştırıp Deploy (Whisper "istem/sözlük" alanı için).
 6. Site Sahibi: Panel › Transkript kota ayarları › "En büyük dosya boyutu (MB)": boş = sınırsız. Ses Dönüştürücü için de aynı mantık (`ses_donustur`).
 
-**Yeni özellikler (Tur 17):** Notlarım'da yazıya bağlantı ekleme (🔗 / Ctrl+K); Ses Kesici & Birleştirici (Medya › Dönüştür); Transkript'te "Cihazda (kotasız)" motor (Transformers.js, jsDelivr; ilk indirme büyük, WebGPU gerekir; **canlı ortamda sen denemelisin**), sözlük alanı ve "✨ Yapay zekâyla düzelt" (kendi API anahtarınla); Arka plan iş merkezi ve "Belleği güvenle sıfırla" (Ana Ekran + Panelim).
+**Bu adımlarla gelen özellikler:** Notlarım'da yazıya bağlantı ekleme (🔗 / Ctrl+K); Ses Kesici & Birleştirici (Medya › Dönüştür); Transkript'te "Cihazda (kotasız)" motor (Transformers.js, jsDelivr; ilk indirme büyük, WebGPU gerekir; **canlı ortamda sen denemelisin**), sözlük alanı ve "✨ Yapay zekâyla düzelt" (kendi API anahtarınla); Arka plan iş merkezi ve "Belleği güvenle sıfırla" (Ana Ekran + Panelim).
 
-**Tur 18 — ek adımlar (yine yalnız Dashboard):**
+**Kurulum adımları (yine yalnız Dashboard):**
 1. Supabase › SQL Editor: `0191_sorgu_makbuzu_tam_eposta_eslesmesi.sql` (Veri Sorgu Makbuzları'nda tam e-posta ile arama; adres saklanmaz, Silme Makbuzu'ndaki gibi tuzlu özetle eşleşir. Bu migration'dan önceki makbuzlar özetsizdir).
 2. Cloudflare › `belge-donusturucu-worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `islem=ses` yolu: Ses Kesici'nin Sunucu modu). İsteğe bağlı değişken: `SES_MAX_MB` (varsayılan 150).
 3. Hugging Face/Render Space: `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat (ffmpeg ile ses dönüştürme/kesme; isteğe bağlı değişken `SES_MAX_MB`).
-4. Transkript Worker'ını (Tur 17) henüz deploy etmediysen onu da deploy et.
+4. Transkript Worker'ını henüz deploy etmediysen onu da deploy et.
 Not: Sunucu modunu kullanmayan (yalnız tarayıcıda çalışan) kullanıcılar için 2–3. adımlar gerekmez.
 
-**Tur 21 — ek adımlar (yalnız Sunucu modunda Ses Kesici kullanacaksan):**
+**Kurulum adımları (yalnız Sunucu modunda Ses Kesici kullanacaksan):**
 1. Cloudflare › `belge-donusturucu-worker` → `worker.js` dosyasını yapıştırıp Deploy (yeni `edl` parametresi).
 2. Hugging Face/Render Space: `cloudflare worker/medya-indirici-worker/ytdlp-hf-space/app.py` dosyasını güncelleyip Space'i yeniden başlat. Böylece sunucu, tek kaynak dosyada kesme + parça sırası + sessizlik + ses düzeyi + yumuşak geçişi (en çok 80 parça) ffmpeg ile yapar. Tarayıcı modu için bir şey gerekmez.
 
-**Tur 19 — ek adımlar (yine yalnız Dashboard):**
-1. Supabase › SQL Editor: `0191_...` dosyasını (Tur 18'de çalıştırmadıysan) ve ardından `0192_yedek_kapsami_sorgu_makbuzlari_ve_ayarlar.sql` dosyasını yapıştırıp Run. 0191: eski (0191 öncesi) makbuzlarda e-posta özeti olmadığı için tam adres araması bunları **maske eşleşmesiyle** ("olası eşleşme") bulur; yeni makbuzlar tam özetle eşleşir. 0192: Veri Sorgu Makbuzları, ayarları, Silme Makbuzu ayarları ve medya dosya sınırı "Tüm Site Yedeği"ne girer ve korumalı tablo olur (geri yüklemede üzerine yazılmaz, Depolama Gezgini'nden silinemez). Geçici `hesap_var_mi_istekleri` tablosu bilerek yedeğe girmez.
+**Kurulum adımları (yine yalnız Dashboard):**
+1. Supabase › SQL Editor: `0191_...` dosyasını (daha önce çalıştırmadıysan) ve ardından `0192_yedek_kapsami_sorgu_makbuzlari_ve_ayarlar.sql` dosyasını yapıştırıp Run. 0191: eski (0191 öncesi) makbuzlarda e-posta özeti olmadığı için tam adres araması bunları **maske eşleşmesiyle** ("olası eşleşme") bulur; yeni makbuzlar tam özetle eşleşir. 0192: Veri Sorgu Makbuzları, ayarları, Silme Makbuzu ayarları ve medya dosya sınırı "Tüm Site Yedeği"ne girer ve korumalı tablo olur (geri yüklemede üzerine yazılmaz, Depolama Gezgini'nden silinemez). Geçici `hesap_var_mi_istekleri` tablosu bilerek yedeğe girmez.
 2. Site tarafında başka dağıtım gerekmez (Ses Kesici düzeltmeleri GitHub'a yüklenince çalışır).

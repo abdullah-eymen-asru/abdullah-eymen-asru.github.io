@@ -15,6 +15,38 @@ module VarlikSurumleri
     end
   end
 
+  # PANEL HIZI: modüller birbirini zincirleme içe aktardığı için tarayıcı her kademeyi ayrı gidiş-dönüşle öğreniyordu.
+  # Sayfanın modül betiklerinin STATİK bağımlılıkları derlemede hesaplanıp "modulepreload" olarak eklenir; hepsi aynı anda iner.
+  ICE_AKTARIM = /^[ \t]*(?:import|export)\s+(?:[\w*{}\s,$]+?\s+from\s+)?["'](\.{1,2}\/[^"'?#]+|\/assets\/[^"'?#]+)["']/.freeze
+
+  def self.bagimliliklar(dest, giris, onbellek)
+    gorulen = { giris => true }
+    sira = [giris]
+    until sira.empty?
+      yol = sira.shift
+      liste = onbellek[yol] ||= begin
+        metin = File.read(File.join(dest, yol), encoding: "UTF-8").gsub(%r{^[ \t]*/\*.*?\*/}m, "")
+        metin.scan(ICE_AKTARIM).map { |(i)| i.start_with?("/") ? i : File.expand_path(i, File.dirname(yol)) }
+      end
+      liste.each do |alt|
+        next if gorulen[alt] || !File.file?(File.join(dest, alt))
+        gorulen[alt] = true
+        sira << alt
+      end
+    end
+    gorulen.keys - [giris]
+  end
+
+  def self.onyukle(html, dest, ozet, taban, onbellek)
+    return html if html.include?('rel="modulepreload" data-ov')
+    girisler = html.scan(/<script\b[^>]*type="module"[^>]*\bsrc="#{Regexp.escape(taban)}(\/assets\/[^"?#]+\.m?js)/).flatten
+    yollar = girisler.select { |g| File.file?(File.join(dest, g)) }.flat_map { |g| bagimliliklar(dest, g, onbellek) }.uniq - girisler
+    harita_sonu = html.index("</script>", html.index('type="importmap"') || html.length)
+    return html if yollar.empty? || !harita_sonu
+    etiketler = yollar.map { |y| "\n  <link rel=\"modulepreload\" data-ov href=\"#{taban}#{y}?v=#{ozet[y]}\">" }.join
+    html.dup.insert(harita_sonu + "</script>".length, etiketler)
+  end
+
   def self.isle(html, ozet, taban, harita)
     # <script src> ve <link href> içindeki yerel varlıklar
     html = html.gsub(/((?:<script|<link)\b[^>]*?\b(?:src|href)=")#{Regexp.escape(taban)}(\/assets\/[^"?#]+\.(?:m?js|css))(?:\?v=[^"#]*)?"/) do
@@ -36,10 +68,11 @@ Jekyll::Hooks.register :site, :post_write, priority: :normal do |site|
   imports = ozet.keys.grep(/\.m?js\z/).reject { |y| y.include?("/vendor/") }.sort
     .to_h { |y| ["#{taban}#{y}", "#{taban}#{y}?v=#{ozet[y]}"] }
   harita = JSON.generate("imports" => imports)
+  onbellek = {}
   Dir.glob(File.join(dest, "**", "*.html")).each do |f|
     eski = File.read(f, encoding: "UTF-8")
     next unless eski.include?("/assets/")
-    yeni = VarlikSurumleri.isle(eski, ozet, taban, harita)
+    yeni = VarlikSurumleri.onyukle(VarlikSurumleri.isle(eski, ozet, taban, harita), dest, ozet, taban, onbellek)
     File.write(f, yeni, encoding: "UTF-8") if yeni != eski
   end
   Jekyll.logger.info "Varlık sürümleri:", "#{ozet.size} dosya özetlendi"

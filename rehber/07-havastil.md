@@ -10,7 +10,7 @@ Panelde **Araçlar › 🌦️ HavaStil** ve telefona kurulabilir bağımsız sa
 
 ## 1. Kurulum (sırayla)
 1. Supabase: `0099_havastil.sql` → `0100_havastil_konum_etiket.sql`.
-2. Cloudflare Worker: [rehber/04 § 4.11](./04-cloudflare-secretlar.md) (`GROQ_API_KEY` Secret). Worker olmadan da hava, kombin ve uyarılar çalışır; yalnızca resmî uyarı sekmesi ve yapay zekâ yorumu devre dışı kalır.
+2. Cloudflare Worker: [Cloudflare rehberi › havastil-worker](./04-cloudflare-secretlar.md) (`GROQ_API_KEY` Secret). Worker olmadan da hava, kombin ve uyarılar çalışır; yalnızca resmî uyarı sekmesi ve yapay zekâ yorumu devre dışı kalır.
 3. Siteyi yayınla (`_headers` içinde `geolocation=(self)` şart — aksi halde tarayıcı konumu hiç sormaz).
 4. HavaStil › Ayarlar › Yapay zekâ › **Bağlantıyı test et**.
 
@@ -141,50 +141,47 @@ Amaç hava + CLO ile giyim kararıdır; **konum toplamak amaç değildir**. GPS,
 
 Kurulum: Supabase’de `0113_site_duyurulari_ve_havastil_ai_kasasi.sql` (kasa tablosu bu dosyadadır). Service worker `havastil-v9`.
 
-## Tur 11 notları (radar, menü, kota)
+## (radar, menü, kota)
 - HavaStil üst menüsü 5 ana gruba (Bugün · Kombin · Tahmin · Radar & Uyarı · Doğrulama & Ayar) ve alt sekmelere indirildi; hiçbir özellik kaldırılmadı. HavaStil her açılışta **Bugün** ile başlar.
 - Radar tarih aralığı artık **Uygula** düğmesiyle çalışır; nokta sayısı `nokta × ceil(gün/14) ≤ 120` olacak şekilde otomatik düşer (dakikalık kota hatasını önler); aynı görünüm 20 dk bellekte tutulur.
 - Ayarlar › **Radar API & Kota**: RainViewer (anahtarsız, zoom ≤ 7, 100 istek/IP/dk, yalnızca geçmiş radar), NASA GIBS, EUMETSAT, Esri/OSM ve Open-Meteo kademeleri. İsteğe bağlı kendi RainViewer-uyumlu sunucu adresi (yalnızca bu cihazda).
 - SQL: `0124_tur11_uye_arama_sinirsiz_karakter_baglanti_bilgi.sql` (Supabase SQL Editor'da çalıştır).
-- Tur 12: kota gösterimi tablodan karta çevrildi (mobil/masaüstü hizalı); PoP denklemi tam yazılır: PoP = C × A. SQL: `0125_tur12_baglanti_klasorleri_ve_sifirlama.sql`.
-- Tur 13: PoP bölümünde saat saat denklem listesi; Open-Meteo üye kullanımı sayfalı (20'şer), e-posta hiç gösterilmez (arama sunucuda ad+e-posta). SQL: `0126_tur13_om_kullanim_sayfalama.sql`.
-- Tur 13: yeni araç **PDF Böl & Ayıkla** (Araçlar menüsü; yetki: Dönüştürücü satırı). Arşiv ve Bağlantılar aynı klasör ağacını paylaşır (klasör oluşturma iki yerde de yansır).
+- kota gösterimi tablodan karta çevrildi (mobil/masaüstü hizalı); PoP denklemi tam yazılır: PoP = C × A. SQL: `0125_tur12_baglanti_klasorleri_ve_sifirlama.sql`.
+- PoP bölümünde saat saat denklem listesi; Open-Meteo üye kullanımı sayfalı (20'şer), e-posta hiç gösterilmez (arama sunucuda ad+e-posta). SQL: `0126_tur13_om_kullanim_sayfalama.sql`.
+- yeni araç **PDF Böl & Ayıkla** (Araçlar menüsü; yetki: Dönüştürücü satırı). Arşiv ve Bağlantılar aynı klasör ağacını paylaşır (klasör oluşturma iki yerde de yansır).
 
-## Tur 14 — Yazı medyası (R2), her format, klasör silme
+## Yazı medyası (R2), her format, klasör silme
 - Yeni R2 bucket GEREKMEZ; mevcut kova ve secret'lar aynen kullanılır. Dosyalar R2'de düz anahtarla (`arsiv/<uuid>`) durur; klasör yapısı (Yazılar/<başlık>/) Arşiv veritabanındadır. Cloudflare panelinde klasör görünmez — adı/yolu görmek için Dosya Yöneticisi'ni kullan.
 - SQL sırası: 0124 → 0125 → 0126 → 0127 → 0128. Worker: `r2-arsiv-worker` yeniden yayınla (yeni uçlar: `/m/<yazi>/<dosya>`, `/medya-durum`).
 - Editör: İçerik formunda gövde alanının altındaki "📎 Yazı medyası (R2)" paneli. Adresler: `/m/<anahtar>/<dosya>` (görseller ve her dosya); `github.io/<anahtar>/<dosya.uzanti>` temiz biçimi 404 sayfası üzerinden çalışır.
 - Aç/kapa: panelin altındaki "Site sahibi: R2 medya anahtarı". Kapalıyken /m/ adresleri R2'ye hiç gitmez.
 - Dosya türleri: her format yüklenebilir; tanınmayan/çalıştırılabilir türler `application/octet-stream` saklanır, yalnızca indirilir (tarayıcıda çalışmaz).
-- Tur 15: "📎 Yazı medyası" paneli form her açıldığında yeniden eklenir (form <template> klonudur); editör araç çubuğunda 📎 kısayolu. Yetki Ayarları › Özellikler: "Sistem Durumu Sekmesi" ve "PDF Böl & Ayıkla Aracı" satırları (SQL gerekmez).
-- Tur 16: `/m/…` ve `github.io/<anahtar>/<dosya.uzanti>` adresleri artık "Sayfa bulunamadı" göstermez: dosya bilgi sayfası (ad, tür, boyut, tarih + İndir/Önizle). SQL `0129`; `r2-arsiv-worker` VE `github-icerik-yonetim-worker` yeniden yayınlanmalı (rol hiyerarşisi: eşit/üst yetkinin yazısına müdahale engeli).
+- "📎 Yazı medyası" paneli form her açıldığında yeniden eklenir (form <template> klonudur); editör araç çubuğunda 📎 kısayolu. Yetki Ayarları › Özellikler: "Sistem Durumu Sekmesi" ve "PDF Böl & Ayıkla Aracı" satırları (SQL gerekmez).
+- `/m/…` ve `github.io/<anahtar>/<dosya.uzanti>` adresleri artık "Sayfa bulunamadı" göstermez: dosya bilgi sayfası (ad, tür, boyut, tarih + İndir/Önizle). SQL `0129`; `r2-arsiv-worker` VE `github-icerik-yonetim-worker` yeniden yayınlanmalı (rol hiyerarşisi: eşit/üst yetkinin yazısına müdahale engeli).
 
-## Tur 17
-- SQL sırası: 0129 → 0130 (alıcı arama sayfalama) → 0131 (özel makale R2 ekleri). Worker'lar yeniden yayınlanmalı: `r2-arsiv-worker` (5 GiB sınırı, /ozel-indir, ses/video önizleme) ve `github-icerik-yonetim-worker` (tur 16'dan).
+## SQL sırası: 0129 → 0130 (alıcı arama sayfalama) → 0131 (özel makale R2 ekleri). Worker'lar yeniden yayınlanmalı: `r2-arsiv-worker` (5 GiB sınırı, /ozel-indir, ses/video önizleme) ve `github-icerik-yonetim-worker` (tur 16'dan).
 - Şifreli gönderim artık PARÇALI (4 MiB) AES-GCM (v2); eski dosyalar okunmaya devam eder. Tek dosya sınırı 5 GiB (R2 tek-PUT tavanı). Sınır `MAX_DOSYA_BAYT` Var'ı ile düşürülebilir.
 - Dosya Yöneticisi sekme sırası: Arşiv · Bağlantılar · Özel gönderimlerim · Benimle paylaşılanlar. Özel gönderimde "Arşivden dosya seç/ara"; alıcı arama sayfalı, seçili alıcılar kaydırılabilir alanda.
 - Sistem Durumu herkese açık; Worker sınaması ve R2 kota kartı yalnızca admin/site sahibi ve varsayılan KAPALI (kutu işaretlenmeden düğme çalışmaz).
 - Özel/gizli makale formunda "📎 R2 dosyaları": "Özel Makaleler/" ana klasöründe klasör/alt klasör, her tür dosya yükleme, silme; işaretlenen dosyalar makale sayfasında "Ekler" olarak indirilir.
 - Yazı medyası gösterimi: görsel (konum/boyut/altyazı), PDF (sayfa içinde okuyucu), ses/video oynatıcı, diğer dosyalar indirme kartı.
 
-## Tur 18
-- SQL: `0132_tur18_sahip_askisi_demo_cikar_klasor_tasi_worker_yetkisi.sql` (Site Sahibi askı bayrağı düzeltmesi, `admin_demo_cikar`, klasör silinince içerik üst klasöre taşıma, `sistem_durumu_worker` varsayılan kapalı).
+## SQL: `0132_tur18_sahip_askisi_demo_cikar_klasor_tasi_worker_yetkisi.sql` (Site Sahibi askı bayrağı düzeltmesi, `admin_demo_cikar`, klasör silinince içerik üst klasöre taşıma, `sistem_durumu_worker` varsayılan kapalı).
 - Supabase'te yayınlanan yazılar ve önizleme: R2 medya blokları artık şema doğrulamalı olarak görsel/PDF/ses/video/dosya kartına dönüşür (`assets/js/core/r2-bloklar.js`); `r2-medya.js` dinamik içeriği de tarar.
 - Sistem Durumu: Cloudflare/GitHub durumu yalnızca kullandığımız bileşenlere ve ilgili açık olaylara göre; olay bağlantıları gösterilir. Worker sınaması: admin/owner her zaman, diğer roller Yetki Ayarları › "Sistem Durumu: Worker sınaması" ile.
 
-## Tur 19
-- SQL: `0133_tur19_onay_kutusu_tasima_medya_kumeleri.sql` (Onay Kutusu tabloları/RPC'leri, `r2_arsiv_tasi`, `yazi_medya_anahtarlarim`, taslak RLS rol hiyerarşisi).
+## SQL: `0133_tur19_onay_kutusu_tasima_medya_kumeleri.sql` (Onay Kutusu tabloları/RPC'leri, `r2_arsiv_tasi`, `yazi_medya_anahtarlarim`, taslak RLS rol hiyerarşisi).
 - İçerik Yönetimi › **Onay Kutusu** (admin/manager/editor); **Notlarım** artık Medya & Takip altında (aynı sekme kimliği). Araçlar › **PDF Düzenleyici** (yetki anahtarı: `pdf_duzenle`).
 - Özel makale R2 dosyaları: klasör/dosya **Taşı**; yazı medyası paneli düzenlemede dosya kümesini otomatik bulur.
 
-## Tur 20 — Hava kalitesi yeniden tasarımı ve resmî istasyon katmanı (migration 0146)
+## Hava kalitesi yeniden tasarımı ve resmî istasyon katmanı (veritabanı dosyası 0146)
 - **Derin analiz › Hava kalitesi** (`ui-hava-kalitesi.js`): varsayılan kapalı, tıklayınca açılan panel. Ham kısaltma/birim yok; her kirletici sade Türkçe adı + tek cümlelik açıklama + 6 kademeli renk + Dünya Sağlık Örgütü rehber değerine oranıyla gösterilir (`kirletici.js`: Avrupa Çevre Ajansı 2023 eşikleri; karbonmonoksit için DSÖ/AB sınırları; çöl tozu için resmî ölçek yok, belirtilir). Bugün → şu an; ileri gün → modelin o günkü en yüksek saati (en çok 4 gün).
 - **Resmî ölçüm kartı**: en yakın resmî istasyonun (MGM ya da havalimanı rasadı) şimdiki ölçümü ve modelle farkı. Tahmin/kombin motoru girdisi DEĞİŞMEZ (Open-Meteo); istasyon verisi ölçümü ve hava kalitesini gösterir.
 - **Kaynak zinciri** (`hava-kaynak.js`): hava kalitesi → OpenAQ resmî istasyonu (≤25 km, ≤3 sa taze) → Open-Meteo/Copernicus CAMS modeli. Gözlem → MGM (yalnızca TR, varsayılan kapalı) → METAR → model. Her kaynak ayrı zaman aşımıyla çalışır; hata ana akışı bozmaz. Kirletici başına istasyon değeri varsa o, yoksa model kullanılır; ekranda kaynak etiketi görünür.
 - **Anahtarlar**: kullanıcı kendi OpenAQ anahtarını girerse yalnızca onun için devrede (şifreli kasa, sağlayıcı `openaq`); girmezse site anahtarı (Worker secret `OPENAQ_API_KEY`); o da yoksa model. Yönetici kaynak sırası/açık-kapalı, yarıçap, tazelik ve "site anahtarı tanımlı" bayrağını Ayarlar › Hava veri kaynakları'ndan yönetir (tablo `hava_kaynak_ayar`). Kaynaklar aynı kartta canlı test edilebilir.
 - Open-Meteo hava kalitesi çağrısı 7 → 18 değişkene çıktı (≈2 birim kota ağırlığı); önbellek öneki `hv_hava7_`.
 
-## Tur 21 — Ölçüm doğrulaması, site anahtarı, bilimsel adlar, medya benzerliği (migration 0147)
+## Ölçüm doğrulaması, site anahtarı, bilimsel adlar, medya benzerliği (veritabanı dosyası 0147)
 - **SQL sırası:** `0147_hava_site_anahtari_ve_dogrulama.sql` (şifreli site anahtarı tablosu + RPC'ler, doğrulama/düzeltme ayarları). Ardından Worker'ı yeniden yayınla.
 - **Yeni Worker secret'ı:** `HAVA_ANAHTAR_SIFRESI` (≥32 rastgele karakter, bir kez belirle, DEĞİŞTİRME). Site OpenAQ anahtarı artık **Ayarlar › Veri kaynakları › Site anahtarı** kutusundan girilir: tarayıcı → yalnızca HTTPS ile Worker (`POST /hava/anahtar`) → Worker sağlayıcıda dener, AES-256-GCM ile şifreler, yalnızca şifreli metni Supabase'e yazar. Çözme sırrı yalnızca Worker'dadır; arayüz anahtarı bir daha göstermez (son 4 karakter). Öncelik: kullanıcının kendi anahtarı → arayüzden girilen site anahtarı → `OPENAQ_API_KEY` secret'ı → model.
 - **MGM istasyon seçimi düzeltildi:** artık ilçe adı bulunamayınca il merkezine (İstanbul için Bakırköy) düşülmez; MGM `ililcesi` listesinden konuma koordinatla EN YAKIN üç merkez denenir, taze ve geçerli ilk ölçüm alınır. Ad eşleşmesi yalnızca merkez ≤15 km ise güvenilir sayılır. Havalimanı adları ICAO sözlüğüyle (`HAVALIMANI_AD`) Türkçe resmî adla yazılır.
@@ -193,28 +190,27 @@ Kurulum: Supabase’de `0113_site_duyurulari_ve_havastil_ai_kasasi.sql` (kasa ta
 - **Ayarlar:** Doğrulama & Ayar grubu önce Ayarlar'la açılır; tüm aç/kapat düğmeleri Yetki Ayarları'ndaki gibi sürgülü (kırmızı/yeşil + "Açık/Kapalı" yazısı); sistem ayarları değiştirildiği anda kaydedilir, başarısızsa düğme geri döner.
 - **İzleme/Okuma yönetimi:** başlık benzerliği yeniden yazıldı (`benzerlik.js` v2): yıl ve devam numarası tek başına eşleşme sebebi değildir; "Aynı kayıt / Aynı ad farklı yıl / Yazımı benziyor" ikinci tıklama ister, "Aynı serinin başka bölümü" vb. yalnızca bilgidir. Uyarı kutusu kendi içinde kaydırılır ve (4+ sonuçta) kendi arama kutusu vardır; Mevcut kayıtlar listesi de kendi içinde kaydırılır.
 
-## Tur 22 — Son çekilme zamanı, Derin analiz bölümleri, demo gizliliği (migration 0148)
+## Son çekilme zamanı, Derin analiz bölümleri, demo gizliliği (veritabanı dosyası 0148)
 
 - **Son çekilme + yenile:** Sayfanın üstündeki "🗂️ Veri durumu" listesi her kaynağı (tahmin/hava kalitesi modeli, MGM, METAR, OpenAQ istasyonları, uyarılar) durumu ve çekilme saatiyle gösterir; her satırda ⟳ vardır. Resmî ölçüm kartında ve her hava kalitesi panelinde de "Son çekilme" satırı + yenile düğmesi bulunur. MGM/METAR ve OpenAQ düğmeleri **yalnızca o kaynağı** yeniden çeker (modeller çekilmez; `veri.js › kaynakYenile`, ham model yanıtları oturum belleğinde tutulur, düzeltme çift uygulanmaz). Art arda tıklama 20 sn bekletilir. Kod: `ui-zaman.js`.
 - **Derin analiz bölümleri:** Tek uzun sayfa yerine Özet · Yağış (ya da Kar & Don) · Fırtına · Hava kalitesi · Yerel koşullar · Saat saat · Yorum. Kart sayısı değişmedi; yalnızca gruplandı. Yağmur/Kar seçici "Yağış" bölümüne taşındı.
 - **Hava kalitesi:** "Model tahmini nedir?" açıklaması eklendi; model gösterilirken **neden** istasyon yok yazılır (anahtar yok / kapalı / ulaşılamadı / yakında istasyon yok). OpenAQ'nın Türkiye kapsamı sınırlıdır; bu normal ve hata değildir.
 - **Demo/vitrin gizliliği:** Vitrin ve misafir görünümünde yalnızca tahmin modeli satırı görünür; MGM/METAR/OpenAQ/haber satırı, düğmesi, ölçüm kartı ve şeridi çizilmez, bu kaynaklara istek gitmez. Vitrin önbelleği (`hv_hava7_v_…`) oturumlu kullanıcının önbelleğinden **ayrıdır** (aynı tarayıcıda resmî ölçüm sızmaz). **Migration 0148:** `hava_kaynak_ayar_oku()` artık anonim çağrılamaz; HavaStil yetkisi olmayan üye için `null` döner; yönetici notu/son güncelleme yalnızca yöneticiye gider.
 
-## Tur 23 — Resmî site doğrulaması, Sistem Durumu'nda HavaStil sağlığı, demo genişlemesi
+## Resmî site doğrulaması, Sistem Durumu'nda HavaStil sağlığı, demo genişlemesi
 
 - **Resmî siteye bağlantı:** MGM/METAR/OpenAQ verisi görünen her yerde (ölçüm kartı, şerit, veri durumu, istasyon listesi) o kaynağın KENDİ sayfasına "↗" bağlantısı vardır (`hava-kaynak.js › resmiBaglanti`). MGM: `mgm.gov.tr/tahmin/il-ve-ilceler.aspx?il=…&ilce=…`; METAR: `aviationweather.gov/data/metar/?ids=<ICAO>`; OpenAQ: `explore.openaq.org/locations/<id>`. Veri paketine `resmi_kaynak_sayfasi` eklenir.
 - **Sistem Durumu › HavaStil:** `sistem-durumu/havastil-saglik.js`; yalnızca HavaStil yetkisi olanlara, açılır kart olarak. Hafif kontroller açılışta, üçüncü taraf/Worker kota kontrolleri yalnızca düğmeyle çalışır. Demoda gösterilmez.
 - **Demo:** yeni bölümler `araclar` (Çalışma Alanı + Medya Araçları), `yorumlar`, `durum` (örnek/statik, ağ isteği yok). SQL: `0149_demo_yeni_sekmeler.sql`. Hepsi salt okunur; sunucuya giden eylemler ağ kalkanında durur. İzleme/Okuma Yönetimi GitHub'a yazdığı için demoya bilerek eklenmedi.
 
-## Tur 24 — Kota koruması, sekmeli sağlık kartı, veri yolu, demo sıkılaştırma
+## Kota koruması, sekmeli sağlık kartı, veri yolu, demo sıkılaştırma
 
 - **Kota:** Worker/kota harcayan her sınama (HavaStil Worker, MGM/METAR/OpenAQ, haber, yapay zekâ, Render) YALNIZCA Site Sahibi ve Admin. `sistem_durumu_worker` özellik anahtarı artık Sistem Durumu'nda etkisizdir. Üyeler kendi kayıtlı konumlarıyla ücretsiz (tarayıcıdan) kontrolleri çalıştırır.
 - **HavaStil sağlığı:** servis grupları sekmeli (sayfa uzamaz); her satırda "Ne yapmalı?" adımları ve "Kaynak ↗" bağlantısı. Düzeltilen yanlış alarmlar: `havastil_tercihleri` tablosunda `id` sütunu yok (sayım `*` ile), RainViewer karo ve NASA GIBS sondaları sitenin kullandığı gerçek adreslerle yapılıyor.
 - **Hava kalitesi:** tek "Son çekilme/Yenile" satırı (gösterilen verinin kaynağı neyse onu yeniler); "Veri yolu" şeridi (Copernicus CAMS → Open-Meteo → HavaStil ya da istasyon → OpenAQ) ve her değerde "Open-Meteo'da gör ↗" / istasyon bağlantısı.
 - **Demo:** Araçlar yalnızca gezilir (dosya seçme/sürükleme/işleme/indirme engelli); Mesajlar, Yorumlarım ve "Yedekleme & Verilerim" yalnızca 'demo' rollü gerçek hesaba görünür. SQL: `0150_demo_uye_yorum_ve_kendi_veri_aktarimi.sql` (isteğe bağlı; çalıştırılmazsa demo hesabı yorum yazamaz ve kendi verisini aktaramaz).
 
-## Tur 26 notları
-- **Sistem Durumu:** HavaStil sağlık kartı modern sekmelerle yeniden tasarlandı (masaüstü + mobil). Worker toplu sınaması kaldırıldı; her Worker satırı tek istek ve satırda "başına kota" yazar. "Bu sekmeyi yenile" yalnızca açık sekmeyi sınar; ücretsiz tarayıcı sınamaları sekme açılınca tembel çalışır. Worker sekmesi yalnızca Site Sahibi/Admin.
+## **Sistem Durumu:** HavaStil sağlık kartı modern sekmelerle yeniden tasarlandı (masaüstü + mobil). Worker toplu sınaması kaldırıldı; her Worker satırı tek istek ve satırda "başına kota" yazar. "Bu sekmeyi yenile" yalnızca açık sekmeyi sınar; ücretsiz tarayıcı sınamaları sekme açılınca tembel çalışır. Worker sekmesi yalnızca Site Sahibi/Admin.
 - **Doğrulama:** MGM "Karşılaştır" artık yalnızca Ayar › Doğrula sekmesini açar.
 - **Hava kalitesi:** "Gün boyunca hava kalitesi" madde seçicilidir (Genel seviye + her kirletici); saat saat gerçek değer µg/m³ (CO mg/m³) birimiyle gösterilir.
 - **Notlarım:** gri perde/tıklanmayan düğme hatası (çekmece z-index'i perdenin altında kalıyordu) düzeltildi; mobilde editör sayfa ile birlikte kayar; not düzenleyicide "＋ Klasör" (alt klasör destekli); "Klasörü sil" içindekileri bir üst klasöre taşır.

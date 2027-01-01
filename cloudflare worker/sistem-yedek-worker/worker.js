@@ -64,9 +64,12 @@
  * SUPABASE_YONETIM_TOKEN (Secret, isteğe bağlı): Edge Function çağrı sayısını otomatik toplar (yalnızca okuma yetkili token).
  * D1 Binding:
  *   NOTLAR_DB       → D1 `notlar` (veri-api-worker'daki NOTLAR_DB ile AYNI veritabanı): not eki kayıtları orada.
+ *   ICERIK_DB       → D1 `icerik` (akademik-kutuphane-worker ile AYNI veritabanı): akademik PDF kayıtları orada.
  * -----------------------------------------------------------------------
  */
 
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const IZINLI_ORIGINLER = [
   "https://abdullah-eymen-asru.github.io",
   "https://abdullah-eymen-asru.pages.dev",
@@ -292,7 +295,41 @@ async function uyeTemizle(env, kimlik, istek, cors, servisYetkili) {
     }
   }
   if (kapsam.notek && env.NOTLAR_DB) await d1EkSil(env, "user_id = ?", hedef);
+  const d1 = govde?.akademik_d1 || { pdf: kapsam.akademik };
+  if (d1.hesap && env.ICERIK_DB) await bgUyeTemizle(env, hedef.toLowerCase());
+  if (Object.values(d1).some(Boolean)) {
+    if (await akHazir(env)) await akUyeTemizle(env, hedef.toLowerCase(), d1);
+    else if (!env.ICERIK_DB) bagsiz.push("akademik_d1");
+  }
   return json({ ok: true, silinen, bagsiz }, 200, cors);
+}
+
+/* ------------------------- Akademik kayıtlar D1 `icerik` içinde ------------------------- */
+/* akademik-kutuphane-worker Supabase'ten kopyalamayı bitirdiyse (akademik_durum › tasindi) akademik PDF'ler için TEK doğru kaynak D1'dir.
+ * ICERIK_DB bağlı değilse akademik dosya temizliği YAPILMAZ: yeni yüklenen PDF'ler Supabase'te görünmez, yetim sanılıp silinebilirdi. */
+const AK_BAG_HATASI = "sistem-yedek-worker'a ICERIK_DB (D1 icerik) bağlantısı ekle; akademik kayıtlar artık orada. Eklenmeden akademik dosyalar taranmaz ve silinmez.";
+async function akHazir(env) {
+  if (!env.ICERIK_DB) return false;
+  try { return !!(await env.ICERIK_DB.prepare("SELECT 1 AS v FROM akademik_durum WHERE ad = 'tasindi'").first()); }
+  catch (h) { if (/no such table/i.test(String(h?.message))) return false; throw h; }
+}
+/** Hesap tamamen siliniyorsa üyenin paylaşım bağlantıları ve bağlantı klasörleri de gider (D1). */
+async function bgUyeTemizle(env, uid) {
+  const var_ = await env.ICERIK_DB.prepare("SELECT 1 AS v FROM sqlite_master WHERE type = 'table' AND name = 'r2_baglantilari'").first();
+  if (var_) await env.ICERIK_DB.batch([env.ICERIK_DB.prepare("DELETE FROM r2_baglantilari WHERE user_id = ?").bind(uid), env.ICERIK_DB.prepare("DELETE FROM r2_baglanti_klasorleri WHERE user_id = ?").bind(uid)]);
+}
+/** anahtar → { uye, ad } */
+const akKayitlari = async (env, anahtarlar) => new Map((await env.ICERIK_DB.prepare("SELECT pdf_r2_yolu AS k, user_id, COALESCE(pdf_dosya_adi, baslik) AS ad FROM akademik_kaynaklar WHERE pdf_r2_yolu IN (SELECT value FROM json_each(?))").bind(JSON.stringify(anahtarlar)).all()).results.map((x) => [x.k, { uye: x.user_id, ad: x.ad }]));
+const AK_PDF_SIFIRLA = "UPDATE akademik_kaynaklar SET pdf_r2_yolu = NULL, pdf_dosya_adi = NULL, pdf_boyut_bayt = NULL, pdf_guncelleme_tarihi = NULL";
+/** Hesap silme: kapsam = { pdf, listeler, notlar, icerik } (delete-account'taki Supabase temizliğinin D1 karşılığı). */
+async function akUyeTemizle(env, uid, k) {
+  const q = (sql) => env.ICERIK_DB.prepare(sql).bind(uid);
+  const l = [];
+  if (k.listeler || k.icerik) l.push(q("DELETE FROM akademik_koleksiyon_ogeleri WHERE user_id = ?"), q("DELETE FROM akademik_koleksiyonlar WHERE user_id = ?"), q("DELETE FROM akademik_paylasimlari WHERE user_id = ?"));
+  if (k.notlar || k.icerik) l.push(q("DELETE FROM akademik_notlar WHERE user_id = ?"));
+  if (k.pdf && !k.icerik) l.push(q(`${AK_PDF_SIFIRLA} WHERE user_id = ?`));
+  if (k.icerik) l.push(q("DELETE FROM akademik_notlar WHERE kaynak_id IN (SELECT id FROM akademik_kaynaklar WHERE user_id = ?)"), q("DELETE FROM akademik_kaynaklar WHERE user_id = ?"), q("DELETE FROM akademik_eklenti_ayarlari WHERE user_id = ?"));
+  if (l.length) await env.ICERIK_DB.batch(l);
 }
 
 /* ------------------------- Not eki kayıtları artık D1 `notlar` içinde ------------------------- */
@@ -371,6 +408,7 @@ async function r2Gezgin(env, kimlik, url, cors) {
     const s = await rpc(env, kimlik, "sistem_r2_kayit_durumu", { p_kaynak: kaynak, p_anahtarlar: anahtarlar });
     if (!s.hata) durum = s.veri || {};
     if (kaynak === "notek" && env.NOTLAR_DB) for (const [k, uye] of await d1EkKayitlari(env, anahtarlar)) durum[k] = { ...durum[k], kayitli: true, sahip: durum[k]?.sahip || uye, sifreli: true };
+    if (kaynak === "akademik" && (await akHazir(env))) durum = Object.fromEntries([...(await akKayitlari(env, anahtarlar))].map(([k, x]) => [k, { kayitli: true, sahip: x.uye, ad: x.ad }]));
   }
   return json({
     kaynak,
@@ -428,9 +466,11 @@ async function r2Sil(env, kimlik, istek, cors) {
     return json({ error: `${reddedilen.length} anahtar korumalı/bilinmeyen biçimde; hiçbir şey silinmedi.`, korumali: reddedilen.slice(0, 20) }, 400, cors);
   }
 
+  if (kaynak === "akademik" && !env.ICERIK_DB) return json({ error: AK_BAG_HATASI }, 500, cors);
   const h = await rpc(env, kimlik, "sistem_r2_silme_hazirla", { p_kaynak: kaynak, p_anahtarlar: liste, p_islem: islem });
   if (h.hata) return json({ error: h.hata }, yetkisizMi(h.durum) ? 403 : 502, cors);
   if (kaynak === "notek" && env.NOTLAR_DB) await d1EkSil(env, "r2_key IN (SELECT value FROM json_each(?))", JSON.stringify(liste));
+  if (kaynak === "akademik" && (await akHazir(env))) await env.ICERIK_DB.prepare(`${AK_PDF_SIFIRLA} WHERE pdf_r2_yolu IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(liste)).run();
 
   try {
     await kova.delete(liste);
@@ -498,6 +538,11 @@ async function uyeYukle(env, kimlik, istek, url, cors) {
   const iz = await rpc(env, kimlik, "uye_r2_yukleme_izinli_mi", { p_kaynak: kaynak, p_anahtar: anahtar });
   if (iz.hata) return json({ error: iz.hata }, yetkisizMi(iz.durum) ? 403 : 502, cors);
   let izinli = iz.veri === true;
+  if (kaynak === "akademik" && (await akHazir(env))) {
+    const u = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: kimlik } });
+    const uid = u.ok ? (await u.json())?.id : null;
+    izinli = !!uid && anahtar.startsWith(`akademik-kutuphane/users/${uid}/`) && (await akKayitlari(env, [anahtar])).get(anahtar)?.uye === uid;
+  }
   if (!izinli && kaynak === "notek" && env.NOTLAR_DB) {
     // Ek kaydı D1'de: oturum sahibi doğrulanır ve anahtar onun kendi kaydıysa izin verilir.
     const u = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: kimlik } });
@@ -756,7 +801,7 @@ async function subdomainAyarla(env, ad, acik) {
 async function limitleriUygula(env) {
   if (!env.CF_ACCOUNT_ID || !env.CF_API_TOKEN || !env.CF_WORKERS_TOKEN || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return { atlandi: "yapılandırılmamış" };
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/worker_anahtarlari?select=ad,acik,tur,korumali,gunluk_limit&gunluk_limit=not.is.null`, {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` },
+    headers: { apikey: env.SUPABASE_ANON_KEY, ...sbYetki(env.SUPABASE_ANON_KEY) },
   }).catch(() => null);
   if (!r?.ok) return { atlandi: "limitler okunamadı" };
   const limitli = (await r.json().catch(() => [])).filter((x) => x.tur === "worker" && !x.korumali && x.gunluk_limit >= 1);
@@ -788,7 +833,7 @@ async function gatekeeperBugun(env) {
 async function gatekeeperLimitDurum(env, cors) {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({ asildi: false, neden: "yapılandırılmamış" }, 200, cors);
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/worker_anahtarlari?ad=eq.gatekeeper-function&select=gunluk_limit`, {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` },
+    headers: { apikey: env.SUPABASE_ANON_KEY, ...sbYetki(env.SUPABASE_ANON_KEY) },
   }).catch(() => null);
   const sat = r?.ok ? (await r.json().catch(() => []))[0] : null;
   const limit = sat?.gunluk_limit ?? null;
@@ -917,7 +962,7 @@ async function workerSert(env, kimlik, istek, cors) {
   if (!/^[a-z0-9-]{3,64}$/.test(ad) || typeof g?.acik !== "boolean") return json({ error: "Geçersiz istek." }, 400, cors);
 
   const kayit = await fetch(`${env.SUPABASE_URL}/rest/v1/worker_anahtarlari?ad=eq.${encodeURIComponent(ad)}&select=tur,korumali`, {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` },
+    headers: { apikey: env.SUPABASE_ANON_KEY, ...sbYetki(env.SUPABASE_ANON_KEY) },
   });
   const satirlar = kayit.ok ? await kayit.json().catch(() => []) : [];
   if (!Array.isArray(satirlar) || satirlar.length !== 1) return json({ error: "Bilinmeyen servis." }, 404, cors);
@@ -971,6 +1016,8 @@ async function hayaletTara(env, kimlik, url, cors) {
   if (hata) return hata;
   const imlec = url.searchParams.get("c") || undefined;
   if (kaynak === "notek" && !env.NOTLAR_DB) return json({ error: "Not eki taraması için sistem-yedek-worker'a NOTLAR_DB (D1 notlar) bağlantısı ekle; kayıtlar artık orada. Eklenmeden taranırsa kullanımdaki dosyalar yetim görünürdü." }, 500, cors);
+  if (kaynak === "akademik" && !env.ICERIK_DB) return json({ error: AK_BAG_HATASI }, 500, cors);
+  const akD1 = kaynak === "akademik" && (await akHazir(env));
   const l = await kova.list({ limit: 500, cursor: imlec });
   const sinir = Date.now() - 24 * 3600 * 1000;
   const aday = l.objects.filter((o) => anahtarSilinebilirMi(kaynak, o.key) && new Date(o.uploaded).getTime() < sinir);
@@ -978,7 +1025,8 @@ async function hayaletTara(env, kimlik, url, cors) {
   if (aday.length) {
     const r = await rpc(env, kimlik, "sistem_r2_bilinmeyenleri", { p_kaynak: kaynak, p_anahtarlar: aday.map((o) => o.key) });
     if (r.hata) return json({ error: r.hata }, yetkisizMi(r.durum) ? 403 : 502, cors);
-    const set = new Set(r.veri || []);
+    const set = new Set(akD1 ? aday.map((o) => o.key) : r.veri || []);
+    if (akD1 && set.size) for (const k of (await akKayitlari(env, [...set])).keys()) set.delete(k);
     if (kaynak === "notek" && set.size) for (const k of (await d1EkKayitlari(env, [...set])).keys()) set.delete(k);
     const bilinmeyen = aday.filter((o) => set.has(o.key));
     // "Neden artık dosya?" gerekçesi: sahibin hesabı/kasası var mı? (migration 0107; yoksa gerekçe genel kalır, tarama bozulmaz)
@@ -1072,7 +1120,7 @@ async function otomatikHesapSilmeyiTetikle(env) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${env.SUPABASE_ANON_KEY || ""}`,
+      ...sbYetki(env.SUPABASE_ANON_KEY || ""),
       apikey: env.SUPABASE_ANON_KEY || "",
       "X-Hesap-Silme-Anahtari": env.HESAP_SILME_ANAHTARI,
     },
@@ -1121,7 +1169,7 @@ export default {
         ok: true,
         kaynaklar: Object.fromEntries(Object.entries(KAYNAKLAR).map(([k, b]) => [k, !!env[b]])),
         github: !!(env.GITHUB_OWNER && env.GITHUB_REPO),
-        secretlar: Object.fromEntries(["CF_ACCOUNT_ID", "CF_API_TOKEN", "CF_WORKERS_TOKEN", "GITHUB_PAT", "GITHUB_OWNER", "GITHUB_REPO", "NOTLAR_DB", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_YONETIM_TOKEN"].map((ad) => [ad, !!env[ad]])),
+        secretlar: Object.fromEntries(["CF_ACCOUNT_ID", "CF_API_TOKEN", "CF_WORKERS_TOKEN", "GITHUB_PAT", "GITHUB_OWNER", "GITHUB_REPO", "NOTLAR_DB", "ICERIK_DB", "SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_YONETIM_TOKEN"].map((ad) => [ad, !!env[ad]])),
       }, 200, cors);
     }
 

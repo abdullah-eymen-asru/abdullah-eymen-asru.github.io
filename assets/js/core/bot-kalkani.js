@@ -27,6 +27,7 @@
 
   var siteKey = meta("turnstile-sitekey"), workerUrl = meta("turnstile-worker");
   var sbUrl = meta("aea-sb-url"), sbKey = meta("aea-sb-key");
+  function anahtarBasliklari(ek) { var h = ek || {}; h.apikey = sbKey; if (sbKey.indexOf("eyJ") === 0) h.Authorization = "Bearer " + sbKey; return h; }
   if (!siteKey || !sbUrl || !sbKey) return;                       // yapılandırma yok → özellik tamamen pasif
 
   // --- DOMAIN BAZLI KALKAN (migration 0161 · kalkan_hedef_alan: tumu | sadece_github | sadece_pages): seçili olmayan alan adında kalkan HİÇ tetiklenmez,
@@ -46,7 +47,7 @@
   function workerKapaliOku(sonra) {
     var k = workerKapaliOnbellek(60000); if (k) { sonra(k.kapali.indexOf(WORKER_AD) >= 0); return; }
     var kd = typeof AbortController === "function" ? new AbortController() : null, z = setTimeout(function () { if (kd) kd.abort(); }, 2500);
-    fetch(sbUrl + "/rest/v1/worker_anahtarlari?acik=eq.false&select=ad", { headers: { apikey: sbKey, Authorization: "Bearer " + sbKey }, signal: kd ? kd.signal : undefined })
+    fetch(sbUrl + "/rest/v1/worker_anahtarlari?acik=eq.false&select=ad", { headers: anahtarBasliklari(), signal: kd ? kd.signal : undefined })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (l) { clearTimeout(z); if (!Array.isArray(l)) { sonra(false); return; } var ad = l.map(function (x) { return x.ad; }); yaz(WK_ANAHTAR, { t: Date.now(), kapali: ad }); sonra(ad.indexOf(WORKER_AD) >= 0); })
       .catch(function () { clearTimeout(z); sonra(false); });
@@ -92,7 +93,7 @@
   }
 
   function rpc(ad, govde) {
-    return fetch(sbUrl + "/rest/v1/rpc/" + ad, { method: "POST", keepalive: true, headers: { apikey: sbKey, Authorization: "Bearer " + sbKey, "Content-Type": "application/json" }, body: JSON.stringify(govde || {}) });
+    return fetch(sbUrl + "/rest/v1/rpc/" + ad, { method: "POST", keepalive: true, headers: anahtarBasliklari({ "Content-Type": "application/json" }), body: JSON.stringify(govde || {}) });
   }
   // Olay kaydı (kişisel veri yok). `neden` kısa koddur; 0160 çalıştırılmadıysa (404) nedensiz bir kez daha denenir.
   function olay(sonuc, neden, ayrinti) {

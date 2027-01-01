@@ -13,6 +13,8 @@ import { supabase } from "../core/supabase-client.js";
 import { el, bayt, workerFetch, hataMetni, dugme } from "../sistem-yedek/ortak.js";
 import { AkisliZip, aliciOlustur } from "../sistem-yedek/zip-yazici.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { isDemoMode } from "../demo/demo-durum.js";
+import { akademikKayitlari } from "../akademik/ak-db.js";
 
 const ONIZLENEBILIR = /^image\/(png|jpe?g|webp|gif)$/i;
 const temizYol = (s) => String(s || "").replace(/\\/g, "/").replace(/^\/+/, "").split("/").filter((p) => p && p !== "..").join("/");
@@ -179,6 +181,10 @@ export function dosyaPaneliKur(kok, uye, mesaj) {
     const { data, error } = await supabase.rpc("hesap_silme_dosya_listesi", { p_user: uye });
     if (error) { kok.replaceChildren(el("p", { class: "auth-message error", text: hataMetni(error) })); return; }
     dosyalar = data || [];
+    if (!isDemoMode) {   // akademik kayıtlar D1'de
+      try { dosyalar = [...dosyalar.filter((d) => d.kaynak !== "akademik"), ...(await akademikKayitlari("akademik_kaynaklar", uye)).filter((a) => a.pdf_r2_yolu).map((a) => ({ kaynak: "akademik", anahtar: a.pdf_r2_yolu, ad: a.pdf_dosya_adi || `${a.baslik}.pdf`, klasor: "Akademik Kütüphane/", boyut: a.pdf_boyut_bayt, mime: "application/pdf", sifreli: false }))]; }
+      catch (h) { kok.replaceChildren(el("p", { class: "auth-message error", text: h.message })); return; }
+    }
     kok.replaceChildren(
       el("p", { class: "muted sy-not", text: "Dosyalar R2'den doğrudan okunur; şifreli (E2EE) dosyaların içeriği yalnızca üyenin parolasıyla açılabilir. İncelemeyi bitirince kalıcı silme kararını ver." }),
       cubuk, liste);

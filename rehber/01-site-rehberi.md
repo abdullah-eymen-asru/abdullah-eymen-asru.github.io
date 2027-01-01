@@ -13,6 +13,9 @@ yarıyor, hangi satırı değiştirirsen ne olur.
 
 ---
 
+## Hızlı başvuru
+[GitHub secret'ları](#github-secretlari) · [Veritabanı dosyaları](#veritabani-dosyalari) · [Anahtar geçişi](#anahtar-gecisi) · [Cloudflare secret'ları](./04-cloudflare-secretlar.md)
+
 ## 0. Klasör yapısı — sayfalar neden alt klasörlerde?
 
 Kök dizinin GitHub'da (dosya listesinde, commit geçmişinde) karışık
@@ -672,23 +675,17 @@ var.
 | Davranış (JS) | Aynı dosyanın altındaki `<script>` bloğu — `data-theme` özniteliğini değiştirip `localStorage`'a kaydediyor |
 | Görünüm (CSS) | `assets/style.css` içinde `.theme-toggle`, `.theme-toggle-track`, `.theme-toggle-thumb`, `.theme-toggle-icon`, `.theme-toggle-label` sınıfları |
 | Mobil davranış | 640px altında metin etiketi gizleniyor, sadece anahtar+ikonlar kalıyor (bkz. `style.css`'teki `@media` bloğu) |
-| Giscus (yorumlar) senkronizasyonu | `_layouts/default.html`'deki aynı script bloğunda bir `MutationObserver` — `data-theme` her değiştiğinde, o an DOM'da bir giscus yorum kutusu varsa ona `postMessage` ile "temanı değiştir" mesajı gönderiyor. Giscus'un iframe'i geç yüklendiği (`data-loading="lazy"`, kullanıcı yorumlara kaydırana kadar açılmıyor) için bunu tek seferlik değil, sürekli izleyerek yapıyoruz. |
 
 ---
 
-# 💬 Yorumlar (Giscus)
+# 💬 Yorumlar
+
+Yorumlar sitenin **kendi sistemidir** (Supabase'te saklanır; üçüncü taraf yorum hizmeti yoktur). Yorum yazmak için üye girişi gerekir.
 
 | Dosya | Ne işe yarar |
 |---|---|
-| `_includes/comments.html` | Giscus widget'ını yükleyen kod. `site.giscus.*` ayarları `_config.yml`'den geliyor (bkz. bölüm 1). |
-| `assets/style.css` içinde `#giscus-container` / `iframe.giscus-frame` | Yorum kutusunun tam genişlik kullanmasını sağlayan kurallar. Kutu daralmış/küçülmüş görünürse önce burayı kontrol et. |
-| Tema senkronizasyonu | Yukarıdaki "Tema Anahtarı" bölümüne bak — giscus'un koyu/açık modu sitenin temasıyla senkron kalması bu mekanizmaya bağlı. |
-
-Giscus'un kendi ayarları (repo, kategori, tema rengi vb.) [giscus.app](https://giscus.app)
-üzerinden alınıp `_config.yml`'e yapıştırılıyor — orta bir değişiklik
-yapmak istersen (örn. tepki emojilerini kapatmak) giscus.app'te yeni
-ayarı oluşturup `_includes/comments.html` içindeki ilgili
-`data-*` satırını güncellemen yeterli.
+| `_includes/comments.html` | Yazı ve proje sayfalarına yorum kutusunu ekler. |
+| `assets/js/yorumlar/yorumlar.js`, `assets/css/yorumlar.css` | Yorum kutusunun davranışı ve görünümü. |
 
 ---
 
@@ -781,11 +778,127 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
   (başlıklar, alan adları) HTML'e yazılmadan önce buradan geçiyor, bu
   yüzden GitHub tarafında biri kötü niyetli bir field adı/değeri girse
   bile sitede çalışan koda dönüşemiyor.
-- **Substack RSS'i** (`icerik/blog.md`) üçüncü parti bir proxy'den
-  (`api.allorigins.win`) geçiyor çünkü tarayıcılar farklı bir domain'den
-  ham RSS çekmeye (CORS) izin vermiyor. Bu servis kontrolün dışında —
-  ileride kendi Worker'ın üzerinden proxy'lemek istersen (daha güvenli
-  ama kurulumu daha uzun), ayrı bir adım olarak yapılabilir.
+- **Substack yazıları** `substack-feed-proxy-worker` adlı kendi Worker'ın üzerinden getirilir
+  (bkz. bölüm 5.2).
+
+---
+
+<a id="github-secretlari"></a>
+# 🔑 GitHub secret'ları (Actions)
+
+**Nereye girilir?** GitHub → bu depo → **Settings → Secrets and variables → Actions → New repository secret**.
+Ad birebir aynı yazılır; değer kaydedildikten sonra bir daha görünmez. Cloudflare secret'ları ayrı bir yerdir: [Cloudflare rehberi](./04-cloudflare-secretlar.md).
+
+| Adı (Name) | Gerekli mi? | Değeri nereden / nasıl alınır? | Ne işe yarar? (yoksa ne olur) |
+|---|---|---|---|
+| `SUPABASE_URL` | Evet | Supabase → Project Settings → **Data API** → Project URL (`https://….supabase.co`) | Haftalık uyanık tutma (yoksa ücretsiz proje duraklatılabilir) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Evet | Supabase → Project Settings → **API Keys** → **Secret key** (`sb_secret_…`). Kimseyle paylaşma. | Haftalık uyanık tutma |
+| `CLOUDFLARE_DEPLOY_HOOK_URL` | Evet | Cloudflare → Workers & Pages → Pages projen → Settings → **Builds → Deploy hooks** → Add → çıkan adresi kopyala | Zamanlanmış yazıların zamanında yayımlanması |
+| `ADMIN_DENETIM_FUNCTION_URL` | Evet | Supabase → **Edge Functions** → `admin-denetim-zaman-asimi` → adresi (URL) | Yönetici denetimi zaman aşımı |
+| `ADMIN_DENETIM_CRON_SECRET` | Evet | **Sen üretirsin** (aşağıya bak). Supabase → Edge Functions → Secrets → `CRON_SHARED_SECRET` ile **aynı** değer | Aynı işi yetkisiz çağrıdan korur |
+| `MESAJ_KALICI_SILME_FUNCTION_URL` | Evet | Supabase → Edge Functions → `mesajlasma-kalici-silme` → adresi | 30 günü dolan mesajların kalıcı silinmesi |
+| `MESAJ_KALICI_SILME_CRON_SECRET` | Evet | `CRON_SHARED_SECRET` ile **aynı** değer (yani yukarıdaki cron sırrıyla da aynı) | Aynı işi yetkisiz çağrıdan korur |
+| `BAKIM_TOKEN` | İsteğe bağlı | GitHub → sağ üst profil → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → yalnız bu depo; izinler **Contents** ve **Workflows**: Read and write | Otomatik bakım GitHub Actions adımlarını da güncelleyebilir (yoksa yalnız bunlar güncellenmez) |
+
+**Rastgele sır nasıl üretilir?** Bir şifre yöneticisinin "parola üret" özelliğiyle en az 32 karakterlik harf-rakam dizisi oluştur
+(terminal kullanıyorsan: `openssl rand -hex 32`).
+
+`GITHUB_TOKEN` GitHub'ın kendisi verir; **eklemen gerekmez**. Token'ları koda, dosyaya ya da sohbete yazma; süresi dolunca yenile.
+
+---
+
+<a id="veritabani-dosyalari"></a>
+# 🗄️ Veritabanı dosyaları (bu rehberlerde “0203” gibi geçen sayılar)
+
+`supabase/migrations` klasöründeki her dosya veritabanında bir değişikliktir. Siteyi güncellediğinde **yeni gelen dosyaları
+numara sırasıyla**, Supabase → **SQL Editor** → yapıştır → **Run** ile birer kez çalıştır. Tekrar çalıştırmak güvenlidir.
+Son güncellemeyle gelenler:
+
+| Sıra | Dosya | Ne getirir? |
+|---|---|---|
+| 1 | `0208_kalici_silme_yalniz_site_sahibi.sql` | Yazıyı yalnız Site Sahibi kalıcı silebilir; geri yüklerken yer seçilir |
+| 2 | `0209_2fa_uygulama_adlari.sql` | Birden fazla doğrulama uygulamasını adlandırma |
+| 3 | `0210_hukuki_metin_surumu_v2.sql` | Yeni yasal metinler için üyelerden güncel onay |
+| 4 | `0211_2fa_sunucu_zorunlulugu.sql` | İki aşamalı doğrulama sunucuda da zorunlu olur (güvenlik açığı kapanır) |
+| 5 | `0212_r2_uye_klasorleri.sql` | Dosya Yöneticisi'nde üyeye özel klasörler (`Üyeler/Ad Soyad/`) |
+| 6 | `0213_gunluk_uye_siniri.sql` | Günlük yeni üye sınırı (Panel → Üye Ayarları → Günlük üye alımı) |
+| 7 | `0214_paylasimda_gizli_uye_adi.sql` | Akademik paylaşım sayfasında gizli üyenin adını da gizler |
+| 8 | `0215_akademik_d1.sql` | Akademik Kütüphane D1'e geçer |
+| 9 | `0216_akademik_d1_silme_kuyrugu.sql` | Hesabı silinen üyenin D1'deki kütüphane kayıtları temizlenir |
+| 10 | `0217_profil_cv_d1.sql` | Profil sayfası ve CV ayarı D1'e geçer |
+| 11 | `0218_baglantilar_d1.sql` | Dosya paylaşım bağlantıları D1'e geçer |
+
+**Siten hâlâ 0207’deyse** on birini tek tek çalıştırmak yerine `supabase/toplu/0207_den_guncele.sql` dosyasının tamamını bir kez çalıştır.
+
+**SQL tek başına yetmez:** Worker'lar, Edge Function'lar ve site dosyaları da güncellenmeli. Sıralı liste: [Bu güncellemeyi yayımlama](./13-yayimlama-listesi.md). Site hiçbir veriyi getiremez olursa SQL Editor'da
+`alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';` çalıştır.
+
+---
+
+<a id="anahtar-gecisi"></a>
+# 🔁 Supabase anahtar geçişi (2027 başından önce)
+
+Supabase eski `anon` ve `service_role` anahtarlarını kapatacak. Kod iki tür anahtarla da çalışır; sıra önemlidir:
+
+| Adım | Yapılacak | Nerede |
+|---|---|---|
+| 1 | **Publishable** (`sb_publishable_…`) ve **Secret** (`sb_secret_…`) anahtarlarını oluştur | Supabase → Project Settings → API Keys |
+| 2 | Publishable anahtarı `supabase_anon_key` satırına yaz, yükle | `_config.yml` |
+| 3 | `SUPABASE_ANON_KEY` = publishable, `SUPABASE_SERVICE_ROLE_KEY` = secret yap (adlar aynı kalır), Deploy'a bas. `substack-feed-proxy-worker` ve `izleme-okuma-api`'de `SUPABASE_ANON_KEY` yoksa ekle | Cloudflare → her Worker → Variables and Secrets |
+| 4 | Aynı iki değişkeni güncelle | Cloudflare Pages → Settings → Variables and Secrets |
+| 5 | `SUPABASE_SERVICE_ROLE_KEY` = secret anahtar | GitHub secret'ları |
+| 6 | Edge Function'ların hepsini yeniden yayımla (**Verify JWT kapalı**) ve `CRON_SHARED_SECRET` tanımlı olsun | Supabase → Edge Functions |
+| 7 | Panel → Sistem Durumu'nda uyarı kalmadığını, giriş ve yüklemenin çalıştığını **kontrol et** | Site |
+| 8 | **En son** eski (legacy) anahtarları kapat | Supabase → API Keys → Legacy → Disable |
+
+---
+
+# ⚖️ Yasal metinler
+
+| Ne değişti? | Yapılacak |
+|---|---|
+| Sunucu ülkesi ya da sağlayıcı | Yalnız `_data/hukuki.yml` dosyasını güncelle; tüm metinler ve kayıt formu buradan okur. Sonra Panel → Hukuki Metinler'den sürümü yükselt. |
+| Bir sağlayıcıyla KVKK standart sözleşmesi imzalandı ve Kurum'a bildirildi | Aynı dosyada o sağlayıcıda `standart_sozlesme: true` ve `bildirim_tarihi` yaz. İmzalanmadan `true` yapma. |
+| Koşullar metni | `kurumsal/kullanim-kosullari.md`; sürümü değiştirirsen `assets/js/auth/auth-pages.js` içindeki `KOSULLAR_SURUMU` de aynı olsun. |
+
+---
+
+# 🛡️ Yönetim özellikleri
+
+## Kilit Modu, silinenler, otomatik bakım
+
+**Kilit Modu ne yapar?** (Panel › Admin Güvenliği; anahtarı aç, açık kalacakları seç, «Kilidi Etkinleştir») Site Sahibi dışındaki herkesin ekleme, düzenleme ve silme işlemlerini durdurur. Yorum, mesajlaşma, not kasası, akademik kütüphane, kendi profili ve dosya işlemlerini istersen tek tek açık bırakabilirsin. Görüntüleme, oturum açma, rıza/sözleşme onayı ve hesap silme talebi her zaman açıktır. Sunucu kullanan araçlar da kapanır (aşağıda).
+
+Yeni bir veritabanı tablosu eklenirse 0203 dosyasını bir kez daha çalıştır; tetikleyici yeni tabloya da bağlanır.
+
+**Sunucu araçları:** Kilit açıkken sunucu uyandırma, dönüştürme, indirme, transkript, HavaStil yapay zekâ ve gündem yenileme Site Sahibi dışında kapalıdır. Cihazda çalışan araçlar etkilenmez.
+
+**Silinen yazılar:** Silinen taslak ve yayımlanmış yazıların kopyası **Onay Kutusu → Silinenler** bölümüne düşer. Yönetici geri yükleyebilir (Bekleyenler, Düzeltme, İptaller ya da yalnızca taslak); **kalıcı silme yalnızca Site Sahibi'ndedir**.
+
+**Otomatik bakım:** Dosyaları yükledikten sonra GitHub → Actions → "Otomatik bakım" → Run workflow ile ilk denetimi başlat. `.github` klasörünün yüklendiğinden emin ol (gizli klasör görünmeyebilir). Ayrıntı ve sınırlar: Panel → Otomatik Bakım.
+
+**Destek bitiş tarihleri:** Panel → Otomatik Bakım → "Destek bitiş tarihleri". Tarihler her hafta yeniden okunur; kaynağa ulaşılamazsa "kayıtlı değer" yazar. Tarayıcı kütüphanelerinin çoğu bitiş tarihi yayımlamaz; onlarda son sürüm tarihi ve ortalama sürüm aralığı gösterilir.
+
+**BAKIM_TOKEN** ve diğer GitHub secret'ları: [GitHub secret'ları](#github-secretlari).
+
+**Dallar (branches) ve Pull request:** Pull request, "bu değişikliği ana dala (main) almak ister misin?" önerisidir. Otomatik bakım artık öneri açmaz, denediği güncellemeyi doğrudan kaydeder. Eski `dependabot/…` dallarını ilk çalışmada siler. Settings → General → "Automatically delete head branches" kutusunu işaretle. `main` koruması istersen yalnız "Restrict deletions" ve "Block force pushes" seç; "Require a pull request" seçersen dosya yüklemen ve otomatik bakım engellenir.
+
+**Admin araması:** Ad ile ya da e-posta adresinin tamamı yazılarak aranır. E-posta adresleri bu ekranda hiç gösterilmez.
+
+## Supabase kotaları ve temizlik (veritabanı dosyası 0202)
+- **Sistem Durumu › Supabase Kotaları:** kalemler Supabase Dashboard › Usage ile aynıdır, İngilizce adları parantez içindedir. Her kartta değerin kaynağı yazar: *anlık*, *otomatik*, *yaklaşık* ya da *API vermiyor*.
+- **Veritabanı boyutu:** Dashboard ile aynı ölçüm (Postgres kümesindeki tüm veritabanlarının toplamı); sistem veritabanları yüzünden sitenin kendi verisinden büyüktür.
+- **Sistem Durumu › Supabase Temizlik** (yalnız Site Sahibi): veritabanındaki kayıt tabloları klasör → ay → kayıt düzeninde; tek tek, ay, klasör ya da tümü silinebilir. Her silme «sistem işlemleri» kaydına yazılır.
+- **Silinemeyenler:** Supabase platform logları (Dashboard › Logs) hiçbir yerden silinemez, süresi dolunca kendiliğinden kaybolur. Rıza geçmişi ve silme makbuzları yasal kanıt olduğu için listede yoktur.
+- **Alan hemen küçülmeyebilir:** Postgres boşalan yeri yeniden kullanır. Hemen küçültmek gerekirse SQL Editor'da tek tek `vacuum full public.denetim_kayitlari;` gibi çalıştır (o sırada tablo kilitlenir).
+
+## Yetki Ayarları: Yönetim modu
+Yetki Ayarları'nın en üstünde (yalnız Site Sahibi) tek seçici vardır: **Normal / Yöneticiler kapalı / ACİL KİLİT**. "Yöneticiler bu sayfayı
+da görsün" ayarı yalnız *Normal* modda etkindir. Kilit, sunucudaki denetimler ve menü üzerinden uygulanır.
+
+## Yedek ve profil
+TÜM SİSTEM yedeğine profil kayıtları ve profil belge dosyaları da girer (yalnız Profil yetkilisi). Geri yükleme bu tabloları otomatik yazmaz.
+Ayrıntı: [Profil sekmesi](./12-profil-sekmesi.md).
 
 ---
 
@@ -794,62 +907,3 @@ isteği 200 ile kabul eder ama hiçbir yere bildirim göndermez (loglar).
 **📖 Site Rehberi** · [🔐 Supabase Sistemi](./02-supabase-sistemi.md) · [🍴 Fork Kurulumu](./03-fork-kurulumu.md) · [☁️ Cloudflare Secret & Ayarlar](./04-cloudflare-secretlar.md) · [🔄 Dönüştürücü & Belge Düzenleyici](./05-donusturucu.md) · [📑 Belge Tarayıcı & Sıkıştırma](./06-belge-tarayici.md)
 
 ---
-
-
----
-## Tur 9: Acil Kilit, Yönetici şalteri, Supabase Kotaları (migration 0195)
-- **Yetki Ayarları › Özellikler** altında (yalnız Site Sahibi) iki yeşil sürgü: **ACİL KİLİT** (Site Sahibi dışı herkes kapanır; yalnız Ana Ekran, Panelim, Yedekleme, Yorumlarım kalır) ve **Yönetici sistem erişimi** (kapalıyken yöneticiler üye gibi). İkisinde de onay penceresi; kilitte doğrulama (özellik×rol taraması).
-- **Sistem Durumu › Supabase Kotaları:** DB/depolama boyutu, aylık aktif kullanıcı, bağlantılar, en büyük tablolar (canlı); Edge Function çağrıları otomatik (rehber/04 §4.10f); egress, log ve realtime değerlerini Supabase API ile vermez. Yalnız Site Sahibi; Yönetici için "Sistem Durumu: Supabase Kotaları" sürgüsü.
-- **Yeni özellik sürgüleri:** onay_kutusu, admin_guvenligi, uye_ayarlari, github_baglantisi, mesajlar_modulu, yorumlarim_sekmesi, hesap_tehlikeli_bolge. Worker sınaması artık Admin için de sürgü.
-- Sınır: kilit, 0195'te yamalanan fonksiyonlar ve menü üzerinden uygulanır; `profiles.role`'ü doğrudan okuyan başka SQL varsa kapsanmaz.
-
-## Tur 9 (son): Yetki Ayarları üst şalter kartı, kota sınırları (migration 0198)
-- **Yetki Ayarları'nın EN ÜSTÜNDE** (yalnız Site Sahibi) tek kompakt kart, 3 kademe: **1 · ACİL KİLİT** (Site Sahibi dışı herkes) › **2 · Yöneticiler (ana şalter)** (yalnız Yöneticiler üye gibi olur) › **└ Yetki Ayarları sayfasını kullanabilsinler** (eski "Adminler Yetki Ayarları'na erişebilsin"; yalnızca bu sayfa; ana şalter kapalı/acil kilit açıkken soluk ve etkisiz). Eski sayfa-altı kopyalar kaldırıldı; artık iki ayrı belirsiz düğme yok.
-- **Onay pencereleri:** metin artık harf harf alt alta dizilmiyor (`onayIste` tek metin veya liste kabul eder).
-- **Supabase Kotaları › "Plan ve sınırlar":** plan adı + 7 sınır (DB, depolama, MAU, egress, edge, realtime mesaj, eşzamanlı) düzenlenip kaydedilir; "Ücretsiz plana dön" ile sıfırlanır. Güncel kalem listesi ve fatura dönemi için aşağıdaki «Supabase kotaları ve temizlik» bölümüne bak. (`0198`)
-- **Açılış hızı:** `izinleriYukle` ikinci RPC turu birinci turla aynı anda başlatılıyor (ardışık bekleme kalktı).
-- **Sistem yedeği:** TÜM SİSTEM kapsamında `profil_ayar` + `profil_kayitlari` (veritabanı) ve profil belge dosyaları (R2) pakete girer (`0198`, yalnız Profil yetkilisi). Geri yükleme tarafı bu tabloları henüz otomatik yazmaz; paket içeriğinden elle/SQL ile dönülür.
-
-## Tur 10: Yetki Ayarları › "Yönetim modu" (tek seçici)
-- Üstteki 3 ayrı şalter **tek seçiciye** indirildi: **Normal / Yöneticiler kapalı / ACİL KİLİT** (aynı anda yalnızca biri). Karışık durum (acil açık + yönetici açık gibi) artık görünmez.
-- **"Yöneticiler bu Yetki Ayarları sayfasını da görsün"** alt ayarı yalnızca *Normal* modda aktiftir; diğer modlarda soluk ve kapalıdır.
-- Sayfa altındaki eski "Adminler Yetki Ayarları'na erişebilsin" kutusu (önbellekteki eski dosyadan kalsa bile) açılışta otomatik kaldırılır.
-
-
-## Tur 12
-- Profil indirme mimarisi yenilendi (tek İndir penceresi, gerçek PDF, Dışa/İçe aktar, Sistem Yedeği'nde Profil bileşeni, kota giriş biçimi, tam boy önizleme). Ayrıntı: `rehber/12-profil-sekmesi.md` › Tur 12.
-
----
-## Kilit Modu ve denetim kaydı (migration 0203)
-
-**Kurulum sırası**
-1. Supabase SQL Editor'da `0203_kilit_modu_tam_kapsam_ve_gizli_admin_arama.sql` çalıştır (0202'den sonra).
-2. Şu Worker'ları yeniden yayımla: `veri-api-worker`, `izleme-okuma-yonetim-worker`, `r2-not-ek-worker`, `r2-arsiv-worker`, `akademik-kutuphane-worker`, `sistem-yedek-worker`. Yeni secret gerekmez.
-3. Site dosyalarını GitHub'a yükle.
-
-**Kilit Modu ne yapar?** (Panel › Admin Güvenliği; anahtarı aç, açık kalacakları seç, «Kilidi Etkinleştir») Site Sahibi dışındaki herkesin ekleme, düzenleme ve silme işlemlerini durdurur. Yorum, mesajlaşma, not kasası, akademik kütüphane, kendi profili ve dosya işlemlerini istersen tek tek açık bırakabilirsin. Görüntüleme, oturum açma, rıza/sözleşme onayı ve hesap silme talebi her zaman açıktır. Sunucu kullanan araçlar da kapanır (aşağıda).
-
-Yeni bir veritabanı tablosu eklenirse 0203 dosyasını bir kez daha çalıştır; tetikleyici yeni tabloya da bağlanır.
-
-**Sunucu araçları (migration 0204):** `0204_kilit_modu_sunucu_araclari.sql` çalıştır ve `medya-indirici-worker`, `belge-donusturucu-worker`, `transkript-worker`, `havastil-worker`, `gundem-360-worker` Worker'larını yeniden yayımla. Kilit açıkken sunucu uyandırma, dönüştürme, indirme, transkript, HavaStil yapay zekâ ve gündem yenileme Site Sahibi dışında kapalıdır. Cihazda çalışan araçlar etkilenmez.
-
-**Silinen içerikler (migration 0205):** `0205_silinen_icerikler.sql` çalıştır. Silinen taslaklar Onay Kutusu → "Silinenler" bölümüne düşer; Site Sahibi/yöneticiler geri yükleyebilir veya tek tek, seçerek, toplu kalıcı silebilir. Not: GitHub'a yayınlanmış yazıların silinmesi bu listeye düşmez ve GitHub sürüm geçmişi silinemez.
-
-**Otomatik bakım (migration 0206):** `0206_otomatik_bakim_yetkisi.sql` çalıştır. Dosyaları yükledikten sonra GitHub → Actions → "Otomatik bakım" → Run workflow ile ilk denetimi başlat. `.github` klasörünün yüklendiğinden emin ol (gizli klasör görünmeyebilir). Ayrıntı ve sınırlar: Panel → Otomatik Bakım.
-
-**Silinenleri geri yükleme (migration 0207):** `0207_silinen_geri_yukle_duzeltme.sql` çalıştır. 0205'teki geri yükleme, `arama_metni` sütunu yüzünden hata veriyordu.
-
-**Destek bitiş tarihleri:** Panel → Otomatik Bakım → "Destek bitiş tarihleri". Tarihler her hafta yeniden okunur; kaynağa ulaşılamazsa "kayıtlı değer" yazar. Tarayıcı kütüphanelerinin çoğu bitiş tarihi yayımlamaz; onlarda son sürüm tarihi ve ortalama sürüm aralığı gösterilir.
-
-**BAKIM_TOKEN (isteğe bağlı):** Yalnız GitHub Actions adımlarının (ör. `actions/checkout`) büyük sürümleri de kendiliğinden güncellensin istersen gerekir. GitHub → Settings → Developer settings → Fine-grained tokens: yalnız bu depo, izinler Contents ve Workflows "Read and write". Depoda Settings → Secrets and variables → Actions → New repository secret, adı `BAKIM_TOKEN`. Token'ı başka yere yazma; süresi dolunca yenile.
-
-**Dallar (branches) ve Pull request:** Pull request, "bu değişikliği ana dala (main) almak ister misin?" önerisidir. Otomatik bakım artık öneri açmaz, denediği güncellemeyi doğrudan kaydeder. Eski `dependabot/…` dallarını ilk çalışmada siler. Settings → General → "Automatically delete head branches" kutusunu işaretle. `main` koruması istersen yalnız "Restrict deletions" ve "Block force pushes" seç; "Require a pull request" seçersen dosya yüklemen ve otomatik bakım engellenir.
-
-**Admin araması:** Ad ile ya da e-posta adresinin tamamı yazılarak aranır. E-posta adresleri bu ekranda hiç gösterilmez.
-
-## Supabase kotaları ve temizlik (migration 0202)
-- **Sistem Durumu › Supabase Kotaları:** kalemler Supabase Dashboard › Usage ile aynıdır, İngilizce adları parantez içindedir. Her kartta değerin kaynağı yazar: *anlık*, *otomatik*, *yaklaşık* ya da *API vermiyor*.
-- **Veritabanı boyutu:** Dashboard ile aynı ölçüm (Postgres kümesindeki tüm veritabanlarının toplamı); sistem veritabanları yüzünden sitenin kendi verisinden büyüktür.
-- **Sistem Durumu › Supabase Temizlik** (yalnız Site Sahibi): veritabanındaki kayıt tabloları klasör → ay → kayıt düzeninde; tek tek, ay, klasör ya da tümü silinebilir. Her silme «sistem işlemleri» kaydına yazılır.
-- **Silinemeyenler:** Supabase platform logları (Dashboard › Logs) hiçbir yerden silinemez, süresi dolunca kendiliğinden kaybolur. Rıza geçmişi ve silme makbuzları yasal kanıt olduğu için listede yoktur.
-- **Alan hemen küçülmeyebilir:** Postgres boşalan yeri yeniden kullanır. Hemen küçültmek gerekirse SQL Editor'da tek tek `vacuum full public.denetim_kayitlari;` gibi çalıştır (o sırada tablo kilitlenir).

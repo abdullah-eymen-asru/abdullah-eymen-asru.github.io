@@ -90,7 +90,7 @@ export function workerAnahtarKarti() {
         satir, sertKullanilabilir: sertUygun,
         sertNeden: satir.tur !== "worker"
           ? "Bu servis için sert kapatma yoktur (Cloudflare Pages Function'ı workers.dev adresiyle kapatılamaz)."
-          : "Sert kapatma yapılandırılmamış: sistem-yedek-worker'a CF_WORKERS_TOKEN (Workers Scripts › Edit) eklenmeli — rehber/04-cloudflare-secretlar.md § 4.10c.",
+          : "Sert kapatma yapılandırılmamış: sistem-yedek-worker'a CF_WORKERS_TOKEN (Workers Scripts › Edit) eklenmeli — rehber/04-cloudflare-secretlar.md › “Worker açma/kapatma”.",
       });
       if (!mod) return;
     }

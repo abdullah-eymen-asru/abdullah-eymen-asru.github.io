@@ -30,6 +30,7 @@ import {
   oturumHatirlamaTercihiniKaydet,
   guncelOnaySurumleri,
   kayitlarAcikMi,
+  uyeAlimAcikMi,
   KAYITLAR_KAPALI_ISARETI,
 } from "../core/supabase-client.js";
 import { kasaVarMi, cevrimdisiGiris, girisSonrasi, kesintiOturumu, durum as kesintiDurumu } from "../core/kesinti.js";
@@ -47,6 +48,7 @@ const ILK_SORGU = typeof location !== "undefined" ? location.search || "" : "";
 const VARSAYILAN_HEDEF = "/panel/dashboard.html";
 const GOOGLE_BAYRAGI = "aea_google_donus"; // "giris" | "kayit" — OAuth'a gitmeden önce yazılır, dönüşte okunup silinir
 const KAYIT_RIZA_BAYRAGI = "aea_kayit_riza"; // kayıt sayfasında OAuth'tan ÖNCE verilen açık rıza (dönüşte DB'ye yazılır)
+const KOSULLAR_SURUMU = "v1.0"; // kurumsal/kullanim-kosullari.md ile aynı tutulur
 const SON_EPOSTA = "aea_son_eposta";
 const YENI_HESAP_PENCERESI_MS = 10 * 60 * 1000;
 
@@ -164,11 +166,15 @@ function girisHatasiMetni(h) {
   return m || "Giriş yapılamadı. Lütfen tekrar dene.";
 }
 
+// Kayıt sunucuda reddedildiğinde Supabase ayrıntı vermez ("Database error saving new user").
+const YENI_HESAP_ENGELI_METNI = "Yeni hesap oluşturulamadı. Bugünkü üyelik kontenjanı dolmuş olabilir; yarın (Türkiye saatiyle 03:00'ten sonra) tekrar dene.";
+
 function kayitHatasiMetni(h) {
   const kod = h?.code || "";
   const m = String(h?.message || "");
   if (m.includes(KAYITLAR_KAPALI_ISARETI)) return "Üyelik kayıtları şu anda kapalı, yeni hesap oluşturulamıyor.";
   if (/güvenlik doğrulaması/i.test(m)) return m;
+  if (/GUNLUK_UYE_SINIRI|database error saving new user/i.test(m)) return YENI_HESAP_ENGELI_METNI;
   if (kod === "user_already_exists" || /already registered|already been registered/i.test(m)) {
     return "Bu e-posta ile zaten bir hesap var. Giriş yap ya da şifreni sıfırla.";
   }
@@ -189,6 +195,7 @@ function donusHatasiniGoster(kutu) {
   let metin;
   if (hata.includes(KAYITLAR_KAPALI_ISARETI)) metin = "Üyelik kayıtları şu anda kapalı, yeni hesap oluşturulamıyor.";
   else if (kod === "otp_expired" || /expired|invalid/i.test(hata)) metin = "Bu bağlantının süresi dolmuş ya da daha önce kullanılmış. Yeni bir bağlantı/kod iste.";
+  else if (/GUNLUK_UYE_SINIRI|database error saving new user/i.test(hata.replaceAll("+", " "))) metin = YENI_HESAP_ENGELI_METNI;
   else if (/access_denied/i.test(hata)) metin = "İşlem iptal edildi.";
   else metin = "İşlem tamamlanamadı: " + hata.replaceAll("+", " ");
   showMessage(kutu, metin, "error");
@@ -258,6 +265,25 @@ async function googleBaslat(hedefSayfa, kutu) {
 /* 2FA (TOTP) adımı — hesap/giris.md içindeki #mfa-adimi                                              */
 /* ------------------------------------------------------------------------------------------------ */
 
+/** Birden fazla doğrulama uygulaması varsa kodun hangisinden girileceğini sorar (adlar: mfa_isimler, 0209). */
+async function mfaUygulamaSecimi(form) {
+  try {
+    const { data: f } = await supabase.auth.mfa.listFactors();
+    const liste = (f?.totp || []).filter((x) => x.status === "verified");
+    if (liste.length < 2 || $("mfa-uygulama")) return;
+    let adlar = new Map();
+    try { const { data } = await supabase.from("mfa_isimler").select("factor_id,ad"); adlar = new Map((data || []).map((r) => [r.factor_id, r.ad])); } catch { /* adsız devam */ }
+    const sec = document.createElement("select"); sec.id = "mfa-uygulama";
+    liste.forEach((x, i) => { const o = document.createElement("option"); o.value = x.id; o.textContent = adlar.get(x.id) || `Uygulama ${i + 1}`; sec.append(o); });
+    let son = null; try { son = localStorage.getItem("aea-mfa-son"); } catch { /* yok */ }
+    if (liste.some((x) => x.id === son)) sec.value = son;
+    sec.addEventListener("change", () => { try { localStorage.setItem("aea-mfa-son", sec.value); } catch { /* yok */ } });
+    const kap = document.createElement("div"); kap.className = "form-field";
+    const et = document.createElement("label"); et.htmlFor = sec.id; et.textContent = "Kodu hangi uygulamadan gireceksin?";
+    kap.append(et, sec); form.prepend(kap);
+  } catch { /* seçim gösterilemezse ilk uygulama kullanılır */ }
+}
+
 /**
  * 2FA doğrulamasını ister. Doğrulanınca (ya da yedek kodla 2FA kaldırılınca) true döner.
  * Vazgeçilirse oturum kapatılır ve sayfa yenilenir (promise hiç çözülmez).
@@ -278,6 +304,7 @@ function mfaKoduIste() {
     const yedekForm = $("yedek-kod-form");
     const kod = $("mfa-kod");
     kod?.focus();
+    mfaUygulamaSecimi(mfaForm);
 
     mfaForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -286,7 +313,9 @@ function mfaKoduIste() {
       bekletBtn(mfaForm, true, "Doğrulanıyor…");
       try {
         const { data: f, error: fe } = await supabase.auth.mfa.listFactors();
-        const faktor = (f?.totp || []).find((x) => x.status === "verified");
+        const dogrulanmislar = (f?.totp || []).filter((x) => x.status === "verified");
+        const secili = $("mfa-uygulama")?.value;
+        const faktor = dogrulanmislar.find((x) => x.id === secili) || dogrulanmislar[0];
         if (fe || !faktor) throw fe || new Error("Doğrulanmış 2FA faktörü bulunamadı.");
         const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: faktor.id, code: deger });
         if (error) throw error;
@@ -497,6 +526,8 @@ async function googleKayitDonusunuIsle(oturum, msg) {
     showMessage(msg, "Kayıt tamamlanamadı: KVKK onayları verilmeden hesap oluşturulamaz. Lütfen onay kutusunu işaretleyip tekrar dene.", "error");
     return;
   }
+  // Google ile kayıtta 18 yaş beyanı ve koşul kabulü OAuth'tan önce işaretlendi; hesaba burada yazılır.
+  try { await supabase.auth.updateUser({ data: { yas_beyani: true, kosullar_surumu: KOSULLAR_SURUMU, kosullar_tarihi: new Date().toISOString() } }); } catch (h) { console.warn("Koşul kabulü yazılamadı:", h); }
   const surum = await guncelOnaySurumleri();
   const { error } = await supabase.rpc("kvkk_onayini_ver", {
     p_versiyon: surum.kvkk || "v1.0",
@@ -534,6 +565,15 @@ export async function initKayitPage() {
     return;
   }
 
+  // Bugünkü kontenjan dolu mu? Google dönüşünde bakılmaz: son kontenjanla açılan hesabın işlemi yarım kalmasın.
+  if (!googleDonus && !(await uyeAlimAcikMi())) {
+    const dolu = $("kayit-dolu-uyari");
+    if (dolu) dolu.hidden = false;
+    if (aktifAlan) aktifAlan.hidden = true;
+    donusHatasiniGoster(msg);
+    return;
+  }
+
   if (donusHatasiniGoster(msg)) {
     oturumDepoYaz(KAYIT_RIZA_BAYRAGI, null);
   } else if (googleDonus) {
@@ -566,6 +606,9 @@ export async function initKayitPage() {
     if (!rizaKutusu?.checked) {
       return showMessage(msg, "Kayıt olmak için yurt dışı aktarım açık rızasını onaylaman gerekiyor.", "error");
     }
+    if (!$("kosul-onay")?.checked) {
+      return showMessage(msg, "Kayıt olmak için 18 yaş beyanını ve Kullanım Koşulları'nı onaylaman gerekiyor.", "error");
+    }
 
     msg.hidden = true;
     bekletBtn(form, true, "Kontrol ediliyor…");
@@ -583,6 +626,9 @@ export async function initKayitPage() {
           data: {
             first_name: ad,
             last_name: soyad,
+            yas_beyani: true,
+            kosullar_surumu: KOSULLAR_SURUMU,
+            kosullar_tarihi: new Date().toISOString(),
             kvkk_onay: true,
             kvkk_versiyon: surum.kvkk || "v1.0",
             yurtdisi_onay: true,
@@ -622,6 +668,9 @@ export async function initKayitPage() {
   $("google-kayit-btn")?.addEventListener("click", async () => {
     if (!rizaKutusu?.checked) {
       return showMessage(msg, "Google ile kayıt olmak için önce yurt dışı aktarım açık rızasını onaylaman gerekiyor.", "error");
+    }
+    if (!$("kosul-onay")?.checked) {
+      return showMessage(msg, "Google ile kayıt olmak için önce 18 yaş beyanını ve Kullanım Koşulları'nı onaylaman gerekiyor.", "error");
     }
     msg.hidden = true;
     oturumHatirlamaTercihiniKaydet(true);

@@ -85,7 +85,7 @@ permalink: "/hesap/giris.html"
     </form>
     <button type="button" id="mfa-yedek-ac" class="auth-link-btn">Authenticator'a erişemiyorum, yedek kod kullan</button>
     <form id="yedek-kod-form" novalidate hidden>
-      <p class="auth-alt-baslik">Yedek kod girmek hesabındaki iki adımlı doğrulamayı <strong>kaldırır</strong>. Girişten sonra panelden yeniden kurmanı öneririz.</p>
+      <p class="auth-alt-baslik">Yedek kod girmek hesabındaki iki adımlı doğrulamayı <strong>tüm doğrulama uygulamalarıyla birlikte kaldırır</strong>. Girişten sonra panelden yeniden kurmanı öneririz.</p>
       <div class="form-field">
         <label for="yedek-kod">Yedek kod</label>
         <input id="yedek-kod" name="yedek_kod" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required>

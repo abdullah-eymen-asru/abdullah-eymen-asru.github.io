@@ -1,7 +1,8 @@
 /* Onay Kutusu (tur 19) — inline stil yok (CSP) */
 .ok-kok { display: grid; gap: .8rem; }
 .ok-soluk { color: var(--muted); font-size: .88rem; margin: .2rem 0; overflow-wrap: anywhere; }
-.ok-gonder { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; } .ok-gonder:empty { display: none; }
+.ok-gonder > summary { cursor: pointer; font-weight: 600; }
+.ok-gonder-satir { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding-top: .5rem; }
 .ok-filtre { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ok-sekme[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .ok-btn { font: inherit; min-height: 2.5rem; padding: .35rem .85rem; border-radius: var(--radius-md, 12px); border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
@@ -39,3 +40,8 @@
 .ok-cop-ad input { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; margin: 0; }
 .ok-cop-yazi { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .ok-btn:disabled { opacity: .45; cursor: default; }
+.ok-suzgec { margin: 0; }
+.ok-sayac:empty { display: none; }
+.ok-hedef { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.ok-hedef:empty { display: none; }
+.ok-suzgec .tur-select { flex: 1 1 9rem; }

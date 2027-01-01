@@ -8,7 +8,7 @@ import { supabase, escapeHtml } from "../core/supabase-client.js";
 export { supabase };
 export const esc = escapeHtml;
 
-/** wrangler deploy sonrası adresi doğrula (rehber/04-cloudflare-secretlar.md § 4.9). */
+/** wrangler deploy sonrası adresi doğrula (rehber/04-cloudflare-secretlar.md › akademik-kutuphane-worker). */
 export const AKADEMIK_WORKER_URL = "https://akademik-kutuphane-worker.aeymena.workers.dev";
 
 /** Veritabanındaki sabitlenmiş sürüm okunamazsa kullanılan, SINANMIŞ sürümler. */

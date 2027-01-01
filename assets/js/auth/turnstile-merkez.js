@@ -75,7 +75,7 @@ export async function turnstileDurum({ zorla = false } = {}) {
       const { url, anahtar } = await baglanti();
       const r = await fetch(`${url}/rest/v1/rpc/turnstile_durum_getir`, {
         method: "POST", signal: kd.signal,
-        headers: { apikey: anahtar, Authorization: `Bearer ${anahtar}`, "Content-Type": "application/json" }, body: "{}",
+        headers: { apikey: anahtar, ...(anahtar.startsWith("eyJ") ? { Authorization: `Bearer ${anahtar}` } : {}), "Content-Type": "application/json" }, body: "{}",
       });
       if (!r.ok) throw new Error(`durum ${r.status}`);
       const v = await r.json();
@@ -97,7 +97,7 @@ export async function olayKaydet(tur, sonuc, neden, ayrinti) {
     const { url, anahtar } = await baglanti();
     const gonder = (govde) => fetch(`${url}/rest/v1/rpc/turnstile_olay_kaydet`, {
       method: "POST", keepalive: true,
-      headers: { apikey: anahtar, Authorization: `Bearer ${anahtar}`, "Content-Type": "application/json" },
+      headers: { apikey: anahtar, ...(anahtar.startsWith("eyJ") ? { Authorization: `Bearer ${anahtar}` } : {}), "Content-Type": "application/json" },
       body: JSON.stringify(govde),
     });
     const temel = { p_tur: tur, p_sonuc: sonuc };

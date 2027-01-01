@@ -36,6 +36,8 @@
  * ---------------------------------------------------------------------------------------------------------------
  */
 
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const IZINLI_ORIGIN = /^(https:\/\/(abdullah-eymen-asru\.(github\.io|pages\.dev))|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const UUID_DESENI = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // ==== GROQ LİMİTLERİ — TEK KAYNAK: assets/js/core/groq-limitler.js (Worker dosyalarına AYNEN kopyalanır; ikisini birlikte güncelle) ====
@@ -815,12 +817,12 @@ const WK_SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
 const WK_SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
 const WK_TTL_MS = 30000;
 let wkDurum = { t: 0, kapali: false };
-async function wkKapaliMi() {
+async function wkKapaliMi(env) {
   if (Date.now() - wkDurum.t < WK_TTL_MS) return wkDurum.kapali;
   try {
     const kontrol = new AbortController();
     const zamanAsimi = setTimeout(() => kontrol.abort(), 1500);
-    const r = await fetch(`${WK_SB_URL}/rest/v1/worker_anahtarlari?ad=eq.${WK_AD}&select=acik`, { headers: { apikey: WK_SB_ANON, Authorization: `Bearer ${WK_SB_ANON}` }, signal: kontrol.signal });
+    const r = await fetch(`${WK_SB_URL}/rest/v1/worker_anahtarlari?ad=eq.${WK_AD}&select=acik`, { headers: { apikey: env?.SUPABASE_ANON_KEY || WK_SB_ANON, ...sbYetki(env?.SUPABASE_ANON_KEY || WK_SB_ANON) }, signal: kontrol.signal });
     clearTimeout(zamanAsimi);
     if (r.ok) { const satirlar = await r.json(); wkDurum = { t: Date.now(), kapali: Array.isArray(satirlar) && satirlar.length === 1 && satirlar[0].acik === false }; }
     else wkDurum = { t: Date.now() - WK_TTL_MS + 5000, kapali: wkDurum.kapali };
@@ -894,7 +896,7 @@ export default {
         },
       });
     }
-    if (istek.method !== "OPTIONS" && (await wkKapaliMi())) {
+    if (istek.method !== "OPTIONS" && (await wkKapaliMi(env))) {
       const origin = istek.headers.get("Origin") || "";
       return new Response(JSON.stringify({ error: "Bu servis geçici olarak kapatıldı.", kapali: true }), {
         status: 503, headers: { "Content-Type": "application/json", "Retry-After": "300", "Cache-Control": "no-store", ...(WK_IZINLI_ORIGIN.test(origin) ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}) },

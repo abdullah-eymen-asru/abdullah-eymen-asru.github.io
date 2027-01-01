@@ -51,7 +51,7 @@ export function workerKapisiKur(supabaseUrl, anonAnahtar) {
           const kontrol = new AbortController();
           const zamanAsimi = setTimeout(() => kontrol.abort(), 2500);
           const r = await asilFetch(`${supabaseUrl}/rest/v1/worker_anahtarlari?acik=eq.false&select=ad`, {
-            headers: { apikey: anonAnahtar, Authorization: `Bearer ${anonAnahtar}` },
+            headers: { apikey: anonAnahtar, ...(anonAnahtar.startsWith("eyJ") ? { Authorization: `Bearer ${anonAnahtar}` } : {}) },
             signal: kontrol.signal,
           });
           clearTimeout(zamanAsimi);

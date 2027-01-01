@@ -32,7 +32,12 @@
 // ============================================================================
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
+// Yeni anahtar sistemi (SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS) varsa onu, yoksa eski otomatik değişkeni kullanır.
+function sbAnahtar(yeni: string, eski: string): string {
+  try { const k = JSON.parse(Deno.env.get(yeni) ?? "{}"); const v = k.default ?? Object.values(k)[0]; if (v) return String(v); } catch { /* eski değişkene düş */ }
+  return Deno.env.get(eski)!;
+}
+const ANON_KEY = sbAnahtar("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
 const VARSAYILAN_SITE_URL = "https://abdullah-eymen-asru.github.io";
 const SITE_URL = (Deno.env.get("SITE_URL") ?? VARSAYILAN_SITE_URL).replace(/\/$/, "");
 
@@ -52,7 +57,7 @@ async function yayinlariGetir(): Promise<Yayin[]> {
     method: "POST",
     headers: {
       apikey: ANON_KEY,
-      Authorization: `Bearer ${ANON_KEY}`,
+      ...(ANON_KEY.startsWith("eyJ") ? { Authorization: `Bearer ${ANON_KEY}` } : {}),
       "Content-Type": "application/json",
     },
     body: "{}",

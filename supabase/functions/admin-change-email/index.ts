@@ -61,7 +61,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Yeni anahtar sistemi (SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS) varsa onu, yoksa eski otomatik değişkeni kullanır.
+function sbAnahtar(yeni: string, eski: string): string {
+  try { const k = JSON.parse(Deno.env.get(yeni) ?? "{}"); const v = k.default ?? Object.values(k)[0]; if (v) return String(v); } catch { /* eski değişkene düş */ }
+  return Deno.env.get(eski)!;
+}
+const SERVICE_ROLE_KEY = sbAnahtar("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
 
 // CORS: sadece kendi sitenin domainlerinden çağrılabilsin.
 // delete-account/index.ts ile AYNI listeyi kullan — domain değiştirirsen
@@ -104,6 +109,14 @@ function corsHeaders(origin: string | null) {
 // Auth'ta (ve az sonra gönderilecek onay mailinde) yapılır, burası sadece
 // bariz yazım hatalarını erken yakalamak için.
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/* 2FA sunucuda da zorunlu: doğrulanmış uygulaması olan hesap, kodu girmeden (AAL2 olmadan) işlem yapamaz.
+   Jeton bu çağrıdan önce Supabase Auth'a doğrulatılmıştır; burada yalnızca içindeki "aal" alanı okunur. */
+// deno-lint-ignore no-explicit-any
+function aal2Eksik(kullanici: any, jeton: string): boolean {
+  if (!(kullanici?.factors || []).some((f: { status?: string }) => f.status === "verified")) return false;
+  try { return JSON.parse(atob(String(jeton).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal !== "aal2"; } catch { return true; }
+}
 
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
@@ -154,16 +167,19 @@ Deno.serve(async (req) => {
       headers,
     });
   }
+  if (aal2Eksik(userData.user, accessToken)) {
+    return new Response(JSON.stringify({ error: "İki aşamalı doğrulama kodunu girerek oturumu tamamla." }), { status: 403, headers });
+  }
   const callerId = userData.user.id;
 
   // 2) Çağıran GERÇEKTEN admin mi? (kendi beyanına asla güvenme, DB'den doğrula)
   const { data: callerProfile, error: profileErr } = await adminClient
     .from("profiles")
-    .select("role")
+    .select("role, is_suspended")
     .eq("id", callerId)
     .single();
 
-  if (profileErr || (callerProfile?.role !== "admin" && callerProfile?.role !== "owner")) {
+  if (profileErr || callerProfile?.is_suspended || (callerProfile?.role !== "admin" && callerProfile?.role !== "owner")) {
     return new Response(
       JSON.stringify({ error: "Yetkisiz işlem: sadece admin/owner bir üyenin e-postasını değiştirebilir." }),
       { status: 403, headers }

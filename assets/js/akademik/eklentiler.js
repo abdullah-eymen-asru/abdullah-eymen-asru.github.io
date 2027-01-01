@@ -14,6 +14,7 @@
  */
 import { supabase } from "./ortak.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { akDb } from "./ak-db.js";
 
 const YEREL_ANAHTAR = "aea_ak_eklenti_v1";
 const ZAMAN_ASIMI = 12000;
@@ -287,7 +288,7 @@ export async function ayarYukle() {
   try {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
-      const { data } = await supabase.from("akademik_eklenti_ayarlari").select("ayar").eq("user_id", user.id).maybeSingle();
+      const { data } = await akDb.from("akademik_eklenti_ayarlari").select("ayar").eq("user_id", user.id).maybeSingle();
       if (data?.ayar) { onbellek = temizle(data.ayar); yerelYaz(onbellek); }
     }
   } catch { /* tablo/ağ yok: yerel ayar yeterli */ }
@@ -298,7 +299,7 @@ export async function ayarKaydet(a) {
   try {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
-      const { error } = await supabase.from("akademik_eklenti_ayarlari").upsert({ user_id: user.id, ayar: onbellek, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+      const { error } = await akDb.from("akademik_eklenti_ayarlari").upsert({ user_id: user.id, ayar: onbellek, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
       if (error) return { bulut: false, hata: trHata(error) };
     }
     return { bulut: true };

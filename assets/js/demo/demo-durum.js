@@ -238,7 +238,7 @@ export function configiBaslat(supabaseUrl, anonAnahtar) {
       const zamanAsimi = setTimeout(() => ctrl.abort(), 6000);
       const r = await gercekFetch(`${supabaseUrl}/rest/v1/rpc/demo_config_getir`, {
         method: "POST",
-        headers: { apikey: anonAnahtar, Authorization: `Bearer ${anonAnahtar}`, "Content-Type": "application/json" },
+        headers: { apikey: anonAnahtar, ...(anonAnahtar.startsWith("eyJ") ? { Authorization: `Bearer ${anonAnahtar}` } : {}), "Content-Type": "application/json" },
         body: "{}",
         signal: ctrl.signal,
       });
@@ -277,7 +277,7 @@ export async function demoHerkeseAcikMi(supabaseUrl, anonAnahtar) {
     const zamanAsimi = setTimeout(() => ctrl.abort(), 6000);
     const r = await gercekFetch(`${supabaseUrl}/rest/v1/rpc/demo_config_getir`, {
       method: "POST",
-      headers: { apikey: anonAnahtar, Authorization: `Bearer ${anonAnahtar}`, "Content-Type": "application/json" },
+      headers: { apikey: anonAnahtar, ...(anonAnahtar.startsWith("eyJ") ? { Authorization: `Bearer ${anonAnahtar}` } : {}), "Content-Type": "application/json" },
       body: "{}",
       signal: ctrl.signal,
     });

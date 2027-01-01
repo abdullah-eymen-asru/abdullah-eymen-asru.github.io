@@ -17,6 +17,7 @@ import { rdfAyristir, dosyaBul } from "./ice-zotero.js";
 import { bekleyenleriGonder } from "./taslak.js";
 import { ayarYukle, ayarKaydet } from "./eklentiler.js";
 import { hata as trHata } from "../core/hata-metni.js";
+import { akDb } from "./ak-db.js";
 
 const GORUNURLUK = { ozel: "Özel", ekip: "Ekip", herkese_acik: "Herkese açık" };
 const KAP_ETIKET = { makale: "Dergi adı", kitap: "Yayınevi", kitap_bolumu: "Yayınevi", bildiri: "Bildiri / kongre adı", tez: "Üniversite", rapor: "Kurum / yayıncı", web: "Site adı", diger: "Yayıncı / kaynak" };
@@ -167,11 +168,11 @@ function kutuphaneKur(kok, profil, owner) {
     const hedef = uyeModu() ? d.uye : profil.id;
     let veri = [], hata = null;
     if (owner) {
-      const r = await supabase.rpc("owner_akademik_kaynaklari_getir", { p_user_id: d.uye || null });
+      const r = await akDb.rpc("owner_akademik_kaynaklari_getir", { p_user_id: d.uye || null });
       veri = r.data || []; hata = r.error;
     } else {
-      let r = await hepsiniAl(() => supabase.from("akademik_kaynaklar").select("*").eq("user_id", hedef).is("silindi_tarihi", null).order("guncelleme_tarihi", { ascending: false }));
-      if (r.error && /silindi_tarihi|42703/.test(r.error.message || "")) { d.copYok = true; r = await hepsiniAl(() => supabase.from("akademik_kaynaklar").select("*").eq("user_id", hedef).order("guncelleme_tarihi", { ascending: false })); }   // 0122 henüz çalışmadı
+      let r = await hepsiniAl(() => akDb.from("akademik_kaynaklar").select("*").eq("user_id", hedef).is("silindi_tarihi", null).order("guncelleme_tarihi", { ascending: false }));
+      if (r.error && /silindi_tarihi|42703/.test(r.error.message || "")) { d.copYok = true; r = await hepsiniAl(() => akDb.from("akademik_kaynaklar").select("*").eq("user_id", hedef).order("guncelleme_tarihi", { ascending: false })); }   // 0122 henüz çalışmadı
       veri = r.data; hata = r.error;
     }
     if (hata) {
@@ -282,11 +283,11 @@ function kutuphaneKur(kok, profil, owner) {
   async function klasorYukle(uid) {
     d.klasorHata = "";
     const [k0, o] = await Promise.all([
-      hepsiniAl(() => supabase.from("akademik_koleksiyonlar").select("id,ust_id,ad,sira,user_id").eq("user_id", uid).is("silindi_tarihi", null).order("ad")),
-      hepsiniAl(() => supabase.from("akademik_koleksiyon_ogeleri").select("koleksiyon_id,kaynak_id").eq("user_id", uid)),
+      hepsiniAl(() => akDb.from("akademik_koleksiyonlar").select("id,ust_id,ad,sira,user_id").eq("user_id", uid).is("silindi_tarihi", null).order("ad")),
+      hepsiniAl(() => akDb.from("akademik_koleksiyon_ogeleri").select("koleksiyon_id,kaynak_id").eq("user_id", uid)),
     ]);
     let k = k0;
-    if (k.error && /silindi_tarihi|42703/.test(k.error.message || "")) { d.copYok = true; k = await hepsiniAl(() => supabase.from("akademik_koleksiyonlar").select("id,ust_id,ad,sira,user_id").eq("user_id", uid).order("ad")); }
+    if (k.error && /silindi_tarihi|42703/.test(k.error.message || "")) { d.copYok = true; k = await hepsiniAl(() => akDb.from("akademik_koleksiyonlar").select("id,ust_id,ad,sira,user_id").eq("user_id", uid).order("ad")); }
     if (k.error || o.error) { d.klasorler = []; d.ogeler = new Map(); console.error(k.error || o.error); d.klasorHata = "Klasörler yüklenemedi."; return; }
     d.klasorler = k.data;
     d.ogeler = new Map();
@@ -338,21 +339,21 @@ function kutuphaneKur(kok, profil, owner) {
       if (islem === "yeni" || islem === "alt") {
         const ad = (prompt(islem === "alt" ? `“${d.klasorler.find((k) => k.id === id)?.ad}” içine yeni klasör adı:` : "Yeni klasör adı:") || "").trim();
         if (!ad) return;
-        const { data, error } = await supabase.from("akademik_koleksiyonlar").insert({ ad: ad, ust_id: islem === "alt" ? id : null, user_id: profil.id }).select().single();
+        const { data, error } = await akDb.from("akademik_koleksiyonlar").insert({ ad: ad, ust_id: islem === "alt" ? id : null, user_id: profil.id }).select().single();
         if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
         if (islem === "alt") d.acik.add(id);
         d.klasorler.push(data); d.klasor = data.id;
       } else if (islem === "ad") {
         const k = d.klasorler.find((x) => x.id === id); const ad = (prompt("Klasör adı:", k?.ad || "") || "").trim();
         if (!ad || ad === k?.ad) return;
-        const { error } = await supabase.from("akademik_koleksiyonlar").update({ ad: ad }).eq("id", id);
+        const { error } = await akDb.from("akademik_koleksiyonlar").update({ ad: ad }).eq("id", id);
         if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
         k.ad = ad;
       } else if (islem === "sil") {
         const k = d.klasorler.find((x) => x.id === id);
         if (!confirm(`“${k?.ad}” klasörü ve alt klasörleri çöp kutusuna taşınsın mı?\nİçindeki kaynaklar SİLİNMEZ. Çöp kutusundan geri yükleyebilirsin.`)) return;
         const idler = altKlasorler(id), zaman = new Date().toISOString();
-        const { error } = d.copYok ? await supabase.from("akademik_koleksiyonlar").delete().eq("id", id) : await supabase.from("akademik_koleksiyonlar").update({ silindi_tarihi: zaman }).in("id", idler);
+        const { error } = d.copYok ? await akDb.from("akademik_koleksiyonlar").delete().eq("id", id) : await akDb.from("akademik_koleksiyonlar").update({ silindi_tarihi: zaman }).in("id", idler);
         if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
         await klasorYukle(profil.id); if (d.klasor === id) d.klasor = "";
       }
@@ -361,8 +362,8 @@ function kutuphaneKur(kok, profil, owner) {
   }
   async function klasoreEkleCikar(kaynakId, klasorId, ekle) {
     const { error } = ekle
-      ? await supabase.from("akademik_koleksiyon_ogeleri").upsert({ koleksiyon_id: klasorId, kaynak_id: kaynakId, user_id: profil.id }, { onConflict: "koleksiyon_id,kaynak_id", ignoreDuplicates: true })
-      : await supabase.from("akademik_koleksiyon_ogeleri").delete().eq("koleksiyon_id", klasorId).eq("kaynak_id", kaynakId);
+      ? await akDb.from("akademik_koleksiyon_ogeleri").upsert({ koleksiyon_id: klasorId, kaynak_id: kaynakId, user_id: profil.id }, { onConflict: "koleksiyon_id,kaynak_id", ignoreDuplicates: true })
+      : await akDb.from("akademik_koleksiyon_ogeleri").delete().eq("koleksiyon_id", klasorId).eq("kaynak_id", kaynakId);
     if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
     if (!d.ogeler.has(klasorId)) d.ogeler.set(klasorId, new Set());
     if (ekle) d.ogeler.get(klasorId).add(kaynakId); else d.ogeler.get(klasorId).delete(kaynakId);
@@ -386,7 +387,7 @@ function kutuphaneKur(kok, profil, owner) {
   async function aramaNotlariniYukle() {
     const idler = d.kayitlar.map((k) => k.id); d.notlar = new Map();
     for (let i = 0; i < idler.length; i += 150) {
-      const { data } = await supabase.from("akademik_notlar").select("kaynak_id,metin,yorum").in("kaynak_id", idler.slice(i, i + 150)).limit(5000);
+      const { data } = await akDb.from("akademik_notlar").select("kaynak_id,metin,yorum").in("kaynak_id", idler.slice(i, i + 150)).limit(5000);
       for (const r of data || []) d.notlar.set(r.kaynak_id, `${d.notlar.get(r.kaynak_id) || ""} ${r.metin || ""} ${r.yorum || ""}`.toLocaleLowerCase("tr"));
     }
     if (tokenlar(d.f.ara).length) ciz();
@@ -428,13 +429,13 @@ function kutuphaneKur(kok, profil, owner) {
   /** Seçili üyenin paylaştığı kütüphaneler (herkese açık / üyelere): her biri ayrı sayfada açılır. */
   async function uyePaylasimlariniYukle(uid) {
     d.uyeIcin = uid; const yer = q("[data-ak-uye-pz]"); if (!yer) return;
-    const { data } = await supabase.rpc("akademik_uye_paylasimlari", { p_uye: uid });
+    const { data } = await akDb.rpc("akademik_uye_paylasimlari", { p_uye: uid });
     if (d.uye !== uid) return;
     yer.innerHTML = data?.length ? `<h4>Paylaştığı kütüphaneler</h4><ul class="ak-uye-liste">${data.map((x) => `<li><a class="ak-uye-kart" href="${esc(paylasimAdresi(x.token))}" target="_blank" rel="noopener"><strong>${esc(x.baslik)}</strong><small>${esc(x.kapsam === "klasor" ? "Klasör" : "Tüm kütüphane")}${x.aciklama ? ` · ${esc(x.aciklama).slice(0, 60)}` : ""}</small><span>${x.kaynak_sayisi} kaynak ↗</span></a></li>`).join("")}</ul>` : "";
   }
   async function uyeleriYukle() {
     if (!uyeModu() || d.uyelerYuklu === d.kapsam) return;
-    const { data, error } = await supabase.rpc(owner ? "owner_akademik_uyeleri_getir" : "akademik_paylasilan_uyeler");
+    const { data, error } = await akDb.rpc(owner ? "owner_akademik_uyeleri_getir" : "akademik_paylasilan_uyeler");
     d.uyeler = data || []; d.uyelerYuklu = d.kapsam;
     if (error) q("[data-ak-uye-liste]").innerHTML = `<li class="ak-bos ak-hata">Üyeler yüklenemedi. Lütfen tekrar dene.</li>`;
     else uyeGorunumu();
@@ -512,7 +513,7 @@ function kutuphaneKur(kok, profil, owner) {
 
   async function notlariYukle(k) {
     const yer = dlg("detay").querySelector("[data-ak-notlar]");
-    const { data, error } = await supabase.from("akademik_notlar").select("*").eq("kaynak_id", k.id).order("sayfa", { nullsFirst: true }).order("created_at");
+    const { data, error } = await akDb.from("akademik_notlar").select("*").eq("kaynak_id", k.id).order("sayfa", { nullsFirst: true }).order("created_at");
     if (error) { console.error(error); yer.textContent = "Notlar yüklenemedi. Lütfen tekrar dene."; return; }
     const hepsi = data || [];
     const serbest = hepsi.filter((n) => !n.ek_id);
@@ -574,16 +575,16 @@ function kutuphaneKur(kok, profil, owner) {
         if (!metin) { toast("Not metni boş.", "uyari"); return; }
         const sayfa = Number(yer.querySelector('[data-nt="sayfa"]').value) || null;
         const tur = yer.querySelector('[data-nt="tur"]').value;
-        const { error } = await supabase.from("akademik_notlar").insert(tur === "alinti" ? { kaynak_id: k.id, tur, sayfa, metin } : { kaynak_id: k.id, tur, sayfa, yorum: metin });
+        const { error } = await akDb.from("akademik_notlar").insert(tur === "alinti" ? { kaynak_id: k.id, tur, sayfa, metin } : { kaynak_id: k.id, tur, sayfa, yorum: metin });
         if (error) toast("Eklenemedi. Lütfen tekrar dene.", "hata"); else notlariYukle(k);
       } else if (t === "sil" && n) {
         if (!confirm("Bu not silinsin mi?")) return;
-        const { error } = await supabase.from("akademik_notlar").delete().eq("id", n.id);
+        const { error } = await akDb.from("akademik_notlar").delete().eq("id", n.id);
         if (error) { console.error(error); toast("İşlem tamamlanamadı. Lütfen tekrar dene.", "hata"); } else notlariYukle(k);
       } else if (t === "duzenle" && n) {
         const yeni = prompt("Notu düzenle:", n.metin || n.yorum || "");
         if (yeni === null) return;
-        const { error } = await supabase.from("akademik_notlar").update(n.tur === "alinti" ? { metin: yeni } : { yorum: yeni }).eq("id", n.id);
+        const { error } = await akDb.from("akademik_notlar").update(n.tur === "alinti" ? { metin: yeni } : { yorum: yeni }).eq("id", n.id);
         if (error) { console.error(error); toast("İşlem tamamlanamadı. Lütfen tekrar dene.", "hata"); } else notlariYukle(k);
       }
     }
@@ -708,7 +709,7 @@ function kutuphaneKur(kok, profil, owner) {
       btn.disabled = true;
       durum.textContent = "Kaydediliyor…";
       try {
-        const sonuc = k ? await supabase.from("akademik_kaynaklar").update(satir).eq("id", k.id).select().single() : await supabase.from("akademik_kaynaklar").insert(satir).select().single();
+        const sonuc = k ? await akDb.from("akademik_kaynaklar").update(satir).eq("id", k.id).select().single() : await akDb.from("akademik_kaynaklar").insert(satir).select().single();
         if (sonuc.error) throw new Error(sonuc.error.code === "23505" ? "Bu DOI kütüphanende zaten kayıtlı." : trHata(sonuc.error));
         // klasör seçimi (yalnızca değişenler yazılır)
         if (f.querySelector("[data-fk]")) {
@@ -748,7 +749,7 @@ function kutuphaneKur(kok, profil, owner) {
       liste.append(li);
       try {
         const baslik = dosya.name.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").trim().slice(0, 900) || "Başlıksız";
-        const { data, error } = await supabase.from("akademik_kaynaklar").insert({ baslik, tur: "makale" }).select().single();
+        const { data, error } = await akDb.from("akademik_kaynaklar").insert({ baslik, tur: "makale" }).select().single();
         if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
         await pdfYukle(data.id, dosya, { dosyaAdi: dosya.name, ilerleme: (o) => { li.textContent = `${dosya.name} — %${Math.round(o * 100)}`; } });
         const ice = await yuklemeSonrasi(data.id, dosya);
@@ -768,7 +769,7 @@ function kutuphaneKur(kok, profil, owner) {
       const anahtar = `${ust || ""}\u0001${ad.toLocaleLowerCase("tr")}`;
       let id = onbellek.get(anahtar) || d.klasorler.find((k) => (k.ust_id || null) === ust && k.ad.toLocaleLowerCase("tr") === ad.toLocaleLowerCase("tr"))?.id;
       if (!id) {
-        const { data, error } = await supabase.from("akademik_koleksiyonlar").insert({ ad: ad, ust_id: ust, user_id: profil.id }).select().single();
+        const { data, error } = await akDb.from("akademik_koleksiyonlar").insert({ ad: ad, ust_id: ust, user_id: profil.id }).select().single();
         if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
         d.klasorler.push(data); id = data.id;
       }
@@ -806,9 +807,9 @@ function kutuphaneKur(kok, profil, owner) {
     for (let i = 0; i < yeni.length; i += 50) {
       ozetYaz(`Künyeler ekleniyor… ${Math.min(i + 50, yeni.length)}/${yeni.length}`);
       const parca = yeni.slice(i, i + 50);
-      const { data, error } = await supabase.from("akademik_kaynaklar").insert(parca.map(temiz)).select("id");
+      const { data, error } = await akDb.from("akademik_kaynaklar").insert(parca.map(temiz)).select("id");
       if (!error && data?.length === parca.length) { parca.forEach((k, n) => eklenenler.push({ k, id: data[n].id })); continue; }
-      for (const k of parca) { const r = await supabase.from("akademik_kaynaklar").insert(temiz(k)).select("id").single(); if (r.error) hatali++; else eklenenler.push({ k, id: r.data.id }); }
+      for (const k of parca) { const r = await akDb.from("akademik_kaynaklar").insert(temiz(k)).select("id").single(); if (r.error) hatali++; else eklenenler.push({ k, id: r.data.id }); }
     }
     // klasörler + ilişkiler
     let klasorHata = 0; const onbellek = new Map(); const bag = [];
@@ -817,10 +818,10 @@ function kutuphaneKur(kok, profil, owner) {
         try { const kid = await klasorYoluGarantile(yol, onbellek); if (kid) bag.push({ koleksiyon_id: kid, kaynak_id: id, user_id: profil.id }); } catch { klasorHata++; }
       }
     }
-    for (let i = 0; i < bag.length; i += 200) await supabase.from("akademik_koleksiyon_ogeleri").upsert(bag.slice(i, i + 200), { onConflict: "koleksiyon_id,kaynak_id", ignoreDuplicates: true });
+    for (let i = 0; i < bag.length; i += 200) await akDb.from("akademik_koleksiyon_ogeleri").upsert(bag.slice(i, i + 200), { onConflict: "koleksiyon_id,kaynak_id", ignoreDuplicates: true });
     // Zotero notları → kaynağa bağlı serbest notlar
     let notSayisi = 0;
-    for (const { k, id } of eklenenler) for (const nt of k._notlar || []) { const { error } = await supabase.from("akademik_notlar").insert({ kaynak_id: id, user_id: profil.id, tur: "not", metin: nt.slice(0, 190000) }); if (!error) notSayisi++; }
+    for (const { k, id } of eklenenler) for (const nt of k._notlar || []) { const { error } = await akDb.from("akademik_notlar").insert({ kaynak_id: id, user_id: profil.id, tur: "not", metin: nt.slice(0, 190000) }); if (!error) notSayisi++; }
     // PDF'ler (+ içlerindeki açıklamalar)
     let pdfOk = 0, pdfHata = 0, aciklama = 0, sira = 0;
     const toplamPdf = eklenenler.reduce((n, { k }) => n + ((k._dosya || []).some((g) => pdfler.has(g)) ? 1 : 0), 0);
@@ -851,7 +852,7 @@ function kutuphaneKur(kok, profil, owner) {
       e.preventDefault();
       const yeni = dl.querySelector('input[name="yeniust"]:checked')?.value || null;
       try {
-        const { error } = await supabase.from("akademik_koleksiyonlar").update({ ust_id: yeni }).eq("id", id);
+        const { error } = await akDb.from("akademik_koleksiyonlar").update({ ust_id: yeni }).eq("id", id);
         if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
         k.ust_id = yeni; if (yeni) d.acik.add(yeni);
         dl.close(); agacCiz(); ciz();
@@ -877,7 +878,7 @@ function kutuphaneKur(kok, profil, owner) {
     const alan = q("[data-ak-paylasim]");
     alan.innerHTML = '<p class="ak-alt">Yükleniyor…</p>';
     if (!d.kayitlar.length) await yukle();
-    const { data, error } = await supabase.from("akademik_paylasimlari").select("*").order("created_at", { ascending: false });
+    const { data, error } = await akDb.from("akademik_paylasimlari").select("*").order("created_at", { ascending: false });
     if (error) { console.error(error); alan.innerHTML = `<p class="ak-bos ak-hata">Paylaşımlar yüklenemedi. Lütfen tekrar dene.</p>`; return; }
     const durum = { kapsam: onSecilenKlasor ? "klasor" : "kutuphane", klasor: onSecilenKlasor || null, erisim: "link" };
     alan.innerHTML = `
@@ -928,7 +929,7 @@ function kutuphaneKur(kok, profil, owner) {
       if (e.target.closest("[data-pz-olustur]")) {
         if (durum.kapsam === "klasor" && !durum.klasor) { toast("Bir klasör seç.", "uyari"); return; }
         const erisim = alan.querySelector('input[name="erisim"]:checked').value, bitis = alan.querySelector("[data-pz-bitis]").value;
-        const { error: e2 } = await supabase.from("akademik_paylasimlari").insert({ user_id: profil.id, kapsam: durum.kapsam, klasor_id: durum.kapsam === "klasor" ? durum.klasor : null, erisim, baslik: alan.querySelector("[data-pz-baslik]").value.trim() || "Akademik kütüphanem", aciklama: alan.querySelector("[data-pz-aciklama]").value.trim() || null, pdf_okuma: alan.querySelector("[data-pz-pdf]").checked, ozel_dahil: alan.querySelector("[data-pz-ozel]").checked, bitis: bitis ? new Date(`${bitis}T23:59:59`).toISOString() : null });
+        const { error: e2 } = await akDb.from("akademik_paylasimlari").insert({ user_id: profil.id, kapsam: durum.kapsam, klasor_id: durum.kapsam === "klasor" ? durum.klasor : null, erisim, baslik: alan.querySelector("[data-pz-baslik]").value.trim() || "Akademik kütüphanem", aciklama: alan.querySelector("[data-pz-aciklama]").value.trim() || null, pdf_okuma: alan.querySelector("[data-pz-pdf]").checked, ozel_dahil: alan.querySelector("[data-pz-ozel]").checked, bitis: bitis ? new Date(`${bitis}T23:59:59`).toISOString() : null });
         if (e2) { toast(`Oluşturulamadı: ${trHata(e2)}`, "hata"); return; }
         toast("Bağlantı hazır — aşağıdan kopyalayabilirsin.", "basari"); paylasimCiz(); return;
       }
@@ -937,19 +938,19 @@ function kutuphaneKur(kok, profil, owner) {
       try {
         let yama = null;
         if (islem === "kopya") { await panoyaKopyala(paylasimAdresi(p.token)); toast("Bağlantı kopyalandı.", "basari"); return; }
-        if (islem === "sil") { if (!confirm("Bu paylaşım silinsin mi? Bağlantı çalışmaz olur.")) return; const { error: e3 } = await supabase.from("akademik_paylasimlari").delete().eq("id", p.id); if (e3) throw new Error(trHata(e3)); }
+        if (islem === "sil") { if (!confirm("Bu paylaşım silinsin mi? Bağlantı çalışmaz olur.")) return; const { error: e3 } = await akDb.from("akademik_paylasimlari").delete().eq("id", p.id); if (e3) throw new Error(trHata(e3)); }
         else if (islem === "aktif") yama = { aktif: !p.aktif };
         else if (islem === "pdf") yama = { pdf_okuma: !p.pdf_okuma };
         else if (islem === "ozel") yama = { ozel_dahil: !p.ozel_dahil };
         else if (islem === "yenile") { if (!confirm("Bağlantı yenilensin mi? Eski bağlantıyı kullananlar erişimi kaybeder.")) return; yama = { token: (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "").slice(0, 40) }; }
-        if (yama) { const { error: e3 } = await supabase.from("akademik_paylasimlari").update(yama).eq("id", p.id); if (e3) throw new Error(trHata(e3)); }
+        if (yama) { const { error: e3 } = await akDb.from("akademik_paylasimlari").update(yama).eq("id", p.id); if (e3) throw new Error(trHata(e3)); }
         paylasimCiz();
       } catch (h) { toast(`İşlem başarısız: ${trHata(h)}`, "hata"); }
     };
     alan.onchange = async (e) => {
       if (e.target.matches("[data-pz-ozel], input[name='erisim'], [data-pz-pdf]")) { guncelle(); return; }
       const s = e.target.closest('select[data-pz-islem="erisim"]'); if (!s) return;
-      const { error: e3 } = await supabase.from("akademik_paylasimlari").update({ erisim: s.value }).eq("id", s.closest("[data-pz]").dataset.pz);
+      const { error: e3 } = await akDb.from("akademik_paylasimlari").update({ erisim: s.value }).eq("id", s.closest("[data-pz]").dataset.pz);
       if (e3) toast(`Güncellenemedi: ${trHata(e3)}`, "hata"); else { toast("Erişim düzeyi güncellendi.", "basari"); paylasimCiz(); }
     };
     guncelle();
@@ -993,8 +994,8 @@ function kutuphaneKur(kok, profil, owner) {
     let kaynaklar = [], klasorler = [], ara = "";
     const yukleCop = async () => {
       const [a, b] = await Promise.all([
-        hepsiniAl(() => supabase.from("akademik_kaynaklar").select("id,baslik,yazarlar,yayin_yili,tur,pdf_r2_yolu,pdf_dosya_adi,silindi_tarihi,user_id").eq("user_id", profil.id).not("silindi_tarihi", "is", null).order("silindi_tarihi", { ascending: false })),
-        hepsiniAl(() => supabase.from("akademik_koleksiyonlar").select("id,ust_id,ad,silindi_tarihi,user_id").eq("user_id", profil.id).not("silindi_tarihi", "is", null).order("silindi_tarihi", { ascending: false })),
+        hepsiniAl(() => akDb.from("akademik_kaynaklar").select("id,baslik,yazarlar,yayin_yili,tur,pdf_r2_yolu,pdf_dosya_adi,silindi_tarihi,user_id").eq("user_id", profil.id).not("silindi_tarihi", "is", null).order("silindi_tarihi", { ascending: false })),
+        hepsiniAl(() => akDb.from("akademik_koleksiyonlar").select("id,ust_id,ad,silindi_tarihi,user_id").eq("user_id", profil.id).not("silindi_tarihi", "is", null).order("silindi_tarihi", { ascending: false })),
       ]);
       if (a.error || b.error) throw new Error(trHata(a.error || b.error));
       kaynaklar = a.data; klasorler = b.data;
@@ -1022,25 +1023,25 @@ function kutuphaneKur(kok, profil, owner) {
       const b = e.target.closest("[data-cop-islem]"); if (!b) return; e.preventDefault(); hataYaz("");
       const islem = b.dataset.copIslem, kid = b.closest("[data-cop-kaynak]")?.dataset.copKaynak, fid = b.closest("[data-cop-klasor]")?.dataset.copKlasor;
       try {
-        if (islem === "geri-kaynak") { const { error } = await supabase.from("akademik_kaynaklar").update({ silindi_tarihi: null }).eq("id", kid); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } toast("Kaynak geri yüklendi.", "basari"); }
+        if (islem === "geri-kaynak") { const { error } = await akDb.from("akademik_kaynaklar").update({ silindi_tarihi: null }).eq("id", kid); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } toast("Kaynak geri yüklendi.", "basari"); }
         else if (islem === "geri-klasor") {
           const f = klasorler.find((x) => x.id === fid);
           const grup = klasorler.filter((x) => x.silindi_tarihi === f.silindi_tarihi).map((x) => x.id);          // aynı anda silinen alt klasörler birlikte döner
           const ustCopte = f.ust_id && klasorler.some((x) => x.id === f.ust_id && !grup.includes(x.id));
-          const { error } = await supabase.from("akademik_koleksiyonlar").update({ silindi_tarihi: null }).in("id", grup); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
-          if (ustCopte) { const { error: e2 } = await supabase.from("akademik_koleksiyonlar").update({ ust_id: null }).eq("id", fid); if (e2) throw new Error(trHata(e2)); }
+          const { error } = await akDb.from("akademik_koleksiyonlar").update({ silindi_tarihi: null }).in("id", grup); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
+          if (ustCopte) { const { error: e2 } = await akDb.from("akademik_koleksiyonlar").update({ ust_id: null }).eq("id", fid); if (e2) throw new Error(trHata(e2)); }
           toast(ustCopte ? "Klasör geri yüklendi (üst klasörü çöpte olduğu için en üste konuldu)." : "Klasör geri yüklendi.", "basari");
         } else if (islem === "sil-kaynak") {
           const k = kaynaklar.find((x) => x.id === kid); if (!confirm(`“${k.baslik}” KALICI olarak silinsin mi? PDF ve notları da silinir; geri alınamaz.`)) return;
           await kaynakKaliciSil(k); toast("Kalıcı olarak silindi.", "basari");
         } else if (islem === "sil-klasor") {
           const f = klasorler.find((x) => x.id === fid); if (!confirm(`“${f.ad}” klasörü KALICI olarak silinsin mi? (İçindeki kaynaklar silinmez.)`)) return;
-          const { error } = await supabase.from("akademik_koleksiyonlar").delete().eq("id", fid); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } toast("Klasör kalıcı olarak silindi.", "basari");
+          const { error } = await akDb.from("akademik_koleksiyonlar").delete().eq("id", fid); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } toast("Klasör kalıcı olarak silindi.", "basari");
         } else if (islem === "bosalt") {
           if (!kaynaklar.length && !klasorler.length) return;
           if (!confirm(`Çöp kutusundaki ${kaynaklar.length} kaynak ve ${klasorler.length} klasör KALICI olarak silinsin mi? Geri alınamaz.`)) return;
           for (const k of kaynaklar) await kaynakKaliciSil(k);
-          for (const f of klasorler) await supabase.from("akademik_koleksiyonlar").delete().eq("id", f.id);
+          for (const f of klasorler) await akDb.from("akademik_koleksiyonlar").delete().eq("id", f.id);
           toast("Çöp kutusu boşaltıldı.", "basari");
         }
         await yukleCop(); govdeCiz(); await klasorYukle(profil.id); await yukle(); agacCiz(); ciz();
@@ -1104,7 +1105,7 @@ function kutuphaneKur(kok, profil, owner) {
       else if (is === "etiket") {
         const girdi = (prompt("Eklenecek etiket(ler) — virgülle ayır:") || "").split(",").map((s) => s.trim()).filter(Boolean);
         if (!girdi.length) return;
-        for (const k of liste) { const yeni = [...new Set([...(k.etiketler || []), ...girdi])]; const { error } = await supabase.from("akademik_kaynaklar").update({ etiketler: yeni }).eq("id", k.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } k.etiketler = yeni; }
+        for (const k of liste) { const yeni = [...new Set([...(k.etiketler || []), ...girdi])]; const { error } = await akDb.from("akademik_kaynaklar").update({ etiketler: yeni }).eq("id", k.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } k.etiketler = yeni; }
         facetleriDoldur(); ciz(); toast("Etiketler eklendi.", "basari");
       } else if (is === "sil") {
         if (!confirm(d.copYok ? `${liste.length} kaynak, PDF'leri ve notlarıyla kalıcı olarak silinsin mi?` : `${liste.length} kaynak çöp kutusuna taşınsın mı? (Geri yüklenebilir.)`)) return;
@@ -1116,13 +1117,13 @@ function kutuphaneKur(kok, profil, owner) {
   /** Çöp kutusuna taşır (0122 yoksa eski davranış: kalıcı silme). PDF R2'de KALIR. */
   async function kaynakSilSessiz(k) {
     if (d.copYok) return kaynakKaliciSil(k);
-    const { error } = await supabase.from("akademik_kaynaklar").update({ silindi_tarihi: new Date().toISOString() }).eq("id", k.id);
+    const { error } = await akDb.from("akademik_kaynaklar").update({ silindi_tarihi: new Date().toISOString() }).eq("id", k.id);
     if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
   }
   /** KALICI silme: R2'deki PDF + satır (notlar/açıklamalar zincirleme gider). */
   async function kaynakKaliciSil(k) {
     if (k.pdf_r2_yolu) await workerJson(`/pdf/${k.id}`, { method: "DELETE" });
-    const { error } = await supabase.from("akademik_kaynaklar").delete().eq("id", k.id);
+    const { error } = await akDb.from("akademik_kaynaklar").delete().eq("id", k.id);
     if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
   }
 
@@ -1162,14 +1163,14 @@ function kutuphaneKur(kok, profil, owner) {
     const ek = { ...(dg.ek_alanlar || {}), ...(asil.ek_alanlar || {}) }; if (JSON.stringify(ek) !== JSON.stringify(asil.ek_alanlar || {})) yama.ek_alanlar = ek;
     if (!asil.pdf_r2_yolu && dg.pdf_r2_yolu) {
       // PDF işaretçisini taşı (dosya R2'de aynı kalır, kopyalanmaz) — kopyadaki işaretçi önce temizlenir ki silme R2 nesnesini götürmesin
-      const e1 = await supabase.from("akademik_kaynaklar").update({ pdf_r2_yolu: null, pdf_dosya_adi: null, pdf_boyut_bayt: null }).eq("id", dg.id); if (e1.error) throw new Error(trHata(e1.error));
+      const e1 = await akDb.from("akademik_kaynaklar").update({ pdf_r2_yolu: null, pdf_dosya_adi: null, pdf_boyut_bayt: null }).eq("id", dg.id); if (e1.error) throw new Error(trHata(e1.error));
       Object.assign(yama, { pdf_r2_yolu: dg.pdf_r2_yolu, pdf_dosya_adi: dg.pdf_dosya_adi, pdf_boyut_bayt: dg.pdf_boyut_bayt, pdf_rev: dg.pdf_rev });
     }
-    if (Object.keys(yama).length) { const { error } = await supabase.from("akademik_kaynaklar").update(yama).eq("id", asil.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } Object.assign(asil, yama); }
-    const { data: og } = await supabase.from("akademik_koleksiyon_ogeleri").select("koleksiyon_id").eq("kaynak_id", dg.id).eq("user_id", profil.id);
-    if (og?.length) await supabase.from("akademik_koleksiyon_ogeleri").upsert(og.map((o) => ({ koleksiyon_id: o.koleksiyon_id, kaynak_id: asil.id, user_id: profil.id })), { onConflict: "koleksiyon_id,kaynak_id", ignoreDuplicates: true });
-    await supabase.from("akademik_notlar").update({ kaynak_id: asil.id }).eq("kaynak_id", dg.id).is("ek_id", null);
-    const { error } = d.copYok ? await supabase.from("akademik_kaynaklar").delete().eq("id", dg.id) : await supabase.from("akademik_kaynaklar").update({ silindi_tarihi: new Date().toISOString() }).eq("id", dg.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
+    if (Object.keys(yama).length) { const { error } = await akDb.from("akademik_kaynaklar").update(yama).eq("id", asil.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } Object.assign(asil, yama); }
+    const { data: og } = await akDb.from("akademik_koleksiyon_ogeleri").select("koleksiyon_id").eq("kaynak_id", dg.id).eq("user_id", profil.id);
+    if (og?.length) await akDb.from("akademik_koleksiyon_ogeleri").upsert(og.map((o) => ({ koleksiyon_id: o.koleksiyon_id, kaynak_id: asil.id, user_id: profil.id })), { onConflict: "koleksiyon_id,kaynak_id", ignoreDuplicates: true });
+    await akDb.from("akademik_notlar").update({ kaynak_id: asil.id }).eq("kaynak_id", dg.id).is("ek_id", null);
+    const { error } = d.copYok ? await akDb.from("akademik_kaynaklar").delete().eq("id", dg.id) : await akDb.from("akademik_kaynaklar").update({ silindi_tarihi: new Date().toISOString() }).eq("id", dg.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); }
   }
 
   /* ---------- etiket yöneticisi ---------- */
@@ -1189,7 +1190,7 @@ function kutuphaneKur(kok, profil, owner) {
       try {
         for (const k of d.kayitlar.filter((x) => benim(x) && (x.etiketler || []).includes(eski))) {
           const dizi = [...new Set((k.etiketler || []).flatMap((t) => (t === eski ? (yeni ? [yeni] : []) : [t])))];
-          const { error } = await supabase.from("akademik_kaynaklar").update({ etiketler: dizi }).eq("id", k.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } k.etiketler = dizi;
+          const { error } = await akDb.from("akademik_kaynaklar").update({ etiketler: dizi }).eq("id", k.id); if (error) { console.error(error); throw new Error("İşlem tamamlanamadı. Lütfen tekrar dene."); } k.etiketler = dizi;
         }
         facetleriDoldur(); ciz(); dl.close(); etiketYoneticisi();
       } catch (h) { toast(`İşlem başarısız: ${trHata(h)}`, "hata"); }
@@ -1402,7 +1403,7 @@ function kutuphaneKur(kok, profil, owner) {
 
   uyeGorunumu();
   if (!owner) { aramalariYukle(); ekleParametresiniIsle(); }
-  if (!owner) { bekleyenleriGonder(supabase).then((n) => { if (n) toast(`Çevrimdışıyken kalan ${n} kaynağın açıklamaları kaydedildi.`, "basari"); }); window.addEventListener("online", () => bekleyenleriGonder(supabase)); }
+  if (!owner) { bekleyenleriGonder(akDb).then((n) => { if (n) toast(`Çevrimdışıyken kalan ${n} kaynağın açıklamaları kaydedildi.`, "basari"); }); window.addEventListener("online", () => bekleyenleriGonder(akDb)); }
   if (owner) uyeleriYukle();
   { const kotaYer = document.createElement("div"); kotaYer.hidden = true; q(".ak-kutu")?.prepend(kotaYer); import("../sistem-yedek/r2-kota.js").then((m) => m.r2KotaKartiKur(kotaYer, { baslik: "R2 kullanımı — Akademik Kütüphane (bu ay)" })).catch(() => {}); }
   motorKarti();

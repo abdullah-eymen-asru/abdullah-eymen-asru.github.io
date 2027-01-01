@@ -32,6 +32,13 @@ permalink: "/hesap/kayit.html"
     </p>
   </div>
 
+  <div id="kayit-dolu-uyari" hidden>
+    <p>
+      Bugünkü üyelik kontenjanı doldu. Yarın (Türkiye saatiyle 03:00'ten sonra) tekrar deneyebilirsin. Zaten hesabın varsa
+      <a href="{{ '/hesap/giris.html' | relative_url }}">giriş yap</a>.
+    </p>
+  </div>
+
   <div id="kayit-aktif-alan">
 
   <form id="kayit-form" novalidate>
@@ -71,10 +78,14 @@ permalink: "/hesap/kayit.html"
       <label for="kvkk-yurtdisi-onay" class="auth-onay-satiri auth-onay-satiri--ust">
         <input id="kvkk-yurtdisi-onay" name="yurtdisi_onay" type="checkbox" form="kayit-form" required>
         <span>
-          Kişisel verilerimin üyelik işlemlerinin yürütülmesi amacıyla yurt
-          dışında (Almanya/Frankfurt) bulunan güvenli Supabase sunucularına
+          <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Açık Rıza Metni</a>'ndeki riskler
+          hakkında bilgilendirildim; kişisel verilerimin üyelik işlemleri için Türkiye dışındaki sunuculara (veritabanı: {{ site.data.hukuki.veritabani_konumu }})
           aktarılmasına açık rıza veriyorum.
         </span>
+      </label>
+      <label for="kosul-onay" class="auth-onay-satiri auth-onay-satiri--ust">
+        <input id="kosul-onay" name="kosul_onay" type="checkbox" form="kayit-form" required>
+        <span>18 yaşını doldurdum ve <a href="{{ '/kurumsal/kullanim-kosullari.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Kullanım Koşulları</a>'nı kabul ediyorum.</span>
       </label>
       <p id="kvkk-aydinlatma-bilgi">
         Kayıt olarak <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}" target="_blank" rel="noopener noreferrer">KVKK Aydınlatma Metni</a>'ni okuduğunuzu beyan edersiniz. Genel bilgi için <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Gizlilik Politikası</a>.

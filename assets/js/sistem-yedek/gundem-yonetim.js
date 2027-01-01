@@ -11,6 +11,7 @@
  */
 import { uyeKodu, uyeEtiketi } from "../core/uye-kimlik.js";
 import { supabase } from "../core/supabase-client.js";
+import { gundemIstek } from "../core/gundem-d1.js";
 import { el, dugme, hataMetni } from "./ortak.js";
 
 const KB = (n) => (Number(n) >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(Number(n || 0) / 1024))} KB`);
@@ -38,13 +39,19 @@ export function gundemYonetimKarti() {
   /** "Listeyi yenile" = her şeyi yeniden oku: özet + silinenler + TÜM hesapların güncel günlük kullanımı. */
   async function yukle() {
     try {
-      const [o, s] = await Promise.all([supabase.rpc("gundem_yonetim_ozet"), supabase.rpc("gundem_silinenler")]);
+      // Kurallar Supabase'te, veri sayıları D1'de: ikisi birleştirilir.
+      const [o, d, s] = await Promise.all([supabase.rpc("gundem_yonetim_ozet"), gundemIstek("/gundem/ozet"), gundemIstek("/gundem/silinenler")]);
       if (o.error) throw o.error;
-      ozet = o.data; silinenler = Array.isArray(s.data) ? s.data : [];
+      const veri = new Map((d.kullanicilar || []).map((u) => [u.id, u]));
+      const bos = { okunan: 0, yerimi: 0, ozel: 0, bayt: 0, guncelleme: null };
+      const kurallilar = (o.data.kullanicilar || []).map((u) => ({ ...u, ...bos, ...veri.get(u.id) }));
+      const bilinen = new Set(kurallilar.map((u) => u.id));
+      ozet = { ...o.data, toplam: d.toplam, kullanicilar: [...kurallilar, ...[...veri.values()].filter((u) => !bilinen.has(u.id))] };
+      silinenler = Array.isArray(s.liste) ? s.liste : [];
       await kotaYukle();
       ciz();
     } catch (h) {
-      govde.replaceChildren(el("p", { class: "auth-message error", text: `Okunamadı: ${hataMetni(h)}. Migration 0177'nin çalıştığından ve site sahibi olarak girdiğinden emin ol.` }));
+      govde.replaceChildren(el("p", { class: "auth-message error", text: `Okunamadı: ${hataMetni(h)}. Migration 0177'nin çalıştığından, veri-api-worker'ın güncel olduğundan ve site sahibi olarak girdiğinden emin ol.` }));
       rozet.textContent = "okunamadı";
     }
   }
@@ -175,7 +182,7 @@ export function gundemYonetimKarti() {
       const a = KAPSAMLAR.find(([k]) => k === kapsam.value)?.[1];
       if (!window.confirm(`${ad} hesabının “${a}” verisi silinsin mi?\n(${ozet.kota.geri_al_dk} dakika içinde geri alabilirsin.)`)) return;
       sil.disabled = true;
-      dene(async () => { const { error } = await supabase.rpc("gundem_sil", { p_kapsam: kapsam.value, p_hedef: h.id }); if (error) throw error; }, `${ad}: “${a}” silindi — ${ozet.kota.geri_al_dk} dk içinde geri alınabilir.`);
+      dene(() => gundemIstek("/gundem/sil", { kapsam: kapsam.value, hedef: h.id }), `${ad}: “${a}” silindi — ${ozet.kota.geri_al_dk} dk içinde geri alınabilir.`);
     });
     return el("details", { class: "sy-gy-gelismis" }, el("summary", { text: `${ad} — verilerini yönet / sil` }),
       el("div", { class: "sy-gy-silme" }, etiket("Silinecek veri", kapsam, "Silinen veri belirlenen süre içinde “Geri alınabilir silmeler”den geri alınabilir."), sil));
@@ -196,6 +203,7 @@ export function gundemYonetimKarti() {
 
   function silinenBolumu() {
     clearInterval(sayac);
+    const adlar = new Map(hesaplar().map((h) => [h.id, h.ad]));
     if (!silinenler.length) return el("section", { class: "sy-gy-bolum" }, el("h4", { text: "Geri alınabilir silmeler" }), el("p", { class: "muted sy-not", text: "Şu an geri alınabilecek silme yok." }));
     const alt = silinenler.map((s) => ({ s, kalan: s.kalan_sn, zaman: el("strong", { text: sure(s.kalan_sn) }) }));
     sayac = setInterval(() => { if (!kart.isConnected) { clearInterval(sayac); return; } let bitti = false; for (const a of alt) { a.kalan -= 1; a.zaman.textContent = sure(Math.max(0, a.kalan)); if (a.kalan <= 0) bitti = true; } if (bitti) { clearInterval(sayac); yukle(); } }, 1000);
@@ -203,9 +211,9 @@ export function gundemYonetimKarti() {
       el("h4", { text: `Geri alınabilir silmeler (${silinenler.length})` }),
       el("ul", { class: "sy-gy-liste sy-gy-liste--kisa" }, alt.map(({ s, zaman }) => {
         const geri = dugme({ metin: "↩ Geri al", tur: "birincil", kucuk: true });
-        geri.addEventListener("click", () => { geri.disabled = true; dene(async () => { const { error } = await supabase.rpc("gundem_silmeyi_geri_al", { p_id: s.id }); if (error) throw error; }, "Silme geri alındı ✓"); });
+        geri.addEventListener("click", () => { geri.disabled = true; dene(() => gundemIstek("/gundem/geri-al", { id: s.id }), "Silme geri alındı ✓"); });
         return el("li", { class: "sy-gy-satir" }, el("div", { class: "sy-gy-ust" },
-          el("div", { class: "sy-gy-kimlik" }, el("strong", { text: `${uyeEtiketi(s.ad, s.user_id)} — ${KAPSAMLAR.find(([k]) => k === s.kapsam)?.[1] || s.kapsam}` }), el("small", { class: "muted", text: `${s.okunan} okundu · ${s.yerimi} liste · ${s.ozel} özel kaynak` })),
+          el("div", { class: "sy-gy-kimlik" }, el("strong", { text: `${uyeEtiketi(adlar.get(s.hedef_id), s.hedef_id)} — ${KAPSAMLAR.find(([k]) => k === s.kapsam)?.[1] || s.kapsam}` }), el("small", { class: "muted", text: `${s.okunan} okundu · ${s.yerimi} liste · ${s.ozel} özel kaynak` })),
           el("span", { class: "muted" }, "kalan ", zaman), geri));
       })));
   }

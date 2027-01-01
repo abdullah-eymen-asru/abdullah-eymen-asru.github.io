@@ -150,7 +150,12 @@ async function epostaGonder(m: Eposta): Promise<Sonuc> {
 // ---- /E-POSTA GÖNDERİCİ ----
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Yeni anahtar sistemi (SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS) varsa onu, yoksa eski otomatik değişkeni kullanır.
+function sbAnahtar(yeni: string, eski: string): string {
+  try { const k = JSON.parse(Deno.env.get(yeni) ?? "{}"); const v = k.default ?? Object.values(k)[0]; if (v) return String(v); } catch { /* eski değişkene düş */ }
+  return Deno.env.get(eski)!;
+}
+const SERVICE_ROLE_KEY = sbAnahtar("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
 const TURNSTILE_SECRET = Deno.env.get("TURNSTILE_SECRET") ?? "";
 
 const ALLOWED_ORIGINS = ["https://abdullah-eymen-asru.pages.dev", "https://abdullah-eymen-asru.github.io", "http://localhost:4000"];

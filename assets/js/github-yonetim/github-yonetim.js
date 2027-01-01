@@ -4213,6 +4213,65 @@ async function taslagiYayinla(item, tur, btn) {
   }
 }
 
+/** GitHub'daki bir yazıyı `taslak_icerikler` satırına çevirir (front-matter + gövde). */
+async function gitOgesindenSatir(item, tur, gizliKod) {
+  const dosyaAdi = item.path.split("/").pop().replace(/\.md$/, "");
+  const slug = tur === "blog" ? dosyaAdi.replace(/^\d{4}-\d{2}-\d{2}-/, "") : dosyaAdi.replace(/^\d{4}-/, "");
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return {
+    tur,
+    baslik: item.data.title || dosyaAdi,
+    tarih: item.data.date || new Date().toISOString().slice(0, 10),
+    slug,
+    dosya_yolu: item.path,
+    venue: item.data.venue || null,
+    durum: item.data.status || null,
+    ozet: item.data.summary || null,
+    link: item.data.link || null,
+    link_etiket: item.data.link_label || null,
+    govde: item.body || "",
+    onizleme_kod: gizliKod,
+    // reklam/toc/pdf_url/veri_url/akademik/last_modified_at: GitHub'daki
+    // dosyanın front-matter'ındaki değeri (varsa) korunur — bkz.
+    // dosyaIcerigiOlustur/frontMatterOku.
+    reklam: item.data.reklam !== false,
+    toc: item.data.toc === true,
+    pdf_url: item.data.pdf_url || null,
+    veri_url: item.data.veri_url || null,
+    akademik: item.data.akademik === true,
+    last_modified_at: item.data.last_modified_at || null,
+    created_by: user?.id || null,
+  };
+}
+
+/**
+ * GitHub'daki bir yazı silinmeden ÖNCE kopyası Onay Kutusu › Silinenler'e alınır (yazıyı yalnızca Site Sahibi tamamen yok edebilsin).
+ * false dönerse silme yapılmaz.
+ */
+async function gitYazisiniSilinenlereKopyala(item) {
+  const tur = item.path.startsWith("_projects/") ? "proje" : "blog";
+  try {
+    let gizliKod = icerikGizliKoduBul(item.data) || rastgeleKod(8);
+    if (onizlemeKoduCakisiyorMu(tur, gizliKod, itemAnahtari(item))) gizliKod = rastgeleKod(8);
+    const { data, error } = await supabase
+      .from("taslak_icerikler")
+      .upsert(await gitOgesindenSatir(item, tur, gizliKod), { onConflict: "tur,onizleme_kod" })
+      .select("id")
+      .single();
+    if (error) throw new Error(trHata(error));
+    const { error: copHata } = await taslagiCopeAt(data.id);
+    if (copHata) throw new Error(trHata(copHata));
+    return true;
+  } catch (err) {
+    if (GIRIS_YAPAN_PROFIL?.role === "owner") return confirm(`Silinenler'e kopya alınamadı: ${err.message}\n\nYine de silinsin mi?`);
+    alert(`Silinmedi: Silinenler'e kopya alınamadı (${err.message}). Yazıyı kopyasız yalnızca Site Sahibi silebilir.`);
+    return false;
+  }
+}
+
 /**
  * GitHub'daki bir dosyayı Supabase'e taşır: front-matter + gövdeyi okuyup
  * `taslak_icerikler`e yazar (aynı tur+onizleme_kod varsa üzerine yazar),
@@ -4236,36 +4295,7 @@ async function gitDenTaslagaTasi(item, tur, btn) {
   const oncekiMetin = btn.textContent;
   btn.textContent = "İşleniyor...";
   try {
-    const dosyaAdi = item.path.split("/").pop().replace(/\.md$/, "");
-    const slug = tur === "blog" ? dosyaAdi.replace(/^\d{4}-\d{2}-\d{2}-/, "") : dosyaAdi.replace(/^\d{4}-/, "");
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const satir = {
-      tur,
-      baslik: item.data.title || dosyaAdi,
-      tarih: item.data.date || new Date().toISOString().slice(0, 10),
-      slug,
-      dosya_yolu: item.path,
-      venue: item.data.venue || null,
-      durum: item.data.status || null,
-      ozet: item.data.summary || null,
-      link: item.data.link || null,
-      link_etiket: item.data.link_label || null,
-      govde: item.body || "",
-      onizleme_kod: gizliKod,
-      // reklam/toc/pdf_url/veri_url/akademik/last_modified_at: GitHub'daki
-      // dosyanın front-matter'ındaki değeri (varsa) korunur — bkz.
-      // dosyaIcerigiOlustur/frontMatterOku.
-      reklam: item.data.reklam !== false,
-      toc: item.data.toc === true,
-      pdf_url: item.data.pdf_url || null,
-      veri_url: item.data.veri_url || null,
-      akademik: item.data.akademik === true,
-      last_modified_at: item.data.last_modified_at || null,
-      created_by: user?.id || null,
-    };
+    const satir = await gitOgesindenSatir(item, tur, gizliKod);
     const { error: upsertHata } = await supabase
       .from("taslak_icerikler")
       .upsert(satir, { onConflict: "tur,onizleme_kod" });
@@ -4283,12 +4313,14 @@ async function gitDenTaslagaTasi(item, tur, btn) {
 }
 
 async function icerikSil(item) {
-  if (!confirm(`"${item.data.title || item.path || item.data.dosya_yolu}" silinsin mi?${item.kaynak === "supabase" ? " Kayıt Onay Kutusu › Silinenler'e taşınır." : " Bu işlem geri alınamaz."}`)) return;
+  if (!confirm(`"${item.data.title || item.path || item.data.dosya_yolu}" silinsin mi? Kayıt Onay Kutusu › Silinenler'e taşınır; oradan geri yüklenebilir.`)) return;
   try {
     if (item.kaynak === "supabase") {
       const { error } = await taslagiCopeAt(item.taslakId);
       if (error) throw new Error(trHata(error));
     } else {
+      const yaziMi = /^_(posts|projects)\/.+\.md$/i.test(item.path || "");
+      if (yaziMi && !(item.supabaseYedek && item.taslakId) && !(await gitYazisiniSilinenlereKopyala(item))) return;
       await ghDeleteFile(item.path, item.sha, `İçerik silindi: ${item.path}`);
       // Klasör bu silinen dosyayla birlikte tamamen boşaldıysa, GitHub'da
       // "boş klasör" diye bir kavram olmadığından klasörün depodan

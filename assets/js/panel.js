@@ -852,7 +852,7 @@ async function wireKvkk(profile) {
   if (yurtdisiGuncelMi) {
     html += `
       <p class="auth-message auth-message--success">
-        ✓ Verilerinin yurt dışına (Almanya/Frankfurt) aktarılmasına açık rıza verdin
+        ✓ Verilerinin yurt dışına aktarılmasına açık rıza verdin
         (${new Date(profile.yurtdisi_onay_tarihi).toLocaleDateString("tr-TR")}).
       </p>`;
   } else {
@@ -867,8 +867,8 @@ async function wireKvkk(profile) {
       <label class="panel-onay-satiri">
         <input type="checkbox" id="yurtdisi-checkbox">
         <span>
-          Kişisel verilerimin üyelik işlemlerinin yürütülmesi amacıyla yurt
-          dışında (Almanya/Frankfurt) bulunan güvenli Supabase sunucularına
+          Açık Rıza Metni'ndeki riskler hakkında bilgilendirildim; kişisel
+          verilerimin üyelik işlemleri için Türkiye dışındaki sunuculara
           aktarılmasına açık rıza veriyorum.
           (<a href="/kurumsal/acik-riza-metni.html" target="_blank" rel="noopener noreferrer">Açık Rıza Metni</a>)
         </span>

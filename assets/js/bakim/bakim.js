@@ -14,20 +14,43 @@ const baglanti = (metin, yol) => dis(metin, `${DEPO}${yol}`, "bk-baglanti");
 const tarih = (t) => (t ? new Date(t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" }) : "–");
 const rozet = (metin, tur) => el("span", { className: `bk-rozet bk-rozet--${tur}`, textContent: metin });
 
+// Türkçe-İngilizce uyumlu sıralama/arama anahtarı: İ/ı/I aynı, aksanlar yok sayılır (listeler sayfasıyla aynı kural).
+const anahtar = (m) => String(m ?? "").replace(/[İI]/g, "i").toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/^[^a-z0-9]+/, "");
+const karsilastir = (a, b) => anahtar(a).localeCompare(anahtar(b), "en", { numeric: true });
+
 /** Ad + altında "nerede kullanılır". */
 const bilesen = (ad, alt) => el("td", {}, el("strong", { textContent: ad }), alt ? el("small", { textContent: alt }) : null);
 function tablo(basliklar, satirlar) {
   if (!satirlar.length) return null;
   // Telefonda her satır karta dönüşür; hücre başlığı data-baslik ile yazılır.
   satirlar.forEach((tr) => [...tr.children].forEach((td, i) => { td.dataset.baslik = basliklar[i]; }));
+  satirlar.sort((a, b) => karsilastir(a.textContent, b.textContent));
   return el("div", { className: "bk-tablo" }, el("table", {},
     el("thead", {}, el("tr", {}, ...basliklar.map((t) => el("th", { textContent: t })))),
     el("tbody", {}, ...satirlar)));
 }
 const tr = (...h) => el("tr", {}, ...h);
 const td = (...c) => el("td", {}, ...c);
-const bolum = (baslik, ozet, tur, acik, ...icerik) => el("details", { className: "bk-bolum", open: acik },
-  el("summary", {}, el("span", { textContent: baslik }), rozet(ozet, tur)), ...icerik);
+/** Açılır bölüm; içinde satır/madde varsa kendi arama kutusu olur. */
+function bolum(baslik, ozet, tur, acik, ...icerik) {
+  const govde = el("div", {}, ...icerik);
+  const kalemler = [...govde.querySelectorAll("tbody tr, li")];
+  let arama = null;
+  if (kalemler.length > 1) {
+    const sayac = el("small", { className: "bk-sayac", role: "status" });
+    const girdi = el("input", { type: "search", className: "bk-ara", placeholder: `${baslik} içinde ara…`, autocomplete: "off" });
+    girdi.setAttribute("aria-label", `${baslik} içinde ara`);
+    girdi.addEventListener("input", () => {
+      const q = anahtar(girdi.value);
+      let n = 0;
+      for (const k of kalemler) { const uyar = !q || anahtar(k.textContent).includes(q); k.hidden = !uyar; if (uyar) n++; }
+      sayac.textContent = q ? (n ? `${n} sonuç` : "Eşleşen yok") : "";
+    });
+    arama = el("div", { className: "bk-arama" }, girdi, sayac);
+  }
+  return el("details", { className: "bk-bolum", open: acik },
+    el("summary", {}, el("span", { textContent: baslik }), rozet(ozet, tur)), arama, govde);
+}
 
 const YAPILAMAYAN = [
   ["Büyük sürüm geçişi (ör. PDF.js 5 → 6)", "Kodun da değişmesi gerekir; yanlış geçiş bir aracı sessizce bozar.", "Tabloda “büyük sürüm” yazanı Claude’a ver."],
@@ -88,7 +111,7 @@ async function ciz() {
     return;
   }
   const gun = d.denetim ? Math.floor((Date.now() - Date.parse(d.denetim)) / GUN) : null;
-  const isler = beklenenler(d, gun);
+  const isler = beklenenler(d, gun).sort(karsilastir);
   const iyi = d.saglik === "iyi" && gun !== null && gun <= 10;
   const lib = d.kutuphaneler || [], destek = d.destek || [];
   const bozukLib = lib.filter((k) => /^UYARI|geçemedi|denetlenemedi/.test(k.sonuc || "")).length;
@@ -106,14 +129,14 @@ async function ciz() {
       baglanti("Yayın durumu", "/actions/workflows/github-pages-deploy.yml")),
     isler.length ? el("div", { className: "bk-isler" }, el("h2", { textContent: `Senden beklenen (${isler.length})` }), el("ul", {}, ...isler.map((i) => el("li", { textContent: i })))) : null,
 
-    bolum("Kütüphaneler", lib.length ? `${lib.length} izleniyor${bozukLib ? ` · ${bozukLib} sorunlu` : ""}` : "veri yok", bozukLib ? "uyari" : "iyi", true,
+    ...[bolum("Kütüphaneler", lib.length ? `${lib.length} izleniyor${bozukLib ? ` · ${bozukLib} sorunlu` : ""}` : "veri yok", bozukLib ? "uyari" : "iyi", true,
       tablo(["Bileşen ve kullanıldığı yer", "Kullanılan", "En yeni", "Son sonuç"], lib.map(kutuphaneSatiri)),
-      d.izlenmeyen?.length ? el("div", {}, el("p", { textContent: "Koda eklenmiş ama güncelleme listesinde olmayan adresler:" }), el("ul", {}, ...d.izlenmeyen.map((x) => el("li", { textContent: `${x.npm}@${x.surum} — ${x.dosya}` })))) : null,
+      d.izlenmeyen?.length ? el("div", {}, el("p", { textContent: "Koda eklenmiş ama güncelleme listesinde olmayan adresler:" }), el("ul", {}, ...[...d.izlenmeyen].sort((a, b) => karsilastir(a.npm, b.npm)).map((x) => el("li", { textContent: `${x.npm}@${x.surum} — ${x.dosya}` })))) : null,
       d.zotero_son_surum ? el("p", { className: "muted", textContent: `Zotero deposundaki en yüksek sürüm etiketi: ${d.zotero_son_surum} (yalnız bilgi; Zotero özellikleri siteye kendiliğinden eklenmez).` }) : null),
 
     bolum("Destek bitiş tarihleri", destek.length ? `${destek.length} kalem${yakin ? ` · ${yakin} dikkat` : ""}` : "veri yok", yakin ? "uyari" : "iyi", false,
       destek.length ? el("p", { className: "muted", textContent: "Kesin tarih yayımlanmayanlarda (tarayıcı ve sunucu paketleri) son sürüm tarihi ve ortalama sürüm aralığı ölçülür; kanıtı kaynak bağlantısıdır. Bu ortalama bir destek sözü değildir." }) : el("p", { className: "muted", textContent: sonra }),
-      tablo(["Bileşen ve kullanıldığı yer", "Sürüm", "Destek bitişi", "Kaynak"], [...destek].sort((a, b) => acil(b) - acil(a) || (a.bitis || "9999").localeCompare(b.bitis || "9999")).map(destekSatiri))),
+      tablo(["Bileşen ve kullanıldığı yer", "Sürüm", "Destek bitişi", "Kaynak"], destek.map(destekSatiri))),
 
     bolum("Canlı site ve Worker’lar", !d.site ? "veri yok" : siteHata + kapali ? `${siteHata + kapali} sorun` : `${d.site.sayfa} sayfa · ${(d.workerlar || []).length} Worker`, siteHata + kapali ? "uyari" : "iyi", siteHata + kapali > 0,
       d.site ? null : el("p", { className: "muted", textContent: sonra }),
@@ -128,6 +151,8 @@ async function ciz() {
 
     bolum("Kendiliğinden yapılamayanlar", `${YAPILAMAYAN.length} konu`, "bilgi", false,
       tablo(["Ne", "Neden", "Senin adımın"], YAPILAMAYAN.map((s) => tr(...s.map((m) => td(el("span", { textContent: m }))))))),
+
+    ].sort((a, b) => karsilastir(a.querySelector("summary span").textContent, b.querySelector("summary span").textContent)),
 
     el("p", { className: "muted", textContent: "Geri almak için “Şimdi çalıştır” sayfasında Run workflow → “Son güncellemeyi geri al” kutusunu işaretle. Tamamen durdurmak için aynı sayfada ··· → Disable workflow." }));
 }

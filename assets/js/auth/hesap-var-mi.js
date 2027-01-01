@@ -3,7 +3,7 @@
  * Özellik yönetici tarafından KAPATILMIŞSA form devre dışı kalır. Turnstile: Kontrol Merkezi'nde bu sayfa (alan adı bazlı da) kapalıysa widget gizlenir, belirteç istenmez.
  * Ekran HER ZAMAN aynı nötr cevabı verir; gerçek sonuç yalnızca o e-posta adresine gönderilen e-postada yazar. Hesap oluşturulmaz.
  */
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../core/supabase-client.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, sbYetki } from "../core/supabase-client.js";
 import { captchaTokenAl, captchaSayfaHazirla } from "./turnstile.js";
 import { turnstileDurum } from "./turnstile-merkez.js";
 import { hesapSorguAcikMi, KAPALI_METNI } from "./hesap-sorgu-durum.js";
@@ -43,7 +43,7 @@ function basla() {
       const d = await turnstileDurum();
       const belirtec = d.etkin !== false && d.moduller?.hesap_sorgu !== false ? await captchaTokenAl() : "";
       const r = await fetch(`${SUPABASE_URL}/functions/v1/hesap-var-mi`, {
-        method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+        method: "POST", headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY, ...sbYetki() },
         body: JSON.stringify({ eposta, belirtec: belirtec || "" }),
       });
       if (r.status === 429) { let j = {}; try { j = await r.clone().json(); } catch { /* yok say */ } return goster(msg, limitMetni(j?.limit, j?.bekle_sn || Number(r.headers.get("Retry-After")) || 3600), "error"); }

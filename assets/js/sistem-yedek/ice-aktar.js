@@ -18,6 +18,7 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { d1Istek } from "../core/d1-veri.js";
+import { akDb } from "../akademik/ak-db.js";
 import { istek as izlemeIstek } from "./d1-yedek.js";
 import { dosyadanPaket, csvAyristir, xlsxTablolari } from "../listeler/tablo-oku.js";
 import { zipAc as tabloZipAc } from "../listeler/zip-ac.js";
@@ -36,7 +37,7 @@ const MAKBUZ_TABLOLARI = new Set(["silme_makbuzlari", "silme_makbuzu_silme_gunlu
 // yeniden çalıştırma / kısmi yedek çakışmada patlamaz. Listede olmayan tablolar en sona (999) gider; FK hatası alanlar sonraki turda yeniden denenir.
 const SIRA = ["profiles", "e2ee_kullanici_anahtarlari", "conversations", "konusma_uyeleri", "konusma_zarflari", "messages", "mesaj_sabitleri", "mesaj_yildizlari", "konusma_gizlemeleri", "mesaj_gizlemeleri", "konusma_durumlari", "not_kasasi", "notlar", "not_ek_kayitlari", "akademik_kaynaklar", "akademik_koleksiyonlar", "akademik_koleksiyon_ogeleri", "akademik_notlar", "akademik_eklenti_ayarlari", "akademik_paylasimlari", "r2_arsiv", "ozel_icerik_anahtarlar", "taslak_icerikler", "special_content", "content_access", "yorumlar"];
 const SAYFA = 200;
-/** Not tabloları D1'e yüklenir; dönüş biçimi Supabase geri yükleme RPC'leriyle aynıdır. `kendiKimligi` verilirse satırlar o hesaba bağlanır. */
+/** Not ve Gündem 360 tabloları D1'e yüklenir; dönüş biçimi Supabase geri yükleme RPC'leriyle aynıdır. `kendiKimligi` verilirse satırlar o hesaba bağlanır. */
 async function d1Yukle(tablo, satirlar, mod, kendiKimligi) {
   try {
     const liste = kendiKimligi ? satirlar.map((s) => ({ ...s, user_id: kendiKimligi })) : satirlar;
@@ -44,6 +45,10 @@ async function d1Yukle(tablo, satirlar, mod, kendiKimligi) {
     return { data: { ...r, hatali: 0, hatalar: [] }, error: null };
   } catch (h) { return { data: null, error: h }; }
 }
+
+/** Akademik tablolar akademik-kutuphane-worker'a yüklenir (üyenin satırları sunucuda kendi hesabına bağlanır). */
+const AKADEMIK_D1 = new Set(["akademik_kaynaklar", "akademik_notlar", "akademik_koleksiyonlar", "akademik_koleksiyon_ogeleri", "akademik_paylasimlari", "akademik_eklenti_ayarlari"]);
+const akademikYukle = (tablo, satirlar, mod) => akDb.rpc("yedek_geri_yukle", { p_tablo: tablo, p_satirlar: satirlar, p_mod: mod === "uzerine" ? "uzerine" : "eksikleri" });
 
 /** replaceChildren(null) ekrana "null" yazıyordu (ekran görüntüsündeki "null"/"nullnull"): boş çocukları ayıklar. */
 const doldur = (kap, ...c) => kap.replaceChildren(...c.flat(Infinity).filter((x) => x != null && x !== false));
@@ -242,6 +247,12 @@ async function analizEt(dosyalar, sema, ilerleme, ctx = {}) {
       const parca = gevsek.slice(i, i + 100);
       const { data, error } = await supabase.rpc(ctx.uye ? "uye_r2_dosya_esle" : "sistem_r2_dosya_esle", { p_dosyalar: parca.map((g) => ({ ad: g.ad, boyut: g.boyut })) });
       if (error) throw new Error(hataMetni(error));
+      // Akademik PDF kayıtları D1'de: o adaylar oradan alınır.
+      if (!isDemoMode) {
+        const ak = await akDb.rpc("akademik_dosya_esle", { p_dosyalar: parca.map((g) => ({ ad: g.ad, boyut: g.boyut })), p_tumu: !ctx.uye });
+        if (ak.error) throw new Error(hataMetni(ak.error));
+        parca.forEach((g, j) => { if (data?.[j]) data[j].adaylar = [...(data[j].adaylar || []).filter((a) => a.kaynak !== "akademik"), ...(ak.data?.[j]?.adaylar || [])]; });
+      }
       parca.forEach((g, j) => {
         const adaylar = (data?.[j]?.adaylar || []).filter((a) => r2AnahtarGecerli(a.kaynak, a.anahtar));
         if (adaylar.length === 1) r2.push({ kaynak: adaylar[0].kaynak, anahtar: adaylar[0].anahtar, ad: g.ad, boyut: g.boyut, al: g.al, etiket: adaylar[0].etiket });
@@ -489,13 +500,16 @@ export async function icAktarCiz(kok, mesaj, { uye = false } = {}) {
           const m = tur === 1 ? mod : "eksikleri";
           const top = rapor.tablolar[t.tablo] || { eklenen: 0, guncellenen: 0, atlanan: 0, hatali: 0, hatalar: [] };
           let hataliBu = 0;
-          const d1Tablo = !isDemoMode && ["notlar", "not_kasasi", "not_ek_kayitlari"].includes(t.tablo);   // bunlar D1'de
-          const adim = d1Tablo ? 10 : SAYFA;
+          const d1Tablo = !isDemoMode && ["notlar", "not_kasasi", "not_ek_kayitlari", "gundem_kullanici"].includes(t.tablo);   // bunlar D1'de
+          const akTablo = !isDemoMode && AKADEMIK_D1.has(t.tablo);
+          const adim = t.tablo === "gundem_kullanici" && d1Tablo ? 3 : d1Tablo ? 10 : SAYFA;   // Gündem: üye başına çok sorgu (Worker sınırı)
           for (let i = 0; i < t.satirlar.length; i += adim) {
             iptalKontrol();
             asama.textContent = `Tablo ${t.tablo} (tur ${tur}) — ${Math.min(i + adim, t.satirlar.length)}/${t.satirlar.length}`;
             const yorumOwner = !uye && t.tablo === "yorumlar";   // 0140: başka veritabanına da dönebilir (olmayan kullanıcı → sahipsiz; imzayla eşleşme; yanıt zinciri)
-            const { data, error } = d1Tablo
+            const { data, error } = akTablo
+              ? await akademikYukle(t.tablo, t.satirlar.slice(i, i + adim), m)
+              : d1Tablo
               ? await d1Yukle(t.tablo, t.satirlar.slice(i, i + adim), m, uye ? uid : null)
               : yorumOwner
               ? await supabase.rpc("yorum_geri_yukle", { p_satirlar: yorumSirala(t.satirlar).slice(i, i + SAYFA), p_mod: m === "uzerine" ? "uzerine" : "eksikleri" })

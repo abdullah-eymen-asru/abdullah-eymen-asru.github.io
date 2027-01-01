@@ -60,3 +60,14 @@ verify_jwt = false
 # herkese açık (anon) bir RPC'yi okuyor. Deploy: supabase functions deploy feed-supabase
 [functions.feed-supabase]
 verify_jwt = false
+
+# YENİ SUPABASE ANAHTARLARI: ağ geçidinin "Verify JWT" denetimi yalnız eski anon anahtarla çalışır. Aşağıdaki fonksiyonların
+# hepsi kimliği KENDİ kodunda doğrular (auth.getUser + rol ya da ortak gizli anahtar); bu yüzden denetim kapalıdır.
+[functions.delete-account]
+verify_jwt = false
+[functions.admin-change-email]
+verify_jwt = false
+[functions.admin-invite-user]
+verify_jwt = false
+[functions.hesap-var-mi]
+verify_jwt = false

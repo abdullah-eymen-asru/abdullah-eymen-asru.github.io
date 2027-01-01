@@ -5,7 +5,7 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
 ---
 
 <h1>KVKK Aydınlatma Metni</h1>
-<p class="meta">Son güncelleme: Kasım 2026 · Sürüm: <span data-hukuki-surum="kvkk">v1.1</span></p>
+<p class="meta">Son güncelleme: {{ site.data.hukuki.guncelleme }} · Sürüm: <span data-hukuki-surum="kvkk">v2.0</span></p>
 
 <div class="project-body">
 <p>
@@ -27,16 +27,14 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
   üzerinden bana ulaşabilirsiniz.
 </p>
 <p>
-  Bu site, 6698 sayılı Kanun'un 16. maddesi ve ilgili Kişisel Verileri
-  Koruma Kurulu kararları uyarınca <strong>Veri Sorumluları Sicili
-  (VERBİS)</strong>'ne kayıt yükümlülüğünden muaftır (kişisel kapasiteyle
-  işletilen, çalışan sayısı ve yıllık mali tablo eşiklerinin altında kalan
-  bir web sitesi olması nedeniyle). VERBİS muafiyeti, aşağıda anlatılan
-  aydınlatma yükümlülüğünü ve açık rıza/onay kayıtlarının (log)
-  tutulması yükümlülüğünü ortadan kaldırmaz; bu metin ve üyelik
-  sistemindeki onay kayıtları tam olarak bu amaçla tutulur.
+  Veri sorumlusu, çalışan sayısı ve yıllık mali bilanço eşiklerinin altında kalan ve ana faaliyet konusu özel nitelikli kişisel veri
+  işlemek olmayan bir gerçek kişi olduğundan <strong>Veri Sorumluları Sicili (VERBİS)</strong> kayıt yükümlülüğünden muaftır. Muafiyet;
+  aydınlatma, veri güvenliği, başvuruları yanıtlama ve yurt dışına aktarım kurallarına uyma yükümlülüklerini kaldırmaz.
 </p>
-
+<p>
+  <strong>Kimler üye olabilir:</strong> üyelik yalnızca <strong>18 yaşını doldurmuş</strong> kişilere açıktır. 18 yaşından küçüklere ait
+  olduğu anlaşılan hesaplar kapatılır ve verileri silinir.
+</p>
 
 <h2>2. Üyelik Sistemi Kapsamında İşlenen Kişisel Veriler</h2>
 <p>
@@ -89,27 +87,38 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
     dosyalar, tarayıcınızda şifrelenmiş biçimde saklanır; dosya
     ekleri Cloudflare R2 üzerinde yalnızca şifrelenmiş (okunamaz) halde
     tutulur.</li>
+  <li><strong>Liste ve profil içeriği:</strong> İzlediklerim / Okuduklarım listeleri, not bağlantıları, Akademik Kütüphane kayıtları (kaynak künyeleri, okuma notları, klasörler, paylaşımlar), oluşturduğunuz dosya paylaşım bağlantıları, görünen adınız ve profil bilgileriniz
+    (Cloudflare D1 ve/veya Supabase); yüklediğiniz dosyalar (Cloudflare R2).</li>
+  <li><strong>Yazı verisi (yazar rolleri):</strong> taslaklar, onay durumu, inceleme notları ve yayımlanan yazılardaki yazar adı. Silinen yazıların
+    kopyası, yanlışlıkla ya da kötüye kullanımla veri kaybını önlemek için "Silinenler" alanında tutulur.</li>
+  <li><strong>2FA uygulama adları:</strong> doğrulama uygulamalarınıza verdiğiniz ad ve not (gizli anahtar değildir).</li>
+  <li><strong>Araçlara gönderdiğiniz içerik:</strong> belge dönüştürme, medya indirme, yazıya dökme ve yapay zekâ araçlarına gönderdiğiniz dosya,
+    bağlantı ya da metin; yalnızca istediğiniz işlemi yapmak için ilgili sağlayıcıya iletilir (bkz. § 6/A). Kendi yapay zekâ anahtarınızı
+    kaydederseniz şifrelenmiş olarak saklanır.</li>
   <li><strong>Teknik kayıt verisi:</strong> hesabın oluşturulma tarihi,
-    profil güncelleme tarihi.</li>
+    profil güncelleme tarihi, güvenlik ve erişim kayıtları (maskelenmiş IP / tek yönlü özet).</li>
 </ul>
 
 
-<h2>3. İşleme Amaçları ve Hukuki Sebep</h2>
+<h2>3. İşleme Amaçları, Hukuki Sebepler ve Toplama Yöntemi</h2>
+<p>Veriler; kayıt ve giriş formları, Google ile giriş, panel ekranları, yüklediğiniz dosyalar ve sitenin teknik kayıtları yoluyla
+  <strong>elektronik ortamda, kısmen otomatik yollarla</strong> toplanır.</p>
+<div class="tablo-kaydir">
+<table>
+  <thead><tr><th>Amaç</th><th>KVKK hukuki sebebi</th><th>GDPR karşılığı</th></tr></thead>
+  <tbody>
+    <tr><td>Üyelik hesabının açılması, giriş, yetkili olduğunuz özellik ve içeriklerin sunulması</td><td>m.5/2-c (sözleşmenin kurulması ve ifası)</td><td>Art. 6(1)(b)</td></tr>
+    <tr><td>Güvenlik: bot koruması, kötüye kullanım tespiti, 2FA, yedekleme</td><td>m.5/2-f (meşru menfaat) ve m.5/2-ç (hukuki yükümlülük)</td><td>Art. 6(1)(f), 6(1)(c)</td></tr>
+    <tr><td>Yasal saklama, resmî mercilerin talepleri, silme işleminin ispatı</td><td>m.5/2-ç ve m.5/2-e</td><td>Art. 6(1)(c)</td></tr>
+    <tr><td>Analitik ve reklam çerezleri, konum eşitleme, bülten</td><td>m.5/1 (açık rıza)</td><td>Art. 6(1)(a)</td></tr>
+  </tbody>
+</table>
+</div>
 <p>
-  Kişisel verileriniz; üyelik hesabınızın açılması, sözleşmenin (üyelik
-  ilişkisinin) kurulması ve ifası, size özel içeriklere erişim
-  sağlanması ve hesap güvenliğinin (şifre sıfırlama, 2FA, IP tabanlı
-  kötüye kullanım tespiti) sağlanması amaçlarıyla, KVKK'nın <strong>5/2-c
-  maddesi ("bir sözleşmenin kurulması veya ifasıyla doğrudan doğruya
-  ilgili olması kaydıyla, sözleşmenin taraflarına ait kişisel verilerin
-  işlenmesinin gerekli olması")</strong> hukuki sebebine dayanılarak
-  işlenir. Bu işleme için ayrıca açık rızanıza ihtiyaç yoktur; kayıt
-  olarak, işbu Aydınlatma Metni'nin size
-  ulaştırıldığı kabul edilir.
-</p>
-<p>
-  <strong>Yurt dışına aktarım işlemi bu genel işleme amacından hukuken
-  ayrıdır</strong> ve yalnızca ayrı bir belge olan <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza Metni</a>'nde açıklanan, ayrıca ve açıkça verdiğiniz rızaya dayanır.
+  Verileriniz satılmaz. Aktarım yalnızca hizmeti sunmak için çalışılan sağlayıcılara (§ 6/A) ve yasal olarak yetkili kamu kurumlarına,
+  talebin hukuka uygunluğu incelendikten sonra yapılır. <strong>Yurt dışına aktarım</strong> genel işleme amaçlarından ayrıdır ve
+  <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza Metni</a>'nde açıklanır. Sitede, hakkınızda hukuki sonuç doğuran
+  otomatik karar verme ya da profil çıkarma yapılmaz.
 </p>
 
 
@@ -152,7 +161,7 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
 <p>
   Bu haklarınızı kullanmak için
   <a href="{{ '/kurumsal/iletisim.html' | relative_url }}">iletişim sayfası</a>
-  üzerinden başvurabilir ya da <strong>Panelim</strong> sayfasındaki
+  üzerinden (adınız, kayıtlı e-postanız ve talebinizi yazarak; kimliğinizin doğrulanması gerekebilir) başvurabilir ya da <strong>Panelim</strong> sayfasındaki
   <strong>"Hesabımı Kalıcı Olarak Sil"</strong> seçeneğiyle hesabınızı ve
   tüm ilişkili verilerinizi doğrudan silebilirsiniz: hesabınız hemen askıya alınır ve 30 gün içinde iptal etmezseniz
   kalıcı olarak silinir (KVKK md. 13). Bu işlem süre sonunda geri alınamaz; profil bilgileriniz ve özel
@@ -176,9 +185,18 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
   <li><strong>Notlar ve dosyalar:</strong> siz sildiğinizde ya da hesabınızı
     sildiğinizde kaldırılır.</li>
   <li><strong>İletişim formu yanıtları:</strong> talebiniz hâlinde silinir.</li>
-  <li><strong>Üçüncü taraf kayıtları</strong> (Google, GitHub, Cloudflare,
-    Umami, Substack): ilgili sağlayıcının kendi saklama politikasına tabidir.</li>
+  <li><strong>Silinen yazı kopyaları:</strong> Site Sahibi kalıcı olarak silene kadar "Silinenler" alanında tutulur; kişisel veriniz için silme
+    talebinde bulunursanız yasal yükümlülükler saklı kalmak üzere bu kopyalar da silinir.</li>
+  <li><strong>Güvenlik ve erişim kayıtları:</strong> {{ site.veri_saklama.guvenlik_log_gun | default: 180 }} gün. <strong>Anonim silme makbuzu:</strong> {{ site.veri_saklama.makbuz_yil | default: 10 }} yıl.</li>
+  <li><strong>Araçlara gönderilen dosya ve bağlantılar:</strong> yalnızca işlem için kullanılır; kalıcı arşiv oluşturulmaz. Siz “arşive kaydet”
+    derseniz dosya kendi alanınızda saklanır.</li>
+  <li><strong>Üçüncü taraf kayıtları:</strong> ilgili sağlayıcının kendi saklama politikasına da tabidir.</li>
 </ul>
+
+
+<h2>6/A. Hizmet Sağlayıcılar ve Yurt Dışına Aktarım</h2>
+{% include hukuki-saglayicilar.html %}
+<p>Sağlayıcı veya sunucu ülkesi değişirse bu tablo güncellenir, metnin sürümü yükseltilir ve üyelerden gerekli onaylar yeniden istenir.</p>
 
 
 <h2>7. Mesajlaşma Modülünün Amacı, Hukuki Sebebi ve Yedekleme</h2>
@@ -244,6 +262,13 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
   <li><strong>Saklama Süresi:</strong> İletişim formu üzerinden gelen mesajlar ve yanıt verileri talebiniz üzerine silinir. Pazarlama/bülten onayınız ise siz izninizi geri çekene kadar saklanır.</li>
 </ul>
 
+<h2 id="yurt-disi-kullanici">8/A. Türkiye Dışındaki Kullanıcılar (AB/AEA, Birleşik Krallık ve diğerleri)</h2>
+<p>GDPR ya da benzeri bir yasanın size uygulandığı durumlarda, § 5'teki haklara ek olarak; verilerinize <strong>erişme</strong>, düzeltme, silme,
+  <strong>işlemeyi kısıtlama</strong>, <strong>veri taşınabilirliği</strong> (Yedekleme &amp; Verilerim’den indirebilirsiniz), meşru menfaate dayalı
+  işlemeye <strong>itiraz etme</strong>, verdiğiniz rızayı her an geri çekme ve yaşadığınız ülkenin veri koruma otoritesine <strong>şikâyet</strong>
+  haklarınız vardır. Başvurular en geç 30 gün içinde yanıtlanır. Verileriniz satılmaz ya da davranışsal reklam için "paylaşılmaz";
+  reklam çerezleri yalnızca onay verirseniz çalışır.</p>
+
 <h2>9. Başvuru Usulü ve Kurul'a Şikâyet</h2>
 <p>
   KVKK m.11 kapsamındaki taleplerinizi
@@ -260,7 +285,8 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
 <h2>Diğer Metinler</h2>
 <p>
   <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza Metni</a> ·
-  <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik Politikası</a> ·
+  <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}">Gizlilik ve Çerez Politikası</a> ·
+  <a href="{{ '/kurumsal/kullanim-kosullari.html' | relative_url }}">Kullanım Koşulları</a> ·
   <a href="{{ '/kurumsal/iletisim.html' | relative_url }}">İletişim</a>
 </p>
 

@@ -43,6 +43,8 @@
  * KURULUM: rehber/11-gundem-360.md ve rehber/04-cloudflare-secretlar.md § 4.14.
  */
 
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const WK_AD = "gundem-360-worker";
 const VARSAYILAN_SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
 const VARSAYILAN_SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
@@ -133,7 +135,7 @@ async function calismaDurumu(env, butce) {
   try {
     const k = new AbortController(), z = setTimeout(() => k.abort(), 1800);
     butce.harca();
-    const r = await fetch(`${sbUrl}/rest/v1/rpc/gundem_calisma_durumu`, { method: "POST", headers: { apikey: anon, Authorization: `Bearer ${anon}`, "Content-Type": "application/json" }, body: "{}", signal: k.signal });
+    const r = await fetch(`${sbUrl}/rest/v1/rpc/gundem_calisma_durumu`, { method: "POST", headers: { apikey: anon, ...sbYetki(anon), "Content-Type": "application/json" }, body: "{}", signal: k.signal });
     clearTimeout(z);
     if (r.ok) {
       const d = await r.json();

@@ -20,6 +20,10 @@ const YAYIN = [
 ];
 const FILTRELER = [["bekleyen", "Bekleyenler", (d) => d === "bekliyor" || d === "adina_onay"], ["duzeltme", "Düzeltme istenenler", (d) => d === "duzeltme_istendi"], ["onayli", "Onaylananlar", (d) => d === "onaylandi"], ["iptal", "İptaller", (d) => d === "iptal"], ["hepsi", "Hepsi", () => true]];
 
+const HEDEFLER = [["bekleyen", "⏳ Bekleyenlere"], ["duzeltme", "🛠 Düzeltme istenenlere"], ["iptal", "⛔ İptallere"], ["taslak", "📝 Yalnızca taslaklara"]];
+/* Türkçe + İngilizce uyumlu arama: büyük/küçük harf ve aksan farkı gözetmez (İ/I/ı/i, ş/s, ğ/g…). */
+const katla = (m) => String(m || "").toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+
 function el(t, c, m) { const e = document.createElement(t); if (c) e.className = c; if (m != null) e.textContent = m; return e; }
 function dg(m, c, f, oz = {}) { const b = el("button", `ok-btn ${c || ""}`.trim(), m); b.type = "button"; for (const [k, v] of Object.entries(oz)) b.setAttribute(k, v); if (f) b.addEventListener("click", f); return b; }
 const tarih = (t) => { try { return new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Istanbul" }).format(new Date(t)); } catch { return ""; } };
@@ -35,36 +39,62 @@ async function kur() {
     setTimeout(() => document.dispatchEvent(new CustomEvent("gy:bekleyen-eylem")), 50); };
   const mesaj = el("p", "ok-mesaj"); mesaj.setAttribute("role", "status"); mesaj.setAttribute("aria-live", "polite");
   const bildir = (m, h = false) => { mesaj.textContent = m || ""; mesaj.classList.toggle("ok-hata", !!h); };
-  const alan = el("div", "ok-liste"), cubuk = el("div", "ok-filtre"), gonderKutu = el("div", "ok-gonder");
+  const alan = el("div", "ok-liste"), cubuk = el("div", "ok-filtre"), gonderKutu = el("details", "ok-gonder");
+
+  /* Arama + tür + yıl süzgeci: bütün sekmelerde aynı, sekme değişince korunur. */
+  const araKutu = el("input", "search-box"); araKutu.type = "search"; araKutu.placeholder = "Başlık ya da yazar ara…"; araKutu.setAttribute("aria-label", "Başlık ya da yazar ara");
+  const turSec = el("select", "tur-select"); turSec.setAttribute("aria-label", "Türe göre süz");
+  [["", "Tüm türler"], ...Object.entries(TUR)].forEach(([v, ad]) => { const o = el("option", null, ad); o.value = v; turSec.append(o); });
+  const yilSec = el("select", "tur-select"); yilSec.setAttribute("aria-label", "Yıla göre süz");
+  const sayac = el("p", "ok-soluk ok-sayac"); sayac.setAttribute("role", "status");
+  const suzgec = el("div", "filter-row ok-suzgec"); suzgec.append(araKutu, turSec, yilSec);
+  [araKutu, turSec, yilSec].forEach((e) => e.addEventListener(e === araKutu ? "input" : "change", () => ciz()));
+  const zaman = (x) => x.guncelleme || x.silindi_at;
+  function uyar(x) {
+    const q = katla(araKutu.value).trim();
+    if (q && !q.split(/\s+/).every((p) => katla(`${x.baslik || "(başlıksız)"} ${x.yazar_adi || ""}`).includes(p))) return false;
+    if (turSec.value && x.tur !== turSec.value) return false;
+    return !yilSec.value || String(zaman(x) || "").startsWith(yilSec.value);
+  }
+  const suzuluyor = () => !!(araKutu.value.trim() || turSec.value || yilSec.value);
+  function yillariKur() {
+    const onceki = yilSec.value, yillar = [...new Set([...liste, ...silinenler].map((x) => String(zaman(x) || "").slice(0, 4)).filter(Boolean))].sort().reverse();
+    yilSec.replaceChildren(...[["", "Tüm yıllar"], ...yillar.map((y) => [y, y])].map(([v, ad]) => { const o = el("option", null, ad); o.value = v; return o; }));
+    yilSec.value = yillar.includes(onceki) ? onceki : "";
+  }
 
   async function yukle() {
     const { data, error } = await supabase.rpc("yazi_inceleme_listele");
     if (error) { bildir(/yazi_inceleme_listele/.test(error.message) ? "Onay Kutusu için veritabanı güncellemesi (0133) gerekli." : error.message, true); liste = []; } else liste = data || [];
-    await gonderSecenekleri(); if (copYetkili) await copOku(); ciz();
+    await gonderSecenekleri(); if (copYetkili) await copOku(); yillariKur(); ciz();
   }
   /* kendi taslaklarımdan onaya gönder */
   async function gonderSecenekleri() {
     gonderKutu.replaceChildren();
     const { data } = await supabase.from("taslak_icerikler").select("id,baslik,tur").eq("created_by", uid).order("updated_at", { ascending: false }).limit(100);
     const var_ = new Set(liste.map((x) => x.taslak_id)), adaylar = (data || []).filter((t) => !var_.has(t.id));
+    gonderKutu.dataset.bos = adaylar.length ? "" : "1";
     if (!adaylar.length) return;
+    adaylar.sort((a, b) => String(a.baslik || "").localeCompare(String(b.baslik || ""), "tr", { sensitivity: "base", numeric: true }));
     const sec = el("select", "ok-girdi"); sec.setAttribute("aria-label", "Onaya gönderilecek taslak");
-    const o0 = el("option", null, "📤 Onaya göndermek için kendi taslaklarımdan seç…"); o0.value = ""; sec.append(o0);
+    const o0 = el("option", null, "Taslak seç…"); o0.value = ""; sec.append(o0);
     adaylar.forEach((t) => { const o = el("option", null, `${t.baslik || "(başlıksız)"} · ${TUR[t.tur] || t.tur}`); o.value = t.id; sec.append(o); });
     const git = dg("Onaya gönder", "ok-birincil", async () => { if (!sec.value) return; const { error } = await supabase.rpc("yazi_onaya_gonder", { p_taslak_id: sec.value }); if (error) bildir(trHata(error), true); else { bildir("✔ Onaya gönderildi."); await yukle(); } });
-    gonderKutu.append(sec, git);
+    const satir = el("div", "ok-gonder-satir"); satir.append(sec, git);
+    gonderKutu.append(el("summary", null, `📤 Kendi taslaklarımdan onaya gönder (${adaylar.length})`), satir);
   }
 
   function ciz() {
     const sekme = (id, ad, n) => { const b = dg(`${ad} (${n})`, "ok-sekme", () => { if (filtre !== id) bildir(""); filtre = id; ciz(); }); b.setAttribute("aria-pressed", String(filtre === id)); return b; };
     cubuk.replaceChildren(...FILTRELER.flatMap(([id, ad, f]) => {
-      const b = sekme(id, ad, liste.filter((x) => f(x.durum)).length);
-      return id === "iptal" && copYetkili ? [b, sekme("silinen", "🗑 Silinenler", silinenler.length)] : [b];
+      const b = sekme(id, ad, liste.filter((x) => f(x.durum) && uyar(x)).length);
+      return id === "iptal" && copYetkili ? [b, sekme("silinen", "🗑 Silinenler", silinenler.filter((x) => x.neden !== "yedek" && uyar(x)).length)] : [b];
     }));
-    gonderKutu.hidden = filtre === "silinen";
+    gonderKutu.hidden = filtre === "silinen" || gonderKutu.dataset.bos === "1";
     if (filtre === "silinen") { alan.replaceChildren(...copGorunumu()); return; }
-    const f = FILTRELER.find(([id]) => id === filtre)[2], goster = liste.filter((x) => f(x.durum));
-    alan.replaceChildren(...(goster.length ? goster.map(kart) : [el("p", "ok-soluk", filtre === "bekleyen" ? "Onay bekleyen yazı yok. 🎉" : "Bu filtrede yazı yok.")]));
+    const f = FILTRELER.find(([id]) => id === filtre)[2], tumu = liste.filter((x) => f(x.durum)), goster = tumu.filter(uyar);
+    sayac.textContent = suzuluyor() ? `${goster.length} / ${tumu.length} yazı gösteriliyor` : "";
+    alan.replaceChildren(...(goster.length ? goster.map(kart) : [el("p", "ok-soluk", suzuluyor() && tumu.length ? "Aramayla eşleşen yazı yok." : filtre === "bekleyen" ? "Onay bekleyen yazı yok. 🎉" : "Bu filtrede yazı yok.")]));
   }
 
   function kart(x) {
@@ -145,59 +175,100 @@ async function kur() {
     return d;
   }
 
-  /* Silinenler (migration 0205): yalnızca yönetici ve Site Sahibi görür (RLS). İptaller'in yanında ayrı bir sekmedir. */
-  let silinenler = [], copHata = "", copYetkili = false;
+  /* Silinenler (migration 0205/0208): yönetici ve Site Sahibi görür ve geri yükler; KALICI silme yalnızca Site Sahibi'ndedir (veritabanında zorunlu). */
+  let silinenler = [], copHata = "", copYetkili = false, yedekGoster = false;
   async function copOku() {
-    const { data, error } = await supabase.from("silinen_icerikler").select("id,baslik,tur,silindi_at").order("silindi_at", { ascending: false }).limit(500);
+    const oku = (sutun) => supabase.from("silinen_icerikler").select(sutun).order("silindi_at", { ascending: false }).limit(1000);
+    let { data, error } = await oku("id,baslik,tur,silindi_at,neden");
+    if (error && /neden/.test(error.message)) ({ data, error } = await oku("id,baslik,tur,silindi_at"));
     silinenler = data || [];
     copHata = !error ? "" : /silinen_icerikler/.test(error.message) ? "Silinenler için 0205 numaralı veritabanı dosyasını çalıştır." : trHata(error, "Silinenler okunamadı.");
   }
-  async function copYenile() { await copOku(); ciz(); }
-  async function geriYukle(k) {
+  async function copYenile() { await copOku(); yillariKur(); ciz(); }
+  function geriHatasi(h) {
+    return h.code === "428C9" || /arama_metni|non-DEFAULT/i.test(h.message) ? "Geri yüklemek için 0208 numaralı veritabanı dosyasını Supabase'te çalıştır."
+      : h.code === "23505" ? "Aynı kayıt (ya da aynı adresli bir yazı) zaten var."
+      : h.code === "P0001" || h.code === "42501" ? h.message : trHata(h, "Geri yüklenemedi.");
+  }
+  async function geriYukle(kayitlar, hedef) {
+    if (!kayitlar.length) { bildir("Önce kayıt seç.", true); return; }
     bildir("Geri yükleniyor…");
-    const r = await supabase.rpc("silinen_geri_yukle", { p_id: k.id });
-    if (r.error) {
-      bildir(r.error.code === "428C9" || /arama_metni|non-DEFAULT/i.test(r.error.message) ? "Geri yüklemek için 0207 numaralı veritabanı dosyasını Supabase'te çalıştır."
-        : r.error.code === "23505" ? "Aynı kayıt (ya da aynı adresli bir yazı) zaten var."
-        : r.error.code === "P0001" || r.error.code === "42501" ? r.error.message : trHata(r.error, "Geri yüklenemedi."), true);
-      return;
+    let tamam = 0, hata = "", eskiSistem = false;
+    for (const k of kayitlar) {
+      let r = await supabase.rpc("silinen_geri_yukle", { p_id: k.id, p_hedef: hedef });
+      if (r.error?.code === "PGRST202") { // 0208 henüz çalıştırılmamış: geri yükle, sonra istenirse onaya gönder
+        eskiSistem = true;
+        r = await supabase.rpc("silinen_geri_yukle", { p_id: k.id });
+      }
+      if (r.error) hata = geriHatasi(r.error); else tamam++;
     }
-    bildir(`✔ “${k.baslik || "taslak"}” taslaklara geri yüklendi.`); await copOku(); await yukle();
+    const yer = HEDEFLER.find(([id]) => id === hedef)[1].replace(/^\S+ /, "");
+    await copOku(); await yukle();
+    if (hata) bildir(`${tamam ? `${tamam} kayıt geri yüklendi; ` : ""}${hata}`, true);
+    else bildir(eskiSistem ? `✔ ${tamam} kayıt taslaklara geri yüklendi. Hedef seçimi için 0208 numaralı veritabanı dosyasını çalıştır.` : `✔ ${tamam} kayıt geri yüklendi: ${yer.toLocaleLowerCase("tr-TR")}.`);
+  }
+  /* "Nereye?" — tıklanan yerin altında hedef düğmeleri açılır. */
+  function hedefSor(yuva, kayitlar) {
+    if (!kayitlar().length) { bildir("Önce kayıt seç.", true); return; }
+    if (yuva.firstChild) { yuva.replaceChildren(); return; }
+    yuva.append(el("span", "ok-etiket", "Nereye geri yüklensin?"), ...HEDEFLER.map(([id, ad]) => dg(ad, `ok-kucuk${id === "bekleyen" ? " ok-birincil" : ""}`, () => { yuva.replaceChildren(); geriYukle(kayitlar(), id); })), dg("Vazgeç", "ok-kucuk", () => yuva.replaceChildren()));
+    yuva.querySelector("button").focus();
   }
   async function kalici(idler) {
+    if (!sahip) { bildir("Kalıcı silme yalnızca Site Sahibi'ne açıktır.", true); return; }
     if (!idler.length) { bildir("Önce kayıt seç.", true); return; }
     if (!window.confirm(`${idler.length} kayıt veritabanından KALICI olarak silinecek. Geri getirilemez. Emin misin?`)) return;
-    const { error, data } = await supabase.from("silinen_icerikler").delete().in("id", idler).select("id");
-    if (error || !data?.length) bildir(error ? trHata(error) : "Silinemedi: yetkin yok.", true); else bildir(`${data.length} kayıt kalıcı olarak silindi.`);
+    let adet = 0, hata = null;
+    for (let i = 0; i < idler.length; i += 100) { // uzun istek adresi oluşmasın
+      const { error, data } = await supabase.from("silinen_icerikler").delete().in("id", idler.slice(i, i + 100)).select("id");
+      if (error) hata = error; else adet += data?.length || 0;
+    }
+    if (hata || !adet) bildir(hata ? trHata(hata) : "Silinemedi: yetkin yok.", true); else bildir(`${adet} kayıt kalıcı olarak silindi.`);
     await copYenile();
   }
   function copGorunumu() {
+    sayac.textContent = "";
     if (copHata) return [el("p", "ok-soluk", copHata)];
-    if (!silinenler.length) return [el("p", "ok-soluk", "Silinenler boş.")];
+    const yedekSayisi = silinenler.filter((k) => k.neden === "yedek").length;
+    const grup = silinenler.filter((k) => (k.neden === "yedek") === yedekGoster), goster = grup.filter(uyar);
+    if (suzuluyor()) sayac.textContent = `${goster.length} / ${grup.length} kayıt gösteriliyor`;
+    const gecis = el("div", "ok-filtre");
+    [[false, `Silinenler (${silinenler.length - yedekSayisi})`], [true, `Taşınan taslak kopyaları (${yedekSayisi})`]].forEach(([deger, ad]) => {
+      const b = dg(ad, "ok-sekme ok-kucuk", () => { yedekGoster = deger; ciz(); }); b.setAttribute("aria-pressed", String(yedekGoster === deger)); gecis.append(b);
+    });
+    const bas = yedekSayisi ? [gecis] : [];
+    if (yedekGoster && yedekSayisi) bas.push(el("p", "ok-soluk", "Yayına taşınırken ya da başka yoldan kaldırılan taslakların otomatik yedekleridir; yazının kendisi genellikle hâlâ yayındadır."));
+    else yedekGoster = false;
+    if (!goster.length) return [...bas, el("p", "ok-soluk", suzuluyor() && grup.length ? "Aramayla eşleşen kayıt yok." : "Burada kayıt yok.")];
     const tumu = el("input"); tumu.type = "checkbox";
-    const tumuEt = el("label", "ok-cop-ad"); tumuEt.append(tumu, el("span", null, "Tümünü seç"));
-    const kutular = [], satirlar = el("div", "ok-cop-liste");
-    const secililer = () => kutular.filter((i) => i.checked).map((i) => i.value);
-    const secSil = dg("Seçilenleri kalıcı sil", "ok-kucuk ok-tehlike", () => kalici(secililer()));
-    const esitle = () => { const n = secililer().length; secSil.disabled = !n; secSil.textContent = n ? `Seçilenleri kalıcı sil (${n})` : "Seçilenleri kalıcı sil"; tumu.checked = n === kutular.length; tumu.indeterminate = n > 0 && n < kutular.length; };
+    const tumuEt = el("label", "ok-cop-ad"); tumuEt.append(tumu, el("span", null, suzuluyor() ? "Listelenenlerin tümünü seç" : "Tümünü seç"));
+    const kutular = [], satirlar = el("div", "ok-cop-liste"), topluYuva = el("div", "ok-hedef");
+    const secililer = () => goster.filter((_, i) => kutular[i].checked);
+    const secGeri = dg("↩ Seçilenleri geri yükle", "ok-kucuk", () => hedefSor(topluYuva, secililer));
+    const secSil = sahip ? dg("Seçilenleri kalıcı sil", "ok-kucuk ok-tehlike", () => kalici(secililer().map((k) => k.id))) : null;
+    const esitle = () => { const n = secililer().length; secGeri.disabled = !n; if (secSil) { secSil.disabled = !n; secSil.textContent = n ? `Seçilenleri kalıcı sil (${n})` : "Seçilenleri kalıcı sil"; } if (!n) topluYuva.replaceChildren(); tumu.checked = n === kutular.length; tumu.indeterminate = n > 0 && n < kutular.length; };
     tumu.addEventListener("change", () => { kutular.forEach((i) => (i.checked = tumu.checked)); esitle(); });
-    for (const k of silinenler) {
-      const kutu = el("input"); kutu.type = "checkbox"; kutu.value = k.id; kutu.addEventListener("change", esitle); kutular.push(kutu);
-      const yazi = el("span", "ok-cop-yazi"); yazi.append(el("strong", "ok-baslik", k.baslik || "(başlıksız)"), el("span", "ok-meta", `${TUR[k.tur] || k.tur || ""} · silindi: ${tarih(k.silindi_at)}`));
+    for (const k of goster) {
+      const kutu = el("input"); kutu.type = "checkbox"; kutu.addEventListener("change", esitle); kutular.push(kutu);
+      const yazi = el("span", "ok-cop-yazi"); yazi.append(el("strong", "ok-baslik", k.baslik || "(başlıksız)"), el("span", "ok-meta", `${TUR[k.tur] || k.tur || ""} · ${k.neden === "yedek" ? "kaldırıldı" : "silindi"}: ${tarih(k.silindi_at)}`));
       const etiket = el("label", "ok-cop-ad"); etiket.append(kutu, yazi);
-      const dugmeler = el("div", "ok-eylem"); dugmeler.append(dg("↩ Geri yükle", "ok-kucuk", () => geriYukle(k)), dg("Kalıcı sil", "ok-kucuk ok-tehlike", () => kalici([k.id])));
-      const satir = el("div", "ok-cop-satir"); satir.append(etiket, dugmeler); satirlar.append(satir);
+      const yuva = el("div", "ok-hedef");
+      const dugmeler = el("div", "ok-eylem"); dugmeler.append(dg("↩ Geri yükle", "ok-kucuk", () => hedefSor(yuva, () => [k])));
+      if (sahip) dugmeler.append(dg("Kalıcı sil", "ok-kucuk ok-tehlike", () => kalici([k.id])));
+      const satir = el("div", "ok-cop-satir"); satir.append(etiket, dugmeler, yuva); satirlar.append(satir);
     }
     const toplu = el("div", "ok-cop-toplu");
-    toplu.append(tumuEt, secSil, dg("Tümünü kalıcı sil", "ok-kucuk ok-tehlike", () => kalici(silinenler.map((k) => k.id))));
+    toplu.append(tumuEt, secGeri);
+    if (sahip) toplu.append(secSil, dg("Listelenenleri kalıcı sil", "ok-kucuk ok-tehlike", () => kalici(goster.map((k) => k.id))));
     esitle();
-    const kutu = el("div", "ok-kart ok-cop"); kutu.append(toplu, satirlar);
-    return [kutu];
+    const kap = el("div", "ok-kart ok-cop"); kap.append(toplu, topluYuva, satirlar);
+    if (!sahip) kap.append(el("p", "ok-soluk", "Buradaki kayıtları yalnızca Site Sahibi kalıcı olarak silebilir."));
+    return [...bas, kap];
   }
 
   try { copYetkili = (await supabase.rpc("is_admin_or_owner_gorebilir")).data === true; } catch { copYetkili = false; }
   kok.classList.add("ok-kok");
-  kok.replaceChildren(el("p", "ok-soluk", "Onaya gönderilen taslaklar burada incelenir. Yetkili: onaylar, düzeltme ister (not yazar) ya da iptal eder. Yazar: düzeltme notlarını görür, yazıyı düzenleyip yeniden gönderir. Site Sahibi onaylanan ya da bekleyen yazıyı “Yayın seçenekleri” ile buradan yayınlayabilir."), gonderKutu, cubuk, mesaj, alan);
+  kok.replaceChildren(el("p", "ok-soluk", "Onaya gönderilen taslaklar burada incelenir. Yetkili: onaylar, düzeltme ister (not yazar) ya da iptal eder. Yazar: düzeltme notlarını görür, yazıyı düzenleyip yeniden gönderir. Site Sahibi onaylanan ya da bekleyen yazıyı “Yayın seçenekleri” ile buradan yayınlayabilir."), gonderKutu, cubuk, suzgec, sayac, mesaj, alan);
   await yukle();
 }
 kur().catch((h) => { console.error("onay-kutusu.js:", h); if (kok) kok.replaceChildren(el("p", "auth-message error", `Onay Kutusu yüklenemedi: ${trHata(h)}`)); });

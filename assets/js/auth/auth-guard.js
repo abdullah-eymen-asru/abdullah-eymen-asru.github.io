@@ -474,7 +474,8 @@ function onayYenilemeModaliniGosterVeBekle(profile, surumler, durum) {
       etiket.className = "kvkk-modal-riza-satir";
       etiket.htmlFor = "kvkk-modal-riza-kutu";
       const aciklama = document.createElement("span");
-      aciklama.textContent = "Kişisel verilerimin üyelik işlemlerinin yürütülmesi amacıyla yurt dışında (Almanya/Frankfurt) bulunan güvenli Supabase sunucularına aktarılmasına açık rıza veriyorum.";
+      const konum = document.querySelector('meta[name="aea-aktarim-konum"]')?.content;
+      aciklama.textContent = `Açık Rıza Metni'ndeki riskler hakkında bilgilendirildim; kişisel verilerimin üyelik işlemleri için Türkiye dışındaki sunuculara${konum ? ` (veritabanı: ${konum})` : ""} aktarılmasına açık rıza veriyorum.`;
       etiket.append(rizaKutusu, aciklama);
       const not = document.createElement("p");
       not.className = "kvkk-modal-altyazi";

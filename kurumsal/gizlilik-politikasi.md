@@ -1,11 +1,11 @@
 ---
 layout: default
-title: Gizlilik Politikası
+title: Gizlilik ve Çerez Politikası
 permalink: "/kurumsal/gizlilik-politikasi.html"
 ---
 
-<h1>Gizlilik Politikası</h1>
-<p class="meta">Son güncelleme: Kasım 2026</p>
+<h1>Gizlilik ve Çerez Politikası</h1>
+<p class="meta">Son güncelleme: {{ site.data.hukuki.guncelleme }}</p>
 
 <div class="project-body">
 <p>
@@ -17,6 +17,9 @@ permalink: "/kurumsal/gizlilik-politikasi.html"
 </p>
 
 <h2>1. Diğer Veri Toplama Araçları</h2>
+<p>
+  Analytics ve AdSense onayı, bu sağlayıcıların yurt dışındaki sunucularına veri aktarılmasını da kapsar; onay vermeden hiçbiri çalışmaz.
+</p>
 <p>
   <strong>Umami (çerezsiz istatistik):</strong> Bu site, ziyaretçi
   sayılarını ve hangi sayfaların okunduğunu anlamak için
@@ -190,23 +193,9 @@ permalink: "/kurumsal/gizlilik-politikasi.html"
 
 
 <h2>5. Altyapı ve Hizmet Sağlayıcılar</h2>
-<p>
-  Bu sitenin çalışması için aşağıdaki bağımsız üçüncü taraf hizmet
-  sağlayıcılardan yararlanılır. Her biri kendi gizlilik politikasına tabidir:
-</p>
+{% include hukuki-saglayicilar.html %}
+<p>Özelliklere göre ayrıntılar:</p>
 <ul>
-  <li><strong>Supabase</strong> — üyelik, kimlik doğrulama ve veritabanı
-    (bkz. <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}">Açık Rıza Metni</a>).</li>
-  <li><strong>Cloudflare</strong> — siteyi barındırma (Cloudflare Pages),
-    sunucu tarafı işlemler (Cloudflare Workers), dosya depolama
-    (Cloudflare R2) ve giriş/kayıt formlarının bot korumasını sağlayan
-    <strong>Cloudflare Turnstile</strong> (bkz. § 3). Cloudflare, sayfayı sunarken ve doğrulama
-    yaparken teknik gereklilik olarak IP adresi gibi bağlantı bilgilerini işleyebilir.</li>
-  <li><strong>GitHub</strong> — sitenin kaynak deposu, yedek barındırma
-    (GitHub Pages). Yorumlar GitHub'da değil, bu sitenin kendi veritabanında tutulur.</li>
-  <li><strong>Google</strong> — Google Analytics, Google AdSense ve Google
-    Forms (bkz. § 1 ve § 4).</li>
-  <li><strong>Umami Cloud</strong> — çerezsiz istatistik (bkz. § 1).</li>
   <li><strong>Akademik okuyucu eklentileri</strong> — Varsayılan eklentiler (cihaz içi çeviri, metin bilgisi, temiz kopyalama, DOI bulma) tamamen tarayıcınızda çalışır;
     seçili metin sitemizden hiçbir üçüncü tarafa gönderilmez. “Dış site” eklentileri (Google Çeviri, DeepL, Google Akademik, Semantic Scholar, Vikipedi/Vikisözlük)
     yalnızca siz tıkladığınızda seçili metinle yeni bir sekmede ilgili siteyi açar; metni o sitede siz göndermiş olursunuz ve varsayılan olarak kapalıdır.
@@ -234,7 +223,20 @@ permalink: "/kurumsal/gizlilik-politikasi.html"
 </p>
 
 
-<h2>6. Politika Değişiklikleri</h2>
+<h2 id="araclar">6. Araçlar, Yapay Zekâ ve Yüklediğiniz İçerik</h2>
+<ul>
+  <li><strong>Cihazınızda çalışanlar:</strong> dönüştürücü ve editör, belge tarayıcı/birleştirici, metadata temizleyici, ses/video dönüştürme ve cihaz içi
+    yazıya dökme dosyanızı sunucuya göndermez.</li>
+  <li><strong>Sunucuda çalışanlar:</strong> Office belgelerini PDF'e çevirme, medya indirme (Cobalt, yt-dlp) ve bulutta yazıya dökme için dosyanız ya da
+    bağlantınız ilgili sağlayıcıya gönderilir. Başkasına ait, gizli ya da özel nitelikli kişisel veri içeren dosyaları bu araçlara göndermeyin.</li>
+  <li><strong>Yapay zekâ:</strong> çıktılar hatalı olabilir; önemli bilgileri doğrulayın. Sağlayıcının kendi kullanım ve saklama kuralları da geçerlidir.</li>
+  <li><strong>İstek sınırları:</strong> kötüye kullanımı önlemek için kullanım sayacı ve kısaltılmış/özetlenmiş IP tutulabilir.</li>
+</ul>
+
+<h2>7. Çocukların Gizliliği</h2>
+<p>Üyelik 18 yaş ve üzeri içindir; bilerek 18 yaşından küçüklerden üyelik verisi toplanmaz.</p>
+
+<h2>8. Politika Değişiklikleri</h2>
 <p>
   Bu metin güncellendiğinde sayfanın üstündeki tarih değişir. KVKK Aydınlatma Metni ve Açık Rıza Metni ayrı ayrı
   sürümlenir; hangi sürüme ne zaman onay verdiğiniz kayıt altına alınır ve Panelim sayfasında görülebilir.

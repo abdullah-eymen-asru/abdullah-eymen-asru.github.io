@@ -323,3 +323,13 @@
 .davet-liste li { padding: 8px 0; border-bottom: 1px solid var(--border, rgba(127,127,127,.2)); overflow-wrap: anywhere; font-size: .92rem; }
 .davet-liste li:last-child { border-bottom: none; }
 .davet-durum-rozet { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .75rem; border: 1px solid currentColor; margin-left: 6px; }
+
+/* ---- Günlük üye alımı kartı ---- */
+.uya-sinir { margin-bottom: 20px; max-width: 560px; }
+.uya-sinir-ozet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 14px; }
+.uya-sinir-sayi { font-size: 1.8rem; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.uya-sinir-uyari { padding: 10px 12px; border: 1px solid var(--danger, #c0392b); border-radius: var(--radius-md, 12px); font-size: 0.9rem; }
+.uya-sinir-alan { margin-top: 14px; }
+.uya-sinir-alan input { max-width: 180px; }
+.uya-sinir-alan input:disabled { opacity: 0.5; }
+.uya-sinir-not { font-size: 0.82rem; margin: 12px 0 0; }

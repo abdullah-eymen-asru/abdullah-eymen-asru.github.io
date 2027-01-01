@@ -9,12 +9,15 @@
 | **2) `notlar`** | Notlarım, klasörler, not kasası, not eki kayıtları | `veri-api-worker` | `NOTLAR_DB` |
 | | | `r2-not-ek-worker` | `NOTLAR_DB` |
 | | | `sistem-yedek-worker` | `NOTLAR_DB` |
-| **3) `icerik`** | HavaStil konumları ve tercihleri, yapay zekâ anahtar kasası | `veri-api-worker` | `ICERIK_DB` |
+| **3) `icerik`** | HavaStil konumları ve tercihleri, yapay zekâ anahtar kasası, Gündem 360 kullanıcı verisi, Akademik Kütüphane, Profil sayfası ve CV ayarı, paylaşım bağlantıları | `veri-api-worker` | `ICERIK_DB` |
+| | | `r2-arsiv-worker` | `ICERIK_DB` |
+| | | `akademik-kutuphane-worker` | `ICERIK_DB` |
+| | | `sistem-yedek-worker` | `ICERIK_DB` |
 
 - **Veritabanı adı** D1'i oluştururken yazdığın addır. **Bağlantı adı** Worker'a bağlarken yazdığın addır; kod yalnızca bu adı görür, birebir aynı yazılmalı.
 - `veri-api-worker` **iki** bağlantı ister: `ICERIK_DB` → `icerik`, `NOTLAR_DB` → `notlar`. Karıştırırsan veriler yanlış veritabanına yazılır.
 
-**Henüz D1'de olmayanlar (Supabase'te çalışmaya devam ediyor):** Akademik Kütüphane, Profil Belgeler & Bağlantılar, Gündem 360, medya araçlarının site anahtarı/adres ayarları, R2 arşiv kayıtları, taslaklar ve özel içerikler.
+**Bilerek Supabase'te kalanlar:** taslaklar, özel içerikler (ve okuma yetkileri), R2 arşiv dosya kayıtları, site geneli ayarlar ile medya araçlarının anahtar/adres ayarları. Bunların yetki kontrolleri Supabase'teki SQL kurallarına bağlıdır. Hesaplar, roller ve oturumlar da Supabase'tedir.
 
 ## 2. Bir D1 veritabanı nasıl oluşturulur ve bağlanır?
 
@@ -59,9 +62,11 @@ Her üyenin eski kayıtları D1'e **ilk erişiminde bir kez** kendiliğinden kop
 1. Panel › Sistem Durumu › **D1 Veritabanı**.
 2. **Notlarım** kartında `1) Kopyala` → `2) Doğrula`. Notlarını ve eklerini açıp kontrol et.
 3. Sorun yoksa `3) Supabase kopyalarını sil`.
-4. Aynısını **HavaStil ve anahtar kasası** kartında yap.
+4. Aynısını **HavaStil, anahtar kasası, Gündem 360** kartında yap.
 
 `3)` yalnızca o anda D1'de olduğu doğrulanan satırları siler; tabloların kendisini silmez (Supabase'teki SQL işlevleri onlara bağlı). Elle SQL çalıştırman gerekmez.
+
+**Gündem 360 D1'e geçerken (bu paket):** yeni bağlantı gerekmez; `icerik` veritabanı zaten `ICERIK_DB` olarak bağlı. Sıra: tam yedek → `veri-api-worker`'ın yeni kodunu yayımla → site dosyalarını yükle → istersen yukarıdaki `1) 2) 3)` adımları. Kota ve erişim kuralları Supabase'te kalır.
 
 ## 6. Üye adları
 
@@ -105,3 +110,35 @@ npx wrangler d1 execute izleme-okuma-db --remote --file=veri.sql
 Panel › Yorumlarım › **Yorum yönetimi**: acil koruma (yalnızca Site Sahibi), sayfayı yoruma kapatma/açma, üyeyi 1/7/30 gün ya da süresiz engelleme, gizli/görünen süzgeci. Blog, akademik ve Listelerim yorumları ayrı ayrı Panel › Yetki Ayarları › Özellikler › "Yorum ayarları"ndan açılıp kapatılır.
 
 **Açıklama ve yazı biçimi:** `## Başlık`, `**kalın**`, `*italik*`, `- liste`, `1. liste`, `> alıntı`, tablo, `[metin](https://…)`, dipnot; boş satır yeni paragraftır. Editördeki araç çubuğu bunları senin yerine ekler.
+
+## 6. Akademik Kütüphane'yi D1'e geçirme
+
+Sırayı bozma:
+
+1. Panel › Yedekleme & Verilerim › **tam yedek** al.
+2. Supabase SQL Editor'da `supabase/toplu/0207_den_guncele.sql` dosyasının tamamını çalıştır (içinde `0215`–`0218` de var).
+3. `akademik-kutuphane-worker`: `ICERIK_DB` bağlantısını ve `SUPABASE_SERVICE_ROLE_KEY` secret'ını ekle, yeni kodu yayımla.
+4. `sistem-yedek-worker`: `ICERIK_DB` bağlantısını ekle, yeni kodu yayımla. `veri-api-worker`'ın yeni kodunu da yayımla.
+5. `delete-account` Edge Function'ını yeniden yayımla (hesap silinince D1'deki kütüphane kayıtları da silinsin).
+6. Site dosyalarını GitHub'a yükle.
+7. Kütüphaneyi aç. Eski kayıtlar ilk açılışta kendiliğinden kopyalanır. Kaynaklarını, notlarını ve klasörlerini kontrol et.
+
+Supabase'teki eski kütüphane kayıtları **silinmez**; yedek olarak kalır. Geçişten sonra yapılan değişiklikler yalnızca D1'e yazılır.
+
+## 7. Profil sayfası ve CV'yi D1'e geçirme
+
+Kütüphane adımlarıyla birlikte, aynı seferde yapılır:
+
+1. `veri-api-worker`'ın yeni kodunu yayımla (bağlantıları zaten var).
+2. `r2-arsiv-worker`: Settings → Bindings → D1 database → *Variable name:* `ICERIK_DB` → `icerik`; yeni kodu yayımla. **Bağlantısız bırakma:** profil belgeleri ve CV ziyaretçiye açılmaz.
+3. Site dosyalarını yükle.
+4. Sitede Profil sayfasını bir kez aç. Eski kayıtlar bu ilk açılışta kendiliğinden kopyalanır.
+5. Panelden Profil ve CV ayarlarını kontrol et; bir belgeyi gizleyip gizli pencerede görünmediğine bak.
+
+`0217`, Supabase'teki üç profil tablosunu siteye kapatır (silmez); kopyalama bundan etkilenmez. SQL'i çalıştırdıktan sonra Worker'ları bekletme: arada profil sayfası ve CV açılmayabilir. Profil yedeği artık yalnız **Profil** bileşeniyle alınır.
+
+## 8. Paylaşım bağlantıları (R2 arşiv)
+
+7. bölümdeki `r2-arsiv-worker` adımı yeterli (`ICERIK_DB` + yeni kod). Eski bağlantılar ilk kullanımda kendiliğinden kopyalanır, adresleri **değişmez**.
+Yükledikten sonra: Panel › Dosyalar › Bağlantılar'da eski bağlantılarını gör, birini aç, birini iptal edip açılmadığını kontrol et. `0218` Supabase'teki bağlantı tablolarını siteye kapatır (silmez).
+

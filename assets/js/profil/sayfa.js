@@ -1,6 +1,6 @@
 /*
  * assets/js/profil/sayfa.js — /icerik/profil.html (herkese açık Profil sayfası).
- * VERİ (0194): tamamı Supabase'ten (profil_ayar + profil_kayitlari, RLS) dinamik çekilir; GitHub'a/Jekyll verisine bağlı DEĞİL. Anon yalnızca "sayfa açık + bölüm açık +
+ * VERİ: tamamı Cloudflare D1'den (core/profil-api.js) dinamik çekilir; GitHub'a/Jekyll verisine bağlı DEĞİL. Anon yalnızca "sayfa açık + bölüm açık +
  * kayıt herkese açık" olanı görür; yetkili oturum gizlileri de 🔒 rozetiyle görür. Sayfa KAPALIysa ziyaretçi hiçbir veri almaz ve ana sayfaya yönlendirilir (sayfa noindex,nofollow).
  * CSP: innerHTML yok, satır içi stil/olay yok.
  */
@@ -11,17 +11,11 @@ const kok = document.getElementById("profil-uygulama");
 let AYAR = { ...VARSAYILAN_AYAR, sayfa_acik: false };
 const hashBolum = () => (location.hash || "").replace("#", "");
 
-/** Supabase'ten (anon: yalnızca herkese açık + sayfa/bölüm/klasör açık olanlar; yetkili oturum: hepsi) ayar + kayıtlar. Hiçbir veri GitHub'dan gelmez. */
+/** D1'den (veri-api-worker): ziyaretçiye yalnızca herkese açık + sayfa/bölüm/klasör açık olanlar; yetkili oturuma hepsi. Hiçbir veri GitHub'dan gelmez. */
 async function veriGetir() {
-  const { supabase } = await import("../core/supabase-client.js");
-  const [a, k] = await Promise.all([
-    supabase.from("profil_ayar").select("*").eq("id", 1).maybeSingle(),
-    supabase.from("profil_kayitlari").select("id,bolum,tur,veri,is_public").limit(5000),
-  ]);
-  if (a.error) throw a.error; if (k.error) throw k.error;
-  let yetkili = false;
-  try { const { data: { session } } = await supabase.auth.getSession(); if (session) yetkili = (await supabase.rpc("profil_yetkili")).data === true; } catch { yetkili = false; }
-  return { ayar: a.data, kayitlar: k.data || [], yetkili };
+  const { profilOku } = await import("../core/profil-api.js");
+  const v = await profilOku();
+  return { ayar: v.ayar, kayitlar: v.kayitlar || [], yetkili: !!v.yetkili };
 }
 function bolumModeli(kayitlar, bolum) {
   const m = { klasorler: [], ogeler: [] };

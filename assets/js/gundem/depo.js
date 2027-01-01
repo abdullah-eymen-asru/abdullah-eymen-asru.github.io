@@ -1,14 +1,17 @@
 /**
- * assets/js/gundem/depo.js — Gündem 360 · KULLANICI VERİSİ (Supabase: public.gundem_kullanici + gundem_akis, kullanıcı başına TEK satır)
+ * assets/js/gundem/depo.js — Gündem 360 · KULLANICI VERİSİ (Cloudflare D1 `icerik`, veri-api-worker üzerinden)
  * ---------------------------------------------------------------------------------------------------------------------
  * Tarayıcıda HİÇBİR ŞEY saklanmaz (IndexedDB/localStorage/sessionStorage/çerez yok). Veriler veritabanındadır:
- *   gundem_kullanici  tercih · özel kaynaklar · okunanlar · yer imleri   (küçük künyeler; haber içeriği değil)
- *   gundem_akis       SON ÇEKİM kopyası (kaynak başına künyeler) → başka cihazdan girince Worker kotası harcanmadan gösterilir
- * KOTA: sert sınır YOKTUR. Site sahibi (owner) genel veya kullanıcı bazlı kota koyabilir / kaydetmeyi kapatabilir (migration 0177);
- * kurallar veritabanında uygulanır, bu modül gundem_kotam() ile etkin kuralı okuyup arayüzü ona uydurur (0 = sınırsız).
- * Silme: gundem_sil() RPC'si anlık kopya alır → süre içinde (varsayılan 5 dk) gundem_silmeyi_geri_al() ile eski hâline gelir.
- * Yazma: değişen sütun ~1,2 sn sonra tek upsert; sekme gizlenince hemen. Yedeğe dahildir (gundem_akis hariç: türetilmiş veri).
+ *   gundem_ogeler · gundem_tercih  tercih · özel kaynaklar · okunanlar · yer imleri (küçük künyeler; haber içeriği değil)
+ *   gundem_akis                    SON ÇEKİM kopyası → başka cihazdan girince Worker kotası harcanmadan gösterilir
+ * Eski Supabase kayıtları ilk erişimde Worker tarafından bir kez kopyalanır.
+ * KOTA: site sahibi genel veya kullanıcı bazlı kota koyabilir / kaydetmeyi kapatabilir (migration 0177). Kurallar Supabase'te durur,
+ * Worker uygular; bu modül gundem_kotam() ile etkin kuralı okuyup arayüzü ona uydurur (0 = sınırsız).
+ * Silme: süre içinde (varsayılan 5 dk) geri alınabilir.
+ * Yazma: değişen liste ~1,2 sn sonra tek istekte; sekme gizlenince hemen. Yedeğe dahildir (son çekim kopyası hariç).
  */
+import { gundemIstek } from "../core/gundem-d1.js";
+
 const dk = () => Math.floor(Date.now() / 60000);
 const kes = (m, n) => String(m ?? "").slice(0, n);
 const SAGLAM_TAVAN = 100000;                 // 0 (sınırsız) iken bile tek bir dizinin makul teknik üst sınırı (tarayıcı belleği)
@@ -22,17 +25,14 @@ export async function depoAc(supabase, uid) {
   /* ---- yükleme ---- */
   async function yukle() {
     try {
-      const { data, error } = await supabase.from("gundem_kullanici").select("tercih, ozel_kaynaklar, okunanlar, yer_imleri").eq("user_id", uid).maybeSingle();
-      if (error) throw error;
+      const data = await gundemIstek("/gundem/oku", {});
       durum.tercih = data?.tercih && typeof data.tercih === "object" ? data.tercih : {};
       durum.ozel = Array.isArray(data?.ozel_kaynaklar) ? data.ozel_kaynaklar : [];
       durum.okunan = Array.isArray(data?.okunanlar) ? data.okunanlar : [];
       durum.yerimi = Array.isArray(data?.yer_imleri) ? data.yer_imleri : [];
     } catch (h) {
       durum.kayitli = false;
-      durum.hata = /relation .*gundem_kullanici|does not exist|42P01|PGRST205/i.test(String(h?.message || h) + String(h?.code || ""))
-        ? "Veritabanı tablosu yok: Supabase'de 0176 ve 0177 migration'larını çalıştır. Şimdilik değişiklikler kaydedilmez."
-        : `Kayıtlı veriler okunamadı: ${String(h?.message || h).slice(0, 140)}`;
+      durum.hata = `Kayıtlı veriler okunamadı (değişiklikler kaydedilmeyecek): ${String(h?.message || h).slice(0, 140)}`;
     }
   }
   async function kotaYukle() {
@@ -55,11 +55,10 @@ export async function depoAc(supabase, uid) {
     if (!durum.kayitli || durum.salt || !bekleyen.size || yazanVar) return;
     yazanVar = true;
     const sutunlar = [...bekleyen]; bekleyen.clear();
-    const govde = { user_id: uid, guncelleme: new Date().toISOString() };
+    const govde = {};
     for (const s of sutunlar) govde[s] = SUTUN[s]();
     try {
-      const { error } = await supabase.from("gundem_kullanici").upsert(govde, { onConflict: "user_id" });
-      if (error) throw error;
+      await gundemIstek("/gundem/yaz", govde);
       durum.hata = null;
     } catch (h) {
       const m = String(h?.message || h);
@@ -149,36 +148,31 @@ export async function depoAc(supabase, uid) {
       clearTimeout(zaman); bekleyen.clear();
       await bosalt();                                  // varsa bekleyen yazımı önce gönder: anlık kopya güncel olsun
       if (!durum.kayitli) { bosHal(kapsam); return null; }
-      const { data, error } = await supabase.rpc("gundem_sil", { p_kapsam: kapsam });
-      if (error) throw error;
+      const data = await gundemIstek("/gundem/sil", { kapsam });
       bosHal(kapsam);
-      return data ?? null;
+      return data?.id ?? null;
     },
     async geriAl(id) {
-      const { error } = await supabase.rpc("gundem_silmeyi_geri_al", { p_id: id });
-      if (error) throw error;
+      await gundemIstek("/gundem/geri-al", { id });
       await yukle(); okunanBudaya();
     },
     /** Kendi geri alınabilir silmelerim (site sahibi için hepsi). */
     async silinenler() {
-      const { data, error } = await supabase.rpc("gundem_silinenler");
-      if (error) throw error;
-      return Array.isArray(data) ? data : [];
+      const data = await gundemIstek("/gundem/silinenler", {});
+      return Array.isArray(data?.liste) ? data.liste : [];
     },
     async kotaYenile() { await kotaYukle(); okunanBudaya(); return durum.kota; },
 
     /* ---- son çekim kopyası (cihazlar arası) ---- */
     async akisOku() {
       try {
-        const { data, error } = await supabase.from("gundem_akis").select("son_cekim, kaynaklar").eq("user_id", uid).maybeSingle();
-        if (error) throw error;
-        return data ? { sonCekim: data.son_cekim ? Date.parse(data.son_cekim) : 0, kaynaklar: data.kaynaklar && typeof data.kaynaklar === "object" ? data.kaynaklar : {} } : null;
-      } catch { return null; }                         // 0177 yoksa: kopya yok, her cihaz kendi çeker
+        const data = await gundemIstek("/gundem/akis-oku", {});
+        return data?.kaynaklar ? { sonCekim: Number(data.sonCekim) || 0, kaynaklar: data.kaynaklar } : null;
+      } catch { return null; }                         // okunamazsa: kopya yok, her cihaz kendi çeker
     },
     async akisYaz(sonCekim, kaynaklar) {
       try {
-        const { error } = await supabase.from("gundem_akis").upsert({ user_id: uid, son_cekim: new Date(sonCekim).toISOString(), kaynaklar, guncelleme: new Date().toISOString() }, { onConflict: "user_id" });
-        if (error) throw error;
+        await gundemIstek("/gundem/akis-yaz", { sonCekim, kaynaklar });
         return true;
       } catch { return false; }
     },

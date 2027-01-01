@@ -43,7 +43,7 @@ const TABLO_BILGI = {
   taslak_icerikler: ["icerik", "Gizli yayınlanan / taslak yazı ve proje içerikleri."],
   special_content: ["icerik", "Özel / gizli makaleler."],
   content_access: ["icerik", "Özel içeriklere kimin erişebildiği ve okuduğu."],
-  gundem_kullanici: ["icerik", "Gündem 360: kaynak seçimleri, özel kaynaklar, okundu işaretleri, okuma listesi (kullanıcı başına tek satır; haber içeriği değil)."],
+  gundem_kullanici: ["icerik", "Gündem 360: kaynak seçimleri, özel kaynaklar, okundu işaretleri, okuma listesi (eski kopya; güncel veri D1 icerik veritabanında; haber içeriği değil)."],
   gundem_ayarlari: ["icerik", "Gündem 360 Worker ayarları (önbellek süresi, hız sınırı, Google yedeği)."],
   yorumlar: ["icerik", "Blog/proje yorumları (yazar imzası, takma ad, gizleme durumu). Kişisel yedekte yalnızca üyenin kendi yorumları."],
   r2_arsiv: ["icerik", "Dosya Yöneticisi dizini: klasörler, dosya adları, boyutlar (dosyaların kendisi R2'de)."],
@@ -74,6 +74,7 @@ const TABLO_BILGI = {
   admin_denetim_oylari: ["guvenlik", "Yönetici denetim talepleri için verilen oylar."],
   sahip_onay_oylari: ["guvenlik", "Site sahibi onayı gerektiren işlemlerin oyları."],
   mfa_yedek_kodlar: ["guvenlik", "İki aşamalı doğrulama yedek kodları."],
+  mfa_isimler: ["guvenlik", "Üyelerin doğrulama uygulamalarına verdiği adlar (gizli anahtar içermez)."],
   guvenlik_bildirim_ayarlari: ["guvenlik", "Güvenlik bildirimi (webhook) ayarları."],
   sistem_export_loglari: ["guvenlik", "Sistem dışa aktarma denetim günlüğü."],
   _tek_seferlik_islemler: ["guvenlik", "Tek seferlik işlem işaretleri (tekrar saldırısı koruması)."],
@@ -256,7 +257,7 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
     try {
       const g = await workerJson("/kota");
       if (g.yapilandirilmadi) {
-        govde.replaceChildren(el("p", { class: "muted sy-not", text: "Canlı sayaç için sistem-yedek-worker'a CF_ACCOUNT_ID ve CF_API_TOKEN (izin: Account Analytics › Read) ekle. Adımlar: rehber/04-cloudflare-secretlar.md § 4.10b." }));
+        govde.replaceChildren(el("p", { class: "muted sy-not", text: "Canlı sayaç için sistem-yedek-worker'a CF_ACCOUNT_ID ve CF_API_TOKEN (izin: Account Analytics › Read) ekle. Adımlar: rehber/04-cloudflare-secretlar.md › “Canlı Worker istek sayacı”." }));
         return;
       }
       const oran = g.limit > 0 ? Math.min(g.istek / g.limit, 1) : 0;

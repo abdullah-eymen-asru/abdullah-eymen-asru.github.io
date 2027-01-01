@@ -6,6 +6,7 @@
  * CSP: inline stil/işleyici yok.
  */
 import { supabase } from "../core/supabase-client.js";
+import { bg } from "./baglanti-api.js";
 import { el, btn, boyutYaz, tarihYaz } from "./ortak.js";
 import { dosyalariTopla, kuyrukKur } from "./yukleme.js";
 import { hata as trHata } from "../core/hata-metni.js";
@@ -30,13 +31,13 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
   kok.replaceChildren(ustSerit, icerik);
 
   async function ayarYukle() {
-    try { const { data, error } = await supabase.rpc("r2_baglanti_ayar_oku"); if (!error && data?.alan_adlari?.length) ayar = data; } catch { /* varsayılan */ }
+    try { const { data, error } = await bg("ayar_oku"); if (!error && data?.alan_adlari?.length) ayar = data; } catch { /* varsayılan */ }
   }
   async function listeYukle() {
-    const { data, error } = await supabase.rpc("r2_baglanti_listele", { p_ara: ara || null });
+    const { data, error } = await bg("listele", { p_ara: ara || null });
     if (error) throw new Error(/does not exist|schema cache/i.test(error.message) ? "Bu özellik şu an kullanılamıyor. Lütfen daha sonra tekrar dene." : trHata(error));
     liste = data || [];
-    try { const { data: k } = await supabase.rpc("r2_baglanti_klasor_listele"); klasorler = (k || []).map((x) => x.yol).filter(Boolean); } catch { klasorler = []; }
+    try { const { data: k } = await bg("klasor_listele"); klasorler = (k || []).map((x) => x.yol).filter(Boolean); } catch { klasorler = []; }
     // Arşivdeki klasörler de aynı ağaçta görünür (Arşiv ↔ Bağlantılar aynı klasör mantığı)
     try {
       const { data: ak } = await supabase.from("r2_arsiv").select("klasor_yolu,ad").eq("tur", "klasor").limit(3000);
@@ -65,7 +66,7 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
     const yeniKlasor = btn("📁 Yeni klasör", "ra-btn", async () => {
       const ad = window.prompt(`Yeni klasör adı${yol ? ` (“${yol}” içinde)` : ""}:`); if (ad === null || !ad.trim()) return;
       const tam = yol ? `${yol}/${ad.trim().replace(/\//g, "-")}` : ad.trim().replace(/\//g, "-");
-      const { error } = await supabase.rpc("r2_baglanti_klasor_ekle", { p_yol: tam });
+      const { error } = await bg("klasor_ekle", { p_yol: tam });
       if (error) return bildir(trHata(error));
       // Aynı yol Arşiv'de de açılır (yetkin yoksa sessizce atlanır)
       let ust = ""; for (const parca of tam.split("/")) { try { await supabase.rpc("r2_arsiv_klasor_olustur", { p_klasor_yolu: ust, p_ad: parca }); } catch { /* var/yetki yok */ } ust += `${parca}/`; }
@@ -105,7 +106,7 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
       kutu.append(el("p", "ra-meta", `“${k}” klasörü ve alt klasörleri kaldırılacak. İçindeki ${adet(k)} bağlantı için ne yapalım? Klasörü silince bağlantılar bir üst klasöre çıkar; istersen bağlantıları da silebilirsin. (Arşivdeki dosyalar hiçbir durumda silinmez.)`),
         radyo(false, "Bağlantıları koru: bir üst klasöre taşı", true), radyo(true, "Bağlantıları da sil (adresler çalışmaz olur)", false));
       dialogAc("Klasörü sil", kutu, "Klasörü sil", async () => {
-        const { error } = await supabase.rpc("r2_baglanti_klasor_sil", { p_yol: k, p_baglantilari_sil: sec.sil });
+        const { error } = await bg("klasor_sil", { p_yol: k, p_baglantilari_sil: sec.sil });
         if (error) throw new Error(trHata(error));
         if (yol === k || yol.startsWith(`${k}/`)) yol = k.includes("/") ? k.slice(0, k.lastIndexOf("/")) : "";
         await yenile();
@@ -143,12 +144,12 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
   }
   async function yenile() { try { await listeYukle(); } catch (h) { bildir(trHata(h)); } ciz(); }
   async function guncelle(b, { iptal }) {
-    const { error } = await supabase.rpc("r2_baglanti_guncelle", { p_id: b.id, p_ad: b.ad, p_aciklama: b.aciklama, p_bitis_degistir: false, p_bitis: null, p_iptal: iptal });
+    const { error } = await bg("guncelle", { p_id: b.id, p_ad: b.ad, p_aciklama: b.aciklama, p_bitis_degistir: false, p_bitis: null, p_iptal: iptal });
     if (error) return bildir(trHata(error)); await yenile();
   }
   async function sil(b) {
     if (!window.confirm(`“${b.ad}” bağlantı kaydı silinsin mi? (Bağlantı çalışmaz olur; dosya SİLİNMEZ.)\nGeçmişi korumak için silmek yerine ⏸ ile iptal edebilirsin.`)) return;
-    const { error } = await supabase.from("r2_baglantilari").delete().eq("id", b.id); if (error) return bildir(trHata(error)); await yenile();
+    const { error } = await bg("sil", { p_id: b.id }); if (error) return bildir(trHata(error)); await yenile();
   }
 
   /** Eski "R2 Dosya Paylaşımı": herhangi bir R2 yolu için geçici imzalı link (S3 kuralı: en çok 7 gün). Aynı Worker (/imza) kullanılır. */
@@ -249,7 +250,7 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
         // "Paylaşımlar" klasörü yoksa yükleme sunucuda reddedilirdi (kuyruk yalnızca ALT klasörleri açar): önce klasörü garanti et.
         const k = await supabase.rpc("r2_arsiv_klasor_olustur", { p_klasor_yolu: "", p_ad: "Paylaşımlar" });
         if (k.error && !/zaten var/i.test(k.error.message || "")) throw new Error(`Klasör hazırlanamadı: ${k.error.message}`);
-        try { await supabase.rpc("r2_baglanti_klasor_ekle", { p_yol: "Paylaşımlar" }); } catch { /* 0125 yoksa sorun değil */ }
+        try { await bg("klasor_ekle", { p_yol: "Paylaşımlar" }); } catch { /* 0125 yoksa sorun değil */ }
         await kuyruk.ekle(await dosyalariTopla({ files: dosyaGirdi.files }));
       } catch (h) { yuklemeOzet.hidden = false; yuklemeOzet.textContent = trHata(h); }
       dosyaGirdi.value = "";
@@ -276,11 +277,11 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
       const s = sure.deger(), kl = klasor.deger(), cok = secilenler.length > 1; let ilkSlug = null, sayac = 0;
       for (const d of secilenler) {
         const bAd = cok ? (ad.value.trim() ? `${ad.value.trim()} – ${d.ad}` : d.ad) : (ad.value.trim() || d.ad);
-        const { data, error } = await supabase.rpc("r2_baglanti_olustur", { p_dosya_id: d.id, p_ad: bAd, p_aciklama: acik.value, p_bitis: s.bitis });
+        const { data, error } = await bg("olustur", { p_dosya_id: d.id, p_ad: bAd, p_aciklama: acik.value, p_bitis: s.bitis });
         if (error) throw new Error(`${d.ad}: ${trHata(error)}${sayac ? ` (${sayac} bağlantı oluşturuldu)` : ""}`);
         sayac++; const slug = data?.[0]?.slug; ilkSlug = ilkSlug || slug;
         const hedef = kl === "__oto__" ? ((d.klasor_yolu || "").replace(/\/+$/, "") || null) : kl;   // otomatik: dosyanın arşivdeki klasörü
-        if (hedef && data?.[0]?.id) { const r = await supabase.rpc("r2_baglanti_tasi", { p_id: data[0].id, p_klasor: hedef }); if (r.error) throw new Error(trHata(r.error)); }
+        if (hedef && data?.[0]?.id) { const r = await bg("tasi", { p_id: data[0].id, p_klasor: hedef }); if (r.error) throw new Error(trHata(r.error)); }
       }
       bildir(`${sayac} bağlantı oluşturuldu.`, "ok"); altSekme = "liste"; if (kl && kl !== "__oto__") yol = kl; await yenile();
       const ilk = aktifAlanlar()[0]; if (ilk && ilkSlug && sayac === 1) await panoyaKopyala(adres(ilk, ilkSlug));
@@ -300,16 +301,16 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
     adresleriCiz();
     const sifirla = btn("🔄 Adresleri sıfırla (eski linkler çalışmaz)", "ra-btn ra-btn-tehlike", async () => {
       if (!window.confirm("Adres sıfırlansın mı?\n\nYeni, tahmin edilemez bir adres üretilir. ESKİ adres (daha önce kimlere gönderdiysen) artık ÇALIŞMAZ. Dosya ve ayarlar değişmez.")) return;
-      const { data, error } = await supabase.rpc("r2_baglanti_sifirla", { p_id: b.id }); if (error) { adresMesaj.textContent = trHata(error); return; }
+      const { data, error } = await bg("sifirla", { p_id: b.id }); if (error) { adresMesaj.textContent = trHata(error); return; }
       b.slug = data; adresleriCiz(); adresMesaj.textContent = "Adres yenilendi; eski adres artık çalışmıyor. Yeni adresleri paylaşabilirsin."; await listeYukle().catch(() => {}); ciz();
     });
     const govde = el("div", "ra-dlg-govde"); govde.append(alan("Bağlantı adı", ad), alan("Açıklama", acik), alan("Klasör", klasor.kok), alan("Geçerlilik", sure.kok),
       el("h4", "ra-dlg-baslik2", "Yayınlanan adresler"), adresKutu, sifirla, adresMesaj);
     dialogAc("Bağlantıyı düzenle", govde, "Kaydet", async () => {
       const s = sure.deger(), kl = klasor.deger();
-      const { error } = await supabase.rpc("r2_baglanti_guncelle", { p_id: b.id, p_ad: ad.value, p_aciklama: acik.value, p_bitis_degistir: s.degistir, p_bitis: s.bitis, p_iptal: null });
+      const { error } = await bg("guncelle", { p_id: b.id, p_ad: ad.value, p_aciklama: acik.value, p_bitis_degistir: s.degistir, p_bitis: s.bitis, p_iptal: null });
       if (error) throw new Error(trHata(error));
-      if ((kl || null) !== (b.klasor || null)) { const r = await supabase.rpc("r2_baglanti_tasi", { p_id: b.id, p_klasor: kl }); if (r.error) throw new Error(trHata(r.error)); }
+      if ((kl || null) !== (b.klasor || null)) { const r = await bg("tasi", { p_id: b.id, p_klasor: kl }); if (r.error) throw new Error(trHata(r.error)); }
       await yenile();
     });
   }
@@ -333,7 +334,7 @@ export function baglantilarGorunumuKur({ kok, bildir, yonetici = false }) {
     ciz2();
     const ekle = btn("＋ Alan adı ekle", "ra-btn", () => { alanlar.push({ ad: "Kendi alan adım", url: "https://", aktif: true }); ciz2(); }); ekle.disabled = !yonetici;
     const kaydet = btn("Kaydet", "ra-btn ra-btn-birincil", async () => {
-      try { const { error } = await supabase.rpc("r2_baglanti_ayar_kaydet", { p_alan_adlari: alanlar, p_varsayilan: varsayilan.value }); if (error) throw new Error(trHata(error)); await ayarYukle(); dur.textContent = "Kaydedildi."; } catch (h) { dur.textContent = trHata(h); }
+      try { const { error } = await bg("ayar_kaydet", { p_alan_adlari: alanlar, p_varsayilan: varsayilan.value }); if (error) throw new Error(trHata(error)); await ayarYukle(); dur.textContent = "Kaydedildi."; } catch (h) { dur.textContent = trHata(h); }
     }); kaydet.disabled = !yonetici; varsayilan.disabled = !yonetici;
     kap.append(satirlarKap, ekle, alan("Yeni bağlantılar için varsayılan süre", varsayilan), kaydet, dur);
     if (!yonetici) kap.append(el("p", "ra-meta", "Alan adlarını yalnızca site sahibi ve yöneticiler değiştirebilir."));

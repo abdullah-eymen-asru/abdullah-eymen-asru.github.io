@@ -41,6 +41,8 @@
  * DÜRÜST SINIRLAR: bkz. KURULUM-KASA.md (public GitHub deposu, R2 public alan adları, TTL gecikmesi).
  */
 import GK from "../assets/js/core/gatekeeper.js";
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 
 /* ============================== sabitler ============================== */
 const COOKIE_AD = "__Host-gk";
@@ -171,7 +173,7 @@ async function ayarlariGetir(env) {
     {
       headers: {
         apikey: env.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`,
+        ...sbYetki(env.SUPABASE_ANON_KEY),
         Accept: "application/vnd.pgrst.object+json",
       },
     },
@@ -221,13 +223,13 @@ async function gatekeeperFonksiyonuAcikMi(env) {
       const r = await supabaseFetch(
         env,
         "/rest/v1/worker_anahtarlari?ad=eq.gatekeeper-function&select=acik,gunluk_limit",
-        { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } },
+        { headers: { apikey: env.SUPABASE_ANON_KEY, ...sbYetki(env.SUPABASE_ANON_KEY) } },
         1500,
       );
       if (!r.ok) {
         // Sütun (migration 0143/0144) yoksa yalnızca "acik" ile devam et.
         const r2 = await supabaseFetch(env, "/rest/v1/worker_anahtarlari?ad=eq.gatekeeper-function&select=acik",
-          { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}` } }, 1500);
+          { headers: { apikey: env.SUPABASE_ANON_KEY, ...sbYetki(env.SUPABASE_ANON_KEY) } }, 1500);
         if (!r2.ok) throw new Error(`worker_anahtarlari ${r2.status}`);
         const s2 = await r2.json();
         return !(Array.isArray(s2) && s2.length === 1 && s2[0].acik === false);

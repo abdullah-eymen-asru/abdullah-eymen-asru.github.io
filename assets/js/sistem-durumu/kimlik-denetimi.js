@@ -45,12 +45,15 @@ function jwtSonu(jwt) { try { const p = JSON.parse(atob(jwt.split(".")[1].replac
 /* ------------------------------------ ÜCRETSİZ (tarayıcı) kontroller ------------------------------------ */
 async function supabaseAnahtari() {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.length < 40) return g("hata", "Anahtar BOŞ ya da eksik görünüyor. assets/js/core/supabase-client.js içindeki SUPABASE_URL ve SUPABASE_ANON_KEY değerlerini Supabase › Project Settings › API sayfasından yeniden kopyala.", "supabase_anahtar");
-  const son = jwtSonu(SUPABASE_ANON_KEY);
+  if (SUPABASE_ANON_KEY.startsWith("sb_secret_")) return g("hata", "Tarayıcı koduna GİZLİ anahtar (sb_secret_…) yazılmış! Hemen Supabase'te iptal et ve _config.yml › supabase_anon_key alanına “publishable” anahtarı yaz.", "supabase_anahtar");
+  const eski = SUPABASE_ANON_KEY.startsWith("eyJ");
+  const son = eski ? jwtSonu(SUPABASE_ANON_KEY) : null;
   if (son && son < Date.now()) return g("hata", `Anahtarın süresi ${new Date(son).toLocaleDateString("tr-TR")} tarihinde DOLMUŞ.`, "supabase_anahtar");
   const r = await getir(`${SUPABASE_URL}/auth/v1/settings`, { secenek: { headers: { apikey: SUPABASE_ANON_KEY } } });
   if (r.durum === 401 || r.durum === 403) return g("hata", `Supabase anahtarı REDDETTİ (HTTP ${r.durum}): anahtar iptal edilmiş/yenilenmiş ya da yanlış projeye ait olabilir. Giriş ve tüm veriler bu yüzden çalışmaz.`, "supabase_anahtar");
   if (!r.durum) return g("uyari", `Supabase'e ulaşılamadı (${r.hata === "zaman_asimi" ? "zaman aşımı" : "ağ hatası"}); anahtar doğrulanamadı.`, "supabase_servis");
   if (r.durum >= 500) return g("hata", `Supabase HTTP ${r.durum} döndürdü: proje DURAKLATILMIŞ (Paused) ya da kesintide olabilir.`, "supabase_servis");
+  if (eski) return g("uyari", `Anahtar çalışıyor ama ESKİ tip (anon). Supabase bunu 2027 başında kapatacak: rehber/01 › “Supabase anahtar geçişi”.`, "supabase_anahtar");
   return g("ok", `Anahtar geçerli ve Supabase kabul ediyor · ${r.ms} ms${son ? ` · son kullanma ${new Date(son).toLocaleDateString("tr-TR")}` : ""}.`, "supabase_anahtar");
 }
 async function oturumKontrol(supabase) {

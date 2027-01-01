@@ -14,6 +14,8 @@
  * TAŞIMA: bir üyenin bir tablodaki eski kayıtları, ilk erişiminde Supabase'ten bir kez kopyalanır (_tasinan işareti).
  * Supabase'teki asıl satırlar yalnızca Site Sahibi panelden "Supabase kopyalarını sil" dediğinde ve D1'de doğrulandıktan sonra silinir.
  */
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const IZINLI = /^(https:\/\/abdullah-eymen-asru\.(github\.io|pages\.dev)|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const metin = (en, zorunlu = false, ek = {}) => ({ tip: "metin", en, zorunlu, ...ek });
 /** Her D1 veritabanı ayrı bir binding'dir; tablo hangisinde duracağını `vt` ile söyler. */
@@ -75,6 +77,11 @@ export const SEMA = {
     `CREATE TABLE IF NOT EXISTS havastil_konumlari (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, ad TEXT NOT NULL, yer_adi TEXT, enlem REAL NOT NULL, boylam REAL NOT NULL, ikon TEXT, ulke TEXT, admin1 TEXT, ilce TEXT, mahalle TEXT, sokak TEXT, sira INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT, UNIQUE (user_id, ad))`,
     `CREATE TABLE IF NOT EXISTS havastil_tercihleri (user_id TEXT PRIMARY KEY, tolerans INTEGER NOT NULL DEFAULT 0, senaryo TEXT NOT NULL DEFAULT 'toplu', stil TEXT DEFAULT 'auto', canta TEXT DEFAULT 'el', updated_at TEXT)`,
     `CREATE TABLE IF NOT EXISTS havastil_ai_kasasi (user_id TEXT NOT NULL, saglayici TEXT NOT NULL, sifreli TEXT NOT NULL, model TEXT, guncelleme TEXT, PRIMARY KEY (user_id, saglayici))`,
+    `CREATE TABLE IF NOT EXISTS gundem_ogeler (user_id TEXT NOT NULL, tur TEXT NOT NULL, anahtar TEXT NOT NULL, sira INTEGER NOT NULL DEFAULT 0, veri TEXT NOT NULL, silme_id INTEGER, PRIMARY KEY (user_id, tur, anahtar))`,
+    `CREATE INDEX IF NOT EXISTS gundem_ogeler_silme_idx ON gundem_ogeler (silme_id) WHERE silme_id IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS gundem_tercih (user_id TEXT PRIMARY KEY, veri TEXT NOT NULL, guncelleme TEXT)`,
+    `CREATE TABLE IF NOT EXISTS gundem_akis (user_id TEXT NOT NULL, kaynak TEXT NOT NULL, son_cekim INTEGER NOT NULL DEFAULT 0, veri TEXT NOT NULL, PRIMARY KEY (user_id, kaynak))`,
+    `CREATE TABLE IF NOT EXISTS gundem_silinen (id INTEGER PRIMARY KEY AUTOINCREMENT, hedef_id TEXT NOT NULL, silen_id TEXT NOT NULL, kapsam TEXT NOT NULL, zaman TEXT NOT NULL, geri_alindi INTEGER NOT NULL DEFAULT 0, tercih TEXT, adet TEXT)`,
     ...ORTAK_SEMA,
   ],
   notlar: [
@@ -112,7 +119,7 @@ export function tetikSql(t) {
 }
 async function adSutunuKur(db, vt) {
   const tetik = [];
-  for (const t of tablolari(vt)) {
+  for (const t of [...tablolari(vt), ...(vt === "icerik" ? ["gundem_tercih"] : [])]) {   // öğe tablosuna ad yazılmaz (her öğe için ek yazma kotası harcardı)
     const { results } = await db.prepare(`SELECT name FROM pragma_table_info('${t}')`).all();
     if (!results.some((s) => s.name === "kullanici_adi")) {
       try { await db.prepare(`ALTER TABLE ${t} ADD COLUMN kullanici_adi TEXT`).run(); }
@@ -147,7 +154,14 @@ async function adTazele(env, uid) {
 }
 
 /* ------------------------------ Supabase ------------------------------ */
-const sb = (env, yol, ek = {}) => fetch(`${env.SUPABASE_URL}${yol}`, { ...ek, headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, ...(ek.headers || {}) } });
+const sb = (env, yol, ek = {}) => fetch(`${env.SUPABASE_URL}${yol}`, { ...ek, headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY, ...sbYetki(env.SUPABASE_SERVICE_ROLE_KEY), ...(ek.headers || {}) } });
+
+/* 2FA sunucuda da zorunlu: doğrulanmış uygulaması olan hesap, kodu girmeden (AAL2 olmadan) işlem yapamaz.
+   Jeton bu çağrıdan önce Supabase Auth'a doğrulatılmıştır; burada yalnızca içindeki "aal" alanı okunur. */
+function aal2Eksik(kullanici, jeton) {
+  if (!(kullanici?.factors || []).some((f) => f.status === "verified")) return false;
+  try { return JSON.parse(atob(String(jeton).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal !== "aal2"; } catch { return true; }
+}
 
 async function oturum(env, istek) {
   const auth = istek.headers.get("Authorization") || "";
@@ -156,6 +170,7 @@ async function oturum(env, istek) {
   if (!r.ok) throw new Hata(401, "Oturum geçersiz veya süresi dolmuş.", "401");
   const u = await r.json();
   if (!u?.id) throw new Hata(401, "Oturum geçersiz.", "401");
+  if (aal2Eksik(u, auth.slice(7))) throw new Hata(403, "İki aşamalı doğrulama kodunu girerek oturumu tamamla.", "403");
   return { uid: u.id, auth };
 }
 async function yetkiSor(env, o, ad, arg = {}) {
@@ -383,6 +398,10 @@ async function yedekAl(env, vt, uid, hepsi) {
     const { results } = await (hepsi ? db.prepare(`SELECT * FROM ${ad}`) : db.prepare(`SELECT * FROM ${ad} WHERE user_id = ?`).bind(uid)).all();
     tablolar[ad] = (results || []).map((s) => coz(TABLOLAR[ad], s));
   }
+  if (vt === "icerik") {
+    await gTasi(env, db, hepsi ? null : [uid]);
+    tablolar[G_AD] = await gSatirOku(db, hepsi ? null : [uid]);
+  }
   return { tur: `d1-${vt}`, surum: 1, kapsam: hepsi ? "tum-uyeler" : "kendi", alindi: new Date().toISOString(), tablolar };
 }
 /** mod "eksikleri": var olanlara dokunulmaz; "uzerine": aynı anahtarlı satır güncellenir. Sahip olmayan yalnızca KENDİ satırlarını yükler. */
@@ -392,6 +411,7 @@ async function geriYukle(env, o, sahip, paket) {
   const uzerine = paket.mod === "uzerine";
   const sayilar = {};
   for (const [ad, satirlar] of Object.entries(paket.tablolar)) {
+    if (ad === G_AD && Array.isArray(satirlar)) { sayilar[ad] = await gGeriYukle(env, o, sahip, await baglan(env, "icerik"), satirlar, uzerine); continue; }
     const t = Object.hasOwn(TABLOLAR, ad) ? TABLOLAR[ad] : null;
     if (!t || !Array.isArray(satirlar)) continue;
     if (!sahip && !(await yetkiSor(env, o, t.yetki))) throw new Hata(403, `${ad}: bu bölüm için yetkin yok.`, "42501");
@@ -417,11 +437,16 @@ async function geriYukle(env, o, sahip, paket) {
 /** Sistem/kişisel yedek (ZIP) için sayfalı satır okuma. Kendi satırların herkese; başkalarınınki yalnızca Site Sahibine. */
 async function satirOku(env, uid, sahip, g) {
   const t = Object.hasOwn(TABLOLAR, g.tablo) ? TABLOLAR[g.tablo] : null;
-  if (!t) throw new Hata(404, "Tablo bulunamadı.", "42P01");
-  const db = await baglan(env, t.vt);
+  if (!t && g.tablo !== G_AD) throw new Hata(404, "Tablo bulunamadı.", "42P01");
+  const db = await baglan(env, t ? t.vt : "icerik");
   const uyeler = g.uyeler === "hepsi" ? null : Array.isArray(g.uyeler) ? g.uyeler.filter((x) => UUID.test(String(x))) : [uid];
   if (!sahip && (!uyeler || uyeler.some((x) => x !== uid))) throw new Hata(403, "Başkasının kayıtlarını yalnızca Site Sahibi okuyabilir.", "42501");
   const ofset = Math.max(Number.parseInt(g.ofset, 10) || 0, 0);
+  if (!t) {              // Gündem 360: üye başına tek satır biçiminde
+    if (!ofset) await gTasi(env, db, uyeler);
+    const adet = Math.min(Math.max(Number(g.adet) || 25, 1), 500);
+    return { satirlar: (await gSatirOku(db, uyeler)).slice(ofset, ofset + adet) };
+  }
   if (!ofset) {          // ilk sayfada: istenen üyelerin henüz taşınmamış kayıtları kopyalanır (yedek eksik çıkmasın)
     if (uyeler) for (const u of uyeler.slice(0, 20)) await tasi(env, db, g.tablo, u);
     else for (let o = 0, n = 0; o !== null && n < 20; n++) o = (await topluTasi(env, g.tablo, o)).sonraki;
@@ -431,6 +456,312 @@ async function satirOku(env, uid, sahip, g) {
   const sorgu = db.prepare(`SELECT * FROM ${g.tablo} ${sec} ORDER BY ${t.anahtar.join(",")} LIMIT ${adet} OFFSET ${ofset}`);
   const { results } = await (uyeler ? sorgu.bind(JSON.stringify(uyeler)) : sorgu).all();
   return { satirlar: (results || []).map((s) => coz(t, s)) };
+}
+
+/* ============================================================================
+ * GÜNDEM 360 kullanıcı verisi (Supabase gundem_kullanici / gundem_akis → D1 `icerik`)
+ * ----------------------------------------------------------------------------
+ * D1'de bir satır en çok 2 MB olabildiği için her okundu işareti / yer imi / özel kaynak AYRI satırdır.
+ * Kota ve erişim KURALLARI Supabase'te kalır (gundem_kotam / gundem_yetkisi_var_mi, migration 0177); burada uygulanır.
+ * Silme "yumuşak"tır (silme_id): süre içinde geri alınır. Silinen veri Supabase'teki eski kopyadan da hemen silinir.
+ * Dışa/içe aktarmada veri, eski `gundem_kullanici` satırı biçiminde görünür (yedekler uyumlu kalır).
+ * ========================================================================== */
+const G_AD = "gundem_kullanici";
+const G_LISTE = {   // istek alanı → satır türü, anahtar alanı
+  ozel_kaynaklar: { tur: "ozel", anahtar: "id", ad: "Özel kaynak", kota: "ozel_azami", en: 10000 },
+  okunanlar: { tur: "okunan", anahtar: "h", ad: "Okundu işareti", kota: "okunan_azami", en: 100000 },
+  yer_imleri: { tur: "yerimi", anahtar: "h", ad: "Okuma listesi", kota: "yerimi_azami", en: 100000 },
+};
+const G_KAPSAM = ["okunanlar", "yer_imleri", "ozel_kaynaklar", "tercih", "tumu"];
+const nesne = (v) => v && typeof v === "object" && !Array.isArray(v);
+const jsonOku = (m, yedek) => { try { return JSON.parse(m); } catch { return yedek; } };
+/** Büyük listeyi D1'in metin sınırının altında JSON dizisi parçalarına böler. */
+function gParcala(liste) {
+  const parcalar = [];
+  let p = [], boy = 0;
+  for (const x of liste) {
+    const m = JSON.stringify(x);
+    if (p.length && boy + m.length > 800_000) { parcalar.push(`[${p.join(",")}]`); p = []; boy = 0; }
+    p.push(m); boy += m.length + 1;
+  }
+  if (p.length) parcalar.push(`[${p.join(",")}]`);
+  return parcalar;
+}
+/** İstemciden/yedekten gelen diziyi {u, t, k, s, v} satırlarına çevirir (geçersiz ve yinelenen öğeler atlanır). */
+function gSatirlar(uid, alan, dizi) {
+  const t = G_LISTE[alan], harita = new Map();
+  (Array.isArray(dizi) ? dizi : []).slice(0, t.en).forEach((o, i) => {
+    if (!nesne(o)) return;
+    const k = String(o[t.anahtar] ?? "").slice(0, 64), v = JSON.stringify(o);
+    if (!k || v.length > 4000 || harita.has(k)) return;
+    // Okundu ve okuma listesi zamana göre (yeni üstte) sıralanır; özel kaynaklar kullanıcının sırasıyla.
+    harita.set(k, { u: uid, t: t.tur, k, s: t.tur === "ozel" ? i : -(Number(o.z) || 0), v });
+  });
+  return [...harita.values()];
+}
+const gOgeYazSql = (cakisma) => `INSERT INTO gundem_ogeler (user_id, tur, anahtar, sira, veri) SELECT json_extract(value,'$.u'), json_extract(value,'$.t'), json_extract(value,'$.k'), json_extract(value,'$.s'), json_extract(value,'$.v') FROM json_each(?) WHERE true ON CONFLICT (user_id, tur, anahtar) ${cakisma}`;
+const G_UZERINE = "DO UPDATE SET veri = excluded.veri, sira = excluded.sira, silme_id = NULL";
+const G_EKSIK = "DO UPDATE SET veri = excluded.veri, sira = excluded.sira, silme_id = NULL WHERE gundem_ogeler.silme_id IS NOT NULL";
+async function gOgeYaz(db, satirlar, cakisma) {
+  for (const p of gParcala(satirlar)) await db.prepare(gOgeYazSql(cakisma)).bind(p).run();
+}
+
+/** Supabase'teki eski satırları bir kez kopyalar. uidler=null → tüm üyeler (yedek / yönetim özeti). */
+async function gTasi(env, db, uidler) {
+  const { results: isaretli } = await db.prepare("SELECT user_id FROM _tasinan WHERE tablo = ?").bind(G_AD).all();
+  const bitti = new Set((isaretli || []).map((x) => x.user_id));
+  const liste = uidler ? uidler.filter((u) => UUID.test(String(u)) && !bitti.has(u)) : null;
+  if (liste && !liste.length) return;
+  for (let ofset = 0, tur = 0; tur < 10; tur++, ofset += 100) {
+    let hedef = null, satirlar = [];
+    if (liste) hedef = liste.slice(ofset, ofset + 100);
+    if (hedef && !hedef.length) return;
+    const r = await sb(env, `/rest/v1/${G_AD}?select=*&order=user_id&${hedef ? `user_id=in.(${hedef.map(encodeURIComponent).join(",")})` : `limit=100&offset=${ofset}`}`);
+    if (r.status === 404) satirlar = [];                                  // eski tablo kaldırılmış
+    else if (!r.ok) throw new Hata(502, "Eski Gündem 360 kayıtları okunamadı.", "502");
+    else satirlar = await r.json();
+    const yeni = satirlar.filter((s) => !bitti.has(s.user_id));
+    await gOgeYaz(db, yeni.flatMap((s) => Object.keys(G_LISTE).flatMap((a) => gSatirlar(s.user_id, a, s[a]))), "DO NOTHING");
+    for (const p of gParcala(yeni.filter((s) => nesne(s.tercih)).map((s) => ({ u: s.user_id, v: JSON.stringify(s.tercih), z: s.guncelleme || new Date().toISOString() })))) {
+      await db.prepare("INSERT INTO gundem_tercih (user_id, veri, guncelleme) SELECT json_extract(value,'$.u'), json_extract(value,'$.v'), json_extract(value,'$.z') FROM json_each(?) WHERE true ON CONFLICT DO NOTHING").bind(p).run();
+    }
+    const isle = hedef || yeni.map((s) => s.user_id);                     // kaydı olmayan üye de işaretlenir (bir daha sorulmaz)
+    if (isle.length) await db.prepare("INSERT OR IGNORE INTO _tasinan (tablo, user_id, zaman) SELECT ?, value, ? FROM json_each(?)").bind(G_AD, new Date().toISOString(), JSON.stringify(isle)).run();
+    if (!hedef && satirlar.length < 100) return;
+  }
+}
+/** Üyelerin verisi, eski Supabase satırı biçiminde. uidler=null → herkes. */
+async function gSatirOku(db, uidler) {
+  const sec = uidler ? "AND user_id IN (SELECT value FROM json_each(?))" : "";
+  const bagla = (q) => (uidler ? db.prepare(q).bind(JSON.stringify(uidler)) : db.prepare(q));
+  const [o, t] = await Promise.all([
+    bagla(`SELECT user_id, tur, veri FROM gundem_ogeler WHERE silme_id IS NULL ${sec} ORDER BY user_id, tur, sira, anahtar`).all(),
+    bagla(`SELECT user_id, veri, guncelleme FROM gundem_tercih WHERE 1 = 1 ${sec}`).all(),
+  ]);
+  const harita = new Map();
+  const al = (u) => harita.get(u) || harita.set(u, { user_id: u, tercih: {}, ozel_kaynaklar: [], okunanlar: [], yer_imleri: [], guncelleme: null }).get(u);
+  const alanAdi = Object.fromEntries(Object.entries(G_LISTE).map(([a, x]) => [x.tur, a]));
+  for (const x of o.results || []) { const v = jsonOku(x.veri, null); if (v && alanAdi[x.tur]) al(x.user_id)[alanAdi[x.tur]].push(v); }
+  for (const x of t.results || []) Object.assign(al(x.user_id), { tercih: jsonOku(x.veri, {}), guncelleme: x.guncelleme });
+  return [...harita.values()].sort((a, b) => a.user_id.localeCompare(b.user_id));
+}
+/** Etkin kural (kota / kayıt açık mı). İşlev yoksa sınırsız; okunamazsa yazma reddedilir. */
+async function gKural(env, o) {
+  const r = await sb(env, "/rest/v1/rpc/gundem_kotam", { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: "{}" });
+  if (r.status === 404) return { kayit_acik: true, geri_al_dk: 5 };
+  if (!r.ok) throw new Hata(502, "Kota kuralı okunamadı, biraz sonra tekrar dene.", "502");
+  return await r.json();
+}
+/** Silinen veri Supabase'teki eski kopyada kalmasın. */
+async function gEskiyiSil(env, uid, kapsam) {
+  const yol = `?user_id=eq.${encodeURIComponent(uid)}`;
+  const istekler = kapsam === "tumu"
+    ? [sb(env, `/rest/v1/${G_AD}${yol}`, { method: "DELETE" }), sb(env, `/rest/v1/gundem_akis${yol}`, { method: "DELETE" })]
+    : [sb(env, `/rest/v1/${G_AD}${yol}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [kapsam]: kapsam === "tercih" ? {} : [] }) })];
+  for (const r of await Promise.all(istekler)) if (!r.ok && r.status !== 404) console.error("gündem eski kopya silinemedi:", r.status);
+}
+
+async function gundemIslem(env, o, yol, g) {
+  const uid = o.uid, simdi = new Date().toISOString();
+  const db = await baglan(env, "icerik");
+  const sahip = await sahipMi(env, uid);
+
+  if (yol === "/gundem/oku") {
+    await adTazele(env, uid);
+    await gTasi(env, db, [uid]);
+    const [s] = await gSatirOku(db, [uid]);
+    return s || { user_id: uid, tercih: {}, ozel_kaynaklar: [], okunanlar: [], yer_imleri: [] };
+  }
+
+  if (yol === "/gundem/yaz") {
+    if (!(await yetkiSor(env, o, "gundem_yetkisi_var_mi"))) throw new Hata(403, "Gündem 360 bu hesap için açık değil.", "42501");
+    await gTasi(env, db, [uid]);
+    const k = sahip ? null : await gKural(env, o);
+    const kapali = () => new Hata(403, "GUNDEM_KAYIT_KAPALI: Gündem 360 verilerini kaydetme site sahibi tarafından bu hesap için kapatıldı (silmek serbest).", "P0001");
+    const planlar = [];
+    for (const [alan, t] of Object.entries(G_LISTE)) {                    // önce TÜMÜ denetlenir, sonra yazılır
+      if (!Array.isArray(g[alan])) continue;
+      if (g[alan].length > t.en) throw new Hata(413, `${t.ad} sayısı çok yüksek.`);
+      const yeni = gSatirlar(uid, alan, g[alan]);
+      const { results } = await db.prepare("SELECT anahtar, veri, sira FROM gundem_ogeler WHERE user_id = ? AND tur = ? AND silme_id IS NULL").bind(uid, t.tur).all();
+      const eski = new Map((results || []).map((x) => [x.anahtar, x]));
+      if (k) {
+        const sinir = k[t.kota] | 0;
+        if (k.kayit_acik === false && yeni.length > eski.size) throw kapali();
+        if (sinir > 0 && yeni.length > sinir && yeni.length > eski.size) throw new Hata(403, `GUNDEM_KOTA: ${t.ad} kotası doldu (en çok ${sinir}).`, "P0001");
+      }
+      const kalan = new Set(yeni.map((x) => x.k));
+      planlar.push({
+        tur: t.tur,
+        yaz: yeni.filter((x) => { const e = eski.get(x.k); return !e || e.veri !== x.v || e.sira !== x.s; }),
+        sil: [...eski.keys()].filter((a) => !kalan.has(a)),
+      });
+    }
+    let tercih = null;
+    if (nesne(g.tercih)) {
+      tercih = JSON.stringify(g.tercih);
+      if (tercih.length > 200000) throw new Hata(413, "Tercihler çok büyük.");
+      const e = await db.prepare("SELECT veri FROM gundem_tercih WHERE user_id = ?").bind(uid).first();
+      if (k && k.kayit_acik === false && (e?.veri || "{}") !== tercih) throw kapali();
+      if (e?.veri === tercih) tercih = null;
+    }
+    for (const p of planlar) {
+      for (const parca of gParcala(p.sil)) await db.prepare("DELETE FROM gundem_ogeler WHERE user_id = ? AND tur = ? AND silme_id IS NULL AND anahtar IN (SELECT value FROM json_each(?))").bind(uid, p.tur, parca).run();
+      await gOgeYaz(db, p.yaz, G_UZERINE);
+    }
+    if (tercih !== null) await db.prepare("INSERT INTO gundem_tercih (user_id, veri, guncelleme) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET veri = excluded.veri, guncelleme = excluded.guncelleme").bind(uid, tercih, simdi).run();
+    return { ok: true };
+  }
+
+  if (yol === "/gundem/akis-oku") {
+    let { results } = await db.prepare("SELECT kaynak, son_cekim, veri FROM gundem_akis WHERE user_id = ?").bind(uid).all();
+    if (!results?.length && !(await db.prepare("SELECT 1 AS x FROM _tasinan WHERE tablo = 'gundem_akis' AND user_id = ?").bind(uid).first())) {
+      const r = await sb(env, `/rest/v1/gundem_akis?user_id=eq.${encodeURIComponent(uid)}&select=son_cekim,kaynaklar`);
+      const [s] = r.ok ? await r.json() : [];
+      if (s?.kaynaklar) await gAkisYaz(db, uid, Date.parse(s.son_cekim) || 0, s.kaynaklar);
+      if (r.ok || r.status === 404) await db.prepare("INSERT OR IGNORE INTO _tasinan (tablo, user_id, zaman) VALUES ('gundem_akis', ?, ?)").bind(uid, simdi).run();
+      ({ results } = await db.prepare("SELECT kaynak, son_cekim, veri FROM gundem_akis WHERE user_id = ?").bind(uid).all());
+    }
+    if (!results?.length) return { sonCekim: 0, kaynaklar: null };
+    return { sonCekim: results[0].son_cekim, kaynaklar: Object.fromEntries(results.map((x) => [x.kaynak, jsonOku(x.veri, null)])) };
+  }
+  if (yol === "/gundem/akis-yaz") {
+    if (!(await yetkiSor(env, o, "gundem_yetkisi_var_mi"))) throw new Hata(403, "Gündem 360 bu hesap için açık değil.", "42501");
+    if (!nesne(g.kaynaklar)) throw new Hata(400, "Geçersiz veri.");
+    await gAkisYaz(db, uid, Number(g.sonCekim) || Date.now(), g.kaynaklar);
+    await db.prepare("INSERT OR IGNORE INTO _tasinan (tablo, user_id, zaman) VALUES ('gundem_akis', ?, ?)").bind(uid, simdi).run();
+    return { ok: true };
+  }
+
+  if (yol === "/gundem/sil") {
+    const kapsam = g.kapsam, hedef = g.hedef || uid;
+    if (!G_KAPSAM.includes(kapsam) || !UUID.test(String(hedef))) throw new Hata(400, "Geçersiz kapsam.");
+    if (hedef !== uid && !sahip) throw new Hata(403, "Yetkisiz işlem.", "42501");
+    await gTasi(env, db, [hedef]);
+    const eskiSinir = new Date(Date.now() - 86_400_000).toISOString();
+    await db.batch([
+      db.prepare("DELETE FROM gundem_ogeler WHERE silme_id IN (SELECT id FROM gundem_silinen WHERE zaman < ?)").bind(eskiSinir),
+      db.prepare("DELETE FROM gundem_silinen WHERE zaman < ?").bind(eskiSinir),
+    ]);
+    const turler = kapsam === "tumu" ? ["ozel", "okunan", "yerimi"] : G_LISTE[kapsam] ? [G_LISTE[kapsam].tur] : [];
+    const turJson = JSON.stringify(turler);
+    const sayim = await db.prepare("SELECT tur, COUNT(*) AS n FROM gundem_ogeler WHERE user_id = ? AND silme_id IS NULL AND tur IN (SELECT value FROM json_each(?)) GROUP BY tur").bind(hedef, turJson).all();
+    const adet = Object.fromEntries((sayim.results || []).map((x) => [x.tur, x.n]));
+    const tercih = kapsam === "tercih" || kapsam === "tumu" ? (await db.prepare("SELECT veri FROM gundem_tercih WHERE user_id = ?").bind(hedef).first())?.veri || null : null;
+    let id = null;
+    if (Object.keys(adet).length || tercih) {
+      const r = await db.prepare("INSERT INTO gundem_silinen (hedef_id, silen_id, kapsam, zaman, geri_alindi, tercih, adet) VALUES (?, ?, ?, ?, 0, ?, ?) RETURNING id").bind(hedef, uid, kapsam, simdi, tercih, JSON.stringify(adet)).first();
+      id = r.id;
+      await db.prepare("UPDATE gundem_ogeler SET silme_id = ? WHERE user_id = ? AND silme_id IS NULL AND tur IN (SELECT value FROM json_each(?))").bind(id, hedef, turJson).run();
+      if (tercih) await db.prepare("DELETE FROM gundem_tercih WHERE user_id = ?").bind(hedef).run();
+    }
+    if (kapsam === "tumu") await db.prepare("DELETE FROM gundem_akis WHERE user_id = ?").bind(hedef).run();
+    await gEskiyiSil(env, hedef, kapsam);
+    return { id };
+  }
+
+  if (yol === "/gundem/geri-al" || yol === "/gundem/silinenler") {
+    const dk = (await gKural(env, o)).geri_al_dk || 5;
+    const sinir = new Date(Date.now() - dk * 60_000).toISOString();
+    if (yol === "/gundem/silinenler") {
+      const { results } = await db.prepare(`SELECT id, hedef_id, kapsam, zaman, adet FROM gundem_silinen WHERE geri_alindi = 0 AND zaman >= ? ${sahip ? "" : "AND silen_id = ?"} ORDER BY id DESC LIMIT 100`).bind(...(sahip ? [sinir] : [sinir, uid])).all();
+      return { liste: (results || []).map((s) => { const a = jsonOku(s.adet, {}); return { id: s.id, hedef_id: s.hedef_id, kapsam: s.kapsam, zaman: s.zaman, kendi: s.hedef_id === uid, kalan_sn: Math.max(0, Math.round((Date.parse(s.zaman) + dk * 60_000 - Date.now()) / 1000)), okunan: a.okunan || 0, yerimi: a.yerimi || 0, ozel: a.ozel || 0 }; }) };
+    }
+    const s = await db.prepare("SELECT * FROM gundem_silinen WHERE id = ?").bind(Number(g.id) || 0).first();
+    if (!s) throw new Hata(404, "Kayıt bulunamadı (süresi dolmuş olabilir).");
+    if (s.silen_id !== uid && !sahip) throw new Hata(403, "Yetkisiz işlem.", "42501");
+    if (s.geri_alindi) throw new Hata(409, "Bu silme zaten geri alınmış.");
+    if (s.zaman < sinir) throw new Hata(409, `Geri alma süresi (${dk} dk) doldu.`);
+    const islemler = [
+      db.prepare("UPDATE gundem_ogeler SET silme_id = NULL WHERE silme_id = ?").bind(s.id),
+      db.prepare("UPDATE gundem_silinen SET geri_alindi = 1 WHERE id = ?").bind(s.id),
+    ];
+    if (s.tercih) islemler.push(db.prepare("INSERT INTO gundem_tercih (user_id, veri, guncelleme) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET veri = excluded.veri, guncelleme = excluded.guncelleme").bind(s.hedef_id, s.tercih, simdi));
+    await db.batch(islemler);
+    return { ok: true };
+  }
+
+  if (yol === "/gundem/ozet") {
+    if (!sahip) throw new Hata(403, "Bu işlem yalnızca Site Sahibine açık.", "42501");
+    await gTasi(env, db, null);
+    const [o1, t1, a1] = await db.batch([
+      db.prepare("SELECT user_id, tur, COUNT(*) AS n, SUM(LENGTH(CAST(veri AS BLOB))) AS b FROM gundem_ogeler WHERE silme_id IS NULL GROUP BY user_id, tur"),
+      db.prepare("SELECT user_id, LENGTH(CAST(veri AS BLOB)) AS b, guncelleme FROM gundem_tercih"),
+      db.prepare("SELECT COALESCE(SUM(LENGTH(CAST(veri AS BLOB))), 0) AS b FROM gundem_akis"),
+    ]);
+    const u = new Map();
+    const al = (id) => u.get(id) || u.set(id, { id, okunan: 0, yerimi: 0, ozel: 0, bayt: 0, guncelleme: null }).get(id);
+    for (const x of o1.results || []) { const h = al(x.user_id); h[x.tur] = x.n; h.bayt += x.b || 0; }
+    for (const x of t1.results || []) { const h = al(x.user_id); h.bayt += x.b || 0; h.guncelleme = x.guncelleme; }
+    const kullanicilar = [...u.values()];
+    return { kullanicilar, toplam: { kullanici: kullanicilar.length, bayt: kullanicilar.reduce((n, h) => n + h.bayt, 0), akis_bayt: a1.results?.[0]?.b || 0 } };
+  }
+  throw new Hata(404, "Bulunamadı.");
+}
+async function gAkisYaz(db, uid, sonCekim, kaynaklar) {
+  const satirlar = Object.entries(kaynaklar).slice(0, 500).map(([k, v]) => ({ k: k.slice(0, 64), v: JSON.stringify(v) })).filter((x) => x.v.length <= 700_000);
+  if (satirlar.reduce((n, x) => n + x.v.length, 0) > 7_000_000) throw new Hata(413, "Çekim kopyası çok büyük.");
+  await db.prepare("DELETE FROM gundem_akis WHERE user_id = ?").bind(uid).run();
+  for (const p of gParcala(satirlar)) await db.prepare("INSERT OR REPLACE INTO gundem_akis (user_id, kaynak, son_cekim, veri) SELECT ?, json_extract(value,'$.k'), ?, json_extract(value,'$.v') FROM json_each(?)").bind(uid, sonCekim, p).run();
+}
+/** Panelden "Kopyala → Doğrula → Supabase kopyalarını sil" (Gündem). Sayfa boyu 500; `ofset` yalnız kalan satırları atlar. */
+async function gTasimaAdimi(env, yol, ofset) {
+  const db = await baglan(env, "icerik");
+  if (yol === "/tasi-hepsi") {
+    const say = async () => (await db.prepare("SELECT COUNT(*) AS n FROM _tasinan WHERE tablo = ?").bind(G_AD).first()).n;
+    const once = await say();
+    await gTasi(env, db, null);
+    const kopyalanan = (await say()) - once;
+    const r = await sb(env, `/rest/v1/${G_AD}?select=user_id&limit=1000`);
+    const okunan = r.ok ? (await r.json()).length : 0;
+    return { okunan, kopyalanan, sonraki: null };
+  }
+  const r = await sb(env, `/rest/v1/${G_AD}?select=user_id&order=user_id&limit=500&offset=${ofset}`);
+  if (r.status === 404) return { supabase: 0, silinen: 0, eksik: 0, sonraki: null };
+  if (!r.ok) throw new Hata(502, "Eski Gündem 360 kayıtları okunamadı.", "502");
+  const idler = (await r.json()).map((x) => x.user_id);
+  const { results } = await db.prepare("SELECT user_id FROM _tasinan WHERE tablo = ? AND user_id IN (SELECT value FROM json_each(?))").bind(G_AD, JSON.stringify(idler)).all();
+  const tasinan = new Set((results || []).map((x) => x.user_id));
+  const eksik = idler.length - tasinan.size;
+  if (yol === "/dogrula") return { supabase: idler.length, eksik, sonraki: idler.length < 500 ? null : ofset + idler.length };
+  const liste = [...tasinan];
+  for (let i = 0; i < liste.length; i += 50) {
+    const s = `?user_id=in.(${liste.slice(i, i + 50).map(encodeURIComponent).join(",")})`;
+    for (const t of [G_AD, "gundem_akis"]) {
+      const c = await sb(env, `/rest/v1/${t}${s}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      if (!c.ok && c.status !== 404) throw new Hata(502, `${t}: Supabase kopyası silinemedi (HTTP ${c.status}).`, "502");
+    }
+  }
+  return { silinen: liste.length, eksik, sonraki: idler.length < 500 ? null : ofset + eksik };
+}
+/** Yedekten geri yükleme: "eksikleri" yalnız olmayanı ekler; "uzerine" aynı anahtarlı öğeyi günceller. Sahip olmayan kendi hesabına ve kotası kadar yükler. */
+async function gGeriYukle(env, o, sahip, db, satirlar, uzerine) {
+  if (!sahip && !(await yetkiSor(env, o, "gundem_yetkisi_var_mi"))) throw new Hata(403, "Gündem 360: bu bölüm için yetkin yok.", "42501");
+  const k = sahip ? null : await gKural(env, o);
+  if (k && k.kayit_acik === false) throw new Hata(403, "Gündem 360 verisi kaydetme bu hesap için kapalı.", "42501");
+  let eklenen = 0, guncellenen = 0, atlanan = 0;
+  for (const s of satirlar.slice(0, 1000)) {
+    const uid = sahip && UUID.test(String(s?.user_id)) ? s.user_id : o.uid;
+    if (!nesne(s)) { atlanan++; continue; }
+    await gTasi(env, db, [uid]);
+    let degisti = 0, yeniKisi = true;
+    for (const [alan, t] of Object.entries(G_LISTE)) {
+      const gelen = gSatirlar(uid, alan, s[alan]);
+      const { results } = await db.prepare("SELECT anahtar FROM gundem_ogeler WHERE user_id = ? AND tur = ? AND silme_id IS NULL").bind(uid, t.tur).all();
+      const var_ = new Set((results || []).map((x) => x.anahtar));
+      if (var_.size) yeniKisi = false;
+      let yer = k && (k[t.kota] | 0) > 0 ? (k[t.kota] | 0) - var_.size : Infinity;
+      const yaz = gelen.filter((x) => (var_.has(x.k) ? uzerine : yer-- > 0));
+      await gOgeYaz(db, yaz, uzerine ? G_UZERINE : G_EKSIK);
+      degisti += yaz.length;
+    }
+    if (nesne(s.tercih) && JSON.stringify(s.tercih).length <= 200000) {
+      const r = await db.prepare(`INSERT INTO gundem_tercih (user_id, veri, guncelleme) VALUES (?, ?, ?) ON CONFLICT (user_id) DO ${uzerine ? "UPDATE SET veri = excluded.veri, guncelleme = excluded.guncelleme" : "NOTHING"} RETURNING 1 AS x`).bind(uid, JSON.stringify(s.tercih), new Date().toISOString()).all();
+      if (r.results?.length) degisti++;
+    }
+    if (!degisti) atlanan++; else if (yeniKisi) eklenen++; else guncellenen++;
+  }
+  return { eklenen, guncellenen, atlanan };
 }
 
 /* ------------------------------ sahip: sağlık, gezgin ------------------------------ */
@@ -443,6 +774,9 @@ async function d1Durum(env, vt) {
   await olc("okuma", async () => { if ((await db.prepare("SELECT zaman FROM sistem_saglik WHERE id = 1").first())?.zaman !== imza) throw new Error("Yazılan değer geri okunamadı."); });
   const tablolar = [];
   for (const ad of tablolari(vt)) tablolar.push({ ad, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM ${ad}`).first()).n });
+  if (vt === "icerik" && (await db.prepare("SELECT 1 AS v FROM sqlite_master WHERE type = 'table' AND name = 'profil_kayitlari'").first())) for (const ad of ["profil_kayitlari", "profil_ayar_d1"]) tablolar.push({ ad, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM ${ad}`).first()).n });
+  if (vt === "icerik" && (await db.prepare("SELECT 1 AS v FROM sqlite_master WHERE type = 'table' AND name = 'r2_baglantilari'").first())) for (const ad of ["r2_baglantilari", "r2_baglanti_klasorleri"]) tablolar.push({ ad, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM ${ad}`).first()).n });
+  if (vt === "icerik") for (const ad of ["gundem_ogeler", "gundem_tercih", "gundem_akis", ...((await akademikVarMi(db)) ? AKADEMIK_ADLAR : [])]) tablolar.push({ ad, satir: (await db.prepare(`SELECT COUNT(*) AS n FROM ${ad}`).first()).n });
   return { saglik, boyut_bayt: boyut, tablolar, vt_id: (vt === "notlar" ? env.D1_KIMLIK_NOTLAR : env.D1_KIMLIK) || null, zaman: imza };
 }
 /* ------------------------------ kripto sayacı ------------------------------ */
@@ -469,6 +803,10 @@ export async function kasaSayaci(env) {
   return dagilim;
 }
 
+/* Akademik Kütüphane tabloları aynı `icerik` veritabanında; sahibi akademik-kutuphane-worker'dır. Burada yalnız sayım ve silinen hesap temizliği. */
+const AKADEMIK_ADLAR = ["akademik_kaynaklar", "akademik_notlar", "akademik_koleksiyonlar", "akademik_koleksiyon_ogeleri", "akademik_paylasimlari", "akademik_eklenti_ayarlari"];
+const akademikVarMi = async (db) => !!(await db.prepare("SELECT 1 AS v FROM sqlite_master WHERE type = 'table' AND name = 'akademik_eklenti_ayarlari'").first());
+
 /* ------------------------------ silinen hesaplar ------------------------------ */
 /** Profili artık olmayan üyelerin tüm satırlarını siler. Supabase okunamazsa HİÇBİR ŞEY silmez. */
 export async function artikTemizle(env) {
@@ -476,7 +814,7 @@ export async function artikTemizle(env) {
   for (const vt of Object.keys(VERITABANLARI)) {
     if (!env[VERITABANLARI[vt]]) continue;
     const db = await baglan(env, vt);
-    const adlar = [...tablolari(vt), "_tasinan", "_kullanicilar"];
+    const adlar = [...tablolari(vt), ...(vt === "icerik" ? ["gundem_ogeler", "gundem_tercih", "gundem_akis", ...((await akademikVarMi(db)) ? AKADEMIK_ADLAR : [])] : []), "_tasinan", "_kullanicilar"];
     const { results } = await db.prepare(adlar.map((t) => `SELECT user_id FROM ${t}`).join(" UNION ")).all();
     const idler = (results || []).map((r) => r.user_id);
     const silinecek = [];
@@ -489,7 +827,8 @@ export async function artikTemizle(env) {
     }
     // Toplu yanlış silmeye karşı emniyet: hiçbir üye bulunamadıysa ve birden çok üye varsa dur (yanlış proje adresi / anahtar).
     if (silinecek.length > 1 && silinecek.length === idler.length) return { silinen: toplam, hata: "Hiçbir profil bulunamadı; güvenlik için silinmedi." };
-    if (silinecek.length) await db.batch(adlar.map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(silinecek))));
+    if (silinecek.length) await db.batch([...adlar.map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(silinecek))),
+      ...(vt === "icerik" ? [db.prepare("DELETE FROM gundem_silinen WHERE hedef_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(silinecek))] : [])]);
     toplam += silinecek.length;
     // Gece eşitlemesi: panelden/SQL'den değiştirilen adlar da yakalanır.
     await adEsitle(env, idler.filter((x) => !silinecek.includes(x)));
@@ -510,6 +849,125 @@ async function d1Sina(env) {
 }
 
 /* ------------------------------ giriş ------------------------------ */
+/* ------------------------------ Profil + CV ------------------------------
+ * Profil sayfası ayarı, belge/bağlantı kayıtları ve CV ayarı `icerik` veritabanında. Kurallar Supabase'teki (0193/0194) RLS'in aynısı:
+ * ziyaretçi yalnızca "sayfa açık + bölüm açık + klasör açık + kayıt herkese açık" olanı görür; yazma profil_yetkili / cv_yetkili.
+ * Dosyalar R2'dedir; r2-arsiv-worker herkese açık dosyayı sunarken aynı tabloları okur. */
+const PF_SEMA = [
+  "CREATE TABLE IF NOT EXISTS profil_ayar_d1 (ad TEXT PRIMARY KEY, veri TEXT NOT NULL, guncelleme TEXT)",
+  "CREATE TABLE IF NOT EXISTS profil_kayitlari (id TEXT PRIMARY KEY, bolum TEXT NOT NULL, tur TEXT NOT NULL, veri TEXT NOT NULL, is_public INTEGER NOT NULL DEFAULT 0, guncelleme TEXT)",
+  "CREATE TABLE IF NOT EXISTS profil_durum (ad TEXT PRIMARY KEY, zaman TEXT)",
+];
+const PF_ID = /^[a-z0-9]{6,40}$/;
+const PF_SAYFA_VARSAYILAN = { id: 1, sayfa_acik: false, belgeler_acik: true, baglantilar_acik: true, baslik: "Profil", aciklama: "", belgeler_baslik: "Belgeler & Etkinlikler", baglantilar_baslik: "Bağlantılar", belgeler_siralama: "tarih", baglantilar_siralama: "manuel", cv_goster: true, belge_turleri: {}, arama_motoru_acik: false };
+const PF_CV_VARSAYILAN = { id: 1, kaynak: "yok", dis_url: "", r2_ad: "", r2_boyut: 0, r2_durum: "yok", buton_gorunur: true, acilis: "sekme", sayfa_baslik: "", sayfa_aciklama: "" };
+const pfMantik = () => ({ t: "mantik" });
+const pfMetin = (en) => ({ t: "metin", en });
+const pfSecim = (...d) => ({ t: "secim", d });
+const PF_AYAR_KURAL = {
+  profil: { sayfa_acik: pfMantik(), belgeler_acik: pfMantik(), baglantilar_acik: pfMantik(), baslik: pfMetin(80), aciklama: pfMetin(400), belgeler_baslik: pfMetin(80), baglantilar_baslik: pfMetin(80), belgeler_siralama: pfSecim("tarih", "tarih-eski", "manuel", "ad"), baglantilar_siralama: pfSecim("manuel", "ad"), cv_goster: pfMantik(), belge_turleri: { t: "nesne", en: 20000 }, arama_motoru_acik: pfMantik() },
+  cv: { kaynak: pfSecim("yok", "r2", "dis"), dis_url: pfMetin(600), r2_ad: pfMetin(160), r2_boyut: { t: "sayi" }, r2_durum: pfSecim("yok", "public", "private"), buton_gorunur: pfMantik(), acilis: pfSecim("sekme", "indir"), sayfa_baslik: pfMetin(120), sayfa_aciklama: pfMetin(400) },
+};
+/** Yalnızca bilinen alanlar alınır; geçersiz değer isteği reddettirir. */
+function pfAyarDogrula(ad, yama) {
+  if (!nesne(yama)) throw new Hata(400, "Geçersiz ayar.", "23514");
+  const temiz = {};
+  for (const [k, kural] of Object.entries(PF_AYAR_KURAL[ad])) {
+    if (yama[k] === undefined) continue;
+    const v = yama[k];
+    const uygun = kural.t === "mantik" ? typeof v === "boolean"
+      : kural.t === "metin" ? typeof v === "string" && [...v].length <= kural.en
+      : kural.t === "secim" ? kural.d.includes(v)
+      : kural.t === "sayi" ? Number.isSafeInteger(v) && v >= 0
+      : nesne(v) && JSON.stringify(v).length < kural.en;
+    if (!uygun) throw new Hata(400, `${k} geçersiz.`, "23514");
+    temiz[k] = v;
+  }
+  return temiz;
+}
+function pfKayitDogrula(k) {
+  if (!nesne(k) || !PF_ID.test(String(k.id)) || !["belgeler", "baglantilar"].includes(k.bolum) || !["oge", "klasor"].includes(k.tur) || !nesne(k.veri)) throw new Hata(400, "Geçersiz profil kaydı.", "23514");
+  const veri = JSON.stringify(k.veri);
+  if (new TextEncoder().encode(veri).length >= 120000) throw new Hata(400, "Kayıt çok büyük.", "23514");
+  return { id: k.id, bolum: k.bolum, tur: k.tur, veri, is_public: k.is_public ? 1 : 0 };
+}
+const pfKayitSql = (cakisma) => `INSERT ${cakisma === "atla" ? "OR IGNORE " : ""}INTO profil_kayitlari (id, bolum, tur, veri, is_public, guncelleme) SELECT json_extract(value,'$.id'), json_extract(value,'$.bolum'), json_extract(value,'$.tur'), json_extract(value,'$.veri'), json_extract(value,'$.is_public'), ? FROM json_each(?) WHERE true${cakisma === "atla" ? "" : " ON CONFLICT (id) DO UPDATE SET bolum = excluded.bolum, tur = excluded.tur, veri = excluded.veri, is_public = excluded.is_public, guncelleme = excluded.guncelleme"}`;
+
+const pfHazirDb = new WeakSet();
+/** D1 bağlantısı; ilk kullanımda Supabase'teki eski satırlar BİR KEZ kopyalanır (Supabase'tekiler silinmez). */
+export async function pfBaglan(env) {
+  const db = await baglan(env, "icerik");
+  if (pfHazirDb.has(db)) return db;
+  await db.batch(PF_SEMA.map((q) => db.prepare(q)));
+  if (!(await db.prepare("SELECT 1 AS v FROM profil_durum WHERE ad = 'tasindi'").first())) {
+    const getir = async (yol) => { const r = await sb(env, `/rest/v1/${yol}`); if (!r.ok) throw new Hata(502, "Eski profil kayıtları okunamadı; birazdan tekrar dene.", "502"); return r.json(); };
+    const kayitlar = [];
+    for (let i = 0; ; i += 1000) {
+      const l = await getir(`profil_kayitlari?select=id,bolum,tur,veri,is_public&order=id&limit=1000&offset=${i}`);
+      kayitlar.push(...l); if (l.length < 1000) break;
+    }
+    const [sayfa, cv] = await Promise.all([getir("profil_ayar?select=*&id=eq.1"), getir("cv_ayar?select=*&id=eq.1")]);
+    const zaman = new Date().toISOString(), adimlar = [];
+    for (let i = 0; i < kayitlar.length; i += 200) adimlar.push(db.prepare(pfKayitSql("atla")).bind(zaman, JSON.stringify(kayitlar.slice(i, i + 200).map((k) => ({ ...k, veri: JSON.stringify(k.veri ?? {}), is_public: k.is_public ? 1 : 0 })))));
+    for (const [ad, satir] of [["profil", sayfa[0]], ["cv", cv[0]]]) if (satir) adimlar.push(db.prepare("INSERT OR IGNORE INTO profil_ayar_d1 (ad, veri, guncelleme) VALUES (?, ?, ?)").bind(ad, JSON.stringify(satir), satir.updated_at || zaman));
+    adimlar.push(db.prepare("INSERT OR IGNORE INTO profil_durum (ad, zaman) VALUES ('tasindi', ?)").bind(zaman));
+    await db.batch(adimlar);
+  }
+  pfHazirDb.add(db);
+  return db;
+}
+async function pfOku(db, yetkili, cvYetkili, hafif = false) {
+  const { results: ayarlar } = await db.prepare("SELECT ad, veri, guncelleme FROM profil_ayar_d1").all();
+  const al = (ad, varsayilan) => { const s = ayarlar.find((a) => a.ad === ad); return s ? { ...varsayilan, ...jsonOku(s.veri, {}), updated_at: s.guncelleme } : null; };
+  const ayar = al("profil", PF_SAYFA_VARSAYILAN);
+  let cv = al("cv", PF_CV_VARSAYILAN);
+  if (cv && !cvYetkili) cv = { ...cv, dis_url: cv.kaynak === "dis" ? cv.dis_url : "", r2_ad: cv.kaynak === "r2" && cv.r2_durum === "public" ? cv.r2_ad : "" };
+  const { results } = hafif ? { results: [] } : await db.prepare("SELECT id, bolum, tur, veri, is_public FROM profil_kayitlari LIMIT 5000").all();   // menü ve CV düğmesi kayıt okutmaz (D1 okuma kotası)
+  let kayitlar = results.map((s) => ({ id: s.id, bolum: s.bolum, tur: s.tur, veri: jsonOku(s.veri, {}), is_public: !!s.is_public }));
+  if (!yetkili) {
+    const bolumAcik = (b) => !!ayar?.sayfa_acik && !!(b === "belgeler" ? ayar.belgeler_acik : b === "baglantilar" && ayar.baglantilar_acik);
+    const acikKlasor = new Set(kayitlar.filter((k) => k.tur === "klasor" && k.is_public).map((k) => k.id));
+    kayitlar = kayitlar.filter((k) => k.is_public && bolumAcik(k.bolum) && (k.tur === "klasor" || !k.veri.klasor || acikKlasor.has(k.veri.klasor)));
+  }
+  return { ayar, cv, kayitlar, yetkili: !!yetkili };
+}
+async function pfAyarYaz(db, ad, yama) {
+  const temiz = pfAyarDogrula(ad, yama);
+  const varsayilan = ad === "cv" ? PF_CV_VARSAYILAN : PF_SAYFA_VARSAYILAN;
+  const eski = await db.prepare("SELECT veri FROM profil_ayar_d1 WHERE ad = ?").bind(ad).first();
+  const yeni = { ...varsayilan, ...(eski ? jsonOku(eski.veri, {}) : {}), ...temiz, id: 1 };
+  delete yeni.updated_at;
+  const zaman = new Date().toISOString();
+  await db.prepare("INSERT INTO profil_ayar_d1 (ad, veri, guncelleme) VALUES (?, ?, ?) ON CONFLICT (ad) DO UPDATE SET veri = excluded.veri, guncelleme = excluded.guncelleme").bind(ad, JSON.stringify(yeni), zaman).run();
+  return { ...yeni, updated_at: zaman };
+}
+/** Ziyaretçiye de açık okuma: oturum yoksa ya da geçersizse yalnızca herkese açık veri döner. */
+async function pfOkumaIstegi(env, istek) {
+  let yetkili = false, cvYetkili = false;
+  if ((istek.headers.get("Authorization") || "").startsWith("Bearer ")) {
+    try { const o = await oturum(env, istek); [yetkili, cvYetkili] = await Promise.all([yetkiSor(env, o, "profil_yetkili"), yetkiSor(env, o, "cv_yetkili")]); } catch { yetkili = cvYetkili = false; }
+  }
+  return pfOku(await pfBaglan(env), yetkili, cvYetkili, new URL(istek.url).searchParams.get("hafif") === "1");
+}
+async function pfYazmaIstegi(env, o, yol, g) {
+  if (yol === "/profil/cv-yaz") {
+    if (!(await yetkiSor(env, o, "cv_yetkili"))) throw new Hata(403, "permission denied", "42501");
+    return { cv: await pfAyarYaz(await pfBaglan(env), "cv", g.yama) };
+  }
+  if (yol !== "/profil/yaz") throw new Hata(404, "Bulunamadı.");
+  if (!(await yetkiSor(env, o, "profil_yetkili"))) throw new Hata(403, "permission denied", "42501");
+  const db = await pfBaglan(env);
+  if (g.ayar !== undefined) return { ayar: await pfAyarYaz(db, "profil", g.ayar) };
+  const yaz = (Array.isArray(g.yaz) ? g.yaz : []).map(pfKayitDogrula);
+  const sil = (Array.isArray(g.sil) ? g.sil : []).filter((x) => PF_ID.test(String(x)));
+  if (yaz.length > 5000 || sil.length > 5000) throw new Hata(413, "Tek seferde çok fazla kayıt.");
+  const adimlar = [], zaman = new Date().toISOString();
+  for (let i = 0; i < yaz.length; i += 200) adimlar.push(db.prepare(pfKayitSql("uzerine")).bind(zaman, JSON.stringify(yaz.slice(i, i + 200))));
+  if (sil.length) adimlar.push(db.prepare("DELETE FROM profil_kayitlari WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(sil)));
+  if (adimlar.length) await db.batch(adimlar);
+  return { yazilan: yaz.length, silinen: sil.length };
+}
+
 const ASIL_ISLEYICI = {
   async fetch(istek, env) {
     const origin = istek.headers.get("Origin") || "";
@@ -518,8 +976,9 @@ const ASIL_ISLEYICI = {
     const url = new URL(istek.url), yol = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (istek.method === "OPTIONS") return new Response(null, { status: IZINLI.test(origin) ? 204 : 403, headers: cors });
-      if (yol === "/saglik") return json({ ok: true, ad: "veri-api-worker", ...(url.searchParams.get("d1") === "1" ? { d1: await d1Sina(env) } : {}), kapali: await wkKapaliMi(), secretlar: { ICERIK_DB: !!env.ICERIK_DB, NOTLAR_DB: !!env.NOTLAR_DB, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: !!env.SUPABASE_SERVICE_ROLE_KEY } });
+      if (yol === "/saglik") return json({ ok: true, ad: "veri-api-worker", ...(url.searchParams.get("d1") === "1" ? { d1: await d1Sina(env) } : {}), kapali: await wkKapaliMi(env), secretlar: { ICERIK_DB: !!env.ICERIK_DB, NOTLAR_DB: !!env.NOTLAR_DB, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: !!env.SUPABASE_SERVICE_ROLE_KEY } });
       if (!IZINLI.test(origin)) return json({ message: "İzin verilmeyen kaynak." }, 403);
+      if (yol === "/profil/oku" && istek.method === "GET") return json(await pfOkumaIstegi(env, istek));
       const o = await oturum(env, istek);
       let govde = null;
       if (istek.method === "POST") { const t = await istek.text(); if (t.length > 8_000_000) throw new Hata(413, "İstek çok büyük."); try { govde = JSON.parse(t); } catch { throw new Hata(400, "Geçersiz JSON."); } }
@@ -537,6 +996,8 @@ const ASIL_ISLEYICI = {
         await adTazele(env, o.uid);
         return json(await sorguCalistir(db, o.uid, govde));
       }
+      if (yol.startsWith("/gundem/") && govde) return json(await gundemIslem(env, o, yol, govde));
+      if (yol.startsWith("/profil/") && govde) return json(await pfYazmaIstegi(env, o, yol, govde));
       // Yetki, Supabase'teki sayaç işleviyle aynı kuralla denetlenir (işlev yetkisize hata döndürür).
       if (yol === "/kripto-sayac") {
         const r = await sb(env, "/rest/v1/rpc/kripto_gecis_durumu", { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: "{}" });
@@ -584,8 +1045,13 @@ const ASIL_ISLEYICI = {
         return json({ satirlar: (results || []).map((s) => coz(TABLOLAR[tablo], s)) });
       }
       if (["/tasi-hepsi", "/dogrula", "/supabase-temizle"].includes(yol) && govde) {
-        if (!Object.hasOwn(TABLOLAR, govde.tablo)) throw new Hata(404, "Tablo bulunamadı.");
+        const gundem = govde.tablo === G_AD;
+        if (!gundem && !Object.hasOwn(TABLOLAR, govde.tablo)) throw new Hata(404, "Tablo bulunamadı.");
         const ofset = Math.max(0, Number.parseInt(govde.ofset, 10) || 0);
+        if (gundem) {
+          if (yol === "/supabase-temizle" && govde.onay !== "SIL") throw new Hata(400, "Onay eksik.");
+          return json(await gTasimaAdimi(env, yol, ofset));
+        }
         if (yol === "/tasi-hepsi") return json(await topluTasi(env, govde.tablo, ofset));
         if (yol === "/dogrula") return json(await dogrulaTasima(env, govde.tablo, ofset));
         if (govde.onay !== "SIL") throw new Hata(400, "Onay eksik.");
@@ -616,13 +1082,13 @@ const WK_SB_URL = "https://eahvcirspmvntffzphye.supabase.co";
 const WK_SB_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVhaHZjaXJzcG12bnRmZnpwaHllIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYxOTgxODMsImV4cCI6MjEwMTc3NDE4M30._f-GKSsffxFo66w3g0NJfmOWEhlsjU4Y6mlcTlcPJ2E";
 const WK_TTL_MS = 30000;
 let wkDurum = { t: 0, kapali: false };
-async function wkKapaliMi() {
+async function wkKapaliMi(env) {
   if (Date.now() - wkDurum.t < WK_TTL_MS) return wkDurum.kapali;
   try {
     const kontrol = new AbortController();
     const zamanAsimi = setTimeout(() => kontrol.abort(), 1500);
     const r = await fetch(`${WK_SB_URL}/rest/v1/worker_anahtarlari?ad=eq.${WK_AD}&select=acik`, {
-      headers: { apikey: WK_SB_ANON, Authorization: `Bearer ${WK_SB_ANON}` },
+      headers: { apikey: env?.SUPABASE_ANON_KEY || WK_SB_ANON, ...sbYetki(env?.SUPABASE_ANON_KEY || WK_SB_ANON) },
       signal: kontrol.signal,
     });
     clearTimeout(zamanAsimi);
@@ -673,7 +1139,8 @@ const kmYol = (istek) => new URL(istek.url).pathname.replace(/\/+$/, "");
 async function kmAlan(istek) {
   if (istek.method !== "POST") return null;
   const yol = kmYol(istek);
-  if (yol === "/geri-yukle" || yol === "/kasa-sil") return "yonetim";
+  if (yol === "/geri-yukle" || yol === "/kasa-sil" || yol === "/profil/yaz" || yol === "/profil/cv-yaz") return "yonetim";
+  if (["/gundem/yaz", "/gundem/akis-yaz", "/gundem/sil", "/gundem/geri-al"].includes(yol)) return "hesap";
   if (yol !== "/sorgu") return null;
   const g = await istek.clone().json().catch(() => null);
   if (!g || g.islem === "select") return null;
@@ -708,7 +1175,7 @@ export default {
     });
     if (wkHizAsildiMi(istek)) return red("Çok fazla istek gönderdin. Bir dakika bekleyip tekrar dene.", 429, {}, "60");
     const saglik = new URL(istek.url).pathname.replace(/\/+$/, "") === "/saglik";   // kapalıyken de yanıt verir
-    if (!saglik && istek.method !== "OPTIONS" && (await wkKapaliMi())) return red("Bu servis geçici olarak kapatıldı.", 503, { kapali: true }, "300");
+    if (!saglik && istek.method !== "OPTIONS" && (await wkKapaliMi(env))) return red("Bu servis geçici olarak kapatıldı.", 503, { kapali: true }, "300");
     if (await kmEngelli(istek, env)) {
       const o = istek.headers.get("Origin") || "";
       return new Response(JSON.stringify({ error: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", message: "Kilit modu açık: bu işlem şu an yalnızca Site Sahibi tarafından yapılabilir.", code: "42501", kilit: true }), {

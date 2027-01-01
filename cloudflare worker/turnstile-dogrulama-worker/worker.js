@@ -31,6 +31,8 @@
  * ZAMANLANMIŞ EŞİTLEME (isteğe bağlı): Worker › Settings › Triggers › Cron Triggers › "* /5 * * * *" (her 5 dk; boşluksuz yaz: yıldız, eğik çizgi, 5).
  *   Günde ~288 çağrı (ücretsiz plan 100.000). Eklemezsen eşitleme yalnızca panelden "Kaydet"/"Şimdi eşitle" ile yapılır.
  */
+/* Supabase anahtarı: eski (eyJ…, JWT) anahtar Authorization başlığında da gönderilir; yeni (sb_publishable_/sb_secret_) anahtar YALNIZ apikey ile gider. */
+const sbYetki = (k) => (String(k || "").startsWith("eyJ") ? { Authorization: `Bearer ${k}` } : {});
 const IZINLI_ORIGINLER = new Set([
   "https://abdullah-eymen-asru.github.io",
   "https://abdullah-eymen-asru.pages.dev",
@@ -94,7 +96,7 @@ function istenenCaptcha(d) {
 /** Herkese açık hafif durum RPC'si (anon anahtar) — cron yolunda kullanılır. */
 async function merkezDurumu(env) {
   const r = await zamanAsimli(`${taban(env)}/rest/v1/rpc/turnstile_durum_getir`, {
-    method: "POST", headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: `Bearer ${env.SUPABASE_ANON_KEY}`, "Content-Type": "application/json" }, body: "{}",
+    method: "POST", headers: { apikey: env.SUPABASE_ANON_KEY, ...sbYetki(env.SUPABASE_ANON_KEY), "Content-Type": "application/json" }, body: "{}",
   });
   if (!r.ok) throw new Error("merkez_durumu");
   return r.json();

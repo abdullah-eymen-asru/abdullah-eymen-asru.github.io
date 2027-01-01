@@ -302,6 +302,8 @@ const RPC_SABIT = {
 };
 
 export async function rpcYaniti(ad, args = {}) {
+  if (ad === "uye_alim_acik") return true;
+  if (ad === "uye_alim_yonetim") return { sinirsiz: false, sinir: 10, gun: new Date().toISOString().slice(0, 10), bugun: 3, kayitlar_acik: true };
   if (ad === "mesaj_kisi_bilgileri") {
     const tum = [{ id: DEMO_UID, full_name: DEMO_PROFIL.full_name, role: "demo" }, ...SOHBET_PROFILLERI.map(({ id: pid, full_name, role }) => ({ id: pid, full_name, role }))];
     const istenen = new Set(args.p_ids || []);

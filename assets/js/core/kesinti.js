@@ -160,7 +160,7 @@ export function saglikKontrol({ zorla = false } = {}) {
     const onceki = durum.durum;
     const [a, r] = await Promise.all([
       sondala(`${ayar.url}/auth/v1/health`),
-      sondala(`${ayar.url}/rest/v1/worker_anahtarlari?select=ad&limit=1`, { Authorization: `Bearer ${ayar.anon}` }),
+      sondala(`${ayar.url}/rest/v1/worker_anahtarlari?select=ad&limit=1`, { apikey: ayar.anon, ...(ayar.anon.startsWith("eyJ") ? { Authorization: `Bearer ${ayar.anon}` } : {}) }),
     ]);
     let d;
     if (a.ok && r.ok) d = Math.max(a.ms, r.ms) > 3000 ? "yavas" : "ok";

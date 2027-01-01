@@ -30,12 +30,12 @@ const tumu = () => islem("readonly", (s) => s.getAll()).catch(() => []);
 
 /** Bekleyen tüm taslakları veritabanına gönderir. @returns {Promise<number>} gönderilen kaynak sayısı */
 let gonderiliyor = false;
-export async function bekleyenleriGonder(supabase) {
+export async function bekleyenleriGonder(akDb) {
   if (gonderiliyor) return 0;
   gonderiliyor = true; let n = 0;
   try {
     for (const m of await tumu()) {
-      const { error } = await supabase.rpc("akademik_aciklamalari_esitle", { p_kaynak_id: m.kaynakId, p_aciklamalar: m.ozet });
+      const { error } = await akDb.rpc("akademik_aciklamalari_esitle", { p_kaynak_id: m.kaynakId, p_aciklamalar: m.ozet });
       if (!error) { await taslakSil(m.kaynakId, m.t); n++; }
       else if (/does not exist|not found|42501|permission|JWT/i.test(error.message || "")) { /* kaynak silinmiş / yetki yok: tekrar deneme */ if (/does not exist|violates foreign key/i.test(error.message || "")) await taslakSil(m.kaynakId, m.t); }
     }

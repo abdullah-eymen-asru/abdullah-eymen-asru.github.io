@@ -11,6 +11,8 @@ import { dosyaPaneliKur } from "./dosyalar.js";
 import { hata as trHata } from "../core/hata-metni.js";
 import { makbuzPaneliKur } from "../silme-makbuzu/makbuz-paneli.js";
 import { hesapSorguPaneliKur } from "../hesap-sorgu/hesap-sorgu-paneli.js";
+import { isDemoMode } from "../demo/demo-durum.js";
+import { akademikKayitlari } from "../akademik/ak-db.js";
 
 const DELETE_ACCOUNT_FUNCTION_URL = "https://eahvcirspmvntffzphye.supabase.co/functions/v1/delete-account";
 
@@ -77,6 +79,7 @@ function onayYaz(metin) {
 async function jsonIndir(t) {
   const { data, error } = await supabase.rpc("hesap_silme_veri_ver", { p_user: t.user_id });
   if (error) throw error;
+  if (!isDemoMode) for (const t_ of ["akademik_kaynaklar", "akademik_notlar", "akademik_koleksiyonlar", "akademik_koleksiyon_ogeleri", "akademik_paylasimlari"]) data[t_] = await akademikKayitlari(t_, t.user_id);
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const u = URL.createObjectURL(blob);
   const a = el("a", { href: u, download: `silinen-uye-${t.user_id.slice(0, 8)}.json`, hidden: true });

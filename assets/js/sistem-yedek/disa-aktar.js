@@ -8,6 +8,7 @@
  */
 import { supabase } from "../core/supabase-client.js";
 import { d1Istek } from "../core/d1-veri.js";
+import { akDb } from "../akademik/ak-db.js";
 import { isDemoMode } from "../demo/demo-durum.js";
 import { AkisliZip, zipGirisleri, zipGirisOku } from "./zip-yazici.js";
 import { workerFetch, hataMetni, bugunDamga } from "./ortak.js";
@@ -54,9 +55,9 @@ function insertSatirlari(tablo, kolonlar, satirlar) {
 
 /* Not metinleri ve not kasası artık Cloudflare D1'de (veri-api-worker). Yedek bu iki tabloyu oradan okur; Worker yanıt vermezse
    yedek SESSİZCE eksik kalmaz, hata verir. `uyeler`: undefined = yalnız kendi, "hepsi" ya da üye kimlikleri (yalnız Site Sahibi). */
-const D1_TABLOLARI = new Set(["notlar", "not_kasasi", "not_ek_kayitlari"]);
+const D1_TABLOLARI = new Set(["notlar", "not_kasasi", "not_ek_kayitlari", "gundem_kullanici"]);
 async function d1Sayfalar(tablo, uyeler, sinyal, her) {
-  const adet = tablo === "notlar" ? 25 : 300;
+  const adet = tablo === "notlar" || tablo === "gundem_kullanici" ? 25 : 300;
   for (let ofset = 0, toplam = 0; ; ofset += adet) {
     if (sinyal?.aborted) throw new DOMException("İptal edildi", "AbortError");
     let satirlar;
@@ -67,7 +68,21 @@ async function d1Sayfalar(tablo, uyeler, sinyal, her) {
   }
 }
 
+/* Akademik tablolar da D1'de ama sahibi akademik-kutuphane-worker'dır (ilk okumada eski kayıtları kopyalar). Aynı kural: hata sessizce geçilmez. */
+async function akademikSayfalar(tablo, uyeler, sinyal, her) {
+  const adet = tablo === "akademik_notlar" || tablo === "akademik_kaynaklar" ? 100 : 500;
+  for (let ofset = 0, toplam = 0; ; ofset += adet) {
+    if (sinyal?.aborted) throw new DOMException("İptal edildi", "AbortError");
+    const { data: satirlar, error } = await akDb.rpc("yedek_satirlar", { p_tablo: tablo, p_uyeler: uyeler, p_ofset: ofset, p_adet: adet });
+    if (error) throw new Error(`${tablo} (D1): ${error.message}`);
+    if (satirlar.length) await her(satirlar);
+    toplam += satirlar.length;
+    if (satirlar.length < adet) return toplam;
+  }
+}
+
 async function sayfalar(oturum, tablo, kolonSayisi, sinyal, her, uyeler) {
+  if (tablo.startsWith("akademik_") && tablo !== "akademik_okuyucu_ayarlari" && !isDemoMode) return akademikSayfalar(tablo, uyeler, sinyal, her);
   if (D1_TABLOLARI.has(tablo) && !isDemoMode) return d1Sayfalar(tablo, uyeler, sinyal, her);
   const adet = SAYFA[tablo] || 300;
   let ofset = 0;

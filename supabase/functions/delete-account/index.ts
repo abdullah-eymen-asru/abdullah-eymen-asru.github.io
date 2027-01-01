@@ -54,7 +54,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Yeni anahtar sistemi (SUPABASE_PUBLISHABLE_KEYS / SUPABASE_SECRET_KEYS) varsa onu, yoksa eski otomatik değişkeni kullanır.
+function sbAnahtar(yeni: string, eski: string): string {
+  try { const k = JSON.parse(Deno.env.get(yeni) ?? "{}"); const v = k.default ?? Object.values(k)[0]; if (v) return String(v); } catch { /* eski değişkene düş */ }
+  return Deno.env.get(eski)!;
+}
+const SERVICE_ROLE_KEY = sbAnahtar("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
 const WORKER_URL = (Deno.env.get("SISTEM_YEDEK_WORKER_URL") ?? "").replace(/\/+$/, "");
 const WORKER_ANAHTARI = Deno.env.get("HESAP_SILME_ANAHTARI") ?? "";
 
@@ -147,8 +152,15 @@ async function veriTemizle(admin: any, hedef: string, o: TemizlikSecenek) {
   const r2Beklenen =
     arsivAnahtarlari.length + (notekDahil ? Number(ozet.not_ek ?? 0) : 0) + (akademikDahil ? Number(ozet.akademik_pdf ?? 0) : 0);
 
+  // Akademik kayıtlar Cloudflare D1'de: Supabase temizliğiyle aynı kapsam Worker'a da gönderilir (R2 dosyası olmasa bile).
+  const akademikD1 = kismi
+    ? { pdf: !!kapsam.r2_dosyalari, listeler: !!kapsam.listeler, notlar: !!kapsam.yorumlar_notlar, icerik: false, hesap: false }
+    : ownerSecimli
+      ? { pdf: true, listeler: true, notlar: true, icerik: !!secimler.icerik, hesap: true }
+      : { pdf: true, listeler: true, notlar: true, icerik: true, hesap: true };
+
   let r2Silinen: Record<string, number> = {};
-  if (r2Beklenen > 0) {
+  if (r2Beklenen > 0 || (WORKER_URL && (WORKER_ANAHTARI || o.bearer) && Object.values(akademikD1).some(Boolean))) {
     if (!WORKER_URL) throw new HataDurum(500, "Bu üyenin R2 dosyaları var ama SISTEM_YEDEK_WORKER_URL tanımlı değil; hiçbir şey silinmedi. Edge Function Secret'ını ekleyip tekrar dene.");
     const workerBasliklari: Record<string, string> = { "Content-Type": "application/json" };
     if (WORKER_ANAHTARI) workerBasliklari["X-Hesap-Silme-Anahtari"] = WORKER_ANAHTARI;
@@ -157,7 +169,7 @@ async function veriTemizle(admin: any, hedef: string, o: TemizlikSecenek) {
     const wr = await fetch(`${WORKER_URL}/uye-temizle`, {
       method: "POST",
       headers: workerBasliklari,
-      body: JSON.stringify({ hedef, arsiv_anahtarlari: arsivAnahtarlari, kapsam: { arsiv: arsivDahil, notek: notekDahil, akademik: akademikDahil } }),
+      body: JSON.stringify({ hedef, arsiv_anahtarlari: arsivAnahtarlari, kapsam: { arsiv: arsivDahil, notek: notekDahil, akademik: akademikDahil }, akademik_d1: akademikD1 }),
     });
     const wj = await wr.json().catch(() => ({}));
     if (!wr.ok) throw new HataDurum(502, `R2 temizliği başarısız (${wr.status}): ${wj?.error ?? "bilinmeyen"}. Hiçbir veri satırı silinmedi.`);
@@ -166,6 +178,7 @@ async function veriTemizle(admin: any, hedef: string, o: TemizlikSecenek) {
     if (
       (bagsiz.includes("notek") && notekDahil && Number(ozet.not_ek ?? 0) > 0) ||
       (bagsiz.includes("akademik") && akademikDahil && Number(ozet.akademik_pdf ?? 0) > 0) ||
+      bagsiz.includes("akademik_d1") ||
       (bagsiz.includes("arsiv") && arsivAnahtarlari.length > 0)
     ) throw new HataDurum(501, `Worker'da şu R2 kovası bağlı değil: ${bagsiz.join(", ")}. Hiçbir veri satırı silinmedi.`);
   }
@@ -288,6 +301,14 @@ async function bekleyenSil(admin: any) {
   return sonuclar;
 }
 
+/* 2FA sunucuda da zorunlu: doğrulanmış uygulaması olan hesap, kodu girmeden (AAL2 olmadan) işlem yapamaz.
+   Jeton bu çağrıdan önce Supabase Auth'a doğrulatılmıştır; burada yalnızca içindeki "aal" alanı okunur. */
+// deno-lint-ignore no-explicit-any
+function aal2Eksik(kullanici: any, jeton: string): boolean {
+  if (!(kullanici?.factors || []).some((f: { status?: string }) => f.status === "verified")) return false;
+  try { return JSON.parse(atob(String(jeton).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal !== "aal2"; } catch { return true; }
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   const headers = { ...corsHeaders(origin), "Content-Type": "application/json" };
@@ -373,6 +394,9 @@ Deno.serve(async (req) => {
       headers,
     });
   }
+  if (aal2Eksik(userData.user, accessToken)) {
+    return new Response(JSON.stringify({ error: "İki aşamalı doğrulama kodunu girerek oturumu tamamla." }), { status: 403, headers });
+  }
   const callerId = userData.user.id;
 
   const json = (govde: unknown, status = 200) => new Response(JSON.stringify(govde), { status, headers });
@@ -391,11 +415,12 @@ Deno.serve(async (req) => {
   {
     const { data: callerProfile, error: profileErr } = await adminClient
       .from("profiles")
-      .select("role")
+      .select("role, is_suspended")
       .eq("id", callerId)
       .maybeSingle();
     if (profileErr) return json({ error: "Profil okunamadı." }, 500);
-    callerRol = callerProfile?.role === "owner" ? "owner" : callerProfile?.role === "admin" ? "admin" : "uye";
+    // Askıdaki yönetici hiçbir yönetici yetkisi kullanamaz (kendi hesabını silme hakkı sürer).
+    callerRol = callerProfile?.role === "owner" ? "owner" : callerProfile?.role === "admin" && !callerProfile?.is_suspended ? "admin" : "uye";
 
     if (hedefKullaniciId && hedefKullaniciId !== callerId) {
       // Başkasını silmeye çalışıyor -> çağıran GERÇEKTEN Site Sahibi (owner) mi? (MİGRATION 0027 § B: admin başkasını silemez.)
