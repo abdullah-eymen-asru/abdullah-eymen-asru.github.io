@@ -22,26 +22,6 @@
     },
     {
       "grup": "Çalışma ortamı",
-      "ad": "Python",
-      "surum": "3.12",
-      "nerede": "Medya indirme ve belge dönüştürme sunucusu (Space)",
-      "bitis": "2028-10-31",
-      "veri": "canlı",
-      "kaynak_ad": "Python sürüm durumu (resmi)",
-      "kaynak": "https://devguide.python.org/versions/"
-    },
-    {
-      "grup": "Çalışma ortamı",
-      "ad": "Debian (sunucu imajının tabanı)",
-      "surum": "13",
-      "nerede": "Medya sunucusunun işletim sistemi (python slim imajı)",
-      "bitis": "2030-06-30",
-      "veri": "canlı",
-      "kaynak_ad": "Debian sürümleri (resmi)",
-      "kaynak": "https://www.debian.org/releases/"
-    },
-    {
-      "grup": "Çalışma ortamı",
       "ad": "Ubuntu (GitHub çalıştırıcısı, ubuntu-latest)",
       "surum": "24.04",
       "nerede": "Tüm GitHub Actions işleri; GitHub yeni sürüme kendisi geçirir",
@@ -71,19 +51,6 @@
       "kaynak": "https://www.postgresql.org/support/versioning/"
     },
     {
-      "grup": "Veritabanı",
-      "ad": "Supabase eski tip anahtarlar (anon / service_role)",
-      "surum": "kullanılıyor",
-      "nerede": "Sitenin ve Worker'ların Supabase'e bağlandığı her yer",
-      "bitis": null,
-      "tahmin": "Supabase “2027 başında” kullanımdan kaldıracağını duyurdu; kesin gün açıklamadı.",
-      "dikkat": true,
-      "not": "Yeni “publishable / secret” anahtarlara geçiş gerekiyor. Kendiliğinden yapılamaz.",
-      "kaynak_ad": "Supabase geçiş rehberi (resmi)",
-      "kaynak": "https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys",
-      "veri": "kayıtlı değer (2026-12-29)"
-    },
-    {
       "grup": "Çalışma ortamı",
       "ad": "Cloudflare Workers uyumluluk tarihi",
       "surum": "her Worker'da sabit",
@@ -102,7 +69,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/pdfjs-dist?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-11-01 (57 gün önce); son 3 yılda ortalama 32 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-11-01 (61 gün önce); son 3 yılda ortalama 30 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -115,7 +82,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/pdf-lib?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2021-11-06 (1878 gün önce); son 3 yılda ikiden az sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2021-11-06 (1882 gün önce); son 3 yılda ikiden az sürüm.",
       "not": "2 yıldan uzun süredir sürüm yok: bakımı yavaşlamış, ileride başka kütüphane gerekebilir.",
       "dikkat": true,
       "veri": "canlı"
@@ -128,7 +95,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/qrcode-generator?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2025-08-07 (508 gün önce); son 3 yılda ortalama 10 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2025-08-07 (513 gün önce); son 3 yılda ortalama 10 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -141,7 +108,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/leaflet?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2023-05-18 (1321 gün önce); son 3 yılda ikiden az sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2023-05-18 (1325 gün önce); son 3 yılda ikiden az sürüm.",
       "not": "2 yıldan uzun süredir sürüm yok: bakımı yavaşlamış, ileride başka kütüphane gerekebilir.",
       "dikkat": true,
       "veri": "canlı"
@@ -149,12 +116,12 @@
     {
       "grup": "Tarayıcı kütüphanesi",
       "ad": "mediabunny",
-      "surum": "1.66.7",
+      "surum": "1.66.8",
       "nerede": "Araçlar › Transkript: ses/video dosyasını okuma",
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/mediabunny?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-15 (13 gün önce); son 3 yılda ortalama 3 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-15 (17 gün önce); son 3 yılda ortalama 3 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -167,7 +134,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/@huggingface/transformers?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-28 (0 gün önce); son 3 yılda ortalama 20 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-28 (4 gün önce); son 3 yılda ortalama 20 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -180,7 +147,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/lamejs?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2021-12-02 (1852 gün önce); son 3 yılda ikiden az sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2021-12-02 (1856 gün önce); son 3 yılda ikiden az sürüm.",
       "not": "2 yıldan uzun süredir sürüm yok: bakımı yavaşlamış, ileride başka kütüphane gerekebilir.",
       "dikkat": true,
       "veri": "canlı"
@@ -193,7 +160,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/jszip?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-09-08 (111 gün önce); son 3 yılda ikiden az sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-09-08 (115 gün önce); son 3 yılda ikiden az sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -201,12 +168,12 @@
     {
       "grup": "Tarayıcı kütüphanesi",
       "ad": "docx",
-      "surum": "9.16.2",
+      "surum": "9.18.0",
       "nerede": "Araçlar › Dönüştürücü: Word (.docx) üretimi",
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/docx?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-28 (0 gün önce); son 3 yılda ortalama 26 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2027-01-01 (0 gün önce); son 3 yılda ortalama 19 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -219,7 +186,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/marked?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-29 (0 gün önce); son 3 yılda ortalama 15 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-29 (4 gün önce); son 3 yılda ortalama 15 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -232,7 +199,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/mammoth?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-05 (23 gün önce); son 3 yılda ortalama 79 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-05 (27 gün önce); son 3 yılda ortalama 79 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -245,7 +212,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/dompurify?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-20 (9 gün önce); son 3 yılda ortalama 19 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-31 (2 gün önce); son 3 yılda ortalama 19 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -258,7 +225,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/pdfmake?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-04 (24 gün önce); son 3 yılda ortalama 34 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2027-01-01 (1 gün önce); son 3 yılda ortalama 33 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -271,7 +238,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/utif?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2019-06-18 (2751 gün önce); son 3 yılda ikiden az sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2019-06-18 (2755 gün önce); son 3 yılda ikiden az sürüm.",
       "not": "2 yıldan uzun süredir sürüm yok: bakımı yavaşlamış, ileride başka kütüphane gerekebilir.",
       "dikkat": true,
       "veri": "canlı"
@@ -284,7 +251,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/pako?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-10-26 (63 gün önce); son 3 yılda ortalama 32 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-10-26 (67 gün önce); son 3 yılda ortalama 32 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -297,7 +264,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/pptxgenjs?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2025-06-26 (551 gün önce); son 3 yılda ortalama 52 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2025-06-26 (555 gün önce); son 3 yılda ortalama 52 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -310,7 +277,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/heic2any?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2023-03-29 (1371 gün önce); son 3 yılda ikiden az sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2023-03-29 (1375 gün önce); son 3 yılda ikiden az sürüm.",
       "not": "2 yıldan uzun süredir sürüm yok: bakımı yavaşlamış, ileride başka kütüphane gerekebilir.",
       "dikkat": true,
       "veri": "canlı"
@@ -323,98 +290,7 @@
       "bitis": null,
       "kaynak_ad": "npm sürüm geçmişi",
       "kaynak": "https://www.npmjs.com/package/@supabase/supabase-js?activeTab=versions",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-21 (8 gün önce); son 3 yılda ortalama 6 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "fastapi",
-      "surum": ">=0.165,<0.166",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/fastapi/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-29 (0 gün önce); son 3 yılda ortalama 6 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "starlette",
-      "surum": ">=1.10,<2",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/starlette/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-19 (9 gün önce); son 3 yılda ortalama 17 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "uvicorn",
-      "surum": ">=0.56,<0.57",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/uvicorn/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-16 (13 gün önce); son 3 yılda ortalama 20 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "yt-dlp",
-      "surum": "en son",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/yt-dlp/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-13 (16 gün önce); son 3 yılda ortalama 17 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "pikepdf",
-      "surum": ">=9,<11",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/pikepdf/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-29 (0 gün önce); son 3 yılda ortalama 18 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "Pillow",
-      "surum": ">=10.3,<13",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/Pillow/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-10-16 (73 gün önce); son 3 yılda ortalama 85 günde bir kararlı sürüm.",
-      "not": "",
-      "dikkat": false,
-      "veri": "canlı"
-    },
-    {
-      "grup": "Sunucu paketi (Python)",
-      "ad": "pillow-heif",
-      "surum": ">=0.18,<2",
-      "nerede": "Medya/belge sunucusu (Space)",
-      "bitis": null,
-      "kaynak_ad": "PyPI sürüm geçmişi",
-      "kaynak": "https://pypi.org/project/pillow-heif/#history",
-      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-11-24 (34 gün önce); son 3 yılda ortalama 54 günde bir kararlı sürüm.",
+      "tahmin": "Yayımlanmış bitiş tarihi yok. Son sürüm 2026-12-21 (12 gün önce); son 3 yılda ortalama 6 günde bir kararlı sürüm.",
       "not": "",
       "dikkat": false,
       "veri": "canlı"
@@ -422,7 +298,7 @@
   ],
   "izlenmeyen": [],
   "kod": {
-    "dosya": 384,
+    "dosya": 389,
     "hatalar": [],
     "testler": [
       {
@@ -579,7 +455,7 @@
     }
   ],
   "token": true,
-  "denetim": "2026-12-29T14:05:55.482Z",
+  "denetim": "2027-01-02T14:19:47.089Z",
   "saglik": "iyi",
   "bozuk_kutuphane": 0,
   "kutuphaneler": [
@@ -628,10 +504,10 @@
       "npm": "mediabunny",
       "nerede": "Araçlar › Transkript: ses/video dosyasını okuma",
       "kural": "küçük sürümler de",
-      "surum": "1.66.7",
+      "surum": "1.66.8",
       "en_yeni": "1.66.8",
       "ana_surum_bekliyor": false,
-      "sonuc": "güncellendi: 1.65.2 → 1.66.7"
+      "sonuc": "güncellendi: 1.66.7 → 1.66.8"
     },
     {
       "ad": "Transformers.js (cihazda yazıya dökme)",
@@ -668,10 +544,10 @@
       "npm": "docx",
       "nerede": "Araçlar › Dönüştürücü: Word (.docx) üretimi",
       "kural": "küçük sürümler de",
-      "surum": "9.16.2",
-      "en_yeni": "9.22.0",
+      "surum": "9.18.0",
+      "en_yeni": "9.25.0",
       "ana_surum_bekliyor": false,
-      "sonuc": "güncellendi: 9.15.1 → 9.16.2"
+      "sonuc": "güncellendi: 9.16.2 → 9.18.0"
     },
     {
       "ad": "marked",
@@ -681,7 +557,7 @@
       "surum": "18.4.2",
       "en_yeni": "18.4.5",
       "ana_surum_bekliyor": false,
-      "sonuc": "güncellendi: 18.1.2 → 18.4.2"
+      "sonuc": "güncel"
     },
     {
       "ad": "mammoth",
@@ -691,7 +567,7 @@
       "surum": "1.13.1",
       "en_yeni": "1.13.1",
       "ana_surum_bekliyor": false,
-      "sonuc": "güncellendi: 1.13.0 → 1.13.1"
+      "sonuc": "güncel"
     },
     {
       "ad": "dompurify",
@@ -699,9 +575,9 @@
       "nerede": "Araçlar › Dönüştürücü: HTML temizleme (XSS koruması); yüklenemezse yerleşik katı temizleyici kullanılır",
       "kural": "küçük sürümler de",
       "surum": "3.5.1",
-      "en_yeni": "3.5.2",
+      "en_yeni": "3.5.3",
       "ana_surum_bekliyor": false,
-      "sonuc": "güncellendi: 3.4.17 → 3.5.1"
+      "sonuc": "güncel"
     },
     {
       "ad": "pdfmake",
@@ -709,9 +585,9 @@
       "nerede": "Araçlar › Dönüştürücü: PDF üretimi (Roboto gömülü: Türkçe/Latin-Ext/Kiril/Yunanca)",
       "kural": "küçük sürümler de",
       "surum": "0.2.23",
-      "en_yeni": "0.3.16",
+      "en_yeni": "0.3.17",
       "ana_surum_bekliyor": true,
-      "sonuc": "güncellendi: 0.2.20 → 0.2.23"
+      "sonuc": "güncel"
     },
     {
       "ad": "utif",
@@ -731,7 +607,7 @@
       "surum": "2.2.0",
       "en_yeni": "3.0.3",
       "ana_surum_bekliyor": true,
-      "sonuc": "güncellendi: 2.1.0 → 2.2.0"
+      "sonuc": "güncel"
     },
     {
       "ad": "pptxgenjs",
@@ -757,46 +633,16 @@
   "son_guncelleme": [
     {
       "npm": "mediabunny",
-      "eski": "1.65.2",
-      "yeni": "1.66.7"
+      "eski": "1.66.7",
+      "yeni": "1.66.8"
     },
     {
       "npm": "docx",
-      "eski": "9.15.1",
-      "yeni": "9.16.2",
-      "sri": "sha384-ud8085E8t6iW4uUom5nN5cpzTZ4OdsNKB/AKWfOsI62tzsoV2X7r7/o4KWESO8rq"
-    },
-    {
-      "npm": "marked",
-      "eski": "18.1.2",
-      "yeni": "18.4.2",
-      "sri": "sha384-nCN5FOaVTXXYilftBH/VQuC9ypBYOxrctAZn2x7ggYClXaporWSzM0y+ODhb8MTi"
-    },
-    {
-      "npm": "mammoth",
-      "eski": "1.13.0",
-      "yeni": "1.13.1",
-      "sri": "sha384-8NWE3bZDrmRI4IePMoQaEoLhAQ1MmRMJkdNgnGiHRFanTqsFKr0TmK6aSZvFJ/PO"
-    },
-    {
-      "npm": "dompurify",
-      "eski": "3.4.17",
-      "yeni": "3.5.1",
-      "sri": "sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx"
-    },
-    {
-      "npm": "pdfmake",
-      "eski": "0.2.20",
-      "yeni": "0.2.23",
-      "sri": "sha384-G23ofMOEI98f9UnroUBjDi6Ll55Y5E6bOX4VAMJo0nIbuQRIxzn0g4athUOb58zs"
-    },
-    {
-      "npm": "pako",
-      "eski": "2.1.0",
-      "yeni": "2.2.0",
-      "sri": "sha384-rNlaE5fs9dGIjmxWDALQh/RBAaGRYT5ChrzHo6tRfgrZ36iRFAiquP5g41Jsv+0j"
+      "eski": "9.16.2",
+      "yeni": "9.18.0",
+      "sri": "sha384-N5FalU11rkMn4iXbuLNeqDkaEDkS8A5qj2AO0BPRYee6aqexA451/IAX89Uis0N5"
     }
   ],
   "engelli": {},
-  "zotero_son_surum": "11.0.0"
+  "zotero_son_surum": "11.0.1"
 }

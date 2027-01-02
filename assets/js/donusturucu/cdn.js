@@ -21,8 +21,8 @@ export const KUTUPHANELER = {
     amac: "ZIP okuma/yazma (EPUB, DOCX, çoklu çıktı paketi)",
   },
   docx: {
-    paket: "docx", surum: "9.16.2", dosya: "dist/index.iife.js", global: "docx", lisans: "MIT",
-    sri: "sha384-N5FalU11rkMn4iXbuLNeqDkaEDkS8A5qj2AO0BPRYee6aqexA451/IAX89Uis0N5",
+    paket: "docx", surum: "9.18.0", dosya: "dist/index.iife.js", global: "docx", lisans: "MIT",
+    sri: "sha384-uA/a2oB94eT1eXDy6QztdCCl80B5V/gRqTFzAHgL8urvFcTfbtOndDJnGZYy+LOa",
     amac: "Word (.docx) üretimi",
   },
   marked: {
