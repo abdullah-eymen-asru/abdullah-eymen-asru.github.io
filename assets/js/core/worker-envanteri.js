@@ -53,7 +53,7 @@ export const SECRETLAR = Object.freeze({
   TURNSTILE_SECRET: { kategori: "guvenlik", aciklama: "Turnstile widget'ının Secret Key'i (siteverify).", nereden: "Cloudflare › Turnstile › widget › Settings › Secret key" },
   SUPABASE_MANAGEMENT_TOKEN: { kategori: "veritabani", aciklama: "Supabase captcha ayarını açıp kapatan yönetim token'ı (YÜKSEK YETKİLİ).", nereden: "supabase.com › Account (sağ üst) › Access Tokens › Generate new token (sbp_…)" },
   SUPABASE_PROJECT_REF: { kategori: "veritabani", aciklama: "Supabase proje referansı (değişken).", nereden: "Supabase › Project Settings › General › Reference ID" },
-  SUPABASE_URL: { kategori: "veritabani", aciklama: "Supabase proje adresi (değişken).", nereden: "Supabase › Project Settings › API › Project URL" },
+  SUPABASE_URL: { kategori: "veritabani", aciklama: "Supabase proje adresi (değişken).", nereden: "Supabase › Project Settings › Data API › Project URL" },
   SUPABASE_ANON_KEY: { kategori: "veritabani", aciklama: "Supabase herkese açık anahtar (yeni adıyla “publishable”).", nereden: "Supabase › Project Settings › API Keys › Publishable key (sb_publishable_…)" },
   SUPABASE_SERVICE_ROLE_KEY: { kategori: "veritabani", aciklama: "Supabase gizli anahtar (yeni adıyla “secret”; YÜKSEK YETKİLİ, yalnızca Worker'da).", nereden: "Supabase › Project Settings › API Keys › Secret keys (sb_secret_…)" },
   GIZLI_YOL: { kategori: "guvenlik", aciklama: "Güvenlik bildirimi Worker'ının gizli URL yolu.", nereden: "Kendin üret: openssl rand -hex 24 (pg_net webhook adresindeki yol)" },
@@ -102,8 +102,8 @@ export const WORKERLAR = Object.freeze([
   // Gündem 360 (migration 0175): CORS engelli RSS kaynakları için TOPLU geçit + Edge Cache + Google News yedeği. İçerik SAKLAMAZ.
   // Secret'ların ikisi de isteğe bağlıdır (tanımlı değilse koddaki herkese açık Supabase varsayılanları kullanılır).
   { ad: "gundem-360-worker", klasor: "gundem-360-worker", etiket: "Gündem 360 — RSS toplu geçit (Edge Cache)", tur: "worker",
-    saglik: ["/saglik"], saglikAnahtar: { supabase_url_var: ["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], supabase_anon_var: ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"] },
-    secretlar: [["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], ["SUPABASE_ANON_KEY", false, "koddaki varsayılan anon anahtar kullanılır"]] },
+    saglik: ["/saglik"], saglikAnahtar: { supabase_url_var: ["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], supabase_anon_var: ["SUPABASE_ANON_KEY", false, "koddaki varsayılan (eski tip) anahtar kullanılır — eski anahtarlar kapatılınca çalışmaz, Publishable key'i gir"] },
+    secretlar: [["SUPABASE_URL", false, "koddaki varsayılan Supabase adresi kullanılır"], ["SUPABASE_ANON_KEY", false, "koddaki varsayılan (eski tip) anahtar kullanılır — eski anahtarlar kapatılınca çalışmaz, Publishable key'i gir"]] },
   { ad: "veri-api-worker", klasor: "veri-api-worker", etiket: "HavaStil kayıtları ve anahtar kasası (D1)", tur: "worker",
     saglik: ["/saglik"], secretlar: [["ICERIK_DB", true, "HavaStil bulut kaydı ve kayıtlı API anahtarları çalışmaz (D1 binding)"], ["NOTLAR_DB", true, "Notlarım ve not kasası (mesaj şifrelemesi dahil) açılmaz (D1 binding)"], ["D1_KIMLIK_NOTLAR", false, "Notlarım veritabanının günlük okuma/yazması ayrı gösterilemez"], ["SUPABASE_URL", true, "oturum doğrulanamaz"], ["SUPABASE_SERVICE_ROLE_KEY", true, "oturum doğrulanamaz"], ["D1_KIMLIK", false, "bu veritabanının günlük okuma/yazması ayrı gösterilemez"]] },
   { ad: "izleme-okuma-api", klasor: "izleme-okuma-api", etiket: "İzleme/Okuma — herkese açık liste API", tur: "worker", yapilandirmaMeta: "cloudflare-worker",

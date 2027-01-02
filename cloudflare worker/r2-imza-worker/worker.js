@@ -22,7 +22,7 @@
  *   R2_ACCESS_KEY_ID            R2 API token Access Key ID
  *   R2_SECRET_ACCESS_KEY        R2 API token Secret Access Key   (Encrypt/Secret)
  *   SUPABASE_URL                ör. https://eahvcirspmvntffzphye.supabase.co
- *   SUPABASE_SERVICE_ROLE_KEY   Supabase service_role anahtarı   (Encrypt/Secret)
+ *   SUPABASE_SERVICE_ROLE_KEY   Supabase Secret key (sb_secret_…; eski adı service_role)   (Encrypt/Secret)
  *
  * R2 Binding (Settings > Bindings): MY_R2_BUCKET adıyla bucket'ını bağla
  * — bu Worker sadece dosyanın var olup olmadığını (head()) kontrol etmek
@@ -448,7 +448,7 @@ async function hmacRaw(key, message) {
  * KOTA KORUMASI (migration 0088 · public.worker_anahtarlari) — Site Sahibi/yetkili yönetici bu servisi panelden
  * (Yedekleme & Verilerim › Worker anahtarları) KAPATTIYSA istek, asıl kod çalışmadan 503 ile reddedilir.
  * Durum Worker örneğinde 30 sn bellekte tutulur (en çok 30 sn'de bir 1 Supabase isteği). Okunamazsa servis AÇIK kabul
- * edilir (fail-open): bu koruma kendi başına bir kesinti sebebi olmamalı. Değerler herkese açıktır (anon anahtar gizli değildir).
+ * edilir (fail-open): bu koruma kendi başına bir kesinti sebebi olmamalı. Değerler herkese açıktır (Publishable/anon anahtar gizli değildir).
  * DÜRÜST NOT: reddedilen istek de Cloudflare'de 1 istek sayılır; kazanç CPU/alt-istektir. İstekleri kaynağında kesen
  * katman istemci kapısıdır (assets/js/core/worker-kapi.js); workers.dev'i tamamen kapatmak isteğe bağlı "sert kapatma"dır.
  * ========================================================================== */

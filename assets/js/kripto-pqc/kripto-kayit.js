@@ -159,5 +159,6 @@ export const KRIPTOSUZ = {
   "sys-metrik": "Salt-okunur ölçümler.",
   "sys-github": "GitHub erişimi Worker üzerinden; panelde ayrı bir kriptografik ilkel yok.",
   "sys-hakkimda": "Herkese açık profil metni/bağlantılar.",
+  "sys-bakim": "Bakım raporu salt-okunur gösterilir; güncellemeler GitHub Actions'ta çalışır, panelde anahtar ya da şifreleme yok.",
   "sys-kripto": "Bu sekmenin kendisi (yalnızca sayaç okur).",
 };

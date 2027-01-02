@@ -4,6 +4,7 @@ title: Gizlilik ve Çerez Politikası
 permalink: "/kurumsal/gizlilik-politikasi.html"
 ---
 
+<div data-hukuki-tur="gizlilik">
 <h1>Gizlilik ve Çerez Politikası</h1>
 <p class="meta">Son güncelleme: {{ site.data.hukuki.guncelleme }}</p>
 
@@ -254,3 +255,6 @@ permalink: "/kurumsal/gizlilik-politikasi.html"
 {% include veri-isleme-karti.html kimlik="gizlilik" %}
 <p><a href="{{ '/hesap/veri-silme.html' | relative_url }}">Hesabımı / verilerimi şimdi sil →</a></p>
 </div>
+</div>
+<link rel="stylesheet" href="{{ '/assets/css/hukuki.css' | relative_url }}">
+<script type="module" src="{{ '/assets/js/hukuki/sayfa.js' | relative_url }}"></script>

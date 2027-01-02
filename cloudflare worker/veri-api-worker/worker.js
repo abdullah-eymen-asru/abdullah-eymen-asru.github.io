@@ -311,6 +311,63 @@ export async function supabaseTemizle(env, tablo, ofset) {
   return { silinen: silinecek.length, eksik: geride, sonraki: satirlar.length < sayfaBoyu(t) ? null : ofset + geride };
 }
 
+/* ------------------------------ taşınmış modüllerin Supabase kopyaları ------------------------------
+   Kütüphane, profil ve bağlantı verileri kendi Worker'larında bir kez D1'e kopyalandı (aynı ICERIK_DB). Burada Site Sahibi
+   önce bu kopyaların tam yedeğini indirir, sonra Supabase'teki satırları siler. D1 taşıması tamamlanmamışsa hiçbir şey silinmez. */
+export const ESKI_GRUPLAR = {
+  akademik: { bayrak: "akademik_durum", tablolar: [   // silme sırası: önce bağlı tablolar
+    ["akademik_koleksiyon_ogeleri", ["koleksiyon_id", "kaynak_id"]], ["akademik_notlar", ["id"]], ["akademik_paylasimlari", ["id"]],
+    ["akademik_eklenti_ayarlari", ["user_id"]], ["akademik_kaynaklar", ["id"]], ["akademik_koleksiyonlar", ["id"]]] },
+  profil: { bayrak: "profil_durum", tablolar: [["profil_kayitlari", ["id"]]] },
+  baglanti: { bayrak: "baglanti_durum", tablolar: [["r2_baglantilari", ["id"]], ["r2_baglanti_klasorleri", ["user_id", "yol"]]] },
+};
+async function eskiSupabase(env, tablo, anahtar) {
+  const l = [];
+  for (let i = 0; i < 30_000; i += 1000) {
+    const r = await sb(env, `/rest/v1/${tablo}?select=*&order=${anahtar.join(",")}&limit=1000&offset=${i}`);
+    if (r.status === 404) return l;                                   // tablo hiç kurulmamış
+    if (!r.ok) throw new Hata(502, `${tablo}: Supabase okunamadı (HTTP ${r.status}).`, "502");
+    const sayfa = await r.json(); l.push(...sayfa);
+    if (sayfa.length < 1000) return l;
+  }
+  throw new Hata(413, `${tablo} beklenenden büyük.`);
+}
+export async function eskiDurum(env, grup) {
+  const g = ESKI_GRUPLAR[grup];
+  if (!g) throw new Hata(404, "Grup bulunamadı.");
+  const db = await baglan(env, "icerik");
+  const tasindi = await db.prepare(`SELECT 1 AS v FROM ${g.bayrak} WHERE ad = 'tasindi'`).first().catch(() => null);   // tablo yoksa: taşınmamış
+  const tablolar = [];
+  for (const [ad, anahtar] of g.tablolar) {
+    const satirlar = await eskiSupabase(env, ad, anahtar);
+    const kimlik = (s) => anahtar.map((a) => String(s[a])).join("|");
+    const d1 = tasindi && satirlar.length ? new Set(((await db.prepare(`SELECT ${anahtar.join(", ")} FROM ${ad}`).all()).results || []).map(kimlik)) : new Set();
+    tablolar.push({ tablo: ad, anahtar, satirlar, eksik: satirlar.filter((s) => !d1.has(kimlik(s))).map(kimlik) });
+  }
+  return { grup, tasindi: !!tasindi, tablolar };
+}
+/** `hepsi`: D1'de karşılığı olmayanlar (taşımadan sonra sitede silinmiş kayıtlar) da silinsin. */
+export async function eskiSil(env, grup, hepsi) {
+  const d = await eskiDurum(env, grup);
+  if (!d.tasindi) throw new Hata(409, "Bu modülün D1 taşıması henüz tamamlanmamış; önce ilgili sayfayı bir kez aç.");
+  const sonuc = [];
+  for (const t of d.tablolar) {
+    const atla = new Set(hepsi ? [] : t.eksik);
+    const silinecek = t.satirlar.filter((s) => !atla.has(t.anahtar.map((a) => String(s[a])).join("|")));
+    const e = (v) => encodeURIComponent(`"${String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`);
+    for (let i = 0; i < silinecek.length; i += 40) {
+      const p = silinecek.slice(i, i + 40);
+      const suzgec = t.anahtar.length === 1
+        ? `${t.anahtar[0]}=in.(${p.map((s) => e(s[t.anahtar[0]])).join(",")})`
+        : `or=(${p.map((s) => `and(${t.anahtar.map((a) => `${a}.eq.${e(s[a])}`).join(",")})`).join(",")})`;
+      const r = await sb(env, `/rest/v1/${t.tablo}?${suzgec}`, { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      if (!r.ok) throw new Hata(502, `${t.tablo}: silinemedi (HTTP ${r.status}).`, "502");
+    }
+    sonuc.push({ tablo: t.tablo, silinen: silinecek.length, birakilan: t.satirlar.length - silinecek.length });
+  }
+  return { grup, sonuc };
+}
+
 /* ------------------------------ sorgu ------------------------------ */
 function kosul(t, uid, filtreler = []) {
   const ne = ["user_id = ?"], degerler = [uid];
@@ -968,6 +1025,268 @@ async function pfYazmaIstegi(env, o, yol, g) {
   return { yazilan: yaz.length, silinen: sil.length };
 }
 
+/* ------------------------------ Hukuki metinler: sürüm, SHA-256, onay defteri, arşiv, e-posta (D1 "icerik") ------------------------------
+ * TEK KAYNAK: yayımlanan metin, sürüm ve yürürlük tarihi buradadır; sayfalar, onay duvarı ve Panelim buradan okur.
+ * Supabase'teki guncel_kvkk_surumu / guncel_riza_surumu yalnızca giriş kapısı için eşit tutulur (yayında birlikte yazılır).
+ * İsteğe bağlı: ARSIV_KOVA (R2) → legal-archive/<tür>/<sürüm>_<tarih>.md · e-posta: EPOSTA_SAGLAYICI, BREVO_API_KEY | RESEND_API_KEY, MAIL_GONDEREN */
+const HK_SEMA = [
+  "CREATE TABLE IF NOT EXISTS hukuki_belge (tur TEXT PRIMARY KEY, baslik TEXT NOT NULL, sinif TEXT NOT NULL, duvar INTEGER NOT NULL DEFAULT 0, sayfa TEXT NOT NULL, sira INTEGER NOT NULL DEFAULT 100)",
+  "CREATE TABLE IF NOT EXISTS hukuki_surum (tur TEXT NOT NULL, surum TEXT NOT NULL, yururluk TEXT NOT NULL, metin TEXT NOT NULL, hash TEXT NOT NULL, yayinlayan TEXT, olusturma TEXT NOT NULL, sira INTEGER NOT NULL, arsiv TEXT, PRIMARY KEY (tur, surum))",
+  "CREATE TABLE IF NOT EXISTS hukuki_onay (kod TEXT PRIMARY KEY, user_id TEXT NOT NULL, tur TEXT NOT NULL, surum TEXT, hash TEXT, islem TEXT NOT NULL DEFAULT 'onay', zaman TEXT NOT NULL, ip_ozet TEXT, ua TEXT, kaynak TEXT NOT NULL DEFAULT 'site')",
+  "CREATE INDEX IF NOT EXISTS hukuki_onay_uye ON hukuki_onay (user_id, zaman)",
+  "CREATE TABLE IF NOT EXISTS hukuki_ayar (id INTEGER PRIMARY KEY, veri TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS hukuki_aktarilan (user_id TEXT PRIMARY KEY)",
+  "CREATE TABLE IF NOT EXISTS eposta_kuyrugu (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, tur TEXT NOT NULL, surum TEXT NOT NULL, deneme INTEGER NOT NULL DEFAULT 0)",
+];
+const HK_TUR = /^[a-z][a-z0-9-]{1,39}$/, HK_SURUM = /^v[0-9]{1,3}\.[0-9]{1,3}$/;
+const HK_SUPABASE = { kvkk: ["kvkk_surum_yetkisi_var_mi", "kvkk_surumunu_degistir", "guncel_kvkk_surumu"], riza: ["riza_surum_yetkisi_var_mi", "riza_surumunu_degistir", "guncel_riza_surumu"] };
+const hkHazir = new WeakSet();
+async function hkBaglan(env) {
+  const db = env.ICERIK_DB;
+  if (!db) throw new Hata(503, "ICERIK_DB bağlantısı yok.", "kurulum");
+  if (!hkHazir.has(db)) { await db.batch(HK_SEMA.map((s) => db.prepare(s))); hkHazir.add(db); }
+  return db;
+}
+const hkOzet = async (metin) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(metin)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const hkMetinDuzelt = (m) => String(m ?? "").replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").trim() + "\n";
+const hkSayi = (v) => { const [a, b] = v.slice(1).split("."); return Number(a) * 1000 + Number(b); };
+const hkKod = () => "ONY-" + [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+const HK_GUNCEL = "SELECT b.tur, b.baslik, b.sinif, b.duvar, b.sayfa, s.surum, s.yururluk, s.hash FROM hukuki_belge b JOIN hukuki_surum s ON s.tur = b.tur AND s.sira = (SELECT MAX(sira) FROM hukuki_surum x WHERE x.tur = b.tur) ORDER BY b.sira, b.tur";
+const hkGuncel = async (db) => (await db.prepare(HK_GUNCEL).all()).results || [];
+const hkAyar = async (db) => { const s = await db.prepare("SELECT veri FROM hukuki_ayar WHERE id = 1").first(); try { return JSON.parse(s?.veri || "{}"); } catch { return {}; } };
+const hkSite = (env, istek) => (env.SITE_URL || istek?.headers.get("Origin") || "").replace(/\/+$/, "");
+// Cron çağrısında istek yoktur: SITE_URL tanımlı değilse, site sahibinin son yayında kaydedilen adresi kullanılır.
+const hkSiteKayitli = async (env, db) => hkSite(env) || (await db.prepare("SELECT veri FROM hukuki_ayar WHERE id = 2").first())?.veri || "";
+
+/* ---------- e-posta ---------- */
+const hkEpostaHazir = (env) => !!(env.MAIL_GONDEREN && ((env.EPOSTA_SAGLAYICI || "brevo").toLowerCase() === "resend" ? env.RESEND_API_KEY : env.BREVO_API_KEY));
+const hkKacir = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function hkSablon({ baslik, giris, satirlar, ozet, baglanti }) {
+  const tr = satirlar.map(([a, b]) => `<tr><td style="padding:6px 10px;color:#5b6472">${hkKacir(a)}</td><td style="padding:6px 10px;font-family:monospace;word-break:break-all">${hkKacir(b)}</td></tr>`).join("");
+  return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#1b1f27;border:1px solid #e3e7ee;border-radius:10px;overflow:hidden"><div style="background:#2a5697;color:#fff;padding:16px 20px;font-size:18px">${hkKacir(baslik)}</div><div style="padding:20px"><p>${hkKacir(giris)}</p><table style="width:100%;border-collapse:collapse;background:#f5f7fb;font-size:13px">${tr}</table>${ozet ? `<p style="white-space:pre-wrap;font-size:13px;color:#444;border-left:3px solid #d5dbe6;padding-left:10px">${hkKacir(ozet)}</p>` : ""}<p><a href="${hkKacir(baglanti)}" style="color:#2a5697">Metnin tamamını aç ve doğrula</a></p></div></div>`;
+}
+async function hkGonder(env, kime, konu, html) {
+  if (!hkEpostaHazir(env) || !kime) return false;
+  const resend = (env.EPOSTA_SAGLAYICI || "").toLowerCase() === "resend";
+  const r = await fetch(resend ? "https://api.resend.com/emails" : "https://api.brevo.com/v3/smtp/email", {
+    method: "POST", headers: { "Content-Type": "application/json", ...(resend ? { Authorization: `Bearer ${env.RESEND_API_KEY}` } : { "api-key": env.BREVO_API_KEY }) },
+    body: JSON.stringify(resend ? { from: env.MAIL_GONDEREN, to: [kime], subject: konu, html } : { sender: { email: env.MAIL_GONDEREN }, to: [{ email: kime }], subject: konu, htmlContent: html }),
+  });
+  if (!r.ok) console.error("e-posta:", r.status);
+  return r.ok;
+}
+const hkOzetMetni = (m) => m.replace(/[#*|]/g, "").replace(/\n{2,}/g, "\n").slice(0, 700) + (m.length > 700 ? "…" : "");
+async function hkMakbuzGonder(env, site, kime, belge, onaylar) {
+  let tamam = true;
+  for (const o of onaylar) {
+    const b = belge.get(o.tur) || { baslik: o.tur, sayfa: "/" };
+    tamam = (await hkGonder(env, kime, `Onay makbuzu: ${b.baslik} ${o.surum || ""}`, hkSablon({ baslik: "Onay Makbuzu", giris: o.islem === "geri_cekme" ? `${b.baslik} için verdiğin rızayı geri çektin.` : `${b.baslik} metnine ilişkin beyanın kaydedildi.`, satirlar: [["Belge", b.baslik], ["Sürüm", o.surum || "-"], ["Tarih (UTC)", o.zaman], ["Onay kodu", o.kod], ["SHA-256", o.hash || "-"]], baglanti: `${site}/hukuki/dogrula/?k=${o.kod}` }))) && tamam;
+  }
+  return tamam;
+}
+async function hkKuyrukIsle(env, site, sinir = 20) {
+  const db = await hkBaglan(env);
+  site = site || (await hkSiteKayitli(env, db));
+  if (!hkEpostaHazir(env)) return { gonderilen: 0, kalan: (await db.prepare("SELECT COUNT(*) n FROM eposta_kuyrugu").first()).n, hata: "E-posta anahtarları tanımlı değil." };
+  const { results } = await db.prepare("SELECT k.id, k.user_id, k.tur, k.surum, b.baslik, b.sayfa, s.hash, s.yururluk, s.metin FROM eposta_kuyrugu k JOIN hukuki_belge b ON b.tur = k.tur JOIN hukuki_surum s ON s.tur = k.tur AND s.surum = k.surum WHERE k.deneme < 3 ORDER BY k.id LIMIT ?").bind(sinir).all();
+  let gonderilen = 0;
+  if (results?.length) {
+    const r = await sb(env, `/rest/v1/profiles?id=in.(${[...new Set(results.map((x) => x.user_id))].map(encodeURIComponent).join(",")})&select=id,email`);
+    if (!r.ok) return { gonderilen: 0, hata: `profiles HTTP ${r.status}` };
+    const posta = new Map((await r.json()).map((x) => [x.id, x.email]));
+    for (const k of results) {
+      const kime = posta.get(k.user_id);
+      const oldu = !kime || (await hkGonder(env, kime, `Yasal metin güncellendi: ${k.baslik} ${k.surum}`, hkSablon({ baslik: "Yasal Metin Güncelleme Bilgilendirmesi", giris: `${k.baslik} güncellendi. Bir sonraki girişinde yeni sürümü görebilirsin.`, satirlar: [["Belge", k.baslik], ["Yeni sürüm", k.surum], ["Yürürlük", k.yururluk], ["SHA-256", k.hash]], ozet: hkOzetMetni(k.metin), baglanti: `${site}${k.sayfa}` })));
+      await db.prepare(oldu ? "DELETE FROM eposta_kuyrugu WHERE id = ?" : "UPDATE eposta_kuyrugu SET deneme = deneme + 1 WHERE id = ?").bind(k.id).run();
+      if (oldu && kime) gonderilen++;
+    }
+  }
+  return { gonderilen, kalan: (await db.prepare("SELECT COUNT(*) n FROM eposta_kuyrugu WHERE deneme < 3").first()).n };
+}
+
+/* ---------- herkese açık okuma ---------- */
+async function hkAcik(env, url, yol) {
+  const db = await hkBaglan(env);
+  if (yol === "/hukuki/guncel") return { belgeler: await hkGuncel(db), ayar: await hkAyar(db) };
+  if (yol === "/hukuki/metin") {
+    const tur = url.searchParams.get("tur") || "", surum = url.searchParams.get("surum") || "";
+    const s = await db.prepare(`SELECT s.tur, s.surum, s.yururluk, s.metin, s.hash, b.baslik FROM hukuki_surum s JOIN hukuki_belge b ON b.tur = s.tur WHERE s.tur = ?1 AND (?2 = '' OR s.surum = ?2) ORDER BY s.sira DESC LIMIT 1`).bind(tur, surum).first();
+    if (!s) throw new Hata(404, "Metin bulunamadı.");
+    return s;
+  }
+  // Doğrulama: onay kodu ya da metin özeti. Kişisel veri döndürmez.
+  const k = String(url.searchParams.get("k") || "").trim();
+  if (/^ONY-[0-9A-F]{16}$/i.test(k)) {
+    const o = await db.prepare("SELECT o.kod, o.tur, o.surum, o.hash, o.islem, o.zaman, o.kaynak, b.baslik, s.metin FROM hukuki_onay o LEFT JOIN hukuki_belge b ON b.tur = o.tur LEFT JOIN hukuki_surum s ON s.tur = o.tur AND s.surum = o.surum WHERE o.kod = ?").bind(k.toUpperCase()).first();
+    if (!o) return { bulundu: false };
+    const { metin, ...kayit } = o;
+    return { bulundu: true, tip: "onay", kayit, metinDegismemis: o.hash && metin ? (await hkOzet(metin)) === o.hash : null };
+  }
+  if (/^[0-9a-f]{64}$/i.test(k)) {
+    const { results } = await db.prepare("SELECT s.tur, s.surum, s.yururluk, s.hash, b.baslik FROM hukuki_surum s JOIN hukuki_belge b ON b.tur = s.tur WHERE s.hash = ?").bind(k.toLowerCase()).all();
+    return { bulundu: !!results?.length, tip: "metin", surumler: results || [] };
+  }
+  throw new Hata(400, "Onay kodu (ONY-…) ya da 64 haneli SHA-256 özeti gir.");
+}
+
+/* ---------- üye ---------- */
+async function hkIz(env, istek) {
+  const ip = istek.headers.get("CF-Connecting-IP") || "";
+  return { ip: ip ? (await hkOzet(`${ip}|${env.SUPABASE_SERVICE_ROLE_KEY || ""}`)).slice(0, 24) : null, ua: (istek.headers.get("User-Agent") || "").slice(0, 200) };
+}
+const hkKimlik = async (env, o) => { const r = await sb(env, "/auth/v1/user", { headers: { Authorization: o.auth } }); return r.ok ? r.json() : {}; };
+const HK_ONAY_SQL = "INSERT OR IGNORE INTO hukuki_onay (kod, user_id, tur, surum, hash, islem, zaman, ip_ozet, ua, kaynak) VALUES (?,?,?,?,?,?,?,?,?,?)";
+/** Eski (Supabase) onay geçmişini bir kez defterine aktarır; özet, aynı sürüm D1'de varsa eklenir. */
+async function hkEskiAktar(env, db, o) {
+  if (await db.prepare("SELECT 1 FROM hukuki_aktarilan WHERE user_id = ?").bind(o.uid).first()) return;
+  const r = await sb(env, "/rest/v1/rpc/kendi_onay_gecmisim", { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: "{}" });
+  if (!r.ok) return;   // sonra yeniden denenir
+  const adim = [];
+  const surumHash = async (tur, surum) => (await db.prepare("SELECT hash FROM hukuki_surum WHERE tur = ? AND surum = ?").bind(tur, surum || "").first())?.hash || null;
+  for (const g of (await r.json()) || []) {
+    const tur = g.tur === "acik_riza" ? "riza" : "kvkk";
+    adim.push(db.prepare(HK_ONAY_SQL).bind(hkKod(), o.uid, tur, g.surum || null, await surumHash(tur, g.surum), g.islem, new Date(g.olusturma_tarihi).toISOString(), null, null, "eski kayıt"));
+  }
+  const u = await hkKimlik(env, o), m = u.user_metadata || {};
+  if (m.kosullar_surumu) adim.push(db.prepare(HK_ONAY_SQL).bind(hkKod(), o.uid, "kosullar", m.kosullar_surumu, await surumHash("kosullar", m.kosullar_surumu), "onay", m.kosullar_tarihi || new Date().toISOString(), null, null, "eski kayıt"));
+  await db.batch([...adim, db.prepare("INSERT OR IGNORE INTO hukuki_aktarilan (user_id) VALUES (?)").bind(o.uid)]);
+}
+async function hkDurum(env, db, o) {
+  await hkEskiAktar(env, db, o);
+  const belgeler = await hkGuncel(db);
+  const onaylar = (await db.prepare("SELECT kod, tur, surum, hash, islem, zaman, kaynak FROM hukuki_onay WHERE user_id = ? ORDER BY zaman DESC, rowid DESC LIMIT 300").bind(o.uid).all()).results || [];
+  const son = new Map(); for (const x of onaylar) if (!son.has(x.tur)) son.set(x.tur, x);
+  const bekleyen = belgeler.filter((b) => {
+    const s = son.get(b.tur);
+    if (b.sinif === "riza") return !!s && s.islem === "onay" && s.surum !== b.surum;   // rıza zorunlu değildir; yalnız eskiyen rıza sorulur
+    return !!b.duvar && !(s && s.islem === "onay" && s.surum === b.surum);
+  });
+  return { belgeler, onaylar, bekleyen };
+}
+async function hkOnayla(env, db, o, istek, govde) {
+  const belgeler = await hkGuncel(db), harita = new Map(belgeler.map((b) => [b.tur, b]));
+  const liste = (Array.isArray(govde.onaylar) ? govde.onaylar : []).slice(0, 20).map((x) => {
+    const b = harita.get(String(x?.tur));
+    if (!b) throw new Hata(400, "Geçersiz metin türü.");
+    if (x.surum !== b.surum) throw new Hata(409, `${b.baslik} bu sırada güncellendi; sayfayı yenile.`);
+    const islem = x.islem === "geri_cekme" ? "geri_cekme" : "onay";
+    if (islem === "geri_cekme" && b.sinif !== "riza") throw new Hata(400, "Yalnız açık rıza geri çekilebilir.");
+    return { tur: b.tur, surum: b.surum, hash: b.hash, islem };
+  });
+  if (!liste.length) throw new Hata(400, "Onaylanacak metin yok.");
+  await hkEskiAktar(env, db, o);
+  // Giriş kapısı (Supabase) ile eşit tut; başarısızsa kayıt yazılmaz.
+  const kvkk = liste.find((x) => x.tur === "kvkk"), riza = liste.find((x) => x.tur === "riza");
+  if (kvkk || riza) {
+    const r = await sb(env, "/rest/v1/rpc/kvkk_onayini_ver", { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: JSON.stringify({ p_versiyon: kvkk ? kvkk.surum : null, p_yurtdisi_onay: riza ? riza.islem === "onay" : null, p_yurtdisi_versiyon: riza?.islem === "onay" ? riza.surum : null }) });
+    if (!r.ok) throw new Hata(502, "Onay kaydedilemedi, tekrar dene.");
+  }
+  const iz = await hkIz(env, istek), zaman = new Date().toISOString();
+  for (const x of liste) Object.assign(x, { kod: hkKod(), zaman });
+  await db.batch(liste.map((x) => db.prepare(HK_ONAY_SQL).bind(x.kod, o.uid, x.tur, x.surum, x.hash, x.islem, zaman, iz.ip, iz.ua, "site")));
+  const u = await hkKimlik(env, o);
+  const eposta = await hkMakbuzGonder(env, hkSite(env, istek), u.email, harita, liste).catch(() => false);
+  return { onaylar: liste, eposta };
+}
+
+/* ---------- yayın ve yönetim ---------- */
+async function hkYayinla(env, db, o, istek, g) {
+  const site = istek.headers.get("Origin"); // yalnızca yetkili yayıncıdan gelir; cron e-postalarındaki bağlantılar için saklanır
+  if (site) await db.prepare("INSERT OR REPLACE INTO hukuki_ayar (id, veri) VALUES (2, ?)").bind(site.replace(/\/+$/, "")).run();
+  const tur = String(g.tur || ""), metin = hkMetinDuzelt(g.metin);
+  if (!HK_TUR.test(tur)) throw new Hata(400, "Tür kısa adı küçük harf, rakam ve tire olmalı.");
+  const sahip = await sahipMi(env, o.uid);
+  if (!sahip && !(HK_SUPABASE[tur] && (await yetkiSor(env, o, HK_SUPABASE[tur][0])))) throw new Hata(403, "Bu metni yayımlama yetkin yok.", "42501");
+  if (metin.length < 40 || metin.length > 400_000) throw new Hata(400, "Metin boş ya da çok uzun.");
+  const eski = await db.prepare("SELECT surum, hash, sira FROM hukuki_surum WHERE tur = ? ORDER BY sira DESC LIMIT 1").bind(tur).first();
+  const mevcut = await db.prepare("SELECT * FROM hukuki_belge WHERE tur = ?").bind(tur).first();
+  const hash = await hkOzet(metin);
+  if (eski && eski.hash === hash && !g.surum) return { degismedi: true, surum: eski.surum, hash };
+  const surum = String(g.surum || (eski ? `v${eski.surum.slice(1).split(".")[0]}.${Number(eski.surum.split(".")[1]) + 1}` : "v1.0"));
+  if (!HK_SURUM.test(surum)) throw new Hata(400, 'Sürüm "v1.2" biçiminde olmalı.');
+  if (eski && hkSayi(surum) <= hkSayi(eski.surum)) throw new Hata(400, `Yeni sürüm ${eski.surum} sürümünden büyük olmalı.`);
+  const yururluk = /^\d{4}-\d{2}-\d{2}$/.test(g.yururluk) ? g.yururluk : new Date().toISOString().slice(0, 10);
+  const baslik = String(g.baslik || mevcut?.baslik || "").trim().slice(0, 120);
+  if (!baslik) throw new Hata(400, "Başlık gerekli.");
+  const sinif = ["bilgi", "kabul", "riza"].includes(g.sinif) ? g.sinif : mevcut?.sinif || "bilgi";
+  const sayfa = /^\/[A-Za-z0-9/_.-]{1,120}$/.test(g.sayfa || "") ? g.sayfa : mevcut?.sayfa || `/hukuki/metin/?tur=${tur}`;
+  const duvar = g.duvar === undefined ? mevcut?.duvar || 0 : g.duvar ? 1 : 0;
+  if (HK_SUPABASE[tur]) {
+    const r = await sb(env, "/rest/v1/rpc/guncel_onay_surumleri", { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: "{}" });
+    const simdiki = r.ok ? (await r.json())?.[0]?.[tur] : null;
+    if (simdiki !== surum) {
+      const y = await sb(env, `/rest/v1/rpc/${HK_SUPABASE[tur][1]}`, { method: "POST", headers: { Authorization: o.auth, "Content-Type": "application/json" }, body: JSON.stringify({ p_surum: surum }) });
+      if (!y.ok) throw new Hata(502, "Supabase sürümü güncellenemedi; yayın yapılmadı.");
+    }
+  }
+  const arsiv = `legal-archive/${tur}/${surum}_${yururluk}.md`;
+  let arsivlendi = false;
+  if (env.ARSIV_KOVA) { await env.ARSIV_KOVA.put(arsiv, `<!-- ${baslik} ${surum} · yürürlük ${yururluk} · sha256 ${hash} -->\n${metin}`, { httpMetadata: { contentType: "text/markdown; charset=utf-8" } }); arsivlendi = true; }
+  await db.batch([
+    db.prepare("INSERT INTO hukuki_belge (tur, baslik, sinif, duvar, sayfa) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(tur) DO UPDATE SET baslik = ?2, sinif = ?3, duvar = ?4, sayfa = ?5").bind(tur, baslik, sinif, duvar, sayfa),
+    db.prepare("INSERT INTO hukuki_surum (tur, surum, yururluk, metin, hash, yayinlayan, olusturma, sira, arsiv) VALUES (?,?,?,?,?,?,?,?,?)").bind(tur, surum, yururluk, metin, hash, o.uid, new Date().toISOString(), (eski?.sira || 0) + 1, arsivlendi ? arsiv : null),
+  ]);
+  let kuyruk = 0;
+  if (g.eposta && eski) {
+    for (let ofset = 0; ofset < 20000; ofset += 1000) {
+      const r = await sb(env, `/rest/v1/profiles?select=id&order=id&limit=1000&offset=${ofset}`);
+      if (!r.ok) break;
+      const idler = (await r.json()).map((x) => x.id);
+      if (idler.length) await db.prepare("INSERT INTO eposta_kuyrugu (user_id, tur, surum) SELECT value, ?1, ?2 FROM json_each(?3)").bind(tur, surum, JSON.stringify(idler)).run();
+      kuyruk += idler.length;
+      if (idler.length < 1000) break;
+    }
+  }
+  return { tur, surum, yururluk, hash, arsivlendi, kuyruk };
+}
+async function hkIstek(env, istek, o, yol, govde) {
+  const db = await hkBaglan(env);
+  if (yol === "/hukuki/durum") return hkDurum(env, db, o);
+  if (yol === "/hukuki/onayla") return hkOnayla(env, db, o, istek, govde);
+  if (yol === "/hukuki/makbuz-gonder") {
+    const k = await db.prepare("SELECT kod, tur, surum, hash, islem, zaman FROM hukuki_onay WHERE kod = ? AND user_id = ?").bind(String(govde.kod || ""), o.uid).first();
+    if (!k) throw new Hata(404, "Kayıt bulunamadı.");
+    if (!hkEpostaHazir(env)) throw new Hata(503, "E-posta gönderimi henüz kurulmadı.");
+    const u = await hkKimlik(env, o);
+    if (!(await hkMakbuzGonder(env, hkSite(env, istek), u.email, new Map((await hkGuncel(db)).map((b) => [b.tur, b])), [k]))) throw new Hata(502, "E-posta gönderilemedi.");
+    return { gonderildi: true };
+  }
+  if (yol === "/hukuki/yayinla") return hkYayinla(env, db, o, istek, govde);
+  if (!(await sahipMi(env, o.uid))) throw new Hata(403, "Bu işlem yalnızca Site Sahibine açık.", "42501");
+  if (yol === "/hukuki/ayar") {
+    const veri = JSON.stringify(govde.veri || {});
+    if (veri.length > 50_000) throw new Hata(413, "Ayar çok büyük.");
+    await db.prepare("INSERT INTO hukuki_ayar (id, veri) VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET veri = ?1").bind(veri).run();
+    return { ayar: JSON.parse(veri) };
+  }
+  if (yol === "/hukuki/arsiv") {
+    return { belgeler: (await db.prepare("SELECT * FROM hukuki_belge ORDER BY sira, tur").all()).results, surumler: (await db.prepare("SELECT tur, surum, yururluk, hash, olusturma, arsiv, metin FROM hukuki_surum ORDER BY tur, sira").all()).results, r2: !!env.ARSIV_KOVA, eposta: hkEpostaHazir(env), kuyruk: (await db.prepare("SELECT COUNT(*) n FROM eposta_kuyrugu WHERE deneme < 3").first()).n,
+      onaylar: (await db.prepare("SELECT kod, user_id, tur, surum, hash, islem, zaman, kaynak FROM hukuki_onay ORDER BY zaman").all()).results };   // yalnız Site Sahibi; yedek/kanıt için
+  }
+  if (yol === "/hukuki/kuyruk-isle") return hkKuyrukIsle(env, hkSite(env, istek));
+  throw new Hata(404, "Bulunamadı.");
+}
+/** Silinmiş üyelerin defter kayıtları ANONİMLEŞTİRİLİR (hangi sürümün ne zaman onaylandığı kanıtı kalır; kimlik, IP, tarayıcı silinir). */
+async function hkAnonimlestir(env) {
+  const db = await hkBaglan(env);
+  const idler = ((await db.prepare("SELECT DISTINCT user_id FROM hukuki_onay WHERE user_id <> 'silinmis' UNION SELECT user_id FROM hukuki_aktarilan").all()).results || []).map((x) => x.user_id);
+  const yok = [];
+  for (let i = 0; i < idler.length; i += 80) {
+    const parca = idler.slice(i, i + 80);
+    const r = await sb(env, `/rest/v1/profiles?id=in.(${parca.map(encodeURIComponent).join(",")})&select=id`);
+    if (!r.ok) return;
+    const var_ = new Set((await r.json()).map((x) => x.id));
+    yok.push(...parca.filter((x) => !var_.has(x)));
+  }
+  if (!yok.length || (yok.length > 1 && yok.length === idler.length)) return;
+  const j = JSON.stringify(yok);
+  await db.batch([
+    db.prepare("UPDATE hukuki_onay SET user_id = 'silinmis', ip_ozet = NULL, ua = NULL WHERE user_id IN (SELECT value FROM json_each(?))").bind(j),
+    db.prepare("DELETE FROM hukuki_aktarilan WHERE user_id IN (SELECT value FROM json_each(?))").bind(j),
+    db.prepare("DELETE FROM eposta_kuyrugu WHERE user_id IN (SELECT value FROM json_each(?))").bind(j),
+  ]);
+}
+
 const ASIL_ISLEYICI = {
   async fetch(istek, env) {
     const origin = istek.headers.get("Origin") || "";
@@ -976,9 +1295,10 @@ const ASIL_ISLEYICI = {
     const url = new URL(istek.url), yol = url.pathname.replace(/\/+$/, "") || "/";
     try {
       if (istek.method === "OPTIONS") return new Response(null, { status: IZINLI.test(origin) ? 204 : 403, headers: cors });
-      if (yol === "/saglik") return json({ ok: true, ad: "veri-api-worker", ...(url.searchParams.get("d1") === "1" ? { d1: await d1Sina(env) } : {}), kapali: await wkKapaliMi(env), secretlar: { ICERIK_DB: !!env.ICERIK_DB, NOTLAR_DB: !!env.NOTLAR_DB, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: !!env.SUPABASE_SERVICE_ROLE_KEY } });
+      if (yol === "/saglik") return json({ ok: true, ad: "veri-api-worker", ...(url.searchParams.get("d1") === "1" ? { d1: await d1Sina(env) } : {}), kapali: await wkKapaliMi(env), secretlar: { ICERIK_DB: !!env.ICERIK_DB, NOTLAR_DB: !!env.NOTLAR_DB, SUPABASE_URL: !!env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: !!env.SUPABASE_SERVICE_ROLE_KEY }, istege_bagli: { eposta: hkEpostaHazir(env), arsiv_kovasi: !!env.ARSIV_KOVA } });
       if (!IZINLI.test(origin)) return json({ message: "İzin verilmeyen kaynak." }, 403);
       if (yol === "/profil/oku" && istek.method === "GET") return json(await pfOkumaIstegi(env, istek));
+      if (istek.method === "GET" && ["/hukuki/guncel", "/hukuki/metin", "/hukuki/dogrula"].includes(yol)) return json(await hkAcik(env, url, yol));
       const o = await oturum(env, istek);
       let govde = null;
       if (istek.method === "POST") { const t = await istek.text(); if (t.length > 8_000_000) throw new Hata(413, "İstek çok büyük."); try { govde = JSON.parse(t); } catch { throw new Hata(400, "Geçersiz JSON."); } }
@@ -997,6 +1317,7 @@ const ASIL_ISLEYICI = {
         return json(await sorguCalistir(db, o.uid, govde));
       }
       if (yol.startsWith("/gundem/") && govde) return json(await gundemIslem(env, o, yol, govde));
+      if (yol.startsWith("/hukuki/") && govde) return json(await hkIstek(env, istek, o, yol, govde));
       if (yol.startsWith("/profil/") && govde) return json(await pfYazmaIstegi(env, o, yol, govde));
       // Yetki, Supabase'teki sayaç işleviyle aynı kuralla denetlenir (işlev yetkisize hata döndürür).
       if (yol === "/kripto-sayac") {
@@ -1036,6 +1357,11 @@ const ASIL_ISLEYICI = {
         return json({ not: n.veri.length });
       }
       if (!sahip) throw new Hata(403, "Bu işlem yalnızca Site Sahibine açık.", "42501");
+      if (yol === "/eski/durum" && govde) return json(await eskiDurum(env, govde.grup));
+      if (yol === "/eski/sil" && govde) {
+        if (govde.onay !== "SIL") throw new Hata(400, "Onay eksik.");
+        return json(await eskiSil(env, govde.grup, govde.hepsi === true));
+      }
       if (yol === "/d1-durum") return json(await d1Durum(env, vt));
       if (yol === "/d1-satirlar") {
         const tablo = url.searchParams.get("tablo") || "";
@@ -1066,14 +1392,18 @@ const ASIL_ISLEYICI = {
       return json({ message: "Beklenmeyen sunucu hatası.", code: "500" }, 500);
     }
   },
-  async scheduled(_olay, env, ctx) { ctx.waitUntil(artikTemizle(env)); },
+  async scheduled(olay, env, ctx) {
+    // "*/15 * * * *": yalnız bekleyen bilgilendirme e-postaları · gece: temizlik + anonimleştirme
+    if (olay?.cron && olay.cron.startsWith("*/")) return ctx.waitUntil(hkKuyrukIsle(env, hkSite(env)).catch((h) => console.error(h)));
+    ctx.waitUntil((async () => { await artikTemizle(env); await hkAnonimlestir(env); })().catch((h) => console.error(h)));
+  },
 };
 
 /* ============================================================================
  * KOTA KORUMASI (migration 0088 · public.worker_anahtarlari) — Site Sahibi/yetkili yönetici bu servisi panelden
  * (Yedekleme & Verilerim › Worker anahtarları) KAPATTIYSA istek, asıl kod çalışmadan 503 ile reddedilir.
  * Durum Worker örneğinde 30 sn bellekte tutulur (en çok 30 sn'de bir 1 Supabase isteği). Okunamazsa servis AÇIK kabul
- * edilir (fail-open): bu koruma kendi başına bir kesinti sebebi olmamalı. Değerler herkese açıktır (anon anahtar gizli değildir).
+ * edilir (fail-open): bu koruma kendi başına bir kesinti sebebi olmamalı. Değerler herkese açıktır (Publishable/anon anahtar gizli değildir).
  * DÜRÜST NOT: reddedilen istek de Cloudflare'de 1 istek sayılır; kazanç CPU/alt-istektir. İstekleri kaynağında kesen
  * katman istemci kapısıdır (assets/js/core/worker-kapi.js); workers.dev'i tamamen kapatmak isteğe bağlı "sert kapatma"dır.
  * ========================================================================== */
@@ -1140,6 +1470,7 @@ async function kmAlan(istek) {
   if (istek.method !== "POST") return null;
   const yol = kmYol(istek);
   if (yol === "/geri-yukle" || yol === "/kasa-sil" || yol === "/profil/yaz" || yol === "/profil/cv-yaz") return "yonetim";
+  if (yol === "/hukuki/yayinla" || yol === "/hukuki/ayar") return "yonetim";
   if (["/gundem/yaz", "/gundem/akis-yaz", "/gundem/sil", "/gundem/geri-al"].includes(yol)) return "hesap";
   if (yol !== "/sorgu") return null;
   const g = await istek.clone().json().catch(() => null);

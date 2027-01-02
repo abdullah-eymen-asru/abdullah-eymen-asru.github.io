@@ -4,6 +4,7 @@ title: Açık Rıza Metni (Yurt Dışına Aktarım)
 permalink: "/kurumsal/acik-riza-metni.html"
 ---
 
+<div data-hukuki-tur="riza">
 <h1>Açık Rıza Metni — Yurt Dışına Veri Aktarımı</h1>
 <p class="meta">Son güncelleme: {{ site.data.hukuki.guncelleme }} · Sürüm: <span data-hukuki-surum="riza">v2.0</span></p>
 
@@ -16,7 +17,7 @@ permalink: "/kurumsal/acik-riza-metni.html"
 <h2>1. Neye rıza veriyorsunuz?</h2>
 <p>
   Üyelik hizmetini sunmak için verileriniz aşağıdaki sağlayıcıların Türkiye dışındaki sunucularında işlenir. Ana veritabanı
-  <strong>{{ site.data.hukuki.veritabani_konumu }}</strong> konumundadır. Tabloda "Ne zaman" sütunu, aktarımın hangi durumda gerçekleştiğini gösterir;
+  <strong data-hukuki-konum>{{ site.data.hukuki.veritabani_konumu }}</strong> konumundadır. Tabloda "Ne zaman" sütunu, aktarımın hangi durumda gerçekleştiğini gösterir;
   isteğe bağlı araçlar kullanılmadıkça o sağlayıcıya veri gönderilmez.
 </p>
 {% include hukuki-saglayicilar.html %}
@@ -52,3 +53,6 @@ permalink: "/kurumsal/acik-riza-metni.html"
 </div>
 
 <script type="module" src="{{ '/assets/js/kurumsal/hukuki-surum.js' | relative_url }}"></script>
+</div>
+<link rel="stylesheet" href="{{ '/assets/css/hukuki.css' | relative_url }}">
+<script type="module" src="{{ '/assets/js/hukuki/sayfa.js' | relative_url }}"></script>

@@ -462,7 +462,7 @@ async function kur() {
 }
 
 kur().catch((h) => {
-  console.error("sistem-yedek.js:", h);
+  console.error("sistem-yedek.js:", h?.stack || h);
   const m = document.getElementById("sy-mesaj");
   if (m) showMessage(m, `Modül yüklenemedi: ${trHata(h)}`, "error");
 });

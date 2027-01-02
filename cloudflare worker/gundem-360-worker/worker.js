@@ -39,7 +39,7 @@
  *   • SSRF savunması: yalnızca https + 443; IP literali, localhost, .local/.internal/.workers.dev ve kimlik bilgili adresler reddedilir.
  *
  * SECRET'LAR (hepsi isteğe bağlı — tanımlı değilse kodun içindeki herkese açık varsayılanlar kullanılır):
- *   SUPABASE_URL, SUPABASE_ANON_KEY   (Supabase › Project Settings › API; anon anahtar HERKESE AÇIK bir değerdir)
+ *   SUPABASE_URL, SUPABASE_ANON_KEY   (Supabase › Project Settings › API Keys › Publishable key; HERKESE AÇIK bir değerdir)
  * KURULUM: rehber/11-gundem-360.md ve rehber/04-cloudflare-secretlar.md § 4.14.
  */
 

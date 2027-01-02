@@ -340,6 +340,7 @@ export function makbuzPaneliKur(kok) {
   async function saklamaYukle() {
     const { data, error } = await supabase.rpc("silme_makbuzu_saklama_oku");
     if (error) { sakNot.textContent = /does not exist|PGRST202|schema cache/i.test(error.message || "") ? "Saklama süresi ayarı için 0187 migration'ı çalıştırılmalı (şimdilik varsayılan 10 yıl)." : ""; return; }
+    if (!data) return;
     durum.saklama = { deger: Number(data.deger) || 10, birim: data.birim || "yil" };
     sakDeger.value = String(durum.saklama.deger); sakBirim.value = durum.saklama.birim; sakKayitli = `${sakDeger.value}|${sakBirim.value}`; sakDegisti();
     sakNot.textContent = `Şu an: ${saklamaMetni()} · toplam ${sayi(data.toplam)} makbuz, ${sayi(data.suresi_dolan)} tanesi süresini aşmış${data.suresi_dolan ? " — “Yalnızca süresi aşanlar” ile görüp silebilirsin." : "."}`;
@@ -359,7 +360,7 @@ export function makbuzPaneliKur(kok) {
 
   async function ayarYukle() {
     const { data, error } = await supabase.rpc("veri_saklama_ayar_getir");
-    if (error) { ayarNot.textContent = ""; return; }
+    if (error || !data) { ayarNot.textContent = ""; return; }
     gunGirdi.value = String(data.guvenlik_log_gun);
     ayarNot.textContent = `Şu an: güvenlik/trafik logları ${data.guvenlik_log_gun} gün · silme makbuzları ${data.makbuz_saklama_yili} yıl · kayıtlı makbuz: ${sayi(data.makbuz_sayisi)}`;
   }

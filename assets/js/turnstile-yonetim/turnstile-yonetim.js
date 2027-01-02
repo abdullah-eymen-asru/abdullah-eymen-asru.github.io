@@ -129,6 +129,7 @@ async function kur() {
   try {
     const { data, error } = await supabase.rpc("turnstile_ayar_getir");
     if (error) throw error;
+    if (!data) throw new Error("Ayar okunamadı.");
     a = data;
   } catch (h) {
     const yok = /does not exist|42883|PGRST202|schema cache/i.test(String(h?.message || "") + String(h?.code || ""));

@@ -200,8 +200,12 @@ export async function requireAuth({ role = null, redirectTo = "/hesap/giris.html
   //   - Açık rıza sürümü eskiyse   -> YALNIZCA daha önce rıza vermiş üyeye, kutu İŞARETSİZ gelir
   //     (paket rıza yasağı: işaretlemek serbest, rıza üyelik şartı DEĞİL; işaretlemezse rıza geri çekilir).
   // Sürümler okunamazsa (null) kimse kilitlenmez; bağlayıcı damgayı DB yazar (kvkk_onayini_ver + tetikleyici).
-  await onayModaliniGerekirseGoster(profile);
-  onayYenidenDenetimiKur(profile);
+  // Yeni hukuki metin sistemi (D1) yayındaysa onay duvarı oradan; değilse aşağıdaki eski pencere.
+  const { onayDuvari } = await import("../hukuki/duvar.js");
+  if (!(await onayDuvari().catch((h) => (console.warn("Onay duvarı açılamadı:", h), false)))) {
+    await onayModaliniGerekirseGoster(profile);
+    onayYenidenDenetimiKur(profile);
+  }
 
   // BUG FİX: bu kontrol öncesinde SADECE role==='special_user' özel olarak
   // ele alınıyordu (zaten yukarıdaki profile.role === role satırı bunu

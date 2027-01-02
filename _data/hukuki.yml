@@ -78,6 +78,14 @@ saglayicilar:
     gizlilik: "https://openrouter.ai/privacy"
     standart_sozlesme: false
     zorunlu: false
+  - ad: "Brevo (Sendinblue SAS) ya da Resend, Inc."
+    hizmet: "Onay makbuzu, metin güncelleme bildirimi ve silme makbuzu e-postaları (etkinse)"
+    veri: "E-posta adresi ve e-postanın içeriği"
+    konum: "AB (Brevo) / ABD (Resend)"
+    ne_zaman: "Onay verdiğinizde, metin güncellendiğinde, hesap ya da veri sildiğinizde"
+    gizlilik: "https://www.brevo.com/legal/privacypolicy/"
+    standart_sozlesme: false
+    zorunlu: false
   - ad: "Telegram"
     hizmet: "Site sahibine güvenlik uyarısı bildirimi (etkinse)"
     veri: "Güvenlik olayının özeti"

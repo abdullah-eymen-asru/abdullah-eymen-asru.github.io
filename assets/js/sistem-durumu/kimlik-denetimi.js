@@ -44,7 +44,7 @@ function jwtSonu(jwt) { try { const p = JSON.parse(atob(jwt.split(".")[1].replac
 
 /* ------------------------------------ ÜCRETSİZ (tarayıcı) kontroller ------------------------------------ */
 async function supabaseAnahtari() {
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.length < 40) return g("hata", "Anahtar BOŞ ya da eksik görünüyor. assets/js/core/supabase-client.js içindeki SUPABASE_URL ve SUPABASE_ANON_KEY değerlerini Supabase › Project Settings › API sayfasından yeniden kopyala.", "supabase_anahtar");
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.length < 40) return g("hata", "Anahtar BOŞ ya da eksik görünüyor. assets/js/core/supabase-client.js içindeki SUPABASE_URL ve SUPABASE_ANON_KEY değerlerini Supabase › Project Settings › API Keys sayfasından yeniden kopyala.", "supabase_anahtar");
   if (SUPABASE_ANON_KEY.startsWith("sb_secret_")) return g("hata", "Tarayıcı koduna GİZLİ anahtar (sb_secret_…) yazılmış! Hemen Supabase'te iptal et ve _config.yml › supabase_anon_key alanına “publishable” anahtarı yaz.", "supabase_anahtar");
   const eski = SUPABASE_ANON_KEY.startsWith("eyJ");
   const son = eski ? jwtSonu(SUPABASE_ANON_KEY) : null;

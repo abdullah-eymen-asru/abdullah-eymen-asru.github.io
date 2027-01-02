@@ -4,6 +4,7 @@ title: Kullanım Koşulları
 permalink: "/kurumsal/kullanim-kosullari.html"
 ---
 
+<div data-hukuki-tur="kosullar">
 <h1>Kullanım Koşulları ve Üyelik Sözleşmesi</h1>
 <p class="meta">Son güncelleme: {{ site.data.hukuki.guncelleme }} · Sürüm: v1.0</p>
 
@@ -82,3 +83,6 @@ permalink: "/kurumsal/kullanim-kosullari.html"
 <p>Türk hukuku uygulanır; yaşadığınız ülkenin size tanıdığı emredici tüketici ve veri koruma hakları saklıdır. Uyuşmazlıklarda Türk mahkemeleri ve icra
   daireleri yetkilidir. Koşullar değişirse bu sayfadaki tarih ve sürüm güncellenir; önemli değişiklikler duyurulur.</p>
 </div>
+</div>
+<link rel="stylesheet" href="{{ '/assets/css/hukuki.css' | relative_url }}">
+<script type="module" src="{{ '/assets/js/hukuki/sayfa.js' | relative_url }}"></script>

@@ -26,7 +26,7 @@
  * GİZLİLİK: Bağlantı/IP/kullanıcı KAYDEDİLMEZ (console.log yok, depolama yok). Çözümleyiciye yalnızca bağlantı + biçim gider.
  *
  * Secret/Var (wrangler secret put ...):
- *   SUPABASE_URL, SUPABASE_ANON_KEY   (herkese açık anon anahtar; yetki, kullanıcının KENDİ JWT'siyle sorgulanır)
+ *   SUPABASE_URL, SUPABASE_ANON_KEY   (herkese açık Publishable key (sb_publishable_…; eski adı anon); yetki, kullanıcının KENDİ JWT'siyle sorgulanır)
  *   COBALT_API_URL                    (örn. https://cobalt.ornek.com — sonunda / olmadan)
  *   COBALT_API_KEY                    (isteğe bağlı; varsa "Api-Key ..." başlığıyla gider)
  *   YTDLP_API_URL, YTDLP_API_KEY      (isteğe bağlı)

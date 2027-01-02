@@ -44,7 +44,7 @@ Sistem Yedeği › Depolama Durumu › 👥 kartında **Genel günlük sınır**
 **Düğmeler:** *Yeni haberleri getir* yalnızca eskiyen/eksik kaynakları günceller (hızlı, kota harcamaz). *Hepsini baştan çek* tüm kaynakları sıfırdan çeker. Üstte yalnızca "Son çekim: tarih saat" yazar (geçen süre yazılmaz).
 
 ## 5. Güvenlik
-**Worker'daki Supabase bilgileri risk mi?** Hayır: `VARSAYILAN_SB_URL` ve `VARSAYILAN_SB_ANON` herkese açık proje adresi ve `anon` rolü anahtarıdır (siteyle aynı değerler; veriyi RLS korur). Asla `service_role` anahtarını repoya/Worker koduna yazma; istersen `SUPABASE_URL` / `SUPABASE_ANON_KEY` ortam değişkenleriyle geçersiz kıl.
+**Worker'daki Supabase bilgileri risk mi?** Hayır: `VARSAYILAN_SB_URL` ve `VARSAYILAN_SB_ANON` herkese açık proje adresi ve `anon` rolü anahtarıdır (siteyle aynı değerler; veriyi RLS korur). Asla Secret key'i (`sb_secret_…`) repoya/Worker koduna yazma; istersen `SUPABASE_URL` / `SUPABASE_ANON_KEY` ortam değişkenleriyle geçersiz kıl.
 
 **Özel kaynak kaldırma:** Kaynaklar › Özel listem'de her özel kaynağın yanında 🗑 düğmesi vardır; kaldırınca listeden, seçimden ve Supabase'deki son çekim kopyasından silinir.
 

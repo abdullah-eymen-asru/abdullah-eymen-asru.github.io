@@ -810,6 +810,8 @@ async function hareketsizlikKutusu(msg) {
  * ayrıca ve açıkça istenir; aydınlatma onayı zaten güncelse o kutu tekrar
  * gösterilmez.
  */
+const tarihParantez = (t) => (t && !Number.isNaN(Date.parse(t)) ? `(${new Date(t).toLocaleDateString("tr-TR")})` : "");
+
 async function wireKvkk(profile) {
   const box = document.getElementById("kvkk-durum");
   if (!box) return;
@@ -828,7 +830,7 @@ async function wireKvkk(profile) {
     html += `
       <p class="auth-message auth-message--success">
         ✓ KVKK Aydınlatma Metni'ni okudum beyanını verdin
-        (${new Date(profile.kvkk_onay_tarihi).toLocaleDateString("tr-TR")}).
+        ${tarihParantez(profile.kvkk_onay_tarihi)}.
       </p>`;
   } else {
     html += `
@@ -853,7 +855,7 @@ async function wireKvkk(profile) {
     html += `
       <p class="auth-message auth-message--success">
         ✓ Verilerinin yurt dışına aktarılmasına açık rıza verdin
-        (${new Date(profile.yurtdisi_onay_tarihi).toLocaleDateString("tr-TR")}).
+        ${tarihParantez(profile.yurtdisi_onay_tarihi)}.
       </p>`;
   } else {
     html += `
@@ -877,7 +879,7 @@ async function wireKvkk(profile) {
   }
 
   box.innerHTML = html;
-  onayGecmisiniEkle(box);
+  import("./hukuki/gecmisim.js").then((m) => m.onayGecmisim(box)).then((oldu) => oldu || onayGecmisiniEkle(box)).catch((h) => { console.warn(h); onayGecmisiniEkle(box); });
 
   const aydinlatmaBtn = document.getElementById("kvkk-aydinlatma-onayla-btn");
   aydinlatmaBtn?.addEventListener("click", async () => {

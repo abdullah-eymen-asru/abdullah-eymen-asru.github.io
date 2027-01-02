@@ -13,5 +13,10 @@ database_name = "notlar"
 database_id = "BURAYA-D1-KIMLIGI"
 
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "*/15 * * * *"]
 # Secret: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (wrangler secret put ...)
+
+# Hukuki metin arşivi (isteğe bağlı): R2 bağlantısı adı ARSIV_KOVA
+# [[r2_buckets]]
+# binding = "ARSIV_KOVA"
+# bucket_name = "BURAYA-KOVA-ADI"

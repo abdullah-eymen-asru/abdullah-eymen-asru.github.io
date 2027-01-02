@@ -1,0 +1,42 @@
+/* Hukuki metinler: sürüm bandı, onay duvarı, onay geçmişi, doğrulama */
+.hk-band { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: baseline; padding: .6rem .9rem; border: 1px solid var(--accent); border-radius: var(--radius-md, 12px); background: color-mix(in srgb, var(--accent) 10%, var(--bg)); font-weight: 600; }
+.hk-ozet, .hk-hash { font-family: ui-monospace, monospace; font-size: .8rem; font-weight: 400; word-break: break-all; }
+.hk-kilit { overflow: hidden; }
+.hk-duvar { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: .8rem; background: rgba(0, 0, 0, .65); overflow: auto; }
+.hk-duvar-kutu { width: min(40rem, 100%); max-height: calc(100vh - 1.6rem); overflow: auto; padding: 1.2rem; border-radius: var(--radius-lg, 16px); background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+.hk-duvar-kutu h2 { margin: 0 0 .4rem; font-size: 1.25rem; }
+.hk-duvar-satir { border: 1px solid var(--border); border-radius: var(--radius-md, 12px); padding: .6rem .8rem; margin: .6rem 0; }
+.hk-duvar-satir summary { cursor: pointer; font-weight: 600; }
+.hk-metin { max-height: 14rem; overflow: auto; font-size: .88rem; padding: .4rem 0; }
+.hk-metin h2 { font-size: 1rem; } .hk-metin h3 { font-size: .92rem; }
+.hk-duvar-onay { display: flex; gap: .6rem; align-items: flex-start; margin-top: .5rem; cursor: pointer; }
+.hk-duvar-onay input { width: 18px; height: 18px; flex: none; }
+.hk-duvar-hata { color: var(--danger, #c0392b); font-weight: 600; }
+.hk-duvar-dugmeler { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: flex-end; margin-top: .8rem; }
+.hk-duvar-sil { display: block; margin-top: .9rem; text-align: center; font-size: .86rem; color: var(--danger, #c0392b); }
+.hk-btn { display: inline-block; font: inherit; font-size: .88rem; padding: .45rem .8rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg); color: var(--text); cursor: pointer; text-decoration: none; }
+.hk-btn--ana { background: #2a5697; border-color: #2a5697; color: #fff; font-weight: 600; }
+.hk-filtre { display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 0; }
+.hk-filtre select { font: inherit; padding: .4rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg); color: var(--text); max-width: 100%; }
+.hk-gecmis { max-height: 420px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); }
+.hk-kayit { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; padding: .45rem .7rem; border-bottom: 1px solid var(--border); font-size: .86rem; opacity: .85; }
+.hk-kayit--son, .hk-kayit--bekliyor { opacity: 1; background: var(--card-bg, var(--bg)); }
+.hk-kayit-ad { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-align: left; }
+.hk-kayit-zaman { color: var(--muted); font-size: .78rem; }
+.hk-kayit-dugme { display: flex; flex-wrap: wrap; gap: .35rem; margin-left: auto; }
+.hk-kayit-dugme .hk-btn { font-size: .76rem; padding: .25rem .5rem; }
+.hk-rozet { font-size: .74rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; border: 1px solid currentColor; }
+.hk-rozet.iyi { color: #2e9d57; } .hk-rozet.eski { color: var(--muted); } .hk-rozet.kotu { color: var(--danger, #c0392b); }
+.hk-pencere { width: min(44rem, 94vw); max-height: 90vh; border: 1px solid var(--border); border-radius: var(--radius-lg, 16px); background: var(--bg); color: var(--text); }
+.hk-pencere .hk-metin { max-height: 55vh; }
+.hk-sekmeler { display: flex; gap: .4rem; margin-bottom: .8rem; }
+.hk-sekmeler button { flex: 1; font: inherit; font-weight: 600; padding: .5rem; border: 1px solid var(--border); border-radius: var(--radius-md, 12px); background: var(--bg); color: var(--text); cursor: pointer; }
+.hk-sekmeler button[aria-selected="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
+.hk-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .8rem; font-size: .86rem; }
+.hk-dl dt { color: var(--muted); } .hk-dl dd { margin: 0; word-break: break-all; }
+.hk-yon-tablo { width: 100%; font-size: .86rem; }
+.hk-yon-editor { width: 100%; box-sizing: border-box; min-height: 16rem; font-family: ui-monospace, monospace; font-size: .82rem; padding: .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg); color: var(--text); }
+.hk-yon-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .5rem; margin: .5rem 0; }
+.hk-yon-form label { display: grid; gap: .2rem; font-size: .8rem; font-weight: 600; }
+.hk-yon-form input, .hk-yon-form select { font: inherit; padding: .4rem .6rem; border: 1px solid var(--border); border-radius: var(--radius-sm, 8px); background: var(--bg); color: var(--text); min-width: 0; }
+@media (max-width: 640px) { .hk-kayit-dugme { margin-left: 0; width: 100%; } }

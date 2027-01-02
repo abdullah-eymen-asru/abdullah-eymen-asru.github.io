@@ -7,7 +7,7 @@ turnstile_onyukle: true
 permalink: "/hesap/giris.html"
 ---
 
-<div class="auth-box auth-kart">
+<div class="auth-box auth-kart auth-genis">
   <nav class="auth-sekmeler" aria-label="Hesap işlemleri">
     <a href="{{ '/hesap/giris.html' | relative_url }}" aria-current="page">Giriş Yap</a>
     <a href="{{ '/hesap/kayit.html' | relative_url }}">Kayıt Ol</a>
@@ -19,6 +19,8 @@ permalink: "/hesap/giris.html"
   <div id="auth-message" class="auth-message" hidden></div>
 
   <div id="giris-adimi">
+  <div class="auth-sutunlar">
+  <div class="auth-ana">
   <form id="giris-form" novalidate>
     <div class="form-field">
       <label for="email">E-posta</label>
@@ -54,8 +56,8 @@ permalink: "/hesap/giris.html"
     <button type="submit" class="btn-primary">Giriş Yap</button>
   </form>
 
-  <p class="auth-kucuk-satir"><a class="auth-kucuk-link" href="{{ '/hesap/hesabim-var-mi.html' | relative_url }}">Hesabım ve verilerim var mı?</a></p>
-
+  </div>
+  <div class="auth-yan">
   <div class="auth-divider"><span>veya</span></div>
 
   <button id="google-giris-btn" type="button" class="btn-google">
@@ -70,6 +72,9 @@ permalink: "/hesap/giris.html"
   <p id="demo-kapali-not" class="muted demo-giris-not" hidden>Herkese açık demo şu an kapalı. Sana özel bir demo hesabı verildiyse yukarıdan e-posta ve şifrenle giriş yap; seni otomatik olarak salt-okunur vitrin moduna alırız.</p>
   <p id="demo-depo-not" class="auth-message auth-message--error" hidden>Tarayıcın oturum depolamasına izin vermediği için demo hesabın açılamadı. Gizli sekmeyi/çerez kısıtını kapatıp tekrar dene.</p>
 
+  <p class="auth-alt-linkler"><a class="auth-kucuk-link" href="{{ '/hesap/hesabim-var-mi.html' | relative_url }}">Hesabım ve verilerim var mı?</a></p>
+  </div><!-- .auth-yan -->
+  </div><!-- .auth-sutunlar -->
   </div><!-- #giris-adimi -->
 
   <!-- İKİ ADIMLI DOĞRULAMA (2FA): şifre doğru ama hesapta TOTP varsa initGirisPage() bunu açar (auth-pages.js -> mfaKoduIste). -->

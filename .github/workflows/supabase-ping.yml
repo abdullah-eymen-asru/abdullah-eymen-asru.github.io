@@ -12,7 +12,7 @@
 # (`/rest/v1/`) hafif bir GET isteği atıyor.
 #
 # NEDEN service_role KEY (anon DEĞİL): Supabase, `/rest/v1/` kök
-# endpoint'ini (OpenAPI/introspection şeması) SADECE `service_role`
+# endpoint'ini (OpenAPI/introspection şeması) SADECE Secret key (eski adı `service_role`)
 # anahtarıyla erişime açık tutuyor — `anon` key ile bu endpoint HER ZAMAN
 # "UNAUTHORIZED_INVALID_API_KEY_TYPE" ile 401 döner, anahtar doğru olsa
 # bile (bkz. proje geçmişi: bu hata pratikte doğrulandı). Bu yüzden burada
@@ -25,7 +25,7 @@
 #   GitHub repo -> Settings -> Secrets and variables -> Actions:
 #     SUPABASE_URL               = https://<proje-ref>.supabase.co
 #     SUPABASE_SERVICE_ROLE_KEY  = (Supabase Dashboard -> Project Settings
-#                                    -> API -> "service_role secret" key —
+#                                    -> API Keys -> "Secret key" (sb_secret_…) —
 #                                    bu anahtarı ASLA istemci/tarayıcı
 #                                    tarafı koduna veya herkese açık bir
 #                                    yere koyma, SADECE bu GitHub secret'ı

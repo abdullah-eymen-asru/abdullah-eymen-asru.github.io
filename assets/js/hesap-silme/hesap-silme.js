@@ -113,6 +113,7 @@ export function makbuzKartiCiz(kok, sonuc) {
     const tablo = el("dl", { class: "silme-sonuc-ozet" });
     for (const [e, d] of belgeAlanlari(m).filter(([e]) => /Tarihi|Saati|Dilimi|Kaynağı|Türü|Kategoriler|Mührü/.test(e))) { tablo.appendChild(el("dt", { text: e })); tablo.appendChild(el("dd", { text: String(d ?? "—") })); }
     kart.appendChild(tablo);
+    if (sonuc.makbuz_epostasi) kart.appendChild(el("p", { class: "silme-sonuc-not", text: "Makbuzun bir kopyası kayıtlı e-posta adresine de gönderildi." }));
     kart.appendChild(el("p", { class: "silme-sonuc-not", text: "Bu KVKK Veri İmha & Silme Makbuzu kişisel veri içermez; işlemin ispatıdır. Şimdi indirip saklamanı öneririz. İleride hak talebinde bulunurken makbuz numaranı, kayıtlı e-posta adresini ve kimlik özetini (kimlik_hash) bildirmen gerekir; belgenin içinde ayrıntılı talimat vardır." }));
     const dugmeler = el("div", { class: "silme-sonuc-dugmeler" });
     for (const [bicim, ad] of [["pdf", "PDF / Yazdır"], ["txt", "TXT (Resmi Tutanak)"], ["json", "JSON"]]) {
@@ -293,7 +294,7 @@ export async function silmeFormuKur(kok, ayarlar = {}) {
           const d1Hata = (await d1.from("notlar").delete()).error || (await d1.from("not_ek_kayitlari").delete()).error;
           if (d1Hata) window.alert(`Diğer veriler silindi ancak not metinleri silinemedi: ${d1Hata.message}. Notlarım sayfasından silebilir ya da işlemi tekrarlayabilirsin.`);
         }
-        sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi, askida: !!sonuc.askida, otomatik_silme_tarihi: sonuc.otomatik_silme_tarihi || null });
+        sonucYaz({ makbuz: sonuc.makbuz || null, makbuz_hatasi: sonuc.makbuz_hatasi || null, kismi: !!sonuc.kismi, askida: !!sonuc.askida, makbuz_epostasi: !!sonuc.makbuz_epostasi, otomatik_silme_tarihi: sonuc.otomatik_silme_tarihi || null });
         if (!sonuc.kismi) {
           try { await supabase.auth.signOut({ scope: "local" }); } catch (e) { console.warn("Oturum zaten kapatıldı:", e); }
           window.location.assign(VERI_SILME_YOLU + "?sonuc=1");

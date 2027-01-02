@@ -226,6 +226,8 @@ export function showMessage(el, text, type = "error") {
   el.textContent = text;
   el.className = `auth-message auth-message--${type}`;
   el.hidden = false;
+  // Hesap sayfalarında uyarı ekran dışında kalmasın.
+  if (el.closest?.(".auth-kart")) requestAnimationFrame(() => el.scrollIntoView({ block: "nearest", behavior: "smooth" }));
 }
 
 /**

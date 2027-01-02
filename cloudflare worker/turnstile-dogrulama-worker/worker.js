@@ -18,7 +18,7 @@
  *   SUPABASE_MANAGEMENT_TOKEN   Supabase › Account › Access Tokens › Generate new token (sbp_...)  ← YÜKSEK YETKİLİ, yalnızca burada
  *   SUPABASE_PROJECT_REF        Proje referansı (Supabase › Project Settings › General › Reference ID; ör. abcdefghijklmnopqrst)
  *   SUPABASE_URL                https://<ref>.supabase.co
- *   SUPABASE_ANON_KEY           Supabase › Project Settings › API › anon public (JWT'yi doğrulamak ve durum RPC'si için)
+ *   SUPABASE_ANON_KEY           Supabase › Project Settings › API Keys › Publishable key, sb_publishable_… (JWT'yi doğrulamak ve durum RPC'si için)
  *   (SERVICE_ROLE anahtarı GEREKMEZ ve bu Worker'a VERİLMEMELİDİR.)
  *
  * GÜVENLİK KİLİTLERİ

@@ -54,7 +54,7 @@ Bu yüzden uzun süre gizli kalması gereken **anahtar anlaşması/zarflama** ka
 | Gündem 360 (oturum → Worker yetkisi, kullanıcı verisi) | Supabase JWT **HS256** (simetrik) + TLS; yeni ilkel **eklenmedi** (RSA/ECDH/ECDSA yok) | Yeterli (simetrik) / TLS hibrit | `assets/js/gundem/depo.js`, `cloudflare worker/gundem-360-worker/worker.js` |
 | Tarayıcı ⇄ Cloudflare | TLS 1.3, **X25519MLKEM768** (tarayıcı sunuyorsa) | Hibrit PQC (Cloudflare yönetir) | Cloudflare edge |
 
-> **Gündem 360 notu:** verisi (okunanlar, okuma listesi, son çekim kopyası) uçtan uca şifreli değildir; RLS ile korunur ve sağlayıcı tarafında diskte şifrelidir. Gizlilik ihtiyacı artarsa Notlar Kasası modeli uygulanabilir. Worker'daki Supabase **anon** anahtarı herkese açık bir değerdir (siteyle aynı); gizli `service_role` anahtarı hiçbir dosyada bulunmaz.
+> **Gündem 360 notu:** verisi (okunanlar, okuma listesi, son çekim kopyası) uçtan uca şifreli değildir; RLS ile korunur ve sağlayıcı tarafında diskte şifrelidir. Gizlilik ihtiyacı artarsa Notlar Kasası modeli uygulanabilir. Worker'daki Supabase **anon** anahtarı herkese açık bir değerdir (siteyle aynı); gizli Secret key hiçbir dosyada bulunmaz.
 
 TLS el sıkışmasını tarayıcı JavaScript'i **göremez**; bu yüzden panel bu satırı "dışarıdan doğrula" olarak işaretler ve
 [Cloudflare PQ sınaması](https://pq.cloudflareresearch.com/) bağlantısını verir. Cloudflare Dashboard › SSL/TLS › Edge Certificates:
@@ -173,7 +173,7 @@ uzun süre gizli kalması gereken içerik taşıması. Sekmedeki canlı sınama 
 
 ## 9. Ek güvenlik önerileri {#ek-guvenlik}
 
-- **Sırlar:** `service_role` ve gerçek sırlar yalnızca Supabase/Cloudflare Secrets'ta durur; depoda yalnızca herkese açık `anon` anahtar bulunur (tasarım gereği). Depoya sır girdiyse hemen yenile (rotate).
+- **Sırlar:** Secret key (`sb_secret_…`) ve gerçek sırlar yalnızca Supabase/Cloudflare Secrets'ta durur; depoda yalnızca herkese açık Publishable (`anon` rolü) anahtar bulunur (tasarım gereği). Depoya sır girdiyse hemen yenile (rotate).
 - **CSP:** `_headers` içindeki sıkı CSP'yi koru; yeni kod `innerHTML`/inline script kullanmaz (`el()`/`textContent`).
 - **Oran sınırı + Turnstile:** herkese açık uçlarda (hesap-var-mi vb.) günlük sınırlar ve Turnstile açık kalsın; `OZET_TUZ` ile IP/e-posta özetleri HMAC'lenir.
 - **Hesap güvenliği:** Site Sahibi/Yönetici hesaplarında MFA zorunlu tut; yedek kodlarını çevrimdışı sakla.

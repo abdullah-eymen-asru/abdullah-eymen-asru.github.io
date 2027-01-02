@@ -7,7 +7,7 @@
  */
 import { workerUrl } from "../core/worker-envanteri.js";
 import { D1_LISTESI } from "../core/d1-listesi.js";
-import { d1TasimaKutusu } from "./d1-tasima.js";
+import { d1TasimaKutusu, eskiKopyaKutusu } from "./d1-tasima.js";
 
 const el = (t, c, m) => { const e = document.createElement(t); if (c) e.className = c; if (m != null) e.textContent = m; return e; };
 const BIRIM = { b: 1, kb: 1024, mb: 1024 ** 2, gb: 1024 ** 3, tb: 1024 ** 4 };
@@ -129,6 +129,7 @@ export function d1KotaKutusu({ supabase }) {
     tablo.append(liste); parcalar.push(tablo);
     if (ana) parcalar.push(sinirFormu(ana));
     if (vt.sorgu) parcalar.push(yedekKutusu(vt), d1TasimaKutusu(vt));
+    if (vt.id === "icerik") parcalar.push(eskiKopyaKutusu());
     govde.replaceChildren(...parcalar);
   }
 

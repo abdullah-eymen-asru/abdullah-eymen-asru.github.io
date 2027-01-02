@@ -6,7 +6,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
-const A = await import("../../cloudflare%20worker/akademik-kutuphane-worker/d1.js");
+const A = await import("../akademik/d1.js");
 const PG = process.env.PGARGS.split(" ");
 const pg = (sql) => execFileSync("psql", [...PG, "-XqAt", "-v", "ON_ERROR_STOP=1"], { input: sql, encoding: "utf8", maxBuffer: 1 << 26 }).trim();
 const pgJson = (sql) => JSON.parse(pg(sql) || "null");

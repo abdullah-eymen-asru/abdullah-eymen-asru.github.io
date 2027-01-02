@@ -69,3 +69,39 @@ export function d1TasimaKutusu(vt) {
   kutu.append(el("strong", null, "Supabase'ten taşıma ve temizlik"), el("p", "muted", "Yeni D1 bağlantısını ekleyip Worker'ı yayımladıktan sonra bir kez çalıştır."), eylem, durum);
   return kutu;
 }
+
+const ESKI_ADLAR = { akademik: "Akademik Kütüphane", profil: "Profil kayıtları", baglanti: "Paylaşım bağlantıları" };
+
+function indir(ad, veri) {
+  const a = el("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(veri, null, 2)], { type: "application/json" })); a.download = ad;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+/** Kendi kendine D1'e taşınmış modüllerin Supabase'te kalan kopyaları: yedek indir → sil. */
+export function eskiKopyaKutusu() {
+  const kutu = el("div", "kt-satir"), durum = el("ul"), eylem = el("div", "sd-eylemler");
+  durum.setAttribute("role", "status");
+  const yaz = (m) => durum.append(el("li", null, m));
+  for (const [grup, ad] of Object.entries(ESKI_ADLAR)) {
+    const b = dugme(`${ad}: yedeği indir ve sil`);
+    b.addEventListener("click", async () => {
+      b.disabled = true; durum.replaceChildren();
+      try {
+        const d = await d1Istek("/eski/durum", { grup });
+        if (!d.tasindi) return yaz(`⚠️ ${ad} henüz D1'e taşınmamış görünüyor. İlgili sayfayı bir kez açıp tekrar dene. Hiçbir şey silinmedi.`);
+        const toplam = d.tablolar.reduce((t, x) => t + x.satirlar.length, 0), eksik = d.tablolar.reduce((t, x) => t + x.eksik.length, 0);
+        if (!toplam) return yaz(`✓ ${ad}: Supabase'te silinecek kayıt kalmamış.`);
+        for (const x of d.tablolar) yaz(`${x.tablo}: Supabase ${x.satirlar.length} satır${x.eksik.length ? `, ${x.eksik.length} tanesi D1'de yok` : ""}.`);
+        indir(`supabase-yedek-${grup}-${new Date().toISOString().slice(0, 10)}.json`, d);
+        yaz("Yedek dosyası indirildi. Açılıp açılmadığını kontrol et.");
+        if (window.prompt(`${ad}: ${toplam - eksik} satır Supabase'ten KALICI silinecek. İndirilen yedek dosyasını sakladıysan SİL yaz.`) !== "SİL") return yaz("Vazgeçildi; hiçbir şey silinmedi.");
+        const hepsi = eksik > 0 && window.confirm(`${eksik} satır D1'de yok (taşımadan sonra sitede silmiş olabilirsin). Bunlar da Supabase'ten silinsin mi? Emin değilsen İptal'e bas.`);
+        const s = await d1Istek("/eski/sil", { grup, onay: "SIL", hepsi });
+        for (const x of s.sonuc) yaz(`✓ ${x.tablo}: ${x.silinen} satır silindi${x.birakilan ? `, ${x.birakilan} satır bırakıldı` : ""}.`);
+      } catch (h) { yaz(`❌ ${h.message || h}`); } finally { b.disabled = false; }
+    });
+    eylem.append(b);
+  }
+  kutu.append(el("strong", null, "Taşınmış modüllerin Supabase kopyaları"), el("p", "muted", "Kütüphane, profil ve bağlantılar D1'e kendiliğinden taşındı. Sitede her şeyin yerinde olduğunu gördükten sonra eski kopyaları buradan sil."), eylem, durum);
+  return kutu;
+}

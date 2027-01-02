@@ -9,9 +9,9 @@
       <td><a href="{{ s.gizlilik }}" target="_blank" rel="noopener noreferrer">{{ s.ad }}</a></td>
       <td>{{ s.hizmet }}</td>
       <td>{{ s.veri }}</td>
-      <td>{% if s.konum == "veritabani" %}{{ h.veritabani_konumu }}{% else %}{{ s.konum }}{% endif %}</td>
+      <td>{% if s.konum == "veritabani" %}<span data-hukuki-konum>{{ h.veritabani_konumu }}</span>{% else %}{{ s.konum }}{% endif %}</td>
       <td>{{ s.ne_zaman }}</td>
-      <td>{% if s.standart_sozlesme %}İmzalandı, {{ s.bildirim_tarihi }} tarihinde Kurum'a bildirildi{% else %}Henüz yok{% endif %}</td>
+      <td data-hukuki-sozlesme="{{ s.ad | escape }}">{% if s.standart_sozlesme %}İmzalandı, {{ s.bildirim_tarihi }} tarihinde Kurum'a bildirildi{% else %}Henüz yok{% endif %}</td>
     </tr>
   {%- endfor %}
   </tbody>

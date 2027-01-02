@@ -844,8 +844,8 @@ Supabase eski `anon` ve `service_role` anahtarlarını kapatacak. Kod iki tür a
 |---|---|---|
 | 1 | **Publishable** (`sb_publishable_…`) ve **Secret** (`sb_secret_…`) anahtarlarını oluştur | Supabase → Project Settings → API Keys |
 | 2 | Publishable anahtarı `supabase_anon_key` satırına yaz, yükle | `_config.yml` |
-| 3 | `SUPABASE_ANON_KEY` = publishable, `SUPABASE_SERVICE_ROLE_KEY` = secret yap (adlar aynı kalır), Deploy'a bas. `substack-feed-proxy-worker` ve `izleme-okuma-api`'de `SUPABASE_ANON_KEY` yoksa ekle | Cloudflare → her Worker → Variables and Secrets |
-| 4 | Aynı iki değişkeni güncelle | Cloudflare Pages → Settings → Variables and Secrets |
+| 3 | `SUPABASE_ANON_KEY` = publishable, `SUPABASE_SERVICE_ROLE_KEY` = secret yap (adlar aynı kalır), Deploy'a bas. **Her Worker'da `SUPABASE_ANON_KEY` tanımlı olsun (yoksa ekle):** kodun içindeki yedek değer eski anahtardır, kapatınca çalışmaz | Cloudflare → her Worker → Variables and Secrets |
+| 4 | `SUPABASE_ANON_KEY` = publishable yap. Secret key Pages'e **girilmez** | Cloudflare Pages → Settings → Variables and Secrets |
 | 5 | `SUPABASE_SERVICE_ROLE_KEY` = secret anahtar | GitHub secret'ları |
 | 6 | Edge Function'ların hepsini yeniden yayımla (**Verify JWT kapalı**) ve `CRON_SHARED_SECRET` tanımlı olsun | Supabase → Edge Functions |
 | 7 | Panel → Sistem Durumu'nda uyarı kalmadığını, giriş ve yüklemenin çalıştığını **kontrol et** | Site |
@@ -859,7 +859,7 @@ Supabase eski `anon` ve `service_role` anahtarlarını kapatacak. Kod iki tür a
 |---|---|
 | Sunucu ülkesi ya da sağlayıcı | Yalnız `_data/hukuki.yml` dosyasını güncelle; tüm metinler ve kayıt formu buradan okur. Sonra Panel → Hukuki Metinler'den sürümü yükselt. |
 | Bir sağlayıcıyla KVKK standart sözleşmesi imzalandı ve Kurum'a bildirildi | Aynı dosyada o sağlayıcıda `standart_sozlesme: true` ve `bildirim_tarihi` yaz. İmzalanmadan `true` yapma. |
-| Koşullar metni | `kurumsal/kullanim-kosullari.md`; sürümü değiştirirsen `assets/js/auth/auth-pages.js` içindeki `KOSULLAR_SURUMU` de aynı olsun. |
+| Koşullar ya da başka bir yasal metin | Sayfa dosyasını güncelle, sonra Panel → Hukuki Metinler'den **Sayfadan al → Yayımla**. Sürüm numarası yalnız panelden değişir; kodda elle değiştirilecek bir şey yok. |
 
 ---
 

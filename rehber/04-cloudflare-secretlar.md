@@ -321,23 +321,37 @@ Her satır: **değerin adı → ne olduğu → tam olarak nereden alınacağı �
 | Turnstile **Site Key** + **Secret Key** | Giriş/kayıt/şifre sıfırlama bot koruması (Cloudflare Turnstile) | Cloudflare Dashboard → **Turnstile → Add widget** → oluşan widget'ta. **Bu bir Worker değişkeni DEĞİLDİR:** Site Key → `_config.yml` `turnstile_sitekey`; Secret Key → Supabase Dashboard → Authentication → Attack Protection → *Captcha secret*. Ayrıntı: [Supabase Sistemi → Bot Koruması](./02-supabase-sistemi.md) | Site Key: `_config.yml` · Secret: Supabase |
 | `MY_R2_BUCKET` / `NOT_EK_BUCKET` | Bunlar **değişken değil, binding adıdır** | Bölüm 3.2'de anlatıldığı gibi Worker → Settings → Bindings'ten eklenir. | Binding |
 
-### 2.2 Supabase'ten gelenler
+### 2.2 Supabase'ten gelenler (yeni anahtar sistemi)
 
 Hepsi: [supabase.com/dashboard](https://supabase.com/dashboard) → projeni seç →
-sol altta **Project Settings (⚙️) → API** (yeni arayüzde **API Keys** sekmesi de
-olabilir; Supabase menü adlarını zaman zaman değiştirir, "API" ya da "API Keys"
-geçen sayfayı ara).
+**Project Settings (⚙️) → API Keys → "Publishable and secret API keys"** sekmesi.
+"Create new API keys" düğmesi görüyorsan projede henüz yalnız eski anahtarlar vardır: düğmeye bas.
 
-| Değer | Nedir? | Sayfada nerede? | Tip |
+**Değişken adları AYNI kaldı, yalnızca içine yazılan değer değişti:**
+
+| Değişken adı (değişmedi) | İçine ne yazılacak? | Eski adı | Tip |
 |---|---|---|---|
-| `SUPABASE_URL` | Projenin adresi: `https://<proje-ref>.supabase.co` | **Project URL** kutusu (ya da **Data API → URL**). Sonda `/` ya da `/rest/v1` OLMADAN. Bu değer ile `assets/js/core/supabase-client.js` içindeki `SUPABASE_URL` **aynı** olmalı. | Variable |
-| `SUPABASE_ANON_KEY` | "Herkese açık" anahtar. Tarayıcıya zaten gömülü olduğu için gizli değil. | **Project API keys → `anon` `public`** (uzun, `eyJ...` ile başlayan değer). `assets/js/core/supabase-client.js` içindeki `SUPABASE_ANON_KEY` ile **aynı**. | Variable (Secret yapman da sorun olmaz) |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Çok güçlü** anahtar: Row Level Security'yi tamamen atlar. | **Project API keys → `service_role` `secret`** → "Reveal" → kopyala. Yeni arayüzde bazen **"Legacy API keys"** sekmesinde durur. | **Secret** (⚠️ asla Variable değil) |
+| `SUPABASE_URL` | `https://<proje-ref>.supabase.co` (Data API → URL; sonda `/` olmadan) | aynı | Variable |
+| `SUPABASE_ANON_KEY` | **Publishable key** `sb_publishable_…` — herkese açık | `anon` `public` | Variable (Secret da olur) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Secret key** `sb_secret_…` — RLS'i atlar, çok güçlü | `service_role` | **Secret** (⚠️ asla Variable değil) |
 
-> 🛑 `service_role` anahtarı sızarsa saldırgan veritabanındaki **her şeyi**
-> okuyup silebilir. Sadece Worker/Actions secret alanlarına gir. Yanlışlıkla
-> paylaştıysan Supabase'te **API Keys → Reset/Roll** ile hemen yenile, sonra
-> Worker'lardaki değeri de güncelle.
+**Nereye ne girilir?**
+
+| Yer | `SUPABASE_URL` | Publishable (`SUPABASE_ANON_KEY`) | Secret (`SUPABASE_SERVICE_ROLE_KEY`) |
+|---|---|---|---|
+| `_config.yml` | `supabase_url` | `supabase_anon_key` | ❌ asla |
+| Cloudflare Worker'lar (aşağıda her birinin tablosu) | ✅ | ✅ Publishable isteyen her Worker | Yalnız tablosunda ✅ olan Worker'lar |
+| Cloudflare Pages (kilit katmanı) | ✅ | ✅ | ❌ |
+| GitHub › Settings › Secrets › Actions | ✅ | ❌ gerekmez | ✅ (haftalık uyanık tutma ve senkron) |
+| Supabase Edge Functions | Otomatik | Otomatik (`SUPABASE_PUBLISHABLE_KEYS`) | Otomatik (`SUPABASE_SECRET_KEYS`) — elle ekleme |
+
+> 🔧 Edge Function'larda **"Verify JWT"** anahtarı **kapalı** olmalı (her fonksiyon kimliği kendi kodunda doğrular); açık kalırsa yeni anahtarlarla 401 alırsın.
+
+> 🛑 Secret key sızarsa saldırgan veritabanındaki **her şeyi** okuyup silebilir.
+> Yalnız Worker/Actions secret alanlarına gir. Sızdıysa API Keys sayfasından o anahtarı silip yenisini oluştur,
+> sonra Worker ve GitHub'daki değeri güncelle.
+
+Geçiş sırası ve eski anahtarları kapatma: [Site Rehberi › Supabase anahtar geçişi](./01-site-rehberi.md#anahtar-gecisi).
 
 ### 2.3 GitHub'dan gelenler
 
@@ -474,7 +488,7 @@ Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 |---|---|---|
 | **D1 binding** | `IZLEME_DB` | `izleme-okuma-db` |
 | Secret | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` |
-| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı (yalnızca yetki doğrulaması için) |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | **Secret key** (`sb_secret_…`) — yalnızca yetki doğrulaması için |
 
 - Sorun giderme: panelde “🩺 Veritabanı Teşhisi Çalıştır”.
 
@@ -489,7 +503,7 @@ Kurulum ve veri aktarımı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | **D1 binding** | `ICERIK_DB` | `icerik` |
 | **D1 binding** | `NOTLAR_DB` | `notlar` |
 | Secret | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` |
-| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı (oturum/rol doğrulaması ve bir kerelik taşıma) |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | **Secret key** (`sb_secret_…`) — oturum/rol doğrulaması ve bir kerelik taşıma |
 | Cron | `17 3 * * *` | silinmiş hesapların D1 satırlarını temizler |
 | Text (isteğe bağlı) | `D1_KIMLIK` | `icerik` veritabanının Database ID'si (veritabanı başına günlük kullanım) |
 | Text (isteğe bağlı) | `D1_KIMLIK_NOTLAR` | `notlar` veritabanının Database ID'si |
@@ -510,7 +524,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | Variable | `GITHUB_REPO` | Site reposunun adı | Bölüm 2.3 |
 | **Secret** | `GITHUB_PAT` | Fine-grained token (Contents: Read and write, sadece site reposu) | Bölüm 2.3 |
 | Variable *(ya da Secret)* | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı | Bölüm 2.2 |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | **Secret key** (`sb_secret_…`) | Bölüm 2.2 |
 
 - **Binding:** yok.
 - **Adres nereye yazılır?** `assets/js/github-yonetim/github-yonetim.js` → `GITHUB_PROXY_WORKER_URL`
@@ -532,7 +546,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | **Secret** | `R2_ACCESS_KEY_ID` | R2 API token'ının Access Key ID'si | Bölüm 2.1 |
 | **Secret** | `R2_SECRET_ACCESS_KEY` | R2 API token'ının Secret Access Key'i | Bölüm 2.1 |
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı | Bölüm 2.2 |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | **Secret key** (`sb_secret_…`) | Bölüm 2.2 |
 
 - **Binding:** `MY_R2_BUCKET` → özel dosyalar kovası.
 - **Adres nereye yazılır?** `assets/js/dosya-paylasim.js` → `WORKER_URL`
@@ -555,7 +569,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | **Secret** | `R2_ACCESS_KEY_ID` | R2 Access Key ID | Bölüm 2.1 |
 | **Secret** | `R2_SECRET_ACCESS_KEY` | R2 Secret Access Key | Bölüm 2.1 |
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | `service_role` anahtarı | Bölüm 2.2 |
+| **Secret** | `SUPABASE_SERVICE_ROLE_KEY` | **Secret key** (`sb_secret_…`) | Bölüm 2.2 |
 | **Secret** | `E2EE_KASA_SECRET` | `openssl rand -base64 32` çıktısı | Bölüm 2.4 — 🛑 **yedekle, değiştirme** |
 | Variable *(isteğe bağlı)* | `MAX_DOSYA_BAYT`, `R2_SINIF_A_LIMIT`, `R2_SINIF_B_LIMIT` | Sadece rakam | Bölüm 2.6 |
 
@@ -610,13 +624,13 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | Variable *(isteğe bağlı)* | `KOTA_BAYT` | Sadece rakam (varsayılan 500 MB) | Bölüm 2.6 |
 
 - **D1 binding (zorunlu):** `NOTLAR_DB` → `notlar` veritabanı (`veri-api-worker`'daki ile **aynı**). Ek kayıtları ve kota buradan okunur; yoksa Worker "yapılandırma eksik" hatası verir.
 - **Binding:** `NOT_EK_BUCKET` → **ayrı, yeni bir kova** öneriyoruz (not ekleri diğer dosyalardan ayrı dursun). Adı serbest (ör. `notlar-ekler`).
 - **Adres nereye yazılır?** `assets/js/notlar/notlar.js` → `EK_WORKER_URL`
-- **Dikkat:** Bu Worker'da **`service_role` YOK ve olmamalı** — kasıtlı tasarım: Worker kullanıcının kendi oturumuyla çalışır; ele geçirilse bile tüm veritabanı açılmaz. Buraya `SUPABASE_SERVICE_ROLE_KEY` ekleme.
+- **Dikkat:** Bu Worker'da **Secret key YOK ve olmamalı** — kasıtlı tasarım: Worker kullanıcının kendi oturumuyla çalışır; ele geçirilse bile tüm veritabanı açılmaz. Buraya `SUPABASE_SERVICE_ROLE_KEY` ekleme.
 - **Kod içinde değiştirilecekler:** `IZINLI_ORIGINLER` listesi.
 
 ---
@@ -680,7 +694,7 @@ Ayrıntı: [05 — D1'e geçiş](./05-d1-gecisi.md).
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | Variable *(isteğe bağlı — çok büyük dosyalar)* | `ACCOUNT_ID` | Cloudflare hesap ID | Bölüm 2.1 |
 | Variable *(isteğe bağlı — çok büyük dosyalar)* | `BUCKET_NAME` | `AKADEMIK_BUCKET`'ın bağlı olduğu kovanın **gerçek adı** | Bölüm 2.1 |
 | **Secret** *(isteğe bağlı — çok büyük dosyalar)* | `R2_ACCESS_KEY_ID` | R2 Access Key ID | Bölüm 2.1 |
@@ -753,7 +767,7 @@ Kütüphane ilk açıldığında Supabase'teki eski kayıtlar kendiliğinden D1'
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | Variable | `GITHUB_OWNER` | GitHub kullanıcı adın | Bölüm 2.3 |
 | Variable | `GITHUB_REPO` | Site reposunun adı | Bölüm 2.3 |
 | **Secret** *(yalnızca repo özelse)* | `GITHUB_PAT` | Fine-grained token: **Contents: Read-only**, sadece site reposu | Bölüm 2.3 — `github-icerik-yonetim`'deki (yazma yetkili) token'ı **kullanma**; bu Worker için ayrı, salt okunur bir token üret |
@@ -775,7 +789,7 @@ Kütüphane ilk açıldığında Supabase'teki eski kayıtlar kendiliğinden D1'
   | `ARSIV_BUCKET` | `r2-arsiv-worker`'da `MY_R2_BUCKET`'a bağlı kova |
   | `NOT_EK_BUCKET` | `r2-not-ek-worker`'daki kova |
 
-- **`service_role` YOK** (bilinçli): Worker kullanıcının **kendi JWT'siyle** Supabase RPC çağırır; yetki kararı veritabanındadır. Buraya `SUPABASE_SERVICE_ROLE_KEY` **ekleme**.
+- **Secret key YOK** (bilinçli): Worker kullanıcının **kendi JWT'siyle** Supabase RPC çağırır; yetki kararı veritabanındadır. Buraya `SUPABASE_SERVICE_ROLE_KEY` **ekleme**.
 - **GitHub repon herkese açıksa `GITHUB_PAT` hiç gerekmez.** Özel repoda token olmadan GitHub `404` döner ve pakette hata notu görürsün.
 - **`HESAP_SILME_ANAHTARI` (Secret; hesap silme için gerekli):** Üye kendi hesabını silerken R2 dosyalarının temizlenmesi için `delete-account` Edge Function'ı ile **birebir aynı** rastgele uzun değer. Kendin üretirsin (`openssl rand -hex 32`), burada **Variables and Secrets → Add → Secret** olarak girer, aynı adla Supabase › Edge Functions › Secrets'a da yazarsın. Ayrıntılı adımlar: rehber/02 › *Hesap silme / silme makbuzu kurulumu*.
 
@@ -845,7 +859,7 @@ Kurulum (bir kez):
 | Ad | Tür | Değer |
 |---|---|---|
 | `SUPABASE_URL` | Variable | `https://<proje-ref>.supabase.co` |
-| `SUPABASE_ANON_KEY` | Variable | Supabase › Project Settings › API › **anon public** (herkese açıktır; service_role DEĞİL) |
+| `SUPABASE_ANON_KEY` | Variable | Supabase › Project Settings › API Keys › **Publishable key** (`sb_publishable_…`) (herkese açıktır; Secret key DEĞİL) |
 | `HESAP_SILME_ANAHTARI` | **Secret** | `openssl rand -hex 32` ile ürettiğin uzun rastgele değer. **Aynı değeri** Supabase › Edge Functions › Secrets › `HESAP_SILME_ANAHTARI` olarak da gir (iki yerde birebir aynı olmalı) |
 
 **Kontrol:** Cloudflare › Worker › **Logs** (Observability) açıkken 5 dakika bekle; hata yoksa çalışıyordur. `HESAP_SILME_ANAHTARI` ya da `SUPABASE_URL` eksikse Worker sessizce atlar (hata vermez) ve silmeler uygulanmaz. Hemen denemek istersen Site Sahibi olarak Üye Ayarları › "Bekleyen üye silmeleri" bölümündeki "Şimdi uygula" kullanılabilir (cron olmadan da çalışır).
@@ -905,7 +919,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` (sonunda `/` olmasa da olur) | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | **Secret** | `GROQ_API_KEY` | `gsk_...` | [console.groq.com](https://console.groq.com) → **API Keys → Create API Key** |
 | **Secret** *(ops.)* | `OPEN_METEO_API_KEY` | Open-Meteo **ticari** API anahtarı | [open-meteo.com/en/pricing](https://open-meteo.com/en/pricing) → plan al → anahtar e-postayla gelir. Yalnızca ücretli plan alırsan gerekir (aşağıya bak). |
 | **Secret** *(ops.)* | `OPENAQ_API_KEY` | OpenAQ **site** anahtarı | [explore.openaq.org/register](https://explore.openaq.org/register) → ücretsiz hesap → API anahtarı. Değiştirmek için yalnızca bu secret'ı güncelle (kod yayını gerekmez); sonra Ayarlar › Hava veri kaynakları › "Kaynakları test et". Kullanıcılar kendi anahtarını da girebilir. |
@@ -942,7 +956,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | **Secret** *(ops.)* | `GROQ_API_KEY` | `gsk_...` | [console.groq.com](https://console.groq.com) → API Keys → Create (ücretsiz). **Boş bırakırsan** yalnızca kendi anahtarını giren üyeler kullanabilir |
 | **Secret** *(ops.)* | `GEMINI_API_KEY` | `AIza...` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) → Create API key (ücretsiz katman var). **Boş bırakırsan** `/konusmaci` `503` döner; yalnızca kendi anahtarını giren üyeler konuşmacı ayrımı yapabilir |
 | Variable *(ops.)* | `GEMINI_MODELI` | örn. `gemini-2.5-flash` | Boş: `gemini-2.5-flash` → `gemini-flash-latest` zinciri |
@@ -967,7 +981,7 @@ Panel: **Yedekleme & Verilerim → Depolama Durumu → 🔌 Worker anahtarları*
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | Variable *(ops.)* | `YTDLP_API_URL` | `https://<kullanici>-<space>.hf.space/` | Aşağıdaki Hugging Face Space kurulumu |
 | **Secret** *(ops.)* | `YTDLP_API_KEY` | Space'teki `API_KEY` ile **aynı** değer | Kendi ürettiğin uzun rastgele değer (Bölüm 2.4) |
 | Variable *(ops.)* | `COBALT_API_URL` | örn. `https://cobalt.siteadresin.com` | Kendi/başkasının izin verdiği Cobalt örneği (isteğe bağlı) |
@@ -1032,7 +1046,7 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 | Tip | Ad | Değer | Nereden? |
 |---|---|---|---|
 | Variable | `SUPABASE_URL` | `https://<proje-ref>.supabase.co` | Bölüm 2.2 |
-| Variable | `SUPABASE_ANON_KEY` | `anon public` anahtarı | Bölüm 2.2 |
+| Variable | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Bölüm 2.2 |
 | Variable | `BELGE_API_URL` | `https://<servis>.onrender.com` **veya** `https://<kullanici>-<space>.hf.space` | **medya-indirici-worker ile aynı servis** (Render ya da Hugging Face; LibreOffice onun içinde) |
 | **Secret** | `BELGE_API_KEY` | Space'teki `API_KEY` ile **aynı** değer | medya-indirici-worker ile aynı anahtar |
 | Variable *(ops.)* | `BELGE_ORIGINLERI` | `https://siteadresin.com` | Kendi alan adını kullanıyorsan |
@@ -1063,8 +1077,8 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 | **Secret** | `TURNSTILE_SECRET` | Turnstile widget'ının **Secret Key**'i (`0x4AAA…` ile başlar) | Cloudflare Dashboard › sol menü **Turnstile** › sitende kullandığın widget'a tıkla › **Settings** (Ayarlar) › **Secret key** (gizliyse **Reveal** / unuttuysan **Rotate secret key**). Bu değeri Worker'a **Secret** olarak gir. |
 | **Secret** | `SUPABASE_MANAGEMENT_TOKEN` | `sbp_…` ile başlayan **kişisel erişim belirteci** | Supabase Dashboard › sağ üst **hesap simgesi › Account Preferences › Access Tokens › Generate new token** (ad: `turnstile-worker`). Değer **yalnızca bir kez** gösterilir, hemen kopyala. ⚠ Bu belirteç hesabındaki **tüm projelere** yetkilidir (Supabase şimdilik proje-bazlı kısıtlama sunmaz): yalnızca Worker Secret'ına gir, hiçbir yere (kod, sohbet, ekran görüntüsü) yapıştırma; sızarsa Access Tokens sayfasından hemen **Revoke** et. |
 | **Secret** | `SUPABASE_PROJECT_REF` | Proje referansı (20 harf/rakam; ör. `abcdefghijklmnopqrst`) | Supabase › projen › **Project Settings › General › Reference ID**. (Proje adresindeki `https://<ref>.supabase.co` kısmıdır.) |
-| **Secret** | `SUPABASE_URL` | `https://<ref>.supabase.co` | Supabase › **Project Settings › API › Project URL** (sonunda `/` olmasın). |
-| **Secret** | `SUPABASE_ANON_KEY` | `anon` `public` anahtar (`eyJ…`) | Supabase › **Project Settings › API › Project API keys › anon public**. Worker bunu yalnızca (1) gelen kullanıcı JWT'sini doğrulamak ve (2) herkese açık durum RPC'sini okumak için kullanır. **`service_role` anahtarını bu Worker'a VERME.** |
+| **Secret** | `SUPABASE_URL` | `https://<ref>.supabase.co` | Supabase › **Project Settings › Data API › Project URL** (sonunda `/` olmasın). |
+| **Secret** | `SUPABASE_ANON_KEY` | **Publishable key** (`sb_publishable_…`) | Supabase › **Project Settings › API Keys › Publishable key**. Worker bunu yalnızca (1) gelen kullanıcı JWT'sini doğrulamak ve (2) herkese açık durum RPC'sini okumak için kullanır. **Secret key'i (`sb_secret_…`) bu Worker'a VERME.** |
 
 İzinli adresler kodun başındaki `IZINLI_ORIGINLER` / `IZINLI_HOSTLAR` listesindedir; **`https://abdullah-eymen-asru.pages.dev` ve tüm Cloudflare Pages önizleme/dal alt alanları (`https://<ön ek>.abdullah-eymen-asru.pages.dev`)** kodda zaten kabul edilir. Kendi alan adın farklıysa orayı düzenle.
 
@@ -1121,8 +1135,8 @@ Aynı klasör (`ytdlp-hf-space/`) Render'da da çalışır. **İki ayrı Render 
 
 | Tip | Ad | Zorunlu? | Değer / nereden? |
 |---|---|---|---|
-| **Secret** | `SUPABASE_URL` | Hayır (varsayılan kodda) | `https://<ref>.supabase.co` — Supabase › Project Settings › API › Project URL |
-| **Secret** | `SUPABASE_ANON_KEY` | Hayır (varsayılan kodda) | `anon public` anahtar (`eyJ…`) — Supabase › Project Settings › API |
+| **Secret** | `SUPABASE_URL` | Hayır (varsayılan kodda) | `https://<ref>.supabase.co` — Supabase › Project Settings › Data API › Project URL |
+| **Secret** | `SUPABASE_ANON_KEY` | Hayır (varsayılan kodda) | **Publishable key** (`sb_publishable_…`) — Supabase › Project Settings › API Keys |
 
 Worker bunları yalnızca (1) gelen kullanıcı JWT'sini doğrulamak ve (2) `gundem_yetkisi_var_mi` / `gundem_calisma_durumu` RPC'lerini çağırmak için kullanır. **Service-role anahtarı ASLA verilmez.**
 
@@ -1206,7 +1220,7 @@ değişkenleri gir. Kurmayacaksan bu bölümü atla; yalnızca tarayıcıda çal
 | Ad | Tür | Değer |
 |---|---|---|
 | `SUPABASE_URL` | Text | `https://<proje-ref>.supabase.co` (Bölüm 2.2) |
-| `SUPABASE_ANON_KEY` | Text | Supabase → Project Settings → API → **anon public** (gizli değil; `service_role` **ASLA**) |
+| `SUPABASE_ANON_KEY` | Text | Supabase → Project Settings → API Keys → **Publishable key** (`sb_publishable_…`) (gizli değil; Secret key **ASLA**) |
 | `GK_COOKIE_SECRET` | **Secret** | En az 32 karakter rastgele. Üretmek için: `openssl rand -base64 48` (Bölüm 2.4) |
 | `GK_COOKIE_DAKIKA` | Text, opsiyonel | Cookie ömrü, varsayılan `15` (1–120) |
 | `GK_AYAR_TTL_SN` | Text, opsiyonel | `site_ayarlari` önbellek süresi (sn), varsayılan `30` (5–300) |
@@ -1218,8 +1232,8 @@ değişkenleri gir. Kurmayacaksan bu bölümü atla; yalnızca tarayıcıda çal
   imzalanması şart. Değerini değiştirmek **tüm cookie'leri anında iptal eder**
   (acil durdurma olarak da kullanılabilir). Yetkili kullanıcılar için kilit
   sayfası işlemi sessizce tekrarlar; yani değiştirmek veri kaybettirmez.
-- **Anahtar türleri:** `SUPABASE_ANON_KEY` olarak yalnızca **anon public**
-  anahtarını gir. `service_role` anahtarı bu projeye hiçbir koşulda yazılmaz.
+- **Anahtar türleri:** `SUPABASE_ANON_KEY` olarak yalnızca **Publishable key**
+  gir. Secret key bu projeye hiçbir koşulda yazılmaz.
   Parola/imza niteliğindeki `GK_COOKIE_SECRET` mutlaka **Secret** olmalı.
 - **Yetkili geçiş nasıl çalışır?** Oturum tarayıcının `localStorage`'ında
   durur, sayfa isteğiyle sunucuya gitmez. Bu yüzden kilit sayfası
@@ -1245,7 +1259,7 @@ değişkenleri gir. Kurmayacaksan bu bölümü atla; yalnızca tarayıcıda çal
   yayın eski değerlerle çalışmaya devam eder.
 - **Bindings** bölümüne yukarıdaki değişkenler için bir şey eklemene gerek
   yok; `KURULUM-KASA.md` ayrıca bir binding isterse orayı izle.
-- Pages'te **`service_role` ya da başka bir yetkili anahtar girmezsin.**
+- Pages'te **Secret key ya da başka bir yetkili anahtar girmezsin.**
   Build'e gömülen her şey zaten herkese açıktır. Pages'e giren tek gerçek
   sır `GK_COOKIE_SECRET`'tır ve yalnızca sunucu tarafı uç katman tarafından
   okunur, siteye gömülmez; diğer gizli değerler yalnızca Worker'larda ya da
@@ -1287,7 +1301,7 @@ Repodaki tüm workflow'lar tarandı (`secrets.*` kullanımları): **tablodaki se
 
 Önemli notlar:
 
-- **`SUPABASE_ANON_KEY` GitHub'a EKLENMEZ.** Anon (public) anahtar tarayıcıda zaten herkese açık çalışır; bir workflow'un ihtiyacı yok. (Yalnızca Bölüm 4'teki Pages "kasa uç katmanı" kullanıyorsan Cloudflare Pages değişkeni olarak gerekir; o GitHub değil Cloudflare'dedir.)
+- **`SUPABASE_ANON_KEY` GitHub'a EKLENMEZ.** Publishable (eski adıyla anon) anahtar tarayıcıda zaten herkese açık çalışır; bir workflow'un ihtiyacı yok. (Yalnızca Bölüm 4'teki Pages "kasa uç katmanı" kullanıyorsan Cloudflare Pages değişkeni olarak gerekir; o GitHub değil Cloudflare'dedir.)
 - Önceki sürümde denenen "Supabase → repo senkronu" kaldırıldı; **ona ait ek secret gerekmez** ve eklediysen silebilirsin (`supabase-senkron.yml` ile birlikte).
 - Her `*_CRON_SECRET` değeri, ilgili Supabase Edge Function secret'ıyla **birebir aynı** olmalı; biri değişirse ikisini birlikte güncelle.
 - `SUPABASE_SERVICE_ROLE_KEY` çok güçlüdür: yalnızca GitHub secret'ı olarak dursun, hiçbir dosyaya/commit'e yazma.
@@ -1301,11 +1315,11 @@ Kurulumdan sonra tek tek işaretle:
 
 - [ ] Parola/token/key niteliğindeki her değer **Secret** (panelde `Value encrypted`). Özellikle: `TELEGRAM_BOT_TOKEN`, `WEBHOOK_SHARED_SECRET`, `GIZLI_YOL`, `GITHUB_*`, `R2_*`, `SUPABASE_SERVICE_ROLE_KEY`, `E2EE_KASA_SECRET`, `TWILIO_AUTH_TOKEN`, `GK_COOKIE_SECRET` (Pages).
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` hiçbir `.js`/`.md`/`.yml` dosyasında ve hiçbir commit'te yok.
-- [ ] `r2-not-ek-worker`'da `service_role` yok.
-- [ ] `sistem-yedek-worker`'da `service_role` yok; varsa `GITHUB_PAT` **salt okunur** (Contents: Read-only) ve içerik yönetimi token'ından ayrı; `can_export_system` yalnızca gerçekten ihtiyacı olan rollerde açık.
-- [ ] `akademik-kutuphane-worker`'da `service_role` **Secret** olarak girili; `AKADEMIK_BUCKET` ayrı bir kovaya bağlı; (büyük dosya imzası kullanıyorsan) R2 token'ı yalnızca ilgili kovalara izinli ve kovada `PUT`'a izinli CORS kuralı var.
-- [ ] `havastil-worker`'da `service_role` yok; `GROQ_API_KEY` **Secret** (Variable değil) ve hiçbir `.js`/`.md` dosyasında ya da commit'te yok; Worker'a koordinat/adres gönderilmiyor (yalnızca sayılar + kodlar).
-- [ ] Kasa uç katmanını kurduysan: Pages'te `SUPABASE_ANON_KEY` olarak **anon public** var (`service_role` değil) ve `GK_COOKIE_SECRET` en az 32 karakterli bir **Secret**; değişkenler hem Production hem Preview'a girildi.
+- [ ] `r2-not-ek-worker`'da Secret key yok.
+- [ ] `sistem-yedek-worker`'da Secret key yok; varsa `GITHUB_PAT` **salt okunur** (Contents: Read-only) ve içerik yönetimi token'ından ayrı; `can_export_system` yalnızca gerçekten ihtiyacı olan rollerde açık.
+- [ ] `akademik-kutuphane-worker`'da `SUPABASE_SERVICE_ROLE_KEY` (Secret key) **Secret** olarak girili; `AKADEMIK_BUCKET` ayrı bir kovaya bağlı; (büyük dosya imzası kullanıyorsan) R2 token'ı yalnızca ilgili kovalara izinli ve kovada `PUT`'a izinli CORS kuralı var.
+- [ ] `havastil-worker`'da Secret key yok; `GROQ_API_KEY` **Secret** (Variable değil) ve hiçbir `.js`/`.md` dosyasında ya da commit'te yok; Worker'a koordinat/adres gönderilmiyor (yalnızca sayılar + kodlar).
+- [ ] Kasa uç katmanını kurduysan: Pages'te `SUPABASE_ANON_KEY` olarak **Publishable key** var (Secret key değil) ve `GK_COOKIE_SECRET` en az 32 karakterli bir **Secret**; değişkenler hem Production hem Preview'a girildi.
 - [ ] İzleme/okuma Worker'larından eski `GITHUB_TOKEN` secret'ı silindi ve GitHub'daki token iptal edildi.
 - [ ] R2 API token'ı **sadece kendi kovalarına** izinli.
 - [ ] `E2EE_KASA_SECRET` bir parola yöneticisinde yedekli.

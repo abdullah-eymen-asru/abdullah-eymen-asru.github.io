@@ -7,7 +7,7 @@ turnstile_onyukle: true
 permalink: "/hesap/kayit.html"
 ---
 
-<div class="auth-box auth-kart">
+<div class="auth-box auth-kart auth-genis">
   <nav class="auth-sekmeler" aria-label="Hesap işlemleri">
     <a href="{{ '/hesap/giris.html' | relative_url }}">Giriş Yap</a>
     <a href="{{ '/hesap/kayit.html' | relative_url }}" aria-current="page">Kayıt Ol</a>
@@ -41,6 +41,34 @@ permalink: "/hesap/kayit.html"
 
   <div id="kayit-aktif-alan">
 
+  <!-- HUKUKİ AYRIM (bkz. auth-pages.js başındaki not): aşağıdaki iki öğe KASITLI olarak birbirinden bağımsızdır
+       ve "paket rıza" oluşturmaz:
+       1) Aydınlatma bilgilendirmesi (#kvkk-aydinlatma-bilgi): ONAY KUTUSU DEĞİLDİR, sadece Aydınlatma Metni'ne
+          bağlantı veren bir bilgilendirme cümlesidir (KVKK m.10).
+       2) Yurt dışı aktarım açık rıza onay kutusu (#kvkk-yurtdisi-onay): KVKK m.9 kapsamında AYRI, özgür iradeye
+          dayalı açık rıza. Varsayılan İŞARETSİZ gelir, önceden işaretlenemez; hem e-posta/şifre kaydında hem de
+          "Google ile Kayıt Ol" butonunda OAuth başlatılmadan önce ayrıca kontrol edilir. form="kayit-form"
+          bağı korunmuştur. -->
+  <div class="auth-onay-kutusu">
+    <label for="kvkk-yurtdisi-onay" class="auth-onay-satiri auth-onay-satiri--ust">
+      <input id="kvkk-yurtdisi-onay" name="yurtdisi_onay" type="checkbox" form="kayit-form" required>
+      <span>
+        <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Açık Rıza Metni</a>'ndeki riskler
+        hakkında bilgilendirildim; kişisel verilerimin üyelik işlemleri için Türkiye dışındaki sunuculara (veritabanı: <span data-hukuki-konum>{{ site.data.hukuki.veritabani_konumu }}</span>)
+        aktarılmasına açık rıza veriyorum.
+      </span>
+    </label>
+    <label for="kosul-onay" class="auth-onay-satiri auth-onay-satiri--ust">
+      <input id="kosul-onay" name="kosul_onay" type="checkbox" form="kayit-form" required>
+      <span>18 yaşını doldurdum ve <a href="{{ '/kurumsal/kullanim-kosullari.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Kullanım Koşulları</a>'nı kabul ediyorum.</span>
+    </label>
+    <p id="kvkk-aydinlatma-bilgi">
+      Kayıt olarak <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}" target="_blank" rel="noopener noreferrer">KVKK Aydınlatma Metni</a>'ni okuduğunuzu beyan edersiniz. Genel bilgi için <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Gizlilik Politikası</a>.
+    </p>
+  </div>
+
+  <div class="auth-sutunlar auth-sutunlar--google-ustte">
+  <div class="auth-ana">
   <form id="kayit-form" novalidate>
     <div class="auth-grid-2">
       <div class="form-field">
@@ -66,39 +94,14 @@ permalink: "/hesap/kayit.html"
       <input id="password_again" name="password_again" type="password" autocomplete="new-password" minlength="12" required>
     </div>
 
-    <!-- HUKUKİ AYRIM (bkz. auth-pages.js başındaki not): aşağıdaki iki öğe KASITLI olarak birbirinden bağımsızdır
-         ve "paket rıza" oluşturmaz:
-         1) Aydınlatma bilgilendirmesi (#kvkk-aydinlatma-bilgi): ONAY KUTUSU DEĞİLDİR, sadece Aydınlatma Metni'ne
-            bağlantı veren bir bilgilendirme cümlesidir (KVKK m.10).
-         2) Yurt dışı aktarım açık rıza onay kutusu (#kvkk-yurtdisi-onay): KVKK m.9 kapsamında AYRI, özgür iradeye
-            dayalı açık rıza. Varsayılan İŞARETSİZ gelir, önceden işaretlenemez; hem e-posta/şifre kaydında hem de
-            "Google ile Kayıt Ol" butonunda OAuth başlatılmadan önce ayrıca kontrol edilir. form="kayit-form"
-            bağı korunmuştur. -->
-    <div class="auth-onay-kutusu">
-      <label for="kvkk-yurtdisi-onay" class="auth-onay-satiri auth-onay-satiri--ust">
-        <input id="kvkk-yurtdisi-onay" name="yurtdisi_onay" type="checkbox" form="kayit-form" required>
-        <span>
-          <a href="{{ '/kurumsal/acik-riza-metni.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Açık Rıza Metni</a>'ndeki riskler
-          hakkında bilgilendirildim; kişisel verilerimin üyelik işlemleri için Türkiye dışındaki sunuculara (veritabanı: {{ site.data.hukuki.veritabani_konumu }})
-          aktarılmasına açık rıza veriyorum.
-        </span>
-      </label>
-      <label for="kosul-onay" class="auth-onay-satiri auth-onay-satiri--ust">
-        <input id="kosul-onay" name="kosul_onay" type="checkbox" form="kayit-form" required>
-        <span>18 yaşını doldurdum ve <a href="{{ '/kurumsal/kullanim-kosullari.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Kullanım Koşulları</a>'nı kabul ediyorum.</span>
-      </label>
-      <p id="kvkk-aydinlatma-bilgi">
-        Kayıt olarak <a href="{{ '/kurumsal/kvkk-aydinlatma-metni.html' | relative_url }}" target="_blank" rel="noopener noreferrer">KVKK Aydınlatma Metni</a>'ni okuduğunuzu beyan edersiniz. Genel bilgi için <a href="{{ '/kurumsal/gizlilik-politikasi.html' | relative_url }}" target="_blank" rel="noopener noreferrer">Gizlilik Politikası</a>.
-      </p>
-    </div>
-
     <!-- Cloudflare Turnstile (görünmez; yalnızca şüphe varsa kutu çıkar). Bkz. assets/js/auth/turnstile.js -->
     <div id="turnstile-kutu" class="auth-turnstile"></div>
     <p id="turnstile-durum" class="auth-turnstile-durum" role="status" hidden></p>
 
     <button type="submit" class="btn-primary">Kayıt Ol</button>
   </form>
-
+  </div>
+  <div class="auth-yan">
   <div class="auth-divider"><span>veya</span></div>
 
   <button id="google-kayit-btn" type="button" class="btn-google">
@@ -109,6 +112,8 @@ permalink: "/hesap/kayit.html"
   <p class="auth-alt-linkler">
     <a id="kod-ile-onayla-link" href="{{ '/hesap/hesap-onayla.html' | relative_url }}">Onay linkine tıklayamıyor musun? Kodla onayla</a>
   </p>
+  </div><!-- .auth-yan -->
+  </div><!-- .auth-sutunlar -->
 
   </div><!-- #kayit-aktif-alan -->
 </div>
@@ -117,3 +122,4 @@ permalink: "/hesap/kayit.html"
   import { initKayitPage } from "{{ '/assets/js/auth/auth-pages.js' | relative_url }}";
   initKayitPage();
 </script>
+<script type="module" src="{{ '/assets/js/hukuki/sayfa.js' | relative_url }}"></script>

@@ -178,11 +178,11 @@ olarak giriş yapamıyorsan, sırayla şunları kontrol et:
      ```
    Bu liste eksikse OAuth/e-posta linkleri tıklandığında "redirect not
    allowed" hatası alırsın, giriş formu kendisi çalışsa bile.
-3. **Anahtarlar güncel projeyle eşleşiyor mu?** `assets/js/core/supabase-client.js`
-   içindeki `SUPABASE_URL` ve `SUPABASE_ANON_KEY`, Dashboard → **Project
-   Settings → API** kısmındaki DEĞERLERLE birebir aynı olmalı. Farklı bir
-   proje oluşturup denediysen ve eski anahtarlar hâlâ dosyada duruyorsa,
-   tarayıcı hâlâ eski (artık var olmayan) projeye bağlanmaya çalışır.
+3. **Anahtarlar güncel projeyle eşleşiyor mu?** `_config.yml` içindeki
+   `supabase_url` ve `supabase_anon_key`, Dashboard → **Project Settings →
+   Data API** (URL) ve **API Keys** (Publishable key, `sb_publishable_…`)
+   değerleriyle birebir aynı olmalı. Eski anahtarları kapattıysan dosyada
+   `eyJ…` ile başlayan bir değer kalmamalı.
 4. **Tarayıcı konsoluna bak.** F12 (veya sağ tık → İncele) → **Console**
    ve **Network** sekmeleri, gerçek hata mesajını gösterir (örn.
    "Invalid API key", "fetch failed", CORS hatası vb.) — bu mesaj sorunu
@@ -292,13 +292,14 @@ bölümü, madde 1).
    klasörlerinde (`hesap/`, `panel/`) hazır geliyor — fork'ladıysan bunları
    olduğu gibi koru.
 2. `assets/js/core/supabase-client.js` içindeki iki değeri doldur (Dashboard →
-   **Project Settings → API**):
+   **Project Settings → API Keys**):
    ```js
    const SUPABASE_URL = "https://XXXXXXXXXXXX.supabase.co";
-   const SUPABASE_ANON_KEY = "eyJhbGciOi...";  // "anon public" anahtarı — GİZLİ DEĞİL
+   // Anahtar bu dosyaya değil, _config.yml › supabase_anon_key satırına yazılır:
+   //   supabase_anon_key: "sb_publishable_..."   (Publishable key — GİZLİ DEĞİL)
    ```
-   > `anon` anahtar tarayıcıda açıkta olacak şekilde tasarlanmıştır, sorun
-   > değil. **ASLA** `service_role` anahtarını buraya veya herhangi bir
+   > Publishable anahtar tarayıcıda açıkta olacak şekilde tasarlanmıştır, sorun
+   > değil. **ASLA** Secret key'i (`sb_secret_…`) buraya veya herhangi bir
    > frontend dosyasına yazma — o anahtar RLS'i tamamen by-pass eder.
 3. `assets/js/panel.js` içindeki `DELETE_ACCOUNT_FUNCTION_URL` değerini
    Adım 5'te deploy ettiğin Edge Function URL'iyle güncelle.
@@ -312,7 +313,7 @@ bölümü, madde 1).
 ## Adım 5 — `delete-account` Edge Function'ını Deploy Et
 
 Bu fonksiyon **zorunludur**: bir kullanıcının kendi Auth hesabını gerçekten
-silebilmesi için `service_role` yetkisi gerekir ve bu yetki asla tarayıcıya
+silebilmesi için Secret key (`service_role` rolü) yetkisi gerekir ve bu yetki asla tarayıcıya
 verilemez — bu yüzden bu işlemi Supabase'in sunucusuz Edge Function'ı
 üstlenir.
 
@@ -321,8 +322,8 @@ verilemez — bu yüzden bu işlemi Supabase'in sunucusuz Edge Function'ı
 Deploy sonrası Dashboard → **Edge Functions → delete-account** kısmında
 görünen URL'i kopyala (`.../functions/v1/delete-account`) ve Adım 4.3'te
 `panel.js` içine yapıştır. `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`
-ortam değişkenleri Supabase tarafından otomatik sağlanır, elle bir şey
-eklemene gerek yok.
+ortam değişkenleri (yeni sistemde `SUPABASE_SECRET_KEYS`) Supabase tarafından otomatik sağlanır, elle bir şey
+eklemene gerek yok. Fonksiyonun ayarlarında **Verify JWT** anahtarını **kapat** (kimliği kendi kodunda doğrular; açık kalırsa yeni anahtarlarla 401 alırsın).
 
 `supabase/functions/delete-account/index.ts` içindeki `ALLOWED_ORIGINS`
 listesini kendi domainlerinle güncellemeyi unutma (CORS koruması).
@@ -672,7 +673,7 @@ ya da sitedeki başka bir iletişim kanalından (bkz. `_config.yml` →
 yanında): admin, kullanıcının kimliğini (mesaj/iletişim formu üzerinden)
 doğruladıktan sonra bu butona basar, açılan mini formda yeni adresi girer.
 `assets/js/admin.js` → `wireAdminEmailChange()`, `supabase/functions/
-admin-change-email/index.ts` Edge Function'ını çağırır — bu, `service_role`
+admin-change-email/index.ts` Edge Function'ını çağırır — bu, Secret key (`service_role` rolü)
 ile `auth.admin.updateUserById()` kullanarak **sadece yeni adrese** bir
 onay maili/kodu gönderir; **eski adrese hiçbir şey gitmez** ve eski adrese
 erişim **gerekmez**. Kullanıcı yeni adresindeki linke tıklayabilir; linke
@@ -1037,7 +1038,7 @@ Worker kodunu (`cloudflare worker/izleme-okuma-yonetim-worker/worker.js`) deği�
   bile 10 saniye sonra geçersizleşir. (İstisna: yukarıda anlatılan,
   opsiyonel Cloudflare R2 "harici link" özelliği — bunun kendi güvenlik
   ödünleşimi ayrı başlıkta anlatıldı.)
-- **`service_role` anahtarı hiçbir yerde frontend'de yok.** Sadece
+- **Secret key (`sb_secret_…`) hiçbir yerde frontend'de yok.** Sadece
   hesap-silme Edge Function'ının sunucu tarafında, Supabase'in kendi
   ortam değişkeni olarak durur.
 - **Girdi enjeksiyonuna karşı önlem.** Gizli makale metni önce

@@ -13,7 +13,7 @@
  * GİZLİLİK: Dosya Worker'da saklanmaz/okunmaz (akış olarak geçer); Space'te yalnızca işlem süresince geçici klasördedir ve hemen silinir.
  *   Hiçbir günlük (console.log) yoktur. Dönüştürme yalnızca kullanıcı AÇIKÇA onay verdiğinde (arayüzde) yapılır.
  *
- * Secret/Var:  SUPABASE_URL, SUPABASE_ANON_KEY (herkese açık anon)  ·  BELGE_API_URL (örn. https://kullanici-space.hf.space)  ·  BELGE_API_KEY (Space'teki API_KEY ile aynı)
+ * Secret/Var:  SUPABASE_URL, SUPABASE_ANON_KEY (Publishable key: sb_publishable_…)  ·  BELGE_API_URL (örn. https://kullanici-space.hf.space)  ·  BELGE_API_KEY (Space'teki API_KEY ile aynı)
  *              BELGE_ORIGINLERI (isteğe bağlı, virgüllü ek origin listesi)  ·  META_MAX_MB (isteğe bağlı, derin metadata temizliği için dosya sınırı, varsayılan 150)
  */
 const VARSAYILAN_ORIGINLER = ["https://abdullah-eymen-asru.github.io", "https://abdullah-eymen-asru.pages.dev", "http://127.0.0.1:5500", "http://localhost:5500"];

@@ -48,7 +48,12 @@ const ILK_SORGU = typeof location !== "undefined" ? location.search || "" : "";
 const VARSAYILAN_HEDEF = "/panel/dashboard.html";
 const GOOGLE_BAYRAGI = "aea_google_donus"; // "giris" | "kayit" — OAuth'a gitmeden önce yazılır, dönüşte okunup silinir
 const KAYIT_RIZA_BAYRAGI = "aea_kayit_riza"; // kayıt sayfasında OAuth'tan ÖNCE verilen açık rıza (dönüşte DB'ye yazılır)
-const KOSULLAR_SURUMU = "v1.0"; // kurumsal/kullanim-kosullari.md ile aynı tutulur
+// Yayındaki sürüm Panel › Hukuki Metinler'den gelir (D1); okunamazsa bu yedek değer kullanılır.
+let KOSULLAR_SURUMU = "v1.0";
+const kosullarSurumuOku = async () => {
+  const g = await (await import("../hukuki/hukuki-api.js")).hukukiGuncel().catch(() => null);
+  KOSULLAR_SURUMU = g?.belgeler.find((b) => b.tur === "kosullar")?.surum || KOSULLAR_SURUMU;
+};
 const SON_EPOSTA = "aea_son_eposta";
 const YENI_HESAP_PENCERESI_MS = 10 * 60 * 1000;
 
@@ -227,6 +232,27 @@ async function mfaGerekiyorMu() {
 function yeniHesapMi(kullanici) {
   const t = Date.parse(kullanici?.created_at || "");
   return Number.isFinite(t) && Date.now() - t < YENI_HESAP_PENCERESI_MS;
+}
+
+/* Hatayı yalnız üstte yazmak yetmez: eksik alanı işaretle, yanına not koy, görünür yere kaydır. */
+function eksikTemizle() {
+  document.querySelectorAll(".auth-eksik").forEach((e) => e.classList.remove("auth-eksik"));
+  document.querySelectorAll(".auth-eksik-not").forEach((e) => e.remove());
+}
+function eksikGoster(msg, alanId, metin) {
+  eksikTemizle();
+  showMessage(msg, metin, "error");
+  const girdi = $(alanId);
+  const kap = girdi?.closest(".form-field, label");
+  if (!kap) return msg?.scrollIntoView({ block: "nearest" });
+  kap.classList.add("auth-eksik");
+  const not = document.createElement("span");
+  not.className = "auth-eksik-not";
+  not.textContent = girdi.type === "checkbox" ? "↑ Devam etmek için bu kutuyu işaretle." : metin;
+  kap.after(not);
+  kap.scrollIntoView({ block: "center", behavior: "smooth" });
+  girdi.focus({ preventScroll: true });
+  girdi.addEventListener(girdi.type === "checkbox" ? "change" : "input", eksikTemizle, { once: true });
 }
 
 /** Rıza verilmeden (Google ile) oluşmuş boş hesabı siler. delete-account fonksiyonu yalnızca kvkk_onay_verildi=false hesabı kalıcı siler. */
@@ -544,6 +570,7 @@ async function googleKayitDonusunuIsle(oturum, msg) {
 }
 
 export async function initKayitPage() {
+  kosullarSurumuOku();
   const form = $("kayit-form");
   if (!form) return;
   const msg = $("auth-message");
@@ -598,18 +625,19 @@ export async function initKayitPage() {
     const parola = form.elements.password.value || "";
     const tekrar = form.elements.password_again.value || "";
 
-    if (!ad || !soyad) return showMessage(msg, "Ad ve soyadını gir.", "error");
-    if (!epostaGecerliMi(eposta)) return showMessage(msg, "Geçerli bir e-posta adresi gir.", "error");
+    if (!ad || !soyad) return eksikGoster(msg, ad ? "last_name" : "first_name", "Ad ve soyadını gir.");
+    if (!epostaGecerliMi(eposta)) return eksikGoster(msg, "email", "Geçerli bir e-posta adresi gir.");
     const kuralHatasi = sifreKuraliHatasi(parola);
-    if (kuralHatasi) return showMessage(msg, kuralHatasi, "error");
-    if (parola !== tekrar) return showMessage(msg, "Şifreler birbiriyle eşleşmiyor.", "error");
+    if (kuralHatasi) return eksikGoster(msg, "password", kuralHatasi);
+    if (parola !== tekrar) return eksikGoster(msg, "password_again", "Şifreler birbiriyle eşleşmiyor.");
     if (!rizaKutusu?.checked) {
-      return showMessage(msg, "Kayıt olmak için yurt dışı aktarım açık rızasını onaylaman gerekiyor.", "error");
+      return eksikGoster(msg, "kvkk-yurtdisi-onay", "Kayıt olmak için yurt dışı aktarım açık rızasını onaylaman gerekiyor.");
     }
     if (!$("kosul-onay")?.checked) {
-      return showMessage(msg, "Kayıt olmak için 18 yaş beyanını ve Kullanım Koşulları'nı onaylaman gerekiyor.", "error");
+      return eksikGoster(msg, "kosul-onay", "Kayıt olmak için 18 yaş beyanını ve Kullanım Koşulları'nı onaylaman gerekiyor.");
     }
 
+    eksikTemizle();
     msg.hidden = true;
     bekletBtn(form, true, "Kontrol ediliyor…");
     bekletBtn(form, true, "Kayıt yapılıyor…");
@@ -667,11 +695,12 @@ export async function initKayitPage() {
   // Google ile kayıt: OAuth BAŞLAMADAN ÖNCE açık rıza denetlenir
   $("google-kayit-btn")?.addEventListener("click", async () => {
     if (!rizaKutusu?.checked) {
-      return showMessage(msg, "Google ile kayıt olmak için önce yurt dışı aktarım açık rızasını onaylaman gerekiyor.", "error");
+      return eksikGoster(msg, "kvkk-yurtdisi-onay", "Google ile kayıt olmak için önce yurt dışı aktarım açık rızasını onaylaman gerekiyor.");
     }
     if (!$("kosul-onay")?.checked) {
-      return showMessage(msg, "Google ile kayıt olmak için önce 18 yaş beyanını ve Kullanım Koşulları'nı onaylaman gerekiyor.", "error");
+      return eksikGoster(msg, "kosul-onay", "Google ile kayıt olmak için önce 18 yaş beyanını ve Kullanım Koşulları'nı onaylaman gerekiyor.");
     }
+    eksikTemizle();
     msg.hidden = true;
     oturumHatirlamaTercihiniKaydet(true);
     oturumDepoYaz(KAYIT_RIZA_BAYRAGI, "1");

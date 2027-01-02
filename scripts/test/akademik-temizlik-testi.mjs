@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 const W = (await import("../../cloudflare%20worker/sistem-yedek-worker/worker.js")).default;
-const A = await import("../../cloudflare%20worker/akademik-kutuphane-worker/d1.js");
+const A = await import("../akademik/d1.js");
 const U = "00000000-0000-4000-8000-000000000002", S = "00000000-0000-4000-8000-000000000001";
 const ham = new DatabaseSync(":memory:");
 const d1 = { prepare: (sql) => { const h = (a) => ({ bind: (...x) => h(x), all: async () => ({ results: ham.prepare(sql).all(...a) }), first: async () => ham.prepare(sql).get(...a) ?? null, run: async () => ham.prepare(sql).run(...a), calistir: () => ham.prepare(sql).run(...a) }); return h([]); }, batch: async (l) => { for (const i of l) i.calistir(); } };

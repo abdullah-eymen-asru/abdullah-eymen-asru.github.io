@@ -89,9 +89,9 @@ const SABIT = {
     olasiliklar: ["1. Olasılık — Access Tokens listesinde token duruyor mu? Yoksa yenisini üret (sbp_…).", "2. Olasılık — SUPABASE_PROJECT_REF değerini Project Settings › General › Reference ID ile karşılaştır.", "3. Olasılık — Yeni token'ı Secret olarak gir ve " + DEPLOY, "4. Olasılık — Turnstile Güvenliği › 'Şimdi Eşitle' ile dene."],
     dogrulama: "Başarı ölçütü: 'Management token GEÇERLİ ve Supabase'e erişiliyor' + captcha durumu eşleşiyor." }),
   supabase_anahtar: () => ({
-    yol: ["Supabase › Project Settings › API › anon public", "Depoda assets/js/core/supabase-client.js › SUPABASE_URL / SUPABASE_ANON_KEY"],
-    kosullar: ["Anahtar yenilendiğinde (JWT secret değiştirildi) eski anahtar reddedilir.", "Yanlış projenin anahtarı yapıştırıldığında.", "Proje 'Paused' ise API 5xx döner."],
-    olasiliklar: ["1. Olasılık — Project Settings › API'den güncel anon anahtarını kopyala; supabase-client.js'e yapıştır ve yayınla.", "2. Olasılık — Proje 'Paused' mı? Dashboard › Restore project.", "3. Olasılık — status.supabase.com'da kesinti var mı?"],
+    yol: ["Supabase › Project Settings › API Keys › Publishable key (sb_publishable_…)", "Depoda _config.yml › supabase_url / supabase_anon_key"],
+    kosullar: ["Anahtar silindiğinde ya da eski (anon/service_role) anahtarlar kapatıldığında.", "Yanlış projenin anahtarı yapıştırıldığında.", "Proje 'Paused' ise API 5xx döner."],
+    olasiliklar: ["1. Olasılık — Project Settings › API Keys'ten Publishable key'i kopyala; _config.yml › supabase_anon_key satırına yaz ve yayınla.", "2. Olasılık — Proje 'Paused' mı? Dashboard › Restore project.", "3. Olasılık — status.supabase.com'da kesinti var mı?"],
     dogrulama: "Başarı ölçütü: 'Anahtar geçerli ve Supabase kabul ediyor'." }),
   supabase_servis: () => ({
     yol: ["status.supabase.com", "Supabase Dashboard › Project Settings › General (Paused?) · Logs › API / Auth"],

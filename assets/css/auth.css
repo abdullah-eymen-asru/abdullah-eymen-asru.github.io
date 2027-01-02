@@ -1277,3 +1277,35 @@
 .auth-turnstile--ters { filter: invert(1) hue-rotate(180deg); }
 
 .auth-kucuk-link--pasif { opacity: .55; cursor: not-allowed; text-decoration: line-through; }
+
+/* ---- Hesap sayfaları v3: geniş ve kompakt (masaüstünde iki sütun), hata her zaman görünür ---- */
+.auth-kart.auth-genis { max-width: 860px; margin: 18px auto 32px; padding: 20px 24px; }
+.auth-genis h1 { font-size: 1.3rem; }
+.auth-genis .auth-alt-baslik { margin: 0 0 12px; font-size: 0.9rem; }
+.auth-genis .auth-sekmeler { max-width: 360px; margin: 0 0 14px; }
+.auth-genis .auth-sekmeler a { padding: 8px 12px; }
+.auth-genis .form-field { margin-bottom: 10px; gap: 4px; }
+.auth-genis .form-field input { min-height: 42px; padding: 8px 12px; }
+.auth-sutunlar { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+.auth-yan { border-left: 1px solid var(--border); padding-left: 28px; display: flex; flex-direction: column; }
+.auth-genis .auth-divider { margin: 10px 0; }
+.auth-genis .auth-onay-kutusu { margin: 0 0 14px; padding: 8px 12px; }
+.auth-genis .auth-onay-satiri { padding: 3px 0; font-size: 0.86rem; }
+.auth-genis #kvkk-aydinlatma-bilgi { margin: 2px 0 0 28px; font-size: 0.78rem; }
+.auth-genis .sifre-kural { font-size: 0.78rem; margin-top: 4px; }
+.auth-genis .sifre-kural-liste { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.auth-genis .auth-secenekler { margin: 0 0 10px; }
+.auth-genis .auth-alt-linkler { margin: 12px 0 0; }
+.auth-genis .auth-message { position: sticky; top: 72px; z-index: 30; margin-bottom: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); }
+.auth-eksik { border-radius: 8px; outline: 2px solid var(--danger, #c0392b); outline-offset: 2px; }
+.auth-eksik-not { display: block; color: var(--danger, #c0392b); font-size: 0.8rem; font-weight: 600; margin: 2px 0 4px; }
+@media (max-width: 760px) {
+  .auth-kart.auth-genis { margin: 8px auto 20px; padding: 14px 14px 16px; }
+  .auth-sutunlar { grid-template-columns: minmax(0, 1fr); }
+  .auth-yan { border-left: 0; padding-left: 0; }
+  .auth-genis .auth-sekmeler { max-width: none; margin-bottom: 10px; }
+  .auth-genis h1, .auth-genis .auth-alt-baslik { display: none; }
+  /* Kayıtta Google kısayolu formun üstünde: aşağı kaydırmadan görünür */
+  .auth-sutunlar--google-ustte .auth-yan { order: -1; }
+  .auth-sutunlar--google-ustte .auth-yan .auth-divider { order: 2; }
+}

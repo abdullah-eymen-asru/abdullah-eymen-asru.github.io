@@ -294,6 +294,13 @@ async function kur() {
     satir.sahip_mi ? yetkiBolumu(satir, mesaj) : null,
     uyeKayitlari()
   );
+  // Metin, sürüm, arşiv ve e-posta yönetimi (D1). Yayın varsa yukarıdaki sürüm kutuları yerine buradan yayımlanır.
+  const yeni = el("div");
+  kok.prepend(yeni);
+  const { hukukiYonetim } = await import("../hukuki/yonetim.js");
+  await hukukiYonetim(yeni, { sahip: !!satir.sahip_mi });
+  const { hukukiGuncel } = await import("../hukuki/hukuki-api.js");
+  if ((await hukukiGuncel())?.belgeler.length) for (const f of kok.querySelectorAll(".hk-form")) f.replaceChildren(el("p", { class: "muted", text: "Sürümü yukarıdaki “Metinler, sürümler ve arşiv” bölümünden yayımla." }));
 }
 
 kur().catch((hata) => {

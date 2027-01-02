@@ -4,6 +4,7 @@ title: KVKK Aydınlatma Metni
 permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
 ---
 
+<div data-hukuki-tur="kvkk">
 <h1>KVKK Aydınlatma Metni</h1>
 <p class="meta">Son güncelleme: {{ site.data.hukuki.guncelleme }} · Sürüm: <span data-hukuki-surum="kvkk">v2.0</span></p>
 
@@ -53,6 +54,11 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
   <li><strong>Hesap işlem ve giriş kayıtları (log):</strong> hesabınıza
     giriş ve çıkış zaman damgaları, e-posta doğrulama ve şifre sıfırlama
     işlemlerinin zaman damgaları, açık rıza/onay kayıtlarının (bkz. § 3 ve Açık Rıza Metni) verildiği tarih ve onaylanan metin sürümü.</li>
+  <li><strong>Yasal onay defteri:</strong> onayladığınız ya da okuduğunuzu beyan ettiğiniz metnin adı, sürümü ve özeti (SHA-256), işlem zamanı,
+    IP adresinizin tek yönlü özeti ve tarayıcı bilgisi; ispat yükümlülüğü için tutulur. Hesabınız silindiğinde kayıt anonimleştirilir
+    (kimlik, IP özeti ve tarayıcı bilgisi silinir).</li>
+  <li><strong>Bilgilendirme e-postaları:</strong> onay makbuzu, metin güncelleme bildirimi ve silme makbuzu, e-posta adresinize bir e-posta
+    gönderim sağlayıcısı aracılığıyla iletilir.</li>
   <li><strong>IP adresi:</strong> hesap güvenliğinin sağlanması (yetkisiz
     erişim ve kötüye kullanım tespiti) amacıyla, kimlik doğrulama
     altyapısı (Supabase Auth) tarafından işlem bazında otomatik olarak
@@ -297,3 +303,6 @@ permalink: "/kurumsal/kvkk-aydinlatma-metni.html"
 </div>
 
 <script type="module" src="{{ '/assets/js/kurumsal/hukuki-surum.js' | relative_url }}"></script>
+</div>
+<link rel="stylesheet" href="{{ '/assets/css/hukuki.css' | relative_url }}">
+<script type="module" src="{{ '/assets/js/hukuki/sayfa.js' | relative_url }}"></script>

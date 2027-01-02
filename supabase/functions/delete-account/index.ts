@@ -48,6 +48,7 @@
 //          CLI GEREKMEZ. Bu dosya TEK BAŞINA çalışır; başka dosya (_shared vb.) import etmez — Dashboard yalnızca tek dosya deploy eder.
 // Secrets: SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY, Supabase projelerinde Edge Function ortamına otomatik enjekte edilir.
 //          Elle eklenecekler: SISTEM_YEDEK_WORKER_URL, HESAP_SILME_ANAHTARI (bkz. rehber/02-supabase-sistemi.md › Adım 5).
+//          İsteğe bağlı (silme makbuzu e-postası): MAIL_GONDEREN, BREVO_API_KEY (ya da EPOSTA_SAGLAYICI=resend + RESEND_API_KEY), SITE_URL.
 //          SERVICE_ROLE_KEY'i ASLA frontend koduna KOYMA.
 // ============================================================================
 
@@ -212,6 +213,49 @@ async function veriTemizle(admin: any, hedef: string, o: TemizlikSecenek) {
   return { ozet, r2Silinen, temizlik };
 }
 
+/* ------------------------------ silme makbuzunu e-postayla gönder ------------------------------
+   İsteğe bağlıdır: MAIL_GONDEREN + BREVO_API_KEY (ya da EPOSTA_SAGLAYICI=resend + RESEND_API_KEY) tanımlıysa gönderilir.
+   E-posta gönderilemese de silme işlemi geri alınmaz. E-posta adresi hiçbir yere kaydedilmez. */
+const kacis = (v: unknown) => String(v ?? "—").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+async function makbuzPostala(eposta: string, makbuz: any): Promise<boolean> {
+  const gonderen = Deno.env.get("MAIL_GONDEREN") ?? "";
+  const resend = (Deno.env.get("EPOSTA_SAGLAYICI") ?? "").toLowerCase() === "resend";
+  const anahtar = Deno.env.get(resend ? "RESEND_API_KEY" : "BREVO_API_KEY") ?? "";
+  if (!gonderen || !anahtar || !eposta || !makbuz) return false;
+  const site = (Deno.env.get("SITE_URL") ?? "").replace(/\/+$/, "");
+  const { kac_gun_once: _atla, ...kayit } = makbuz;
+  const kayitlar = [kayit];
+  const ozetBaytlari = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(kayitlar)));
+  const paketOzeti = Array.from(new Uint8Array(ozetBaytlari), (b) => b.toString(16).padStart(2, "0")).join("");
+  const paket = JSON.stringify({ paket_turu: "kvkk_silme_imha_denetim_paketi", olusturulma_utc: new Date().toISOString(), belge_sayisi: 1, paket_sha256: paketOzeti, kayitlar }, null, 2);
+  const liste = (a: unknown) => (Array.isArray(a) && a.length ? a.map((x) => `<li>${kacis(x)}</li>`).join("") : "<li>—</li>");
+  const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#1a1a1a">
+<h2>KVKK Veri İmha &amp; Silme Makbuzu</h2>
+<p>Hesap / veri silme işlemin kayda alındı. Bu e-postayı ve ekindeki JSON dosyasını sakla.</p>
+<p><b>Makbuz No:</b> ${kacis(makbuz.makbuz_no)}<br><b>İşlem zamanı:</b> ${kacis(makbuz.islem_zamani_tr ?? makbuz.islem_zamani_utc ?? makbuz.islem_zamani)}<br><b>Açıklama:</b> ${kacis(makbuz.neden)}<br><b>Bütünlük özeti (SHA-256):</b> <code style="word-break:break-all">${kacis(makbuz.belge_sha256_hash)}</code></p>
+<p><b>Kapsam</b></p><ul>${liste(makbuz.silinen_kategoriler)}</ul>
+${site ? `<p>Ekteki dosyayı <a href="${kacis(site)}/hukuki/dogrula/">${kacis(site)}/hukuki/dogrula/</a> adresinde doğrulayabilirsin.</p>` : ""}
+</div>`;
+  const ekAdi = `silme-makbuzu-${String(makbuz.makbuz_no ?? "").replace(/[^A-Za-z0-9-]/g, "")}.json`;
+  const b64 = btoa(Array.from(new TextEncoder().encode(paket), (b) => String.fromCharCode(b)).join(""));
+  const konu = `Silme makbuzun: ${makbuz.makbuz_no ?? ""}`;
+  try {
+    const r = await fetch(resend ? "https://api.resend.com/emails" : "https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(resend ? { Authorization: `Bearer ${anahtar}` } : { "api-key": anahtar }) },
+      body: JSON.stringify(resend
+        ? { from: gonderen, to: [eposta], subject: konu, html, attachments: [{ filename: ekAdi, content: b64 }] }
+        : { sender: { email: gonderen }, to: [{ email: eposta }], subject: konu, htmlContent: html, attachment: [{ name: ekAdi, content: b64 }] }),
+    });
+    if (!r.ok) console.warn("Makbuz e-postası gönderilemedi:", r.status);
+    return r.ok;
+  } catch (e) {
+    console.warn("Makbuz e-postası gönderilemedi:", e);
+    return false;
+  }
+}
+
 /** Anonim Silme Makbuzu (2 deneme). Hata olsa bile işlem geri alınmaz: çağırana makbuz_hatasi döner. */
 async function makbuzUret(admin: any, govde: Record<string, unknown>) {
   let makbuz: unknown = null;
@@ -221,7 +265,8 @@ async function makbuzUret(admin: any, govde: Record<string, unknown>) {
     if (error) hata = String(error.message ?? error).slice(0, 200);
     else { makbuz = data; hata = null; }
   }
-  return { makbuz, hata };
+  const epostaGonderildi = makbuz ? await makbuzPostala(String(govde.p_eposta ?? ""), makbuz) : false;
+  return { makbuz, hata, epostaGonderildi };
 }
 
 function sayilarOzet(ozet: Record<string, unknown> | null | undefined) {
@@ -510,7 +555,7 @@ Deno.serve(async (req) => {
       try { await adminClient.auth.admin.signOut(accessToken, "global"); } catch (e) { console.warn("Oturum kapatma uyarısı:", e); }
       const { data: yollar } = await adminClient.rpc("hesap_silme_depolama_yollari", { p_user: targetId });
       const tarihTr = new Date(String(son)).toLocaleDateString("tr-TR", { timeZone: "Europe/Istanbul" });
-      const { makbuz, hata } = await makbuzUret(adminClient, {
+      const { makbuz, hata, epostaGonderildi } = await makbuzUret(adminClient, {
         p_eposta: hedefEposta, p_user: targetId, p_kaynak: kaynak, p_tur: "tam_hesap", p_yontem: dogrulamaYontemi, p_rol: "uye",
         p_kategoriler: bosHesap
           ? ["Oturumlar kapatıldı (tüm cihazlar)", `Hesap profili ve kimlik kaydı (içerik/veri bulunmayan boş hesap) — ${tarihTr} tarihinde kalıcı silinecek`]
@@ -519,7 +564,7 @@ Deno.serve(async (req) => {
         p_ozet: { asama: "talep_alindi", bos_hesap: bosHesap, otomatik_silme_tarihi: son, bekleme_gun: BEKLEME_GUN, silinmeden_onceki_sayilar: sayilarOzet(yollar?.ozet) },
         p_neden: `Kullanıcı talebiyle hesap silme: hesap askıya alındı; ${BEKLEME_GUN} gün içinde iptal edilmezse ${tarihTr} tarihinde kalıcı silinecek`,
       });
-      return json({ success: true, askida: true, bekliyor: false, kismi: false, otomatik_silme_tarihi: son, silinen_id: targetId, makbuz, makbuz_hatasi: hata });
+      return json({ success: true, askida: true, bekliyor: false, kismi: false, otomatik_silme_tarihi: son, silinen_id: targetId, makbuz, makbuz_hatasi: hata, makbuz_epostasi: epostaGonderildi });
     }
 
     // ---- KALICI / ANINDA SİLME (kısmi veri · owner kalıcı silme) ----
@@ -544,7 +589,7 @@ Deno.serve(async (req) => {
       katmanlar.push("Supabase Veritabanı");
       if (kapsam.r2_dosyalari || kapsam.yorumlar_notlar) katmanlar.push("Cloudflare R2 Nesne Depolama");
     }
-    const { makbuz, hata: makbuzHata } = await makbuzUret(adminClient, {
+    const { makbuz, hata: makbuzHata, epostaGonderildi } = await makbuzUret(adminClient, {
       p_eposta: hedefEposta,
       p_user: targetId,
       p_kaynak: kaynak,
@@ -559,7 +604,7 @@ Deno.serve(async (req) => {
         : "Site Sahibi işlemiyle hesap silme",
     });
 
-    return json({ success: true, bekliyor: false, kismi, silinen_id: targetId, temizlik: t.temizlik, makbuz, makbuz_hatasi: makbuzHata });
+    return json({ success: true, bekliyor: false, kismi, silinen_id: targetId, temizlik: t.temizlik, makbuz, makbuz_hatasi: makbuzHata, makbuz_epostasi: epostaGonderildi });
   } catch (err: any) {
     if (err instanceof HataDurum) return json({ error: err.message }, err.durum);
     console.error("delete-account error:", err);

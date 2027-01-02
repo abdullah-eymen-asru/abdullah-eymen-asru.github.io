@@ -282,8 +282,8 @@ const sayiMetni = (n) => Number(n || 0).toLocaleString("tr-TR");
 export async function depolamaCiz(kok) {
   kok.replaceChildren(el("p", { class: "muted", text: "Depolama durumu yükleniyor…" }));
   const { data: d, error } = await supabase.rpc("sistem_depolama_durumu");
-  if (error) {
-    kok.replaceChildren(el("p", { class: "auth-message error", text: hataMetni(error) }));
+  if (error || !d) {
+    kok.replaceChildren(el("p", { class: "auth-message error", text: error ? hataMetni(error) : "Depolama durumu okunamadı." }));
     return;
   }
 
